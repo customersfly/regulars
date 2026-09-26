@@ -22,12 +22,12 @@ const GLOBAL_PER_DAY = 1500;
 const HOUR = 3600;
 const DAY = 86_400;
 
-/** Which cap turned a signup text down — they mean opposite things. */
-export type SignupSmsRefusal =
-  /** The per-phone or per-IP cap: someone is hammering the form. No record. */
-  | 'abuse'
-  /** The day's spend is gone: a legitimate guest missed their one-shot text. */
-  | 'budget';
+/** Which cap turned a text down: they mean opposite things, and demand opposite records. */
+export type SmsRefusal =
+  /** The day's spend is gone: a real guest is owed a text. */
+  | 'exhausted'
+  /** The signup form's per-phone or per-IP cap: someone is hammering it. No record. */
+  | 'abuse';
 
 /**
  * The two spend ceilings, for any path about to send one text. Charged before
@@ -60,21 +60,18 @@ export async function refundSendSmsBudget(restaurantId: string): Promise<void> {
 /**
  * The full signup chain: abuse caps first, then the spend ceilings, each
  * short-circuiting so one hammering number cannot burn a restaurant's day.
- * The refusal names its cap because the two demand opposite records.
  */
 export async function consumeSignupSmsBudget(
   to: string,
   clientAddress: string,
   restaurantId: string,
   opts: { demo?: boolean } = {}
-): Promise<{ ok: true } | { ok: false; reason: SignupSmsRefusal }> {
+): Promise<true | SmsRefusal> {
   if (!(await consumeRateLimit(`sms:phone:${to}`, SIGNUP_PER_PHONE_PER_HOUR, HOUR))) {
-    return { ok: false, reason: 'abuse' };
+    return 'abuse';
   }
   if (!(await consumeRateLimit(`sms:ip:${clientAddress}`, SIGNUP_PER_IP_PER_HOUR, HOUR))) {
-    return { ok: false, reason: 'abuse' };
+    return 'abuse';
   }
-  return (await consumeSendSmsBudget(restaurantId, opts))
-    ? { ok: true }
-    : { ok: false, reason: 'budget' };
+  return (await consumeSendSmsBudget(restaurantId, opts)) ? true : 'exhausted';
 }

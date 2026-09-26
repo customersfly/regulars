@@ -1,16 +1,21 @@
 import { sendEmail, type EmailMessage } from './email/resend';
 import {
-  claimBroadcastMessage,
-  claimMessage,
+  claimRunMessage,
+  claimScheduledMessage,
   recordMessage,
   releaseClaim,
   settleMessage,
-  type BroadcastClaim,
-  type MessageClaim,
+  type RunClaim,
+  type ScheduledClaim,
   type MessageRecord
 } from './ledger';
 import { cacheSmsOptOut } from './sending';
-import { consumeSendSmsBudget, consumeSignupSmsBudget, refundSendSmsBudget } from './sms/limits';
+import {
+  consumeSendSmsBudget,
+  consumeSignupSmsBudget,
+  refundSendSmsBudget,
+  type SmsRefusal
+} from './sms/limits';
 import { toE164 } from './sms/phone';
 import { SMS_ERROR_OPTED_OUT, sendSms, type SmsMessage } from './sms/twilio';
 
@@ -53,21 +58,6 @@ export type LegOutcome =
   | { status: 'no-budget'; reason: SmsRefusal }
   /** Another sender holds this leg. Nothing was done. */
   | { status: 'lost-claim' };
-
-/** Whether a leg reached a provider, which is what pacing and billing care about. */
-export function calledProvider(outcome: LegOutcome): boolean {
-  switch (outcome.status) {
-    case 'sent':
-    case 'failed':
-      return true;
-    case 'skipped':
-      return outcome.reason === 'opted-out';
-    case 'unsent':
-      return outcome.reason === 'throttled';
-    default:
-      return false;
-  }
-}
 
 /** The ledger's `error` text for a skip, as the admin reads it. */
 export const SKIP_TEXT: Record<SkipReason, string> = {
@@ -130,13 +120,13 @@ function claimedLedger(take: (recipient: string) => Promise<string | null>): Led
 }
 
 /** A follow-up stage about one offer (`message_scheduled_send_uq`). */
-export function scheduledLedger(claim: Omit<MessageClaim, 'recipient'>): Ledger {
-  return claimedLedger((recipient) => claimMessage({ ...claim, recipient }));
+export function scheduledLedger(claim: Omit<ScheduledClaim, 'recipient'>): Ledger {
+  return claimedLedger((recipient) => claimScheduledMessage({ ...claim, recipient }));
 }
 
 /** One recipient of one campaign run (`message_broadcast_claim_uq`). */
-export function runLedger(claim: Omit<BroadcastClaim, 'recipient'>): Ledger {
-  return claimedLedger((recipient) => claimBroadcastMessage({ ...claim, recipient }));
+export function runLedger(claim: Omit<RunClaim, 'recipient'>): Ledger {
+  return claimedLedger((recipient) => claimRunMessage({ ...claim, recipient }));
 }
 
 /**
@@ -176,13 +166,6 @@ export function recordLedger(record: Omit<MessageRecord, 'recipient' | 'status'>
   };
 }
 
-/** Why the SMS spend turned a text down. */
-export type SmsRefusal =
-  /** The day's spend is gone: a real guest is owed a text. */
-  | 'exhausted'
-  /** The signup form's per-phone or per-IP cap: someone is hammering it. */
-  | 'abuse';
-
 /**
  * The tokens one text spends. Taken before the claim, so a refusal leaves no
  * row behind; given back by `deliver` on every exit that did not bill a call.
@@ -207,11 +190,7 @@ export function signupBudget(
   opts: { demo?: boolean } = {}
 ): SmsBudget {
   return {
-    async take(to) {
-      const verdict = await consumeSignupSmsBudget(to, clientAddress, restaurantId, opts);
-      if (verdict.ok) return true;
-      return verdict.reason === 'budget' ? 'exhausted' : 'abuse';
-    },
+    take: (to) => consumeSignupSmsBudget(to, clientAddress, restaurantId, opts),
     refund: () => refundSendSmsBudget(restaurantId)
   };
 }

@@ -40,7 +40,7 @@ and `.env.example` when affected.
 Production CI deploys the app (`wrangler.jsonc`) and `customersfly-cron` (`workers/cron/`); each
 pull request gets a Worker Preview `pr-<number>` whose bindings live in the `previews` block. Keep
 `triggers` only in the cron config: the app's entry cannot serve them, and Previews never run
-schedules. The cron README owns schedule and invocation details. A new job must join the heartbeat watch ring (`WATCHES` in `job-health.ts`).
+schedules. The cron README owns schedule and invocation details. A new job must join the heartbeat watch ring (`WATCHES` in `job-health.ts`) and answer through `runCronJob` (`cron.ts`).
 
 ## Architecture
 
@@ -63,7 +63,8 @@ schedules. The cron README owns schedule and invocation details. A new job must 
   composed through `compose` in `messages.ts`, which owns each type's links and both channels;
   nothing else imports a guest template. Guest links (`offerUrl`, `reviewUrl`, `referralUrl`,
   `unsubscribeUrl`) are spelled only in `$lib/guest-links`.
-- **Email:** use `email/templates/layout.ts` helpers, no template-local `style=` strings.
+- **Email:** use `email/templates/layout.ts` helpers, no template-local `style=` strings; a guest
+  template builds through `guestEmail`.
   `paragraph` and `detailRows` accept already-escaped markup. Use `logoUrl(origin, restaurant)`
   with the request origin, never `SITE_URL`.
 - **Uploads:** all reads go through `getUpload` in `uploads.ts`. Never read `UPLOADS` directly;

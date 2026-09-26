@@ -52,6 +52,10 @@ export function formatAge(seconds: number): string {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
+/** Calendar parts as ISO `YYYY-MM-DD`. */
+const isoDate = (p: { year: number; month: number; day: number }) =>
+  `${p.year}-${pad(p.month)}-${pad(p.day)}`;
+
 /**
  * An instant as local wall-clock `YYYY-MM-DD HH:MM:SS`, no zone suffix, so a
  * spreadsheet parses it. Within a DST fall-back hour two instants render
@@ -59,7 +63,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
  */
 export function dateTimeInZone(date: Date, timeZone: string): string {
   const p = partsInZone(date, timeZone);
-  return `${p.year}-${pad(p.month)}-${pad(p.day)} ${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)}`;
+  return `${isoDate(p)} ${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)}`;
 }
 
 /**
@@ -72,7 +76,7 @@ export function todayInZone(
 ): { date: string; month: number; day: number; hour: number } {
   const p = partsInZone(now, timeZone);
   return {
-    date: `${p.year}-${pad(p.month)}-${pad(p.day)}`,
+    date: isoDate(p),
     month: p.month,
     day: p.day,
     hour: p.hour
@@ -87,7 +91,7 @@ function offsetAt(instant: number, timeZone: string): number {
 
 const DAY_MS = 86_400_000;
 
-// UTC instant of a wall-clock time in a timezone. The offset is sampled a day
+// UTC instant of a wall-clock minute in a timezone. The offset is sampled a day
 // either side; when they disagree the candidate the zone confirms wins, with
 // the pre-transition offset tried first, so a fall-back time that occurs twice
 // resolves to its first occurrence and a spring-forward gap time moves forward
@@ -98,10 +102,9 @@ function zonedTimeToUtc(
   day: number,
   hour: number,
   minute: number,
-  second: number,
   timeZone: string
 ): number {
-  const wall = Date.UTC(year, month - 1, day, hour, minute, second);
+  const wall = Date.UTC(year, month - 1, day, hour, minute);
   const before = offsetAt(wall - DAY_MS, timeZone);
   const after = offsetAt(wall + DAY_MS, timeZone);
   if (before === after) return wall - before;
@@ -127,5 +130,5 @@ export function parseDateTimeLocalInZone(value: string, timeZone: string): Date 
   if (!m) return null;
   const [year, month, day, hour, minute] = m.slice(1).map(Number);
   if (!realDate(year, month, day) || hour > 23 || minute > 59) return null;
-  return new Date(zonedTimeToUtc(year, month, day, hour, minute, 0, timeZone));
+  return new Date(zonedTimeToUtc(year, month, day, hour, minute, timeZone));
 }

@@ -2,16 +2,16 @@ import { eq } from 'drizzle-orm';
 import { db } from './db';
 import { offer } from './db/schema';
 import { deliver, Pacer, scheduledLedger, sendBudget, type LegOutcome } from './delivery';
-import { isEmailConfigured, type EmailMessage } from './email/resend';
-import type { ScheduledKind } from './ledger';
+import type { EmailMessage } from './email/resend';
+import type { Channel, ScheduledKind } from './ledger';
 import { compose } from './messages';
 import { GAP_MS, Pass, UNIT, type StageLimit } from './pass';
 import { emptyRewards, runReferralRewards, type RewardSummary } from './referral-rewards';
 import { canEmail, canSms, offerBlocksSend, sendsEmail, sendsSms } from './sending';
 import { toE164 } from './sms/phone';
-import { isSmsConfigured, type SmsMessage } from './sms/twilio';
+import type { SmsMessage } from './sms/twilio';
 import {
-  AGE_OUT_BAND_MS,
+  AGE_OUT_BAND_HOURS,
   countAgedOut,
   dueFor,
   SEQUENCE_PAGE,
@@ -31,14 +31,14 @@ import {
  * is written out in `api/cron/messages/+server.ts`; raise this without
  * redoing it there and the ceiling stops meaning anything.
  */
-export const SEQUENCE_DEADLINE_MS = 60_000;
+const SEQUENCE_DEADLINE_MS = 60_000;
 
 /**
  * What one run may spend (`UNIT`). Sized to bite just before the clock: 168
  * units is 56 both-channel guests, 56 paced pairs of legs in
  * `SEQUENCE_DEADLINE_MS`.
  */
-export const SEQUENCE_BUDGET = 168;
+const SEQUENCE_BUDGET = 168;
 
 /**
  * The order the run works in, and what each part must leave the ones behind
@@ -119,7 +119,7 @@ async function stillEligible(offerId: string, kind: ScheduledKind) {
 function tally(
   summary: RunSummary,
   pass: Pass,
-  channel: 'email' | 'sms',
+  channel: Channel,
   restaurantId: string,
   outcome: LegOutcome
 ) {
@@ -179,7 +179,7 @@ async function attempt(summary: RunSummary, run: () => Promise<number>): Promise
 }
 
 /** Where one leg is ledgered: under the stage's own campaign for the row. */
-function ledgerFor(kind: ScheduledKind, row: StageRow, channel: 'email' | 'sms') {
+function ledgerFor(kind: ScheduledKind, row: StageRow, channel: Channel) {
   return scheduledLedger({
     channel,
     kind,
@@ -223,7 +223,7 @@ export async function runSequence(
       stage.summary.throttled = true;
       return 0;
     }
-    if (!isEmailConfigured()) return 0;
+    if (!pass.mails()) return 0;
     const outcome = await deliver({
       channel: 'email',
       to: row.customer.email,
@@ -242,11 +242,9 @@ export async function runSequence(
       stage.summary.throttled = true;
       return 0;
     }
-    if (pass.smsExhausted.has(row.restaurant.id)) return 0;
-    if (!canSms(row.restaurant, row.customer)) return 0;
     // Before the budget, so an environment with no Twilio secrets cannot spend
     // a restaurant's daily texts proving it cannot text.
-    if (!isSmsConfigured()) return 0;
+    if (!pass.texts(row.restaurant.id) || !canSms(row.restaurant, row.customer)) return 0;
     const outcome = await deliver({
       channel: 'sms',
       phone: row.customer.phone,
@@ -376,9 +374,8 @@ export async function runSequence(
     }
     // `warn`, not `error`: nothing failed; the design is too small for the load.
     if (summary.agedOut) {
-      const hours = Math.round(AGE_OUT_BAND_MS / 3_600_000);
       console.warn(
-        `sequence: ${summary.agedOut} ${kind}(s) left the window unsent in the last ${hours}h`
+        `sequence: ${summary.agedOut} ${kind}(s) left the window unsent in the last ${AGE_OUT_BAND_HOURS}h`
       );
     }
   }

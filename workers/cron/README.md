@@ -3,11 +3,11 @@
 A scheduled Worker that POSTs JSON to the app with a bearer `CRON_SECRET`. Production deploys
 it alongside the app; previews have no schedules.
 
-| Schedule     | Target variable      | Endpoint / work                                                                    |
-| ------------ | -------------------- | ---------------------------------------------------------------------------------- |
-| `7 * * * *`  | `CRON_TARGET_URL`    | `/api/cron/messages`: reminders, review requests, demo purge, review-count refresh |
-| `37 * * * *` | `CRON_BIRTHDAYS_URL` | `/api/cron/birthdays`: birthday offers from 9am local time                         |
-| `* * * * *`  | `CRON_BROADCAST_URL` | `/api/cron/broadcasts`: drain one-time campaigns                                   |
+| Schedule     | Target variable      | Endpoint / work                                                                                                  |
+| ------------ | -------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `7 * * * *`  | `CRON_TARGET_URL`    | `/api/cron/messages`: reminders, review requests, referral invites and rewards, demo purge, review-count refresh |
+| `37 * * * *` | `CRON_BIRTHDAYS_URL` | `/api/cron/birthdays`: birthday offers from 9am local time                                                       |
+| `* * * * *`  | `CRON_BROADCAST_URL` | `/api/cron/broadcasts`: drain one-time campaigns                                                                 |
 
 Expressions are matched literally in `src/index.ts`; change that file and `wrangler.jsonc`
 together. Keep triggers in this Worker's config only. Target URLs are config variables;

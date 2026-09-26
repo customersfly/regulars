@@ -499,7 +499,7 @@ describe('which campaigns get follow-ups at all', () => {
   }
 
   it('sends no reminder for a broadcast-issued offer', async () => {
-    // Inside the reminder window and still never selected (STAGE_CAMPAIGN_TYPES).
+    // Inside the reminder window and still never selected (the reminder's `follows`).
     const { off } = await broadcastOffer({
       issuedAt: new Date(NOW.getTime() - 4.5 * DAYS)
     });

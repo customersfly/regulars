@@ -76,6 +76,25 @@ function alertRecipients(origin: string): string[] | null {
   return recipients.length > 0 ? recipients : null;
 }
 
+/** Mails an outage or its end. Logs a failed send rather than throwing. */
+async function mailJobHealth(
+  kind: 'down' | 'recovered',
+  job: JobName,
+  lastSuccessAt: Date,
+  recipients: string[]
+): Promise<void> {
+  const { label, consequence } = JOBS[job];
+  const ageSeconds = Math.max(0, Math.round((Date.now() - lastSuccessAt.getTime()) / 1000));
+  const sent = await sendEmail(
+    recipients,
+    jobHealthEmail({ kind, label, lastSuccessAt, ageSeconds, consequence })
+  );
+  if (!sent.ok) {
+    const what = kind === 'down' ? 'outage' : 'recovery';
+    console.error(`job-health: ${what} mail for ${job} failed: ${sent.error}`);
+  }
+}
+
 /**
  * Who watches whom: a ring, so every job is watched by exactly one other and
  * none by itself. `Record<JobName, JobName>` means a fourth job cannot be added
@@ -111,18 +130,7 @@ export async function recordJobSuccess(job: JobName, origin: string): Promise<vo
     const recipients = alertRecipients(origin);
     if (!recipients) return;
 
-    const since = new Date(recoveredFrom);
-    const sent = await sendEmail(
-      recipients,
-      jobHealthEmail({
-        kind: 'recovered',
-        label: JOBS[job].label,
-        lastSuccessAt: since,
-        ageSeconds: Math.max(0, Math.round((Date.now() - since.getTime()) / 1000)),
-        consequence: JOBS[job].consequence
-      })
-    );
-    if (!sent.ok) console.error(`job-health: recovery mail for ${job} failed: ${sent.error}`);
+    await mailJobHealth('recovered', job, new Date(recoveredFrom), recipients);
   } catch (e) {
     // Never throws: losing a heartbeat must not turn a successful run into a 500.
     console.error(`job-health: recording ${job} failed`, e);
@@ -141,7 +149,7 @@ export async function checkJobHealth(job: JobName, origin: string): Promise<void
     const recipients = alertRecipients(origin);
     if (!recipients) return;
 
-    const { staleAfterSeconds, cooldownSeconds, label, consequence } = JOBS[job];
+    const { staleAfterSeconds, cooldownSeconds } = JOBS[job];
     const claimed = await db.execute<{ last_success_at: string }>(sql`
       UPDATE job_run SET "alerted_at" = now()
       WHERE "job" = ${job}
@@ -153,18 +161,7 @@ export async function checkJobHealth(job: JobName, origin: string): Promise<void
     const row = claimed.rows[0];
     if (!row) return; // fresh, missing, or already alerted inside the cooldown
 
-    const lastSuccessAt = new Date(row.last_success_at);
-    const sent = await sendEmail(
-      recipients,
-      jobHealthEmail({
-        kind: 'down',
-        label,
-        lastSuccessAt,
-        ageSeconds: Math.max(0, Math.round((Date.now() - lastSuccessAt.getTime()) / 1000)),
-        consequence
-      })
-    );
-    if (!sent.ok) console.error(`job-health: outage mail for ${job} failed: ${sent.error}`);
+    await mailJobHealth('down', job, new Date(row.last_success_at), recipients);
   } catch (e) {
     console.error(`job-health: checking ${job} failed`, e);
   }

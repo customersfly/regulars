@@ -7,6 +7,7 @@
 import { COMPANY_ADDRESS, SITE_NAME, SITE_URL } from '$lib/constants';
 import { DEFAULT_GUEST_ACCENT, parseGuestAccent, type GuestAccentKey } from '$lib/guest-accent';
 import { monogramLetter } from '$lib/monogram';
+import type { EmailMessage } from '../resend';
 
 /**
  * Hex transcriptions of the app's oklch tokens in src/routes/layout.css, copied
@@ -27,8 +28,6 @@ export const PALETTE = {
   amber: '#ffc921',
   /** --primary-ink: amber dark enough to read as text or a border */
   amberInk: '#985700',
-  /** --accent: a warm tint. The ticket and code blocks are filled in `INK` now. */
-  amberTint: '#f5ecd8',
   /** --primary-foreground: text on the lamp */
   onAmber: '#241e1a'
 } as const;
@@ -66,10 +65,10 @@ export const INK: Record<GuestAccentKey, EmailInk> = {
  * CustomersFly's own mail knows no restaurant, so it prints in charcoal: the
  * masthead rule and the code block. Its one button is the lamp instead.
  */
-export const PLATFORM_INK: EmailInk = { fill: PALETTE.ink, onFill: CREAM };
+const PLATFORM_INK: EmailInk = { fill: PALETTE.ink, onFill: CREAM };
 
 /** The lamp, for the single button on CustomersFly's own mail. */
-export const LAMP: EmailInk = { fill: PALETTE.amber, onFill: PALETTE.onAmber };
+const LAMP: EmailInk = { fill: PALETTE.amber, onFill: PALETTE.onAmber };
 
 /** The ink to print a guest email in: the restaurant's stored accent, else the house amber. */
 export function emailInk(accent?: string | null): EmailInk {
@@ -77,9 +76,10 @@ export function emailInk(accent?: string | null): EmailInk {
 }
 
 // Rubik is the app's face; mail clients that block webfonts get the system sans.
-export const FONT_SANS = "'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-export const FONT_DISPLAY = FONT_SANS;
-export const FONT_MONO = 'ui-monospace,Menlo,Consolas,monospace';
+// The display face is the same family at its heaviest weight.
+const FONT_SANS = "'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+const FONT_DISPLAY = FONT_SANS;
+const FONT_MONO = 'ui-monospace,Menlo,Consolas,monospace';
 
 export function escapeHtml(value: string): string {
   return value
@@ -186,6 +186,11 @@ ${caption}<div style="font-family:${FONT_SANS};font-size:15px;line-height:1.65;c
 </td></tr></table>`;
 }
 
+/** A `mailto:` or `tel:` link for a detail row: the address or number, reachable from the inbox. */
+export function contactLink(scheme: 'mailto' | 'tel', value: string): string {
+  return `<a href="${scheme}:${escapeHtml(value)}" style="color:${PALETTE.ink};">${escapeHtml(value)}</a>`;
+}
+
 /**
  * A label/value table for the internal alerts. Labels are plain text; values
  * are markup the caller has already escaped (some carry `mailto:`/`tel:` links).
@@ -227,7 +232,7 @@ function masthead(
 <table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:12px auto 0;"><tr><td width="48" height="4" bgcolor="${ink.fill}" style="width:48px;height:4px;border-radius:2px;background:${ink.fill};font-size:0;line-height:0;">&nbsp;</td></tr></table>`;
 }
 
-export function emailShell(opts: {
+function emailShell(opts: {
   brandName: string;
   preheader: string;
   contentHtml: string;
@@ -304,16 +309,60 @@ ${poweredBy}
 </html>`;
 }
 
-/** Plain-text footer mirroring emailShell's, appended to each email's text body. */
-export function textFooter(
-  brandName: string,
-  unsubscribeUrl?: string,
-  postalAddress?: string
-): string {
+/** Plain-text footer mirroring emailShell's, appended to each guest email's text body. */
+function textFooter(brandName: string, unsubscribeUrl?: string, postalAddress?: string): string {
   const lines = [
-    `Sent by CustomersFly on behalf of ${brandName}`,
+    `Sent by ${SITE_NAME} on behalf of ${brandName}`,
     postalAddress || COMPANY_ADDRESS
   ];
   if (unsubscribeUrl) lines.push(`Unsubscribe: ${unsubscribeUrl}`);
   return `\n\n---\n${lines.join('\n')}`;
+}
+
+/** What every guest email says about who sends it and to whom (`compose`'s letterhead). */
+export interface GuestLetterhead {
+  restaurantName: string;
+  /** The guest's name as they typed it; greetings take the first word. */
+  name: string;
+  unsubscribeUrl: string;
+  /** Reply-To, so a guest who replies reaches the restaurant rather than the send-only sender. */
+  contactEmail?: string;
+  /** The restaurant's postal address for the compliance footer. */
+  postalAddress?: string;
+  /** Absolute URL of the restaurant's logo, if it has one. */
+  logoUrl?: string;
+  /** The restaurant's ink, a `$lib/guest-accent` key. Absent, the house amber. */
+  accent?: string | null;
+}
+
+/** The shell for CustomersFly's own mail: the wordmark alone, our address, no unsubscribe link. */
+export function platformShell(opts: { preheader: string; contentHtml: string }): string {
+  return emailShell({ brandName: SITE_NAME, platform: true, ...opts });
+}
+
+/**
+ * A guest email from its parts: the body in the restaurant's shell, the text
+ * with its footer, and the headers that reply to the restaurant and unsubscribe.
+ * `unsubscribeUrl` is optional for the resubscribe confirmation alone.
+ */
+export function guestEmail(
+  from: Omit<GuestLetterhead, 'name' | 'unsubscribeUrl'> & { unsubscribeUrl?: string },
+  parts: { subject: string; preheader: string; contentHtml: string; text: string }
+): EmailMessage {
+  return {
+    subject: parts.subject,
+    html: emailShell({
+      brandName: from.restaurantName,
+      logoUrl: from.logoUrl,
+      ink: emailInk(from.accent),
+      unsubscribeUrl: from.unsubscribeUrl,
+      postalAddress: from.postalAddress,
+      preheader: parts.preheader,
+      contentHtml: parts.contentHtml
+    }),
+    text: `${parts.text}${textFooter(from.restaurantName, from.unsubscribeUrl, from.postalAddress)}`,
+    listUnsubscribeUrl: from.unsubscribeUrl,
+    fromName: from.restaurantName,
+    replyTo: from.contactEmail
+  };
 }

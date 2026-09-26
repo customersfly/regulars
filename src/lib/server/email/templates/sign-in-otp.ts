@@ -1,5 +1,5 @@
 import type { EmailMessage } from '../resend';
-import { codeBlock, emailShell, heading, note, paragraph } from './layout';
+import { codeBlock, platformShell, heading, note, paragraph } from './layout';
 
 export interface SignInOtpData {
   otp: string;
@@ -11,9 +11,7 @@ export interface SignInOtpData {
 // asked for it on the login page.
 export function signInOtpEmail(data: SignInOtpData): EmailMessage {
   const subject = 'Your CustomersFly sign-in code';
-  const html = emailShell({
-    brandName: 'CustomersFly',
-    platform: true,
+  const html = platformShell({
     preheader: `${data.otp} · expires in ${data.expiresMinutes} minutes`,
     contentHtml: `
 ${heading('Your sign-in code')}

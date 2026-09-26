@@ -1,5 +1,6 @@
-import { brandLead, gsm7, segments, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
+import { brandLead, gsm7, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
 import type { SmsMessage } from '../twilio';
+import { textMessage } from './text-message';
 
 export interface ReviewRequestSmsData {
   restaurantName: string;
@@ -27,8 +28,5 @@ export function reviewRequestSms(data: ReviewRequestSmsData): SmsMessage {
   const ask = ASKS.find((a) => septets(a) <= room) ?? ASKS[ASKS.length - 1];
   const body = `${lead} ${ask} ${tail}`;
 
-  if (segments(body) > 1) {
-    console.warn(`sms: review request is ${segments(body)} segments (${septets(body)} septets)`);
-  }
-  return { body };
+  return textMessage('review request', body);
 }

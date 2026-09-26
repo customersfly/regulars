@@ -4,12 +4,12 @@ import {
   gsm7,
   MIN_DESCRIPTION,
   offerTail,
-  segments,
   septets,
   SMS_LIMIT,
   STOP_NOTICE
 } from '$lib/sms';
 import type { SmsMessage } from '../twilio';
+import { textMessage } from './text-message';
 
 export interface ReminderSmsData {
   restaurantName: string;
@@ -41,8 +41,5 @@ export function reminderSms(data: ReminderSmsData): SmsMessage {
     room - 1 >= MIN_DESCRIPTION ? clamp(gsm7(data.offerDescription), room - 1) : '';
 
   const body = [lead, withNudge, description, tail].filter(Boolean).join(' ');
-  if (segments(body) > 1) {
-    console.warn(`sms: reminder is ${segments(body)} segments (${septets(body)} septets)`);
-  }
-  return { body };
+  return textMessage('reminder', body);
 }

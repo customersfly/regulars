@@ -1,7 +1,7 @@
 import { SITE_URL } from '$lib/constants';
 import type { EmailMessage } from '../resend';
 import { formatAge, formatDuration, formatTimestamp } from '../../time';
-import { button, detailRows, emailShell, escapeHtml, heading, paragraph } from './layout';
+import { button, detailRows, platformShell, escapeHtml, heading, paragraph } from './layout';
 
 export interface JobHealthData {
   kind: 'down' | 'recovered';
@@ -34,9 +34,7 @@ export function jobHealthEmail(data: JobHealthData): EmailMessage {
     [down ? 'Silent for' : 'Was silent for', escapeHtml(duration)]
   ];
 
-  const html = emailShell({
-    brandName: 'CustomersFly',
-    platform: true,
+  const html = platformShell({
     preheader: down ? `Last success ${formatAge(data.ageSeconds)}` : `Recovered after ${duration}`,
     contentHtml: `
 ${heading(down ? 'A scheduled job has stopped' : 'A scheduled job recovered')}

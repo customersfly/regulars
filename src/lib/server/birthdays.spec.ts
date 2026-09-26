@@ -144,6 +144,23 @@ describe('who gets a birthday offer', () => {
     expect(run.status).toBe('done');
   });
 
+  it('sends the first active offer of the set, as the owner’s page lists it', async () => {
+    const db = await testDb();
+    const rest = await makeRestaurant({ timezone: 'America/New_York' });
+    await makeAutomation(rest.id, 'birthday', {}, [
+      { description: 'Retired treat', retiredAt: new Date() },
+      { description: 'First active treat' },
+      { description: 'Later treat' }
+    ]);
+    const guest = await guestBornToday(rest.id);
+
+    await runBirthdays(ORIGIN, NOW);
+
+    const [issued] = await db.select().from(offer).where(eq(offer.customerId, guest.id));
+    const gifts = await db.select().from(offerItem).where(eq(offerItem.offerId, issued.id));
+    expect(gifts.map((g) => g.description)).toEqual(['First active treat']);
+  });
+
   it('finishes a day a dead tick left half-done', async () => {
     // A run left `running` under today's key must be resumed, not treated as "today is taken".
     const db = await testDb();

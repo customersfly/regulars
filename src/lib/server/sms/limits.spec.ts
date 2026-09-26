@@ -79,35 +79,23 @@ describe('consumeSignupSmsBudget', () => {
   beforeEach(resetDb);
 
   it('allows a signup text when nothing is exhausted', async () => {
-    expect(await consumeSignupSmsBudget('+15551234567', '203.0.113.9', 'rest-1')).toEqual({
-      ok: true
-    });
+    expect(await consumeSignupSmsBudget('+15551234567', '203.0.113.9', 'rest-1')).toBe(true);
   });
 
   it('refuses one number that keeps resubmitting, without touching anyone else', async () => {
     await exhaust('sms:phone:+15551234567', () =>
       consumeSignupSmsBudget('+15551234567', '203.0.113.9', 'rest-1')
     );
-    expect(await consumeSignupSmsBudget('+15551234567', '203.0.113.9', 'rest-1')).toEqual({
-      ok: false,
-      reason: 'abuse'
-    });
-    expect(await consumeSignupSmsBudget('+15559876543', '203.0.113.9', 'rest-1')).toEqual({
-      ok: true
-    });
+    expect(await consumeSignupSmsBudget('+15551234567', '203.0.113.9', 'rest-1')).toBe('abuse');
+    expect(await consumeSignupSmsBudget('+15559876543', '203.0.113.9', 'rest-1')).toBe(true);
   });
 
   it('refuses one browser working through a list of numbers', async () => {
     await exhaust('sms:ip:203.0.113.9', () =>
       consumeSignupSmsBudget('+15551234567', '203.0.113.9', 'rest-1')
     );
-    expect(await consumeSignupSmsBudget('+15559876543', '203.0.113.9', 'rest-1')).toEqual({
-      ok: false,
-      reason: 'abuse'
-    });
-    expect(await consumeSignupSmsBudget('+15559876543', '198.51.100.4', 'rest-1')).toEqual({
-      ok: true
-    });
+    expect(await consumeSignupSmsBudget('+15559876543', '203.0.113.9', 'rest-1')).toBe('abuse');
+    expect(await consumeSignupSmsBudget('+15559876543', '198.51.100.4', 'rest-1')).toBe(true);
   });
 
   it('does not charge the daily budget for a request the phone cap already refused', async () => {
@@ -118,10 +106,7 @@ describe('consumeSignupSmsBudget', () => {
     const db = await testDb();
     await db.execute(sql`delete from rate_limit where key in ('sms:rest:rest-1', 'sms:global')`);
 
-    expect(await consumeSignupSmsBudget('+15551234567', '203.0.113.9', 'rest-1')).toEqual({
-      ok: false,
-      reason: 'abuse'
-    });
+    expect(await consumeSignupSmsBudget('+15551234567', '203.0.113.9', 'rest-1')).toBe('abuse');
 
     const after = await db.execute<{ key: string }>(
       sql`select key from rate_limit where key in ('sms:rest:rest-1', 'sms:global')`
@@ -130,12 +115,9 @@ describe('consumeSignupSmsBudget', () => {
   });
 
   it('shares the daily ceilings with the scheduled sends, and names the refusal', async () => {
-    // 'budget', not 'abuse': the caller ledgers this one, since the guest was
+    // 'exhausted', not 'abuse': the caller ledgers this one, since the guest was
     // real and the welcome text is never retried on its own.
     await exhaust('sms:rest:rest-1', () => consumeSendSmsBudget('rest-1'));
-    expect(await consumeSignupSmsBudget('+15551234567', '203.0.113.9', 'rest-1')).toEqual({
-      ok: false,
-      reason: 'budget'
-    });
+    expect(await consumeSignupSmsBudget('+15551234567', '203.0.113.9', 'rest-1')).toBe('exhausted');
   });
 });

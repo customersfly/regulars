@@ -1,24 +1,11 @@
-import {
-  and,
-  count,
-  desc,
-  eq,
-  exists,
-  inArray,
-  isNotNull,
-  isNull,
-  lt,
-  ne,
-  notExists,
-  or,
-  sql
-} from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
+import { and, count, desc, eq, exists, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import type { PgSelect } from 'drizzle-orm/pg-core';
 import { RESENDABLE_CAMPAIGN, RESENDABLE_RUN, broadcastStopped } from './broadcasts';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offer, restaurant } from './db/schema';
 import { deliver, sendBudget, SKIP_TEXT, UNSENT_TEXT, type Ledger } from './delivery';
 import { isEmailConfigured } from './email/resend';
+import type { Channel, MessageKind } from './ledger';
 import { giftsToShow, offerItemsJson, parseItems, type OfferItemSnapshot } from './offer-items';
 import { paged, type PageRequest, type Paged } from './paging';
 import { compose, messageTypeOf, type Message } from './messages';
@@ -26,7 +13,15 @@ import { firstActiveOfferText } from './automations';
 import { consumeRateLimit } from './rate-limit';
 import { rewardFriendName } from './referral-rewards';
 import { REFERRAL_DEFAULTS } from './referrals';
-import { canEmail, canRequestReview, canSms, isPaused, offerBlocksSend } from './sending';
+import {
+  canRequestReview,
+  emailEligible,
+  emailEligibleRow,
+  isPaused,
+  offerBlocksSend,
+  smsEligible,
+  smsEligibleRow
+} from './sending';
 import { toE164 } from './sms/phone';
 import { isSmsConfigured } from './sms/twilio';
 
@@ -63,9 +58,6 @@ export type RetryResult = { ok: true } | { ok: false; reason: RetryFailure };
 const EMAIL_RETRIES_PER_DAY = 100;
 const SMS_RETRIES_PER_DAY = 50;
 
-export type Channel = 'email' | 'sms';
-export type MessageKind = 'initial' | 'reminder' | 'review-request' | 'referral-invite';
-
 /**
  * The reward an invite promises: the first active offer of the campaign the row
  * is ledgered under, which for an invite is the referral campaign. Nothing but
@@ -90,34 +82,75 @@ export interface FailedSendRow {
 }
 
 /**
- * Whether a sibling row already delivered this send, or outranks this one for
- * the right to retry it (among `failed` siblings, the lowest id wins).
- *
- * Literal `"message"."..."` qualifiers on purpose: inside a raw `sql` subquery
- * Drizzle renders an interpolated column unqualified, which would resolve
- * against `sib` and make this always false.
+ * Whether another row for this send (same offer, stage and channel) matches
+ * `which`. Literal `"message"."..."` qualifiers on purpose: inside a raw `sql`
+ * subquery Drizzle renders an interpolated column unqualified, which would
+ * resolve against `sib` and make this always false. In the claim UPDATE,
+ * `"message"` is the row being taken.
  */
-const supersededSql = sql<boolean>`exists (
+const sibling = (which: SQL) => sql<boolean>`exists (
   select 1 from "message" sib
   where sib."offer_id" = "message"."offer_id"
     and sib."kind" = "message"."kind"
     and sib."channel" = "message"."channel"
     and sib."id" <> "message"."id"
-    and (
-      sib."status" = 'sent'
-      or (sib."status" = 'failed' and sib."id" < "message"."id")
-    )
+    and (${which})
 )`;
 
+/**
+ * Whether a sibling row already delivered this send, or outranks this one for
+ * the right to retry it (among `failed` siblings, the lowest id wins).
+ */
+const supersededSql = sibling(
+  sql`sib."status" = 'sent' or (sib."status" = 'failed' and sib."id" < "message"."id")`
+);
+
 /** The delivered half of `supersededSql`, for the wording alone. */
-const siblingSentSql = sql<boolean>`exists (
-  select 1 from "message" sib
-  where sib."offer_id" = "message"."offer_id"
-    and sib."kind" = "message"."kind"
-    and sib."channel" = "message"."channel"
-    and sib."id" <> "message"."id"
-    and sib."status" = 'sent'
-)`;
+const siblingSentSql = sibling(sql`sib."status" = 'sent'`);
+
+/**
+ * The columns `blockingReason` reads. The list and the retry both select them,
+ * so the button and the send ask the same question of the same row.
+ */
+const blockingColumns = {
+  id: message.id,
+  channel: message.channel,
+  kind: message.kind,
+  runId: message.runId,
+  superseded: supersededSql,
+  siblingSent: siblingSentSql,
+  customerId: customer.id,
+  name: customer.name,
+  email: customer.email,
+  phone: customer.phone,
+  emailOptedOutAt: customer.emailOptedOutAt,
+  smsConsentAt: customer.smsConsentAt,
+  smsOptedOutAt: customer.smsOptedOutAt,
+  campaignType: campaign.type,
+  campaignTemplateId: campaign.templateId,
+  campaignStatus: campaign.status,
+  runStatus: campaignRun.status,
+  offerId: offer.id,
+  offerClickedAt: offer.clickedAt,
+  offerRedeemedAt: offer.redeemedAt,
+  pausedAt: restaurant.pausedAt,
+  googleReviewUrl: restaurant.googleReviewUrl,
+  rewardText: rewardTextSql
+};
+
+/** The joins `blockingColumns` needs, on a select from `message`. */
+function withRetryJoins<T extends PgSelect>(query: T) {
+  return (
+    query
+      .innerJoin(customer, eq(message.customerId, customer.id))
+      .innerJoin(campaign, eq(message.campaignId, campaign.id))
+      .innerJoin(restaurant, eq(message.restaurantId, restaurant.id))
+      .leftJoin(offer, eq(message.offerId, offer.id))
+      // Left: welcome, reminder and review sends carry no run. A run does not
+      // mean "broadcast" either; the birthday job carries one too.
+      .leftJoin(campaignRun, eq(message.runId, campaignRun.id))
+  );
+}
 
 /** One restaurant's failed sends, newest first. `skipped` rows are deliberate non-sends and stay out. */
 export async function listFailedSends(
@@ -127,46 +160,20 @@ export async function listFailedSends(
   const where = and(eq(message.restaurantId, restaurantId), eq(message.status, 'failed'));
 
   const [rows, [totals]] = await Promise.all([
-    db
-      .select({
-        id: message.id,
-        channel: message.channel,
-        kind: message.kind,
-        recipient: message.recipient,
-        error: message.error,
-        attempts: message.attempts,
-        createdAt: message.createdAt,
-        sentAt: message.sentAt,
-        runId: message.runId,
-        superseded: supersededSql,
-        siblingSent: siblingSentSql,
-        customerId: customer.id,
-        name: customer.name,
-        email: customer.email,
-        phone: customer.phone,
-        emailOptedOutAt: customer.emailOptedOutAt,
-        smsConsentAt: customer.smsConsentAt,
-        smsOptedOutAt: customer.smsOptedOutAt,
-        campaignName: campaign.name,
-        campaignType: campaign.type,
-        campaignTemplateId: campaign.templateId,
-        campaignStatus: campaign.status,
-        runStatus: campaignRun.status,
-        offerId: offer.id,
-        offerClickedAt: offer.clickedAt,
-        offerRedeemedAt: offer.redeemedAt,
-        pausedAt: restaurant.pausedAt,
-        googleReviewUrl: restaurant.googleReviewUrl,
-        rewardText: rewardTextSql
-      })
-      .from(message)
-      .innerJoin(customer, eq(message.customerId, customer.id))
-      .innerJoin(campaign, eq(message.campaignId, campaign.id))
-      .innerJoin(restaurant, eq(message.restaurantId, restaurant.id))
-      .leftJoin(offer, eq(message.offerId, offer.id))
-      // Left: welcome, reminder and review sends carry no run. A run does not
-      // mean "broadcast" either; the birthday job carries one too.
-      .leftJoin(campaignRun, eq(message.runId, campaignRun.id))
+    withRetryJoins(
+      db
+        .select({
+          ...blockingColumns,
+          recipient: message.recipient,
+          error: message.error,
+          attempts: message.attempts,
+          createdAt: message.createdAt,
+          sentAt: message.sentAt,
+          campaignName: campaign.name
+        })
+        .from(message)
+        .$dynamic()
+    )
       .where(where)
       .orderBy(desc(message.createdAt))
       .limit(req.perPage)
@@ -258,14 +265,13 @@ function needsOffer(row: Joined): boolean {
 function blockingReason(row: Joined): RetryFailure | null {
   if (broadcastStopped(row.campaignStatus, row.runStatus)) return 'cancelled';
 
-  const rest = { pausedAt: row.pausedAt };
-  if (isPaused(rest)) return 'paused';
+  if (isPaused(row)) return 'paused';
 
   if (row.channel === 'email') {
-    if (!canEmail(rest, { emailOptedOutAt: row.emailOptedOutAt })) return 'opted-out';
+    if (!emailEligibleRow(row)) return 'opted-out';
     if (!isEmailConfigured()) return 'not-configured';
   } else {
-    if (!canSms(rest, row)) return 'opted-out';
+    if (!smsEligibleRow(row)) return 'opted-out';
     if (!isSmsConfigured()) return 'not-configured';
     // Checked before the send so an untextable number does not burn SMS budget.
     if (!toE164(row.phone)) return 'bad-number';
@@ -284,11 +290,7 @@ function blockingReason(row: Joined): RetryFailure | null {
     if (blocked) return blocked;
   }
 
-  if (row.kind === 'review-request') {
-    if (!canRequestReview({ pausedAt: row.pausedAt, googleReviewUrl: row.googleReviewUrl })) {
-      return 'no-review-url';
-    }
-  }
+  if (row.kind === 'review-request' && !canRequestReview(row)) return 'no-review-url';
   // An invite with nothing to promise. The programme being off is `cancelled`,
   // above: the invite is ledgered under the referral campaign.
   if (row.kind === 'referral-invite' && !row.rewardText) return 'offer-missing';
@@ -304,66 +306,40 @@ export async function retryMessage(
   messageId: string,
   origin: string
 ): Promise<RetryResult> {
-  const [row] = await db
-    .select({
-      id: message.id,
-      status: message.status,
-      attempts: message.attempts,
-      channel: message.channel,
-      kind: message.kind,
-      runId: message.runId,
-      offerId: message.offerId,
-      campaignId: message.campaignId,
-      superseded: supersededSql,
-      siblingSent: siblingSentSql,
-      customerId: customer.id,
-      name: customer.name,
-      email: customer.email,
-      phone: customer.phone,
-      unsubscribeToken: customer.unsubscribeToken,
-      referralCode: customer.referralCode,
-      emailOptedOutAt: customer.emailOptedOutAt,
-      smsConsentAt: customer.smsConsentAt,
-      smsOptedOutAt: customer.smsOptedOutAt,
-      rewardText: rewardTextSql,
-      rewardCap: campaign.rewardCap,
-      friendName: rewardFriendName(),
-      campaignType: campaign.type,
-      campaignSubject: campaign.subject,
-      campaignBody: campaign.body,
-      campaignSmsBody: campaign.smsBody,
-      campaignTemplateId: campaign.templateId,
-      campaignStatus: campaign.status,
-      runStatus: campaignRun.status,
-      offerItems: offerItemsJson(),
-      offerChosenItemId: offer.chosenItemId,
-      offerToken: offer.token,
-      offerClickedAt: offer.clickedAt,
-      offerRedeemedAt: offer.redeemedAt,
-      restaurantName: restaurant.name,
-      slug: restaurant.slug,
-      timezone: restaurant.timezone,
-      contactEmail: restaurant.contactEmail,
-      googleReviewUrl: restaurant.googleReviewUrl,
-      address: restaurant.address,
-      logoKey: restaurant.logoKey,
-      accent: restaurant.accent,
-      redemption: restaurant.redemption,
-      pausedAt: restaurant.pausedAt,
-      isDemo: restaurant.isDemo
-    })
-    .from(message)
-    .innerJoin(customer, eq(message.customerId, customer.id))
-    .innerJoin(campaign, eq(message.campaignId, campaign.id))
-    .innerJoin(restaurant, eq(message.restaurantId, restaurant.id))
-    .leftJoin(offer, eq(message.offerId, offer.id))
-    .leftJoin(campaignRun, eq(message.runId, campaignRun.id))
+  const [row] = await withRetryJoins(
+    db
+      .select({
+        ...blockingColumns,
+        status: message.status,
+        attempts: message.attempts,
+        campaignId: message.campaignId,
+        unsubscribeToken: customer.unsubscribeToken,
+        referralCode: customer.referralCode,
+        rewardCap: campaign.rewardCap,
+        friendName: rewardFriendName(),
+        campaignSubject: campaign.subject,
+        campaignBody: campaign.body,
+        campaignSmsBody: campaign.smsBody,
+        offerItems: offerItemsJson(),
+        offerChosenItemId: offer.chosenItemId,
+        offerToken: offer.token,
+        restaurantName: restaurant.name,
+        slug: restaurant.slug,
+        contactEmail: restaurant.contactEmail,
+        address: restaurant.address,
+        logoKey: restaurant.logoKey,
+        accent: restaurant.accent,
+        redemption: restaurant.redemption,
+        isDemo: restaurant.isDemo
+      })
+      .from(message)
+      .$dynamic()
+  )
     // Scoped in the query, so a message id from another restaurant's page matches nothing.
     .where(and(eq(message.id, messageId), eq(message.restaurantId, restaurantId)))
     .limit(1);
 
-  if (!row) return { ok: false, reason: 'not-failed' };
-  if (row.status !== 'failed') return { ok: false, reason: 'not-failed' };
+  if (row?.status !== 'failed') return { ok: false, reason: 'not-failed' };
 
   const blocked = blockingReason(row);
   if (blocked) return { ok: false, reason: blocked };
@@ -495,38 +471,23 @@ function retryLedger(
 
 /**
  * Everything the claim UPDATE must be true of, evaluated by the database as it
- * takes the row. The sibling check is folded in because the compare-and-set
- * only serialises retries of the same row; two admins retrying two failed rows
- * for one offer would otherwise both send.
+ * takes the row. The sibling check (`supersededSql`, as the list asks it) is
+ * folded in because the compare-and-set only serialises retries of the same
+ * row; two admins retrying two failed rows for one offer would otherwise both send.
  */
 function claimGuards(
   row: Joined & { campaignId: string; customerId: string; attempts: number },
   restaurantId: string
 ) {
   const one = { one: sql<number>`1` };
-  const sib = alias(message, 'sib');
 
   return [
     eq(message.id, row.id),
     eq(message.restaurantId, restaurantId),
     eq(message.status, 'failed'),
     eq(message.attempts, row.attempts),
-
-    notExists(
-      db
-        .select(one)
-        .from(sib)
-        .where(
-          and(
-            // A null offer id matches nothing: an announcement has no siblings.
-            eq(sib.offerId, row.offerId ?? ''),
-            eq(sib.kind, row.kind),
-            eq(sib.channel, row.channel),
-            ne(sib.id, row.id),
-            or(eq(sib.status, 'sent'), and(eq(sib.status, 'failed'), lt(sib.id, row.id)))
-          )
-        )
-    ),
+    // An announcement's null offer id matches no sibling.
+    sql`not ${supersededSql}`,
 
     exists(
       db
@@ -559,9 +520,7 @@ function claimGuards(
         .where(
           and(
             eq(customer.id, row.customerId),
-            row.channel === 'sms'
-              ? and(isNotNull(customer.smsConsentAt), isNull(customer.smsOptedOutAt))
-              : isNull(customer.emailOptedOutAt)
+            row.channel === 'sms' ? smsEligible() : emailEligible()
           )
         )
     )

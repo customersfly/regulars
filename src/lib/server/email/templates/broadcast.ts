@@ -3,41 +3,31 @@ import { firstName } from '$lib/guest-name';
 import {
   button,
   emailInk,
-  emailShell,
   escapeHtml,
+  guestEmail,
   heading,
   offerTicket,
   paragraph,
-  textFooter
+  type GuestLetterhead
 } from './layout';
-import { offerCta, offerTextLines } from './welcome-offer';
+import { offerCta, offerTextLines } from './offer-copy';
 
 export interface BroadcastOffer {
   description: string;
   /** The literal code the guest uses at the ordering checkout, when there is one. */
   promoCode: string | null;
-  /** The tracked /go/{token} link — see `OfferEmailData`. */
+  /** The tracked /go/{token} link. */
   url: string;
-  /** `restaurant.redemption`, as the column's string — see `OfferEmailData`. */
+  /** `restaurant.redemption`, as the column's string. */
   redemption?: string;
 }
 
-export interface BroadcastEmailData {
-  restaurantName: string;
-  name: string;
+export interface BroadcastEmailData extends GuestLetterhead {
   subject: string;
   /** Composed by the restaurant as plain text: escaped and split into paragraphs, never interpolated as markup. */
   body: string;
-  unsubscribeUrl: string;
-  contactEmail?: string;
-  /** The restaurant's postal address for the compliance footer — see emailShell. */
-  postalAddress?: string;
-  /** Absolute URL of the restaurant's logo, if it has one — see emailShell. */
-  logoUrl?: string;
   /** Absent for an announcement, which carries no offer. */
   offer?: BroadcastOffer;
-  /** The restaurant's ink, a `$lib/guest-accent` key. Absent, the house amber. */
-  accent?: string | null;
 }
 
 /** Blank-line-separated plain text to escaped paragraphs. */
@@ -59,49 +49,31 @@ function paragraphs(body: string): string {
  * same message without them.
  */
 export function broadcastEmail(data: BroadcastEmailData): EmailMessage {
-  const cta = data.offer ? offerCta(data.offer.redemption, data.offer.promoCode, 'offer') : null;
+  const { offer } = data;
   const ink = emailInk(data.accent);
-  const offerHtml =
-    data.offer && cta
-      ? `
-${offerTicket({ description: data.offer.description, promoCode: data.offer.promoCode }, ink)}
+  let offerHtml = '';
+  let offerText = '';
+  if (offer) {
+    const cta = offerCta(offer.redemption, offer.promoCode, 'offer');
+    offerHtml = `
+${offerTicket({ description: offer.description, promoCode: offer.promoCode }, ink)}
 ${paragraph(cta.lead, { muted: true })}
-${button(data.offer.url, cta.button, ink)}`
-      : '';
+${button(offer.url, cta.button, ink)}`;
+    offerText = `
 
-  const html = emailShell({
-    brandName: data.restaurantName,
-    logoUrl: data.logoUrl,
-    ink,
-    unsubscribeUrl: data.unsubscribeUrl,
-    postalAddress: data.postalAddress,
+${offer.description}
+
+${offerTextLines({ promoCode: offer.promoCode, offerUrl: offer.url, redemption: offer.redemption }, 'offer')}`;
+  }
+
+  return guestEmail(data, {
+    subject: data.subject,
     preheader: data.subject,
     contentHtml: `
 ${heading(`Hi ${firstName(data.name)},`)}
-${paragraphs(data.body)}${offerHtml}`
+${paragraphs(data.body)}${offerHtml}`,
+    text: `Hi ${firstName(data.name)},
+
+${data.body.trim()}${offerText}`
   });
-
-  const offerText = data.offer
-    ? `
-
-${data.offer.description}
-
-${offerTextLines(
-  { promoCode: data.offer.promoCode, offerUrl: data.offer.url, redemption: data.offer.redemption },
-  'offer'
-)}`
-    : '';
-
-  const text = `Hi ${firstName(data.name)},
-
-${data.body.trim()}${offerText}${textFooter(data.restaurantName, data.unsubscribeUrl, data.postalAddress)}`;
-
-  return {
-    subject: data.subject,
-    html,
-    text,
-    listUnsubscribeUrl: data.unsubscribeUrl,
-    fromName: data.restaurantName,
-    replyTo: data.contactEmail
-  };
 }

@@ -108,13 +108,19 @@ export interface FanOutSpec<Offer extends PlannedOffer | null = PlannedOffer | n
   label: string;
 }
 
+/**
+ * The default spacing between send starts: a ceiling of 8/s, under Resend's 10
+ * requests/second per team. Insurance for the day the provider is fast.
+ */
+const GAP_MS = 125;
+
 export interface FanOutOptions {
   /** Most recipients to mail in this pass. */
   limit: number;
   /** Wall-clock stop, as an absolute `Date.now()` value. */
   deadline: number;
-  /** Minimum spacing between send *starts*. */
-  gapMs: number;
+  /** Minimum spacing between send *starts*; `GAP_MS` when omitted. */
+  gapMs?: number;
   /** How often to ask `stillRunning`. */
   stopCheckEvery?: number;
 }
@@ -146,6 +152,22 @@ export interface FanOutResult {
   finished: boolean;
 }
 
+/** A pass that did nothing, for a caller that stops before the engine runs. */
+export const emptyFanOut = (): FanOutResult => ({
+  due: 0,
+  attempted: 0,
+  sent: 0,
+  failed: 0,
+  sentSms: 0,
+  failedSms: 0,
+  smsBudgetExhausted: false,
+  smsRateLimited: false,
+  errors: 0,
+  rateLimited: false,
+  stopped: false,
+  finished: false
+});
+
 /**
  * This recipient's offer for this run, creating it if it isn't there.
  *
@@ -154,7 +176,7 @@ export interface FanOutResult {
  * and a guest who never gets their mail. The adopt is scoped to this run and
  * unconditional, since `offer_customer_active_uq` allows one row per pair.
  */
-export async function ensureOffer(
+async function ensureOffer(
   args: {
     restaurantId: string;
     customerId: string;
@@ -234,20 +256,7 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
   spec: FanOutSpec<Offer>,
   opts: FanOutOptions
 ): Promise<FanOutResult> {
-  const result: FanOutResult = {
-    due: 0,
-    attempted: 0,
-    sent: 0,
-    failed: 0,
-    sentSms: 0,
-    failedSms: 0,
-    smsBudgetExhausted: false,
-    smsRateLimited: false,
-    errors: 0,
-    rateLimited: false,
-    stopped: false,
-    finished: false
-  };
+  const result = emptyFanOut();
 
   if (!spec.channels.email && !spec.channels.sms) {
     // A run with no channel would claim nothing, send nothing, and stay due forever.
@@ -262,7 +271,7 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
   const rows = await spec.due(opts.limit);
   result.due = rows.length;
 
-  const pacer = new Pacer(opts.gapMs);
+  const pacer = new Pacer(opts.gapMs ?? GAP_MS);
   let sinceStopCheck = 0;
 
   for (const row of rows) {
