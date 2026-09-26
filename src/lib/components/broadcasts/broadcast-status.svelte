@@ -6,11 +6,9 @@
 
   let {
     broadcast,
-    showCounts = false,
     pace = false
   }: {
     broadcast: BroadcastSummary;
-    showCounts?: boolean;
     /** The "you can close this page" pace paragraph; editor-page copy, not for a list row. */
     pace?: boolean;
   } = $props();
@@ -43,7 +41,7 @@
 <div class="flex flex-wrap items-center gap-2">
   <StatusChip tone={label.tone}>{label.text}</StatusChip>
 
-  {#if showCounts && broadcast.run}
+  {#if broadcast.run}
     <span class="text-[13px] text-muted-foreground tabular-nums">
       <!-- Recipients reached, not messages sent: a both-channel broadcast writes two rows per guest. -->
       {formatCount(broadcast.progress.sent)} reached

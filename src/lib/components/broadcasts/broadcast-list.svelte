@@ -90,7 +90,7 @@
           description={b.subject || b.smsBody || undefined}
         >
           {#snippet badge()}
-            <BroadcastStatus broadcast={b} showCounts />
+            <BroadcastStatus broadcast={b} />
           {/snippet}
           {#snippet right()}
             {#if sendTime}

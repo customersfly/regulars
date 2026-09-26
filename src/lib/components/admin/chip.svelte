@@ -16,14 +16,12 @@
     tone = 'plain',
     size = 'md',
     class: className,
-    children,
-    ...rest
+    children
   }: {
     tone?: ChipTone;
     size?: ChipSize;
     class?: string;
     children: Snippet;
-    [key: string]: unknown;
   } = $props();
 
   const TONES: Record<ChipTone, string> = {
@@ -46,7 +44,6 @@
     SIZES[size],
     className
   )}
-  {...rest}
 >
   {@render children()}
 </span>
