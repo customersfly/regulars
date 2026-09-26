@@ -35,7 +35,7 @@ export interface PlaceDetails {
 }
 
 /** Opens Google's "write a review" box. Constructed, since Places only returns a URI for viewing a place. */
-export function reviewUrlForPlace(placeId: string): string {
+function reviewUrlForPlace(placeId: string): string {
   return `https://search.google.com/local/writereview?placeid=${encodeURIComponent(placeId)}`;
 }
 

@@ -22,12 +22,8 @@ export const VIA_PARAM = 'via';
 export const DIRECT_SOURCE = 'Table card / direct';
 
 /** `/{slug}/vip?via={key}`: the one place a partner code's URL is spelled. */
-export function partnerSignupPath(slug: string, key: string): string {
-  return `/${slug}/vip?${VIA_PARAM}=${encodeURIComponent(key)}`;
-}
-
 export function partnerSignupUrl(origin: string, slug: string, key: string): string {
-  return `${origin}${partnerSignupPath(slug, key)}`;
+  return `${origin}/${slug}/vip?${VIA_PARAM}=${encodeURIComponent(key)}`;
 }
 
 /** Keys are stored lowercase; a scanned or typed one is compared the same way. */
