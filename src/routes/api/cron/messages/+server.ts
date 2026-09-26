@@ -7,13 +7,11 @@ import { AGE_OUT_BAND_HOURS } from '$lib/server/stages';
 import type { RequestHandler } from './$types';
 
 /**
- * The hourly message sequence. Three jobs share one request. The sequence's
- * referral stages (invites and rewards) spend the same units and the same clock
- * as the two it had, so the arithmetic below is unchanged by them. The wall
- * clock (~90-100s the cron Worker's fetch allows) is the binding constraint:
- * the sequence stops itself at SEQUENCE_DEADLINE_MS and the review refresh
- * takes ~5-10s after it. The subrequest total (~920 against a 10,000 ceiling)
- * is bookkeeping.
+ * The hourly message sequence; the demo purge and the review-count refresh
+ * share its request. The wall clock (~90-100s the cron Worker's fetch allows)
+ * is the binding constraint: the sequence, referral stages included, stops
+ * itself at SEQUENCE_DEADLINE_MS, and the review refresh takes ~5-10s after
+ * it. The subrequest total (~920 against a 10,000 ceiling) is bookkeeping.
  */
 export const POST: RequestHandler = (event) =>
   runCronJob('sequence', event, async (origin) => {
