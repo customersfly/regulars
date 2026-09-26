@@ -113,11 +113,8 @@ export async function sendSignInCode(email: string): Promise<boolean> {
 }
 
 export type SessionUser = typeof auth.$Infer.Session.user;
-export type Session = typeof auth.$Infer.Session.session;
 
-/** Roles in this app. `admin` is CustomersFly; owners hold restaurants. */
-export type Role = 'admin' | 'owner';
-
+/** `admin` is CustomersFly; owners reach restaurants through `restaurant_member`. */
 export function isAdmin(user: { role?: string | null } | undefined): boolean {
   return user?.role === 'admin';
 }

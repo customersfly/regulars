@@ -54,28 +54,24 @@
     for you.
   {/snippet}
 
-  <div class="relative">
-    <ol class="grid gap-5 sm:grid-cols-2 lg:grid-cols-4 lg:gap-4">
-      {#each steps as { icon: Icon, when, title, copy }, i (title)}
-        <li
-          use:reveal={240 + i * 100}
-          class="relative flex flex-col rounded-3xl bg-card p-6 shadow-hard"
-        >
-          <div class="flex items-center justify-between">
-            <div
-              class="flex size-12 items-center justify-center rounded-2xl bg-foreground text-card"
-            >
-              <Icon class="size-5" />
-            </div>
-            <span class="font-display text-[2.75rem] leading-none text-foreground/15">
-              {`0${i + 1}`}
-            </span>
+  <ol class="grid gap-5 sm:grid-cols-2 lg:grid-cols-4 lg:gap-4">
+    {#each steps as { icon: Icon, when, title, copy }, i (title)}
+      <li
+        use:reveal={240 + i * 100}
+        class="relative flex flex-col rounded-3xl bg-card p-6 shadow-hard"
+      >
+        <div class="flex items-center justify-between">
+          <div class="flex size-12 items-center justify-center rounded-2xl bg-foreground text-card">
+            <Icon class="size-5" />
           </div>
-          <p class="mt-6 text-sm font-bold">{when}</p>
-          <h3 class="mt-1.5 text-xl font-bold">{title}</h3>
-          <p class="mt-2 text-sm leading-[1.5] text-muted-foreground">{copy}</p>
-        </li>
-      {/each}
-    </ol>
-  </div>
+          <span class="font-display text-[2.75rem] leading-none text-foreground/15">
+            {`0${i + 1}`}
+          </span>
+        </div>
+        <p class="mt-6 text-sm font-bold">{when}</p>
+        <h3 class="mt-1.5 text-xl font-bold">{title}</h3>
+        <p class="mt-2 text-sm leading-[1.5] text-muted-foreground">{copy}</p>
+      </li>
+    {/each}
+  </ol>
 </SlideShell>

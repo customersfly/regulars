@@ -1,8 +1,6 @@
 /**
  * An in-memory stand-in for an R2 bucket, for the specs that exercise upload
  * flows end to end: what was stored, what was deleted, and in which order.
- * (The settings spec keeps a thinner vi.fn pair of its own — it only asserts
- * calls; this one also serves the bytes back.)
  *
  * `calls` records `put:<key>` / `delete:<key>` in sequence, which is how a
  * spec proves the replace order is store-new → point-row → delete-old.

@@ -16,8 +16,8 @@ and `.env.example` when affected.
 - No revenue claims. Orders happen on the restaurant's site; we do not see them. Reconcile
   marketing and pitch copy with the handbook.
 - No ambient decoration: blurred colour pools, dot grids, grain, pinging dots, marquees, hover lifts
-  or scroll reveals. Only the pitch deck uses `reveal`. Printed objects (`table-card`,
-  `signup-preview`, `sign-in-art`, deck) keep literal `oklch()` palettes across themes.
+  or scroll reveals. Only the pitch deck uses `reveal`. Printed objects (`signup-preview`,
+  `sign-in-art`, the pitch deck) keep literal `oklch()` palettes across themes.
 - The lamp rule: `--primary` (amber) fills one control or tile per screen and is never a surface
   that text or other controls sit on. Amber as text is `--primary-ink` only, which is measured
   against the ground and the card. A charcoal block may carry one flat amber disc as decoration,

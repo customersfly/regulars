@@ -1,11 +1,5 @@
 import { createAuthClient } from 'better-auth/svelte';
-import { inferAdditionalFields } from 'better-auth/client/plugins';
-import type { auth } from '$lib/server/auth';
 
-// Only the session shape is inferred from the server instance — a type-level
-// import, so nothing server-side is bundled. Sign-in and admin actions all run
-// through form actions rather than the client, so their plugins aren't needed
-// here.
-export const authClient = createAuthClient({
-  plugins: [inferAdditionalFields<typeof auth>()]
-});
+// Sign-out is the one call made from the browser. Sign-in and the admin actions
+// run through form actions, and the signed-in user comes from layout data.
+export const authClient = createAuthClient();

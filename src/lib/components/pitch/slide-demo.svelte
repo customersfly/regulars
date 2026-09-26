@@ -21,13 +21,13 @@
       icon: ScanLineIcon,
       label: 'The link',
       copy: 'order like a returning guest',
-      surface: 'bg-[var(--peach)]'
+      surface: 'bg-peach'
     },
     {
       icon: ChartColumnIcon,
       label: 'Owner',
       copy: 'watch it hit the dashboard',
-      surface: 'bg-[var(--lilac)]'
+      surface: 'bg-lilac'
     }
   ];
 

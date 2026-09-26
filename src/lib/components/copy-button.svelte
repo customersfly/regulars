@@ -10,10 +10,9 @@
    */
   let {
     value,
-    label = 'Copy',
     /** What was copied, named in the toast: "Address copied." */
     noun = 'address'
-  }: { value: string; label?: string; noun?: string } = $props();
+  }: { value: string; noun?: string } = $props();
 
   let copied = $state(false);
 
@@ -30,7 +29,7 @@
   }
 </script>
 
-<Button variant="outline" class="rounded-full" onclick={copy} aria-label={label}>
+<Button variant="outline" class="rounded-full" onclick={copy}>
   {#if copied}
     <CheckIcon />
     Copied

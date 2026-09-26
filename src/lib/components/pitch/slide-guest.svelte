@@ -2,8 +2,9 @@
   import { reveal } from '$lib/actions/reveal';
   import MailIcon from '@lucide/svelte/icons/mail';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-  import FakeQr from '$lib/components/landing/fake-qr.svelte';
-  import { segments, septets, STOP_NOTICE } from '$lib/sms';
+  import FakeQr from './fake-qr.svelte';
+  import { segments, septets } from '$lib/sms';
+  import { sampleWelcomeSms } from '$lib/components/landing/welcome-text.svelte';
   import SlideShell from './slide-shell.svelte';
   import { GENERIC } from './prospects';
   import type { SlideProps } from './slides';
@@ -11,14 +12,8 @@
   let { prospect = null, index = 0 }: SlideProps = $props();
   const who = $derived(prospect ?? GENERIC);
 
-  /**
-   * The welcome text, quoted in the template's order with a real-length link,
-   * since `welcomeOfferSms` is server-only. The count is not quoted: `segments`
-   * is the same function the send bills against.
-   */
-  const welcomeSms = $derived(
-    `${who.name} VIP: Free tiramisu on your next order. Code: TIRAMISU customersfly.com/go/K3xQ8vLm ${STOP_NOTICE}`
-  );
+  // The count is not quoted: `segments` is the same function the send bills against.
+  const welcomeSms = $derived(sampleWelcomeSms(who.name));
 </script>
 
 <!-- Declared outside <SlideShell>: a snippet inside a component's tag becomes one of its props. -->

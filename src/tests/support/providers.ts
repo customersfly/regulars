@@ -14,21 +14,23 @@ interface Singletons {
   [SMS]?: ReturnType<typeof buildSmsMock>;
 }
 
+// The default success, a fresh provider handle per send. A function rather than
+// `mockResolvedValue`, which evaluates the id once and shares it between sends.
+const emailSent = async () => ({ ok: true as const, id: `re_${crypto.randomUUID()}` });
+const smsSent = async () => ({
+  ok: true as const,
+  sid: `SM${crypto.randomUUID().replaceAll('-', '')}`,
+  status: 'queued'
+});
+
 function buildEmailMock() {
-  return {
-    isEmailConfigured: vi.fn(() => true),
-    sendEmail: vi.fn(async () => ({ ok: true as const, id: `re_${crypto.randomUUID()}` }))
-  };
+  return { isEmailConfigured: vi.fn(() => true), sendEmail: vi.fn(emailSent) };
 }
 
 function buildSmsMock() {
   return {
     isSmsConfigured: vi.fn(() => true),
-    sendSms: vi.fn(async () => ({
-      ok: true as const,
-      sid: `SM${crypto.randomUUID().replaceAll('-', '')}`,
-      status: 'queued'
-    })),
+    sendSms: vi.fn(smsSent),
     SMS_ERROR_OPTED_OUT: 21610
   };
 }
@@ -65,24 +67,15 @@ export async function sentTo(): Promise<string[]> {
  * `vi.clearAllMocks()` keeps implementations, so call this in `beforeEach` instead.
  */
 export async function resetProviders(): Promise<void> {
-  // `mockImplementation`, not `mockResolvedValue`: the latter evaluates the id
-  // once, so every send in a test would share one provider handle.
   const email = await emailSpy();
   if (vi.isMockFunction(email.sendEmail)) {
-    email.sendEmail.mockReset().mockImplementation(async () => ({
-      ok: true,
-      id: `re_${crypto.randomUUID()}`
-    }));
+    email.sendEmail.mockReset().mockImplementation(emailSent);
     email.isEmailConfigured.mockReset().mockReturnValue(true);
   }
 
   const sms = await smsSpy();
   if (vi.isMockFunction(sms.sendSms)) {
-    sms.sendSms.mockReset().mockImplementation(async () => ({
-      ok: true,
-      sid: `SM${crypto.randomUUID().replaceAll('-', '')}`,
-      status: 'queued'
-    }));
+    sms.sendSms.mockReset().mockImplementation(smsSent);
     sms.isSmsConfigured.mockReset().mockReturnValue(true);
   }
 }

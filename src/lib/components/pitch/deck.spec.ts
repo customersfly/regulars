@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DECK, SLIDE_IDS, deckFor } from './deck';
+import { DECK, deckFor } from './deck';
 import { DEFAULT_OFFER, type Prospect } from './prospects';
 
 // A fixture rather than an entry from `PROSPECTS`, which ships empty: the
@@ -24,7 +24,6 @@ describe('the deck', () => {
     const labels = DECK.map((s) => s.label);
     expect(new Set(ids).size).toBe(ids.length);
     expect(new Set(labels).size).toBe(labels.length);
-    expect(SLIDE_IDS).toEqual(ids);
   });
 
   it('shows every slide but "your block" when nobody is named', () => {

@@ -13,15 +13,13 @@
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import MailIcon from '@lucide/svelte/icons/mail';
   import SendIcon from '@lucide/svelte/icons/send';
+  import type { SubmitFunction } from '@sveltejs/kit';
   import type { ActionData } from './$types';
 
   let { form }: { form: ActionData } = $props();
 
+  // The action's own limit, which this page cannot import.
   const MESSAGE_MAX = 4000;
-
-  // The Lamp field, a step down from the card it sits in rather than up from the
-  // ground. `input.svelte` is the app's 32px field and is shared with every
-  // other surface, so the marketing measurements are applied here instead.
 
   // What happens after Send. Nothing here is automated: no autoresponder, no sequence.
   const next = [
@@ -47,15 +45,9 @@
   let sent = $derived(done ?? (form && 'sent' in form ? (form.name ?? '') : null));
   let failure = $derived(form && 'error' in form ? form : null);
 
-  function track() {
+  const track: SubmitFunction = () => {
     submitting = true;
-    return async ({
-      result,
-      update
-    }: {
-      result: { type: string; data?: Record<string, unknown> };
-      update: (opts?: { reset?: boolean }) => Promise<void>;
-    }) => {
+    return async ({ result, update }) => {
       submitting = false;
       if (result.type === 'success') done = String(result.data?.name ?? '');
       await update();
@@ -63,7 +55,7 @@
       const field = result.type === 'failure' ? result.data?.field : null;
       if (typeof field === 'string') document.getElementById(`contact-${field}`)?.focus();
     };
-  }
+  };
 
   const errorFor = (field: string) => (failure?.field === field ? failure.error : null);
 </script>
