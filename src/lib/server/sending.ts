@@ -6,8 +6,8 @@ import { campaign, customer, offer, restaurant } from './db/schema';
 
 /**
  * Who may receive an automated message. Each rule exists in a row form and a
- * SQL form, both here, so a job and a query cannot disagree. Structurally typed
- * rather than importing `Restaurant` from demo.ts, which would be an import cycle.
+ * SQL form, both here, so a job and a query cannot disagree. The row forms are
+ * structurally typed, so a caller passes only the columns it selected.
  */
 
 /** A paused restaurant records signups and offers as normal but sends nothing. */
@@ -96,9 +96,9 @@ export type OfferBlock = 'offer-clicked' | 'offer-redeemed' | 'offer-not-clicked
 /**
  * Whether the offer still deserves this stage. A reminder (and a welcome resend)
  * needs neither engagement signal; a review request or a referral invite needs
- * one. The two blocks
- * are distinct so the admin retry page can say which thing the guest did. The
- * SQL fragments below are the same rule for the selects.
+ * one. Clicked and redeemed are distinct blocks so the admin retry page can say
+ * which thing the guest did. The SQL fragments below are the same rule for the
+ * selects.
  */
 export function offerBlocksSend(
   kind: string,
@@ -117,7 +117,7 @@ export function unengaged() {
   return and(isNull(offer.clickedAt), isNull(offer.redeemedAt));
 }
 
-/** The review request's side: at least one has. Matches `offer_engaged_idx`. */
+/** The review request's and the invite's side: at least one has. Matches `offer_engaged_idx`. */
 export function engaged() {
   return or(isNotNull(offer.clickedAt), isNotNull(offer.redeemedAt));
 }
@@ -144,12 +144,12 @@ export function referralJoin() {
   );
 }
 
-/** Row form of `inReferralProgramme`. */
+/** Row form of `inReferralProgramme`, off the joined programme's status: null when there is none. */
 export function inReferralProgrammeRow(
-  programme: { status: string } | null | undefined,
+  programmeStatus: string | null,
   cust: { partnerId: string | null }
 ): boolean {
-  return programme?.status === 'active' && cust.partnerId === null;
+  return programmeStatus === 'active' && cust.partnerId === null;
 }
 
 /**

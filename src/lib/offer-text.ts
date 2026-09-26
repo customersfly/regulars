@@ -1,3 +1,5 @@
+import { listOr } from './format';
+
 /**
  * Naming a set of offers in one line of prose, shared by the signup page, the
  * email preheaders and the welcome text. Framework-free; must never import from
@@ -14,10 +16,7 @@ export interface OfferLike {
  * promise every gift. Blank descriptions are dropped.
  */
 export function joinOffers(descriptions: string[]): string {
-  const parts = descriptions.map((d) => d.trim()).filter(Boolean);
-  if (parts.length === 0) return '';
-  if (parts.length === 1) return parts[0];
-  return `${parts.slice(0, -1).join(', ')} or ${parts[parts.length - 1]}`;
+  return listOr(descriptions.map((d) => d.trim()).filter(Boolean));
 }
 
 /** Opening words that read as grammar rather than as part of a gift's name. */

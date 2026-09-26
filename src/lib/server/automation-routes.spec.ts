@@ -2,19 +2,19 @@ import type { RequestEvent } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
+import { thrownBy } from '../../tests/support/thrown';
 import {
   daysFromNow,
   makeAutomation,
   makeCustomer,
   makeOffer,
   makeRestaurant,
-  makeTemplate,
   makeWelcome
 } from '../../tests/support/seed';
 import { automationActions, automationPageData, automationTypeFrom } from './automation-routes';
 import { dashboardStats } from './dashboard-stats';
 import { campaign } from './db/schema';
-import { findAutomation, type AutomationType } from './automations';
+import { AUTOMATION_TYPES, findAutomation, type AutomationType } from './automations';
 
 // The route is wiring; every rule lives in the factory, driven here through
 // the `resolve` that names the restaurant.
@@ -98,14 +98,13 @@ async function channelsFor(restaurantId: string, type: AutomationType) {
 }
 
 describe('which automation the URL names', () => {
-  it('accepts the two that exist', () => {
-    expect(automationTypeFrom('welcome')).toBe('welcome');
-    expect(automationTypeFrom('birthday')).toBe('birthday');
+  it('accepts every automation there is', () => {
+    for (const type of AUTOMATION_TYPES) expect(automationTypeFrom(type)).toBe(type);
   });
 
-  it('404s on anything else rather than matching no row', () => {
-    expect(() => automationTypeFrom('broadcast')).toThrow();
-    expect(() => automationTypeFrom(undefined)).toThrow();
+  it('404s on anything else rather than matching no row', async () => {
+    expect((await thrownBy(() => automationTypeFrom('broadcast')))?.status).toBe(404);
+    expect((await thrownBy(() => automationTypeFrom(undefined)))?.status).toBe(404);
   });
 });
 

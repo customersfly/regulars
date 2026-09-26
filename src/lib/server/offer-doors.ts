@@ -2,11 +2,12 @@ import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { firstActiveOfferText } from './automations';
 import { db } from './db';
 import { customer, offer, offerItem, restaurant } from './db/schema';
+import { logError } from './log';
 import { chosenOf, giftsToShow, offerItemsJson, parseItems } from './offer-items';
 import { consumeRateLimit } from './rate-limit';
 import { rewardsEarned } from './referral-rewards';
-import { REFERRAL_DEFAULTS } from './referrals';
-import { inReferralProgrammeRow, referralCampaign, referralJoin } from './sending';
+import { programmeRewardCap } from './referrals';
+import { inReferralProgrammeRow, isPaused, referralCampaign, referralJoin } from './sending';
 import { modeOf, redeemsInStore, redeemsOnline } from '$lib/redemption';
 
 /**
@@ -46,7 +47,7 @@ async function lookup(token: string) {
       partnerId: customer.partnerId,
       referralCode: customer.referralCode,
       referralStatus: referralCampaign.status,
-      rewardCap: referralCampaign.rewardCap,
+      rewardCap: programmeRewardCap(),
       reward: firstActiveOfferText(referralCampaign.id),
       rewardsEarned: rewardsEarned(referralCampaign.id, customer.id)
     })
@@ -77,11 +78,9 @@ const destinationOf = (item: { orderingUrl: string | null }, row: Found) =>
  * offer token and opens nothing.
  */
 function referFor(row: Found) {
-  if (row.isDemo || row.pausedAt !== null || !row.reward) return null;
-  if (!inReferralProgrammeRow(row.referralStatus ? { status: row.referralStatus } : null, row)) {
-    return null;
-  }
-  if (Number(row.rewardsEarned) >= (row.rewardCap ?? REFERRAL_DEFAULTS.cap)) return null;
+  if (row.isDemo || isPaused(row) || !row.reward) return null;
+  if (!inReferralProgrammeRow(row.referralStatus, row)) return null;
+  if (row.rewardsEarned >= row.rewardCap) return null;
   return { code: row.referralCode, reward: row.reward };
 }
 
@@ -254,7 +253,7 @@ export async function stampClick(offerId: string, itemId: string): Promise<boole
       .returning({ id: offer.id });
     return updated.length > 0;
   } catch (e) {
-    console.error('offer click stamp failed', e);
+    logError('offer-doors: click stamp failed', e);
     return true;
   }
 }

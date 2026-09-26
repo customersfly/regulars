@@ -13,7 +13,7 @@ import {
 import { firstActiveOfferId } from './automations';
 import { fanOutRun, recipientColumns } from './fan-out';
 import type { Channel } from './ledger';
-import { REFERRAL_DEFAULTS } from './referrals';
+import { programmeRewardCap, REFERRAL_DEFAULTS } from './referrals';
 import { referralCampaign, referralJoin, sendsEmail, sendsSms } from './sending';
 import { GAP_MS, owedThisPass, UNIT, type Pass, type StageLimit } from './pass';
 import { qualifiedAt } from './use-rule';
@@ -31,7 +31,7 @@ import { logError } from './log';
  * See docs/decisions.md, "A referral reward is a run of one".
  */
 
-/** Rows per pass, like the sequence's own page. */
+/** Rows per page, like the sequence stages' own (`SEQUENCE_PAGE`). */
 const REWARD_PAGE = 15;
 
 /**
@@ -42,7 +42,7 @@ const REWARD_PAGE = 15;
 const REWARD_LOOKBACK_DAYS = 30;
 
 export interface RewardSummary {
-  /** Rewards selected as owed, summed over passes. */
+  /** Rewards selected as owed, summed over pages. */
   due: number;
   /** Rewards whose run this tick created, as opposed to adopted. */
   issued: number;
@@ -112,7 +112,7 @@ function noRowOn(channel: Channel) {
  * send, or a text that waited on the day's budget). A referrer reachable on no
  * channel is not selected, so they spend no slot.
  */
-export async function dueRewards(now: Date, pass: Pass, limit = REWARD_PAGE) {
+export async function dueRewards(now: Date, pass: Pass) {
   const lookback = new Date(now.getTime() - REWARD_LOOKBACK_DAYS * 86_400_000);
   return (
     db
@@ -154,13 +154,13 @@ export async function dueRewards(now: Date, pass: Pass, limit = REWARD_PAGE) {
           gt(qualifiedAt(), lookback),
           or(
             isNotNull(campaignRun.id),
-            sql`${rewardsEarned(referralCampaign.id, customer.id)} < coalesce(${referralCampaign.rewardCap}, ${REFERRAL_DEFAULTS.cap})`
+            sql`${rewardsEarned(referralCampaign.id, customer.id)} < ${programmeRewardCap()}`
           ),
           owedThisPass(pass, sql`${referralCampaign.channels}`, noRowOn)
         )
       )
       .orderBy(asc(qualifiedAt()), asc(friend.id))
-      .limit(limit)
+      .limit(REWARD_PAGE)
   );
 }
 

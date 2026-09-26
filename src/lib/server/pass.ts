@@ -110,7 +110,6 @@ export class Pass {
  * and `restaurant` in scope.
  */
 export function owedThisPass(pass: Pass, knob: SQL, noRowOn: (channel: Channel) => SQL): SQL {
-  const exhausted = [...pass.smsExhausted];
   return (
     or(
       // 'sms' is a legal value of the column, so the email arm consults the knob too.
@@ -122,7 +121,8 @@ export function owedThisPass(pass: Pass, knob: SQL, noRowOn: (channel: Channel) 
             inArray(knob, ['sms', 'both']),
             smsEligible(),
             noRowOn('sms'),
-            exhausted.length > 0 ? notInArray(restaurant.id, exhausted) : undefined
+            // An empty list is `true` in drizzle, not an error.
+            notInArray(restaurant.id, [...pass.smsExhausted])
           )
         : undefined
     ) ??

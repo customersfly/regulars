@@ -101,9 +101,10 @@ export async function automationTemplates(
     })
     .from(offerTemplate)
     .where(
-      opts.includeRetired
-        ? eq(offerTemplate.campaignId, campaignId)
-        : and(eq(offerTemplate.campaignId, campaignId), isNull(offerTemplate.retiredAt))
+      and(
+        eq(offerTemplate.campaignId, campaignId),
+        opts.includeRetired ? undefined : isNull(offerTemplate.retiredAt)
+      )
     )
     .orderBy(
       sql`${offerTemplate.retiredAt} is not null`,
@@ -412,6 +413,10 @@ async function renumber(campaignId: string, ids: string[]): Promise<void> {
   `);
 }
 
+/** Whether a set holding `active` offers has room for one more under its policy. */
+export const hasRoom = (type: AutomationType, active: number) =>
+  active < AUTOMATION_POLICY[type].maxOffers;
+
 /** The next position past every offer in the set, retired included, so a restore cannot collide. */
 const nextPosition = (all: AutomationTemplate[]) =>
   all.reduce((max, t) => Math.max(max, t.position + 1), 0);
@@ -427,7 +432,7 @@ export async function addOffer(
 
   const all = await automationTemplates(row.campaignId, { includeRetired: true });
   const active = all.filter((t) => t.retiredAt === null);
-  if (active.length >= AUTOMATION_POLICY[type].maxOffers) return refused('cap');
+  if (!hasRoom(type, active.length)) return refused('cap');
 
   await db.insert(offerTemplate).values({
     restaurantId,
@@ -544,9 +549,7 @@ export async function restoreOffer(
   const all = await automationTemplates(row.campaignId, { includeRetired: true });
   // Room first: a full set refuses whatever is named, and a single-offer
   // automation is always full.
-  if (all.filter((t) => t.retiredAt === null).length >= AUTOMATION_POLICY[type].maxOffers) {
-    return refused('cap');
-  }
+  if (!hasRoom(type, all.filter((t) => t.retiredAt === null).length)) return refused('cap');
   const target = all.find((t) => t.id === templateId);
   if (!target || target.retiredAt === null) return refused('missing');
 

@@ -20,7 +20,7 @@ import type { Channel, ScheduledKind } from './ledger';
 import type { Message } from './messages';
 import { giftsToShow, offerItemsJson, parseItems } from './offer-items';
 import { freshPass, owedThisPass, type Pass } from './pass';
-import { REFERRAL_DEFAULTS } from './referrals';
+import { programmeRewardCap } from './referrals';
 import {
   canRequestReview,
   engaged,
@@ -162,8 +162,7 @@ export const STAGES: Record<ScheduledKind, StageRecord> = {
     applies: () => and(inReferralProgramme(), isNotNull(rewardDescription())),
     // The hours say when this pass may send, not who is inside the window.
     sendable: inviteHours,
-    stillApplies: (row) =>
-      inReferralProgrammeRow({ status: row.programmeStatus ?? '' }, row.customer),
+    stillApplies: (row) => inReferralProgrammeRow(row.programmeStatus, row.customer),
     message: (row) => ({
       type: 'referral-invite',
       referralCode: row.customer.referralCode,
@@ -244,7 +243,7 @@ const stageColumns = (stage: StageRecord) => ({
   programmeId: referralCampaign.id,
   programmeStatus: referralCampaign.status,
   reward: rewardDescription(),
-  cap: sql<number>`coalesce(${referralCampaign.rewardCap}, ${REFERRAL_DEFAULTS.cap})`
+  cap: programmeRewardCap()
 });
 
 /**
@@ -252,7 +251,7 @@ const stageColumns = (stage: StageRecord) => ({
  * `failed` row is a claim and keeps its offer off every page by design: that
  * guest belongs to the admin retry worklist.
  */
-export async function dueFor(kind: ScheduledKind, now: Date, pass: Pass, limit = SEQUENCE_PAGE) {
+export async function dueFor(kind: ScheduledKind, now: Date, pass: Pass) {
   const stage = STAGES[kind];
   const { from, to } = stage.window(now);
   const rows = await withStageJoins(db.select(stageColumns(stage)).from(offer).$dynamic())
@@ -265,7 +264,7 @@ export async function dueFor(kind: ScheduledKind, now: Date, pass: Pass, limit =
       )
     )
     .orderBy(asc(stage.clock()))
-    .limit(limit);
+    .limit(SEQUENCE_PAGE);
   return rows.map((row) => ({ ...row, items: parseItems(row.items) }));
 }
 
@@ -293,7 +292,7 @@ export async function countAgedOut(
 ): Promise<number> {
   const stage = STAGES[kind];
   const { from } = stage.window(now);
-  const [row] = await withStageJoins(db.select({ n: count() }).from(offer).$dynamic()).where(
+  const [{ n }] = await withStageJoins(db.select({ n: count() }).from(offer).$dynamic()).where(
     and(
       stageWhere(stage),
       between(stage.clock(), new Date(from.getTime() - bandMs), from),
@@ -302,7 +301,7 @@ export async function countAgedOut(
       stillOwed(stage, freshPass())
     )
   );
-  return row?.n ?? 0;
+  return n;
 }
 
 /**
@@ -318,7 +317,7 @@ export async function countOwedTexts(
 ): Promise<number> {
   const stage = STAGES[kind];
   const { from, to } = stage.window(now);
-  const [row] = await withStageJoins(db.select({ n: count() }).from(offer).$dynamic()).where(
+  const [{ n }] = await withStageJoins(db.select({ n: count() }).from(offer).$dynamic()).where(
     and(
       eq(offer.restaurantId, scope.restaurantId),
       scope.campaignId ? eq(offer.campaignId, scope.campaignId) : undefined,
@@ -328,5 +327,5 @@ export async function countOwedTexts(
       noRowOn(kind, 'sms')
     )
   );
-  return row?.n ?? 0;
+  return n;
 }

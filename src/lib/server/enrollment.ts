@@ -7,8 +7,8 @@ import { deliver, recordLedger, signupBudget, type LegOutcome } from './delivery
 import { purgeDemoData } from './demo';
 import { sendEmail } from './email/resend';
 import { confirmResubscribeEmail } from './email/templates/confirm-resubscribe';
-import { logoUrl } from './logos';
-import { compose } from './messages';
+import { logError } from './log';
+import { compose, senderLetterhead } from './messages';
 import {
   ensureOfferItems,
   giftsToShow,
@@ -56,6 +56,23 @@ export interface SignupProblem {
 // Max day per month with no year, so Feb allows 29 (mirrors the DB CHECK).
 const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+/**
+ * Both parts of a birthday or neither, on a day the month has. The integer
+ * checks are required: Number('abc') is NaN and every NaN comparison is false,
+ * so non-numeric input would slip past the ranges and 500.
+ */
+function validBirthday(month: number | null, day: number | null): boolean {
+  if (month === null || day === null) return month === null && day === null;
+  return (
+    Number.isInteger(month) &&
+    Number.isInteger(day) &&
+    month >= 1 &&
+    month <= 12 &&
+    day >= 1 &&
+    day <= DAYS_IN_MONTH[month - 1]
+  );
+}
+
 /** The signup form as a `SignupInput`, or the first thing wrong with it. */
 export function parseSignup(form: {
   name: string;
@@ -90,17 +107,7 @@ export function parseSignup(form: {
 
   const birthdayMonth = form.birthdayMonth ? Number(form.birthdayMonth) : null;
   const birthdayDay = form.birthdayDay ? Number(form.birthdayDay) : null;
-  // Integer checks are required: Number('abc') is NaN and every NaN comparison
-  // is false, so non-numeric input would slip past the ranges and 500.
-  const birthdayValid =
-    (birthdayMonth === null && birthdayDay === null) ||
-    (Number.isInteger(birthdayMonth) &&
-      Number.isInteger(birthdayDay) &&
-      birthdayMonth! >= 1 &&
-      birthdayMonth! <= 12 &&
-      birthdayDay! >= 1 &&
-      birthdayDay! <= DAYS_IN_MONTH[birthdayMonth! - 1]);
-  if (!birthdayValid) {
+  if (!validBirthday(birthdayMonth, birthdayDay)) {
     return {
       problem: {
         field: 'birthday',
@@ -334,16 +341,12 @@ async function confirmResubscribe(rest: Restaurant, guest: Guest, origin: string
   const confirmation = await sendEmail(
     guest.email,
     confirmResubscribeEmail({
-      restaurantName: rest.name,
-      resubscribeUrl: resubscribeUrl(origin, guest.unsubscribeToken),
-      contactEmail: rest.contactEmail ?? undefined,
-      postalAddress: rest.address ?? undefined,
-      logoUrl: logoUrl(origin, rest),
-      accent: rest.accent
+      ...senderLetterhead(rest, origin),
+      resubscribeUrl: resubscribeUrl(origin, guest.unsubscribeToken)
     })
   );
   if (!confirmation.ok) {
-    console.error(
+    logError(
       `enrollment: resubscribe confirmation failed for customer ${guest.id}`,
       confirmation.error
     );
@@ -564,7 +567,7 @@ async function safely(send: () => Promise<LegOutcome>): Promise<LegOutcome | nul
   try {
     return await send();
   } catch (e) {
-    console.error('enrollment: welcome send failed', e);
+    logError('enrollment: welcome send failed', e);
     return null;
   }
 }

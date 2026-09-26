@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countOf, formatCount, formatPercent, listAnd } from './format';
+import { countOf, formatCount, formatPercent, listAnd, listOr } from './format';
 
 describe('format', () => {
   it('groups counts and rounds shares to whole percents', () => {
@@ -18,5 +18,6 @@ describe('format', () => {
     expect(listAnd(['a'])).toBe('a');
     expect(listAnd(['a', 'b'])).toBe('a and b');
     expect(listAnd(['a', 'b', 'c'])).toBe('a, b and c');
+    expect(listOr(['a', 'b', 'c'])).toBe('a, b or c');
   });
 });

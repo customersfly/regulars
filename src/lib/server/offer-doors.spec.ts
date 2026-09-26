@@ -122,6 +122,45 @@ describe('redeemOffer', () => {
   });
 });
 
+describe('stampClick', () => {
+  beforeEach(resetDb);
+
+  it('picks the tapped gift and stamps the offer’s click in one write', async () => {
+    const off = await twoGiftOffer();
+
+    expect(await stampClick(off.id, off.items[1].id)).toBe(true);
+
+    expect((await stampsOf(off.id)).chosenItemId).toBe(off.items[1].id);
+    expect(await clickedAt(off.id)).toBeInstanceOf(Date);
+  });
+
+  it('accepts a repeat tap on the pick and keeps the first click', async () => {
+    const off = await twoGiftOffer();
+    await stampClick(off.id, off.items[1].id);
+    const first = await clickedAt(off.id);
+
+    expect(await stampClick(off.id, off.items[1].id)).toBe(true);
+    expect(await clickedAt(off.id)).toEqual(first);
+  });
+
+  it('refuses the other gift after the pick', async () => {
+    const off = await twoGiftOffer();
+    await stampClick(off.id, off.items[1].id);
+
+    expect(await stampClick(off.id, off.items[0].id)).toBe(false);
+    expect((await stampsOf(off.id)).chosenItemId).toBe(off.items[1].id);
+  });
+
+  it('refuses a gift from another offer, and picks nothing on either', async () => {
+    const mine = await twoGiftOffer();
+    const theirs = await twoGiftOffer();
+
+    expect(await stampClick(mine.id, theirs.items[0].id)).toBe(false);
+    expect(await clickedAt(mine.id)).toBeNull();
+    expect((await stampsOf(mine.id)).chosenItemId).toBeNull();
+  });
+});
+
 /** An offer at a restaurant with these doors, and gifts with or without links of their own. */
 async function offerAt(
   redemption: 'online' | 'in-store' | 'both',
