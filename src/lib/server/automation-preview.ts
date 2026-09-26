@@ -1,5 +1,5 @@
 import { generateToken } from './codes';
-import { compose, type Message, type Sender } from './messages';
+import { compose, type Message, type Recipient, type Sender } from './messages';
 import { redeemsInStore, modeOf } from '$lib/redemption';
 import type { AutomationCampaign, AutomationType } from './automations';
 import { REFERRAL_DEFAULTS } from './referrals';
@@ -14,14 +14,34 @@ import { segments } from '$lib/sms';
  * rendering path to drift.
  */
 
-export interface PreviewStage {
+/** One message as a guest would receive it, composed exactly as the send composes it. */
+export interface PreviewMessage {
+  email: { subject: string; html: string };
+  /** Null when this stage's channel column is email-only, so the panel says why instead. */
+  sms: { body: string; segments: number } | null;
+}
+
+export function previewMessage(
+  message: Message,
+  from: Sender,
+  to: Recipient,
+  origin: string,
+  texts: boolean
+): PreviewMessage {
+  const composed = compose(message, from, to, origin);
+  const { subject, html } = composed.email();
+  const sms = texts ? composed.sms() : null;
+  return {
+    email: { subject, html },
+    sms: sms ? { body: sms.body, segments: segments(sms.body) } : null
+  };
+}
+
+export interface PreviewStage extends PreviewMessage {
   /** What this message is, in the owner's terms. */
   label: string;
   /** When it goes out, in the guest's terms. */
   when: string;
-  email: { subject: string; html: string };
-  /** Null when this stage's channel column is email-only, so the panel says why instead. */
-  sms: { body: string; segments: number } | null;
   /** Why this stage never reaches anyone, or null when it does. */
   blocked: string | null;
 }
@@ -68,18 +88,12 @@ export function previewAutomation(
     message: Message,
     texts: boolean,
     blocked: string | null = null
-  ): PreviewStage => {
-    const composed = compose(message, rest, guest, origin);
-    const { subject, html } = composed.email();
-    const sms = texts ? composed.sms() : null;
-    return {
-      label,
-      when,
-      blocked,
-      email: { subject, html },
-      sms: sms ? { body: sms.body, segments: segments(sms.body) } : null
-    };
-  };
+  ): PreviewStage => ({
+    label,
+    when,
+    blocked,
+    ...previewMessage(message, rest, guest, origin, texts)
+  });
 
   const own: Record<AutomationType, () => PreviewStage[]> = {
     welcome: () => [

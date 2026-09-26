@@ -1,8 +1,9 @@
 import { generateToken } from '$lib/server/codes';
 import { giftsToShow } from '$lib/server/offer-items';
 import { DEMO_SLUG, demoVisit } from '$lib/server/demo';
-import { compose, type Message } from '$lib/server/messages';
-import { segments, sendsSms } from '$lib/sms';
+import { previewMessage } from '$lib/server/automation-preview';
+import type { Message } from '$lib/server/messages';
+import { sendsSms } from '$lib/sms';
 import { firstName } from '$lib/guest-name';
 import { findAutomation } from '$lib/server/automations';
 import { demoProgress } from '$lib/components/demo/steps';
@@ -36,13 +37,8 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
 
   /** One stage's two messages, composed as the real send composes them. */
   const render = (message: Message, texts: boolean, live = false) => {
-    const composed = compose(message, rest, guest, url.origin);
-    const email = composed.email();
-    const sms = texts ? composed.sms() : null;
-    return {
-      email: { subject: email.subject, html: email.html },
-      sms: sms ? { body: sms.body, segments: segments(sms.body), live } : null
-    };
+    const { email, sms } = previewMessage(message, rest, guest, url.origin, texts);
+    return { email, sms: sms && { ...sms, live } };
   };
 
   const welcomeTexts = sendsSms(welcome?.channels ?? 'email');
