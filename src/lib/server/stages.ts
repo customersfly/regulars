@@ -207,7 +207,7 @@ function stillOwed(stage: StageRecord, pass: Pass) {
  * What every question about a stage shares: the campaigns it follows, the
  * engagement it follows, what it needs to apply, and restaurants that send at
  * all. Demo restaurants are excluded: the demo never sends follow-ups. Needs
- * `stageFrom`'s joins.
+ * `withStageJoins`'s joins.
  */
 function stageWhere(stage: StageRecord) {
   return and(
