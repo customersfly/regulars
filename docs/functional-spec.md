@@ -166,7 +166,7 @@ resume without re-sending claimed recipients. Sending again requires a new campa
 offer cannot be deleted once a one-time campaign has used it. Stopping prevents further sends
 after the next state check, not instantly; delivered messages and links remain. There is a
 ten-campaign limit per restaurant per day. Pacing targets about 100 guests per minute on one
-channel, 50 on both, subject to budgets and provider response.
+channel, 45 on both, subject to budgets and provider response.
 
 ## Owner dashboard
 
