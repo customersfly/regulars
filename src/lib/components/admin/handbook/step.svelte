@@ -12,9 +12,10 @@
 
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { TOPIC_HEADING } from './topic.svelte';
 
-  // One step of the onboarding sequence. `id` is written by the caller, not
-  // derived: it is a rail target and `sections.spec.ts` reads it as a literal.
+  // One step of the onboarding sequence, a topic with a numbered chip. `id` is
+  // written by the caller, as a `Topic`'s is, for `sections.spec.ts` to read.
   let {
     id,
     n,
@@ -45,9 +46,7 @@
     >
       {n}
     </span>
-    <h4 {id} data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
-      {title}
-    </h4>
+    <h4 {id} data-handbook-anchor class={TOPIC_HEADING}>{title}</h4>
   </div>
   <div class="mt-3 ml-16 flex flex-col gap-3">{@render children()}</div>
 </li>

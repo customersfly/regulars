@@ -162,10 +162,28 @@
         <p class="mt-2.5 max-w-prose text-[15px] leading-relaxed text-muted-foreground">
           {section.blurb}
         </p>
-        <div class="mt-7 text-base leading-relaxed">
+        <div class="body mt-7 text-base leading-relaxed">
           <Body />
         </div>
       </section>
     {/each}
   </div>
 </div>
+
+<style>
+  /* Every list and link in the prose, set once here rather than repeated as
+     classes on each of them in the section components. */
+  .body :global(ul) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    margin-inline-start: 1.25rem;
+    list-style: disc;
+  }
+
+  .body :global(a) {
+    font-weight: 500;
+    text-decoration-line: underline;
+    text-underline-offset: 4px;
+  }
+</style>
