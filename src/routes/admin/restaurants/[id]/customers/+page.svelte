@@ -31,12 +31,12 @@
   let dateFormat = $derived(
     zonedDateFormat(data.restaurant.timezone, { month: 'short', day: 'numeric', year: 'numeric' })
   );
-  function birthday(month: number | null, day: number | null): string | null {
-    if (month === null || day === null) return null;
-    // Any non-leap year works — the label never shows one.
-    return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(
-      new Date(2001, month - 1, day)
-    );
+
+  const BIRTHDAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+  function birthday(guest: { birthdayMonth: number | null; birthdayDay: number | null }) {
+    if (guest.birthdayMonth === null || guest.birthdayDay === null) return null;
+    // A leap year, or 29 February would roll over to 1 March; the label never shows the year.
+    return BIRTHDAY.format(new Date(2000, guest.birthdayMonth - 1, guest.birthdayDay));
   }
 
   let base = $derived(`/admin/restaurants/${data.restaurant.id}/customers`);
@@ -109,6 +109,7 @@
     class="flex flex-col divide-y divide-background rounded-3xl bg-card p-5 shadow-hard md:hidden"
   >
     {#each data.customers.rows as guest (guest.id)}
+      {@const born = birthday(guest)}
       <li class="flex flex-col gap-2 py-3.5 first:pt-0 last:pb-0">
         <div class="flex items-start justify-between gap-3">
           <span class="min-w-0 font-semibold">{guest.name}</span>
@@ -134,9 +135,7 @@
         </div>
         <p class="text-[13px] text-muted-foreground">
           Joined {dateFormat.format(guest.createdAt)} ·
-          {guest.partnerName ?? DIRECT_SOURCE}{birthday(guest.birthdayMonth, guest.birthdayDay)
-            ? ` · birthday ${birthday(guest.birthdayMonth, guest.birthdayDay)}`
-            : ''}
+          {guest.partnerName ?? DIRECT_SOURCE}{born ? ` · birthday ${born}` : ''}
         </p>
       </li>
     {/each}
@@ -158,6 +157,7 @@
       </Table.Header>
       <Table.Body>
         {#each data.customers.rows as guest (guest.id)}
+          {@const born = birthday(guest)}
           <Table.Row class={TABLE_ROW}>
             <Table.Cell class={TABLE_CELL}>
               <div class="flex items-center gap-2.5">
@@ -198,10 +198,10 @@
               </div>
             </Table.Cell>
             <Table.Cell class="{TABLE_CELL} whitespace-nowrap">
-              {#if birthday(guest.birthdayMonth, guest.birthdayDay)}
+              {#if born}
                 <span class="flex items-center gap-1.5 text-muted-foreground">
                   <CakeIcon class="size-3.5" aria-hidden="true" />
-                  {birthday(guest.birthdayMonth, guest.birthdayDay)}
+                  {born}
                 </span>
               {:else}
                 <span class="text-muted-foreground">None</span>
