@@ -1,6 +1,7 @@
 <script lang="ts">
   import { DIRECT_SOURCE } from '$lib/constants';
   import { countOf, formatCount } from '$lib/format';
+  import { monogramLetter } from '$lib/monogram';
   import Chip from '$lib/components/admin/chip.svelte';
   import EmptyCard from '$lib/components/admin/empty-card.svelte';
   import GuestSearch from '$lib/components/admin/guest-search.svelte';
@@ -162,10 +163,10 @@
             <Table.Cell class={TABLE_CELL}>
               <div class="flex items-center gap-2.5">
                 <span
-                  class="flex size-8 shrink-0 items-center justify-center rounded-full bg-background font-display text-sm uppercase"
+                  class="flex size-8 shrink-0 items-center justify-center rounded-full bg-background font-display text-sm"
                   aria-hidden="true"
                 >
-                  {guest.name.trim().charAt(0)}
+                  {monogramLetter(guest.name)}
                 </span>
                 <span class="font-semibold">{guest.name}</span>
               </div>

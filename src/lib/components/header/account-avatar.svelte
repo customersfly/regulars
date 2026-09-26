@@ -1,5 +1,6 @@
 <script lang="ts">
   import * as Avatar from '$lib/components/ui/avatar';
+  import { monogramLetter } from '$lib/monogram';
 
   let {
     user,
@@ -16,5 +17,5 @@
   {#if user.image}
     <Avatar.Image src={user.image} alt={user.name} referrerpolicy="no-referrer" />
   {/if}
-  <Avatar.Fallback class={fallbackClass}>{user.name.charAt(0).toUpperCase()}</Avatar.Fallback>
+  <Avatar.Fallback class={fallbackClass}>{monogramLetter(user.name)}</Avatar.Fallback>
 </Avatar.Root>
