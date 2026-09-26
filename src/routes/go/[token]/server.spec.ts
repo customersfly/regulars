@@ -1,7 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../../tests/support/db';
-import { makeCustomer, makeOffer, makeWelcomedGuest } from '../../../tests/support/seed';
+import { makeCustomer, makeOffer, makeWelcomedOffer } from '../../../tests/support/seed';
+import { thrownBy } from '../../../tests/support/thrown';
 import { offer } from '$lib/server/db/schema';
 import { actions, load } from './+page.server';
 
@@ -39,15 +40,11 @@ function eventFor(
   };
 }
 
-/** Runs the load and returns the thrown redirect or error response. */
-async function visit(token: string, headers: Record<string, string> = {}, method = 'GET') {
-  try {
-    await load(eventFor(token, headers, method) as unknown as Parameters<typeof load>[0]);
-    throw new Error('load returned without redirecting');
-  } catch (thrown) {
-    return thrown as Thrown;
-  }
-}
+/** Runs the load expecting the redirect or error response it throws. */
+const visit = async (token: string, headers: Record<string, string> = {}, method = 'GET') =>
+  (await thrownBy(() =>
+    load(eventFor(token, headers, method) as unknown as Parameters<typeof load>[0])
+  ))!;
 
 /** Runs the load expecting page data. */
 const runLoad = (token: string, headers: Record<string, string> = {}, method = 'GET') =>
@@ -73,15 +70,10 @@ const redeem = (token: string, item = '', ip = '203.0.113.9') =>
   } as unknown as Parameters<(typeof actions)['redeem']>[0]);
 
 async function offerFor(
-  over: Parameters<typeof makeWelcomedGuest>[0] = {},
-  offers: Parameters<typeof makeWelcomedGuest>[3] = [{}]
+  over: Parameters<typeof makeWelcomedOffer>[1] = {},
+  offers: Parameters<typeof makeWelcomedOffer>[4] = [{}]
 ) {
-  const { rest, welcome, cust } = await makeWelcomedGuest(over, {}, {}, offers);
-  const off = await makeOffer({
-    restaurantId: rest.id,
-    customerId: cust.id,
-    campaignId: welcome.id
-  });
+  const { rest, off } = await makeWelcomedOffer({}, over, {}, {}, offers);
   return { rest, off, gift: off.items[0].id };
 }
 
@@ -161,11 +153,11 @@ describe('an online-only restaurant’s link', () => {
   });
 
   it('lands on the gift’s own link when it has one, the restaurant’s page otherwise', async () => {
-    const { rest, welcome, cust } = await makeWelcomedGuest();
-    const own = await makeOffer(
-      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-      { orderingUrl: 'https://order.example/items/tiramisu' }
-    );
+    const {
+      rest,
+      welcome,
+      off: own
+    } = await makeWelcomedOffer({ orderingUrl: 'https://order.example/items/tiramisu' });
 
     expect((await visit(own.token)).location).toBe('https://order.example/items/tiramisu');
 
@@ -373,26 +365,17 @@ describe('a restaurant with an in-store door', () => {
     });
 
     it('lands on the gift’s own link too', async () => {
-      const { rest, welcome, cust } = await makeWelcomedGuest({ redemption: 'both' });
-      const own = await makeOffer(
-        { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-        { orderingUrl: 'https://order.example/items/tiramisu' }
+      const { off: own } = await makeWelcomedOffer(
+        { orderingUrl: 'https://order.example/items/tiramisu' },
+        { redemption: 'both' }
       );
       expect((await online(own.token, own.items[0].id)).location).toBe(
         'https://order.example/items/tiramisu'
       );
       // A gift with its own link has a door before the restaurant's page is filled in.
-      const {
-        rest: bare,
-        welcome: w2,
-        cust: c2
-      } = await makeWelcomedGuest({
-        redemption: 'both',
-        orderingUrl: null
-      });
-      const linked = await makeOffer(
-        { restaurantId: bare.id, customerId: c2.id, campaignId: w2.id },
-        { orderingUrl: 'https://order.example/items/tiramisu' }
+      const { off: linked } = await makeWelcomedOffer(
+        { orderingUrl: 'https://order.example/items/tiramisu' },
+        { redemption: 'both', orderingUrl: null }
       );
       expect((await runLoad(linked.token)).items[0].canOrderOnline).toBe(true);
     });
@@ -509,10 +492,9 @@ describe('a restaurant with an in-store door', () => {
     });
 
     it('reports an old redemption as old', async () => {
-      const { rest, welcome, cust } = await makeWelcomedGuest({ redemption: 'both' });
-      const off = await makeOffer(
-        { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-        { redeemedAt: new Date(Date.now() - 3 * 3_600_000) }
+      const { off } = await makeWelcomedOffer(
+        { redeemedAt: new Date(Date.now() - 3 * 3_600_000) },
+        { redemption: 'both' }
       );
 
       const data = await runLoad(off.token);

@@ -9,7 +9,8 @@ import {
   makeOffer,
   makeRestaurant,
   makeWelcome,
-  makeWelcomedGuest
+  makeWelcomedGuest,
+  makeWelcomedOffer
 } from '../../tests/support/seed';
 import { customer, message } from './db/schema';
 import { runSequence } from './sequence';
@@ -25,38 +26,27 @@ const NOW = new Date('2026-07-22T12:00:00Z');
 const DAYS = 86_400_000;
 
 /** A guest four days past their unredeemed offer, so a reminder is due. */
-async function reminderDue(
+function reminderDue(
   opts: { reminderChannels?: string; channels?: string } = {},
   custOver: Parameters<typeof makeWelcomedGuest>[1] = { smsConsentAt: new Date() }
 ) {
-  const { rest, welcome, cust } = await makeWelcomedGuest({}, custOver, {
+  return makeWelcomedOffer({ issuedAt: new Date(NOW.getTime() - 4.5 * DAYS) }, {}, custOver, {
     channels: opts.channels ?? 'both',
     reminderChannels: opts.reminderChannels ?? 'both'
   });
-  const off = await makeOffer(
-    { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-    {
-      issuedAt: new Date(NOW.getTime() - 4.5 * DAYS)
-    }
-  );
-  return { rest, welcome, cust, off };
 }
 
 /** A guest who redeemed yesterday, so a review request is due. */
-async function reviewDue(opts: { reviewChannels?: string } = {}) {
-  const { rest, welcome, cust } = await makeWelcomedGuest(
+function reviewDue(opts: { reviewChannels?: string } = {}) {
+  return makeWelcomedOffer(
+    {
+      issuedAt: new Date(NOW.getTime() - 6 * DAYS),
+      clickedAt: new Date(NOW.getTime() - 1.5 * DAYS)
+    },
     {},
     { smsConsentAt: new Date() },
     { reviewChannels: opts.reviewChannels ?? 'both' }
   );
-  const off = await makeOffer(
-    { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-    {
-      issuedAt: new Date(NOW.getTime() - 6 * DAYS),
-      clickedAt: new Date(NOW.getTime() - 1.5 * DAYS)
-    }
-  );
-  return { rest, welcome, cust, off };
 }
 
 async function rowsFor(offerId: string) {

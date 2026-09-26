@@ -2,16 +2,14 @@ import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
-import { makeAutomation, makeCustomer, makeRestaurant } from '../../tests/support/seed';
 import {
-  campaign,
-  campaignRun,
-  customer,
-  message,
-  offer,
-  offerItem,
-  offerTemplate
-} from './db/schema';
+  makeAutomation,
+  makeCustomer,
+  makeMessage,
+  makeRestaurant,
+  makeRun
+} from '../../tests/support/seed';
+import { campaign, campaignRun, customer, message, offer, offerItem } from './db/schema';
 import { runBirthdays } from './birthdays';
 
 // A small ceiling passed in rather than `BIRTHDAY_BATCH`: any number proves it is honoured.
@@ -169,24 +167,13 @@ describe('who gets a birthday offer', () => {
     const stranded = await guestBornToday(rest.id);
 
     // Today's run is open and one guest already has their claim.
-    const [run] = await db
-      .insert(campaignRun)
-      .values({
-        campaignId: camp.id,
-        status: 'running',
-        plannedRecipients: 2,
-        runKey: '2026-07-30'
-      })
-      .returning();
-    await db.insert(message).values({
+    const run = await makeRun(camp.id, { plannedRecipients: 2, runKey: '2026-07-30' });
+    await makeMessage({
       restaurantId: rest.id,
       customerId: reached.id,
       campaignId: camp.id,
       runId: run.id,
-      channel: 'email',
-      kind: 'initial',
-      recipient: reached.email,
-      status: 'sent'
+      recipient: reached.email
     });
 
     const summary = await runBirthdays(ORIGIN, new Date('2026-07-30T18:00:00Z'));

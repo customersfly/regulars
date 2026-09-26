@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
-import { makeOffer, makeWelcomedGuest } from '../../tests/support/seed';
+import { makeWelcomedOffer } from '../../tests/support/seed';
 import { offer } from './db/schema';
 import { openOffer, redeemInStore, redeemOffer, stampClick, useOnline } from './offer-doors';
 
@@ -21,19 +21,16 @@ async function stampsOf(id: string) {
   return row;
 }
 
-async function freshOffer() {
-  const { rest, welcome, cust } = await makeWelcomedGuest({ redemption: 'both' });
-  return makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });
-}
+const freshOffer = async () => (await makeWelcomedOffer({}, { redemption: 'both' })).off;
 
 /** A guest with two gifts to pick from. */
-async function twoGiftOffer() {
-  const { rest, welcome, cust } = await makeWelcomedGuest({ redemption: 'both' }, {}, {}, [
-    { description: 'A free starter' },
-    { description: 'A free dessert' }
-  ]);
-  return makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });
-}
+const twoGiftOffer = async () =>
+  (
+    await makeWelcomedOffer({}, { redemption: 'both' }, {}, {}, [
+      { description: 'A free starter' },
+      { description: 'A free dessert' }
+    ])
+  ).off;
 
 describe('redeemOffer', () => {
   beforeEach(resetDb);
@@ -77,11 +74,7 @@ describe('redeemOffer', () => {
 
   it('leaves a clicked offer redeemable on the gift that was clicked', async () => {
     // Neither stamp spends the other.
-    const { rest, welcome, cust } = await makeWelcomedGuest({ redemption: 'both' });
-    const off = await makeOffer(
-      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-      { clickedAt: new Date() }
-    );
+    const { off } = await makeWelcomedOffer({ clickedAt: new Date() }, { redemption: 'both' });
 
     expect((await redeemOffer(off.id, off.items[0].id)).ok).toBe(true);
   });
@@ -128,13 +121,7 @@ async function offerAt(
   templates: { description: string; orderingUrl?: string | null }[] = [{ description: 'A gift' }],
   orderingUrl: string | null = 'https://order.test/menu'
 ) {
-  const { rest, welcome, cust } = await makeWelcomedGuest(
-    { redemption, orderingUrl },
-    {},
-    {},
-    templates
-  );
-  return makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });
+  return (await makeWelcomedOffer({}, { redemption, orderingUrl }, {}, {}, templates)).off;
 }
 
 async function clickedAt(id: string) {

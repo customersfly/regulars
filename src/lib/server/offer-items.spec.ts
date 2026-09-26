@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
-import { makeOffer, makeTemplate, makeWelcomedGuest } from '../../tests/support/seed';
+import { makeTemplate, makeWelcomedOffer } from '../../tests/support/seed';
 import { customer, offer, offerItem } from './db/schema';
 import { stampClick } from './offer-doors';
 import { chosenOf, ensureOfferItems, giftsToShow, listOfferItems } from './offer-items';
@@ -15,18 +15,11 @@ async function stampsOf(id: string) {
   return row;
 }
 
-async function twoGiftOffer() {
-  const { rest, welcome, cust } = await makeWelcomedGuest({}, {}, {}, [
+const twoGiftOffer = () =>
+  makeWelcomedOffer({}, {}, {}, {}, [
     { description: 'A free starter' },
     { description: 'A free dessert' }
   ]);
-  const off = await makeOffer({
-    restaurantId: rest.id,
-    customerId: cust.id,
-    campaignId: welcome.id
-  });
-  return { rest, welcome, cust, off };
-}
 
 describe('chosenOf and giftsToShow', () => {
   const a = { id: 'a' };

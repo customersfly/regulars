@@ -353,10 +353,9 @@ export async function makeMessage(
   return row;
 }
 
-/** A restaurant with its welcome campaign and one guest: the prefix almost every flow test needs. */
-export async function makeWelcomedGuest(
+/** A restaurant with its welcome campaign: everything a signup needs. */
+export async function makeSignupRestaurant(
   restaurantOver: Insert<typeof restaurant> = {},
-  customerOver: Insert<typeof customer> = {},
   welcomeOver: Insert<typeof campaign> = {},
   templates: Insert<typeof offerTemplate>[] = [{}]
 ) {
@@ -366,8 +365,35 @@ export async function makeWelcomedGuest(
     template,
     templates: offers
   } = await makeWelcome(rest.id, welcomeOver, templates);
-  const cust = await makeCustomer(rest.id, customerOver);
-  return { rest, welcome, template, offers, cust };
+  return { rest, welcome, template, offers };
+}
+
+/** A restaurant with its welcome campaign and one guest: the prefix almost every flow test needs. */
+export async function makeWelcomedGuest(
+  restaurantOver: Insert<typeof restaurant> = {},
+  customerOver: Insert<typeof customer> = {},
+  welcomeOver: Insert<typeof campaign> = {},
+  templates: Insert<typeof offerTemplate>[] = [{}]
+) {
+  const scene = await makeSignupRestaurant(restaurantOver, welcomeOver, templates);
+  const cust = await makeCustomer(scene.rest.id, customerOver);
+  return { ...scene, cust };
+}
+
+/**
+ * That guest holding their welcome offer. The offer's overrides come first,
+ * then the guest's, in `makeWelcomedGuest`'s order.
+ */
+export async function makeWelcomedOffer(
+  offerOver: Parameters<typeof makeOffer>[1] = {},
+  ...guest: Parameters<typeof makeWelcomedGuest>
+) {
+  const scene = await makeWelcomedGuest(...guest);
+  const off = await makeOffer(
+    { restaurantId: scene.rest.id, customerId: scene.cust.id, campaignId: scene.welcome.id },
+    offerOver
+  );
+  return { ...scene, off };
 }
 
 /** The first page, at the size the admin lists use. */

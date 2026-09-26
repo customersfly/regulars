@@ -11,7 +11,8 @@ import {
   makeRestaurant,
   makeRun,
   makeTemplate,
-  makeWelcome
+  makeWelcome,
+  makeWelcomedOffer
 } from '../../tests/support/seed';
 import { runDueBroadcasts, STALE_PENDING_MINUTES } from './broadcast-drain';
 import { cancelBroadcast } from './broadcasts';
@@ -481,19 +482,16 @@ describe('the stale-claim sweep', () => {
   it('settles a broadcast claim its Worker abandoned, letting the run finish', async () => {
     const { rest, broadcast, run, customers } = await sending(1);
     const db = await testDb();
-    const [claim] = await db
-      .insert(message)
-      .values({
+    const claim = await makeMessage(
+      {
         restaurantId: rest.id,
         customerId: customers[0].id,
         campaignId: broadcast.id,
         runId: run.id,
-        channel: 'email',
-        kind: 'initial',
-        recipient: customers[0].email,
-        status: 'pending'
-      })
-      .returning();
+        recipient: customers[0].email
+      },
+      { status: 'pending' }
+    );
     await age(claim.id, STALE_PENDING_MINUTES + 1);
 
     const tick = await runDueBroadcasts(ORIGIN);
@@ -509,28 +507,18 @@ describe('the stale-claim sweep', () => {
   it('settles an abandoned reminder too, which belongs to no run at all', async () => {
     // The sequence tests whether a row exists, so a stuck `pending` reminder
     // would silently cost the guest that stage.
-    const rest = await makeRestaurant();
-    const { campaign: welcome } = await makeWelcome(rest.id);
-    const cust = await makeCustomer(rest.id);
-    const off = await makeOffer({
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: welcome.id
-    });
+    const { rest, welcome, cust, off } = await makeWelcomedOffer();
     const db = await testDb();
-    const [claim] = await db
-      .insert(message)
-      .values({
+    const claim = await makeMessage(
+      {
         restaurantId: rest.id,
         customerId: cust.id,
         campaignId: welcome.id,
         offerId: off.id,
-        channel: 'email',
-        kind: 'reminder',
-        recipient: cust.email,
-        status: 'pending'
-      })
-      .returning();
+        recipient: cust.email
+      },
+      { kind: 'reminder', status: 'pending' }
+    );
     await age(claim.id, STALE_PENDING_MINUTES + 1);
 
     const tick = await runDueBroadcasts(ORIGIN);

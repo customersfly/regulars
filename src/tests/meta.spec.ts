@@ -7,7 +7,7 @@ import { isReservedSlug } from '$lib/server/validation';
 
 import { ISOLATED_SPECS, TEST_FILE } from './isolated';
 import { resetDb } from './support/db';
-import { FIRST_PAGE, makeCustomer, makeOffer, makeRestaurant, makeWelcome } from './support/seed';
+import { FIRST_PAGE, makeWelcomedOffer } from './support/seed';
 
 /** Guards that belong to the repository rather than to any one module. */
 
@@ -246,14 +246,7 @@ describe('secrets never reach a payload', () => {
   it('keeps the unsubscribe token and the offer token out of every admin list and export', async () => {
     // Both are live credentials. Asserted on the real payloads, so a refactor
     // of the column lists cannot quietly reintroduce them.
-    const rest = await makeRestaurant();
-    const { campaign: welcome } = await makeWelcome(rest.id);
-    const cust = await makeCustomer(rest.id);
-    const off = await makeOffer({
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: welcome.id
-    });
+    const { rest, cust, off } = await makeWelcomedOffer();
 
     const payloads = JSON.stringify([
       await listCustomers(rest.id, FIRST_PAGE),

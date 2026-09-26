@@ -2,7 +2,7 @@ import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, smsSpy } from '../../tests/support/providers';
-import { makeOffer, makeWelcomedGuest } from '../../tests/support/seed';
+import { makeWelcomedOffer } from '../../tests/support/seed';
 import { customer, message } from './db/schema';
 import {
   deliver,
@@ -26,15 +26,11 @@ const EMAIL = { subject: 'Hi', html: '<p>Hi</p>', text: 'Hi' };
 const TEXT = { body: 'Hi' };
 
 async function scene(over: { phone?: string } = {}) {
-  const { rest, welcome, cust } = await makeWelcomedGuest(
+  const { rest, welcome, cust, off } = await makeWelcomedOffer(
+    {},
     {},
     { smsConsentAt: new Date(), ...over }
   );
-  const off = await makeOffer({
-    restaurantId: rest.id,
-    customerId: cust.id,
-    campaignId: welcome.id
-  });
   const base = {
     kind: 'reminder',
     restaurantId: rest.id,

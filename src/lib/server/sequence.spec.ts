@@ -2,7 +2,13 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, sentTo } from '../../tests/support/providers';
-import { makeCustomer, makeMessage, makeOffer, makeWelcomedGuest } from '../../tests/support/seed';
+import {
+  makeCustomer,
+  makeMessage,
+  makeOffer,
+  makeWelcomedGuest,
+  makeWelcomedOffer
+} from '../../tests/support/seed';
 import { message, offer } from './db/schema';
 import { GAP_MS } from './pass';
 import { runSequence } from './sequence';
@@ -14,21 +20,17 @@ const HOURS = 3_600_000;
 const DAYS = 86_400_000;
 
 /** An offer issued `daysAgo` days before NOW, unclicked unless told otherwise. */
-async function offerAged(
+function offerAged(
   daysAgo: number,
   over: Parameters<typeof makeOffer>[1] = {},
   restOver: Parameters<typeof makeWelcomedGuest>[0] = {},
   custOver: Parameters<typeof makeWelcomedGuest>[1] = {}
 ) {
-  const { rest, welcome, cust } = await makeWelcomedGuest(restOver, custOver);
-  const off = await makeOffer(
-    { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-    {
-      issuedAt: new Date(NOW.getTime() - daysAgo * DAYS),
-      ...over
-    }
+  return makeWelcomedOffer(
+    { issuedAt: new Date(NOW.getTime() - daysAgo * DAYS), ...over },
+    restOver,
+    custOver
   );
-  return { rest, welcome, cust, off };
 }
 
 /** One restaurant, `size` guests, every offer issued at the same instant, as a broadcast leaves them. */
