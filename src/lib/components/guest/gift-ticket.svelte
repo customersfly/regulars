@@ -222,7 +222,7 @@
         <p
           class="flex items-center justify-between gap-3 rounded-xl bg-primary-foreground px-3.5 py-2.5 text-primary"
         >
-          <span class="text-xs">{liveVisible ? 'Code for the till' : 'Code'}</span>
+          <span class="text-xs">Code</span>
           <span class="font-display text-base tracking-[0.08em]">{gift.promoCode}</span>
         </p>
       {/if}
