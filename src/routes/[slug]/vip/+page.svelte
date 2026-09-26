@@ -297,52 +297,33 @@
             <Field.FieldError id={errorId(field)}>{formMessage}</Field.FieldError>
           {/if}
         {/snippet}
+        {#snippet textField(
+          field: 'name' | 'email' | 'phone',
+          label: string,
+          type: 'text' | 'email' | 'tel',
+          autocomplete: 'name' | 'email' | 'tel'
+        )}
+          <Field.Field data-invalid={invalid(field)}>
+            <Field.FieldLabel for={field}>{label}</Field.FieldLabel>
+            <Input
+              id={field}
+              class={FIELD}
+              name={field}
+              {type}
+              {autocomplete}
+              inputmode={type === 'tel' ? 'tel' : undefined}
+              required
+              aria-invalid={invalid(field)}
+              aria-describedby={invalid(field) && errorId(field)}
+              value={form?.values?.[field] ?? ''}
+            />
+            {@render fieldError(field)}
+          </Field.Field>
+        {/snippet}
         <Field.FieldGroup>
-          <Field.Field data-invalid={invalid('name')}>
-            <Field.FieldLabel for="name">Full name</Field.FieldLabel>
-            <Input
-              id="name"
-              class={FIELD}
-              name="name"
-              autocomplete="name"
-              required
-              aria-invalid={invalid('name')}
-              aria-describedby={invalid('name') && errorId('name')}
-              value={form?.values?.name ?? ''}
-            />
-            {@render fieldError('name')}
-          </Field.Field>
-          <Field.Field data-invalid={invalid('email')}>
-            <Field.FieldLabel for="email">Email</Field.FieldLabel>
-            <Input
-              id="email"
-              class={FIELD}
-              name="email"
-              type="email"
-              autocomplete="email"
-              required
-              aria-invalid={invalid('email')}
-              aria-describedby={invalid('email') && errorId('email')}
-              value={form?.values?.email ?? ''}
-            />
-            {@render fieldError('email')}
-          </Field.Field>
-          <Field.Field data-invalid={invalid('phone')}>
-            <Field.FieldLabel for="phone">Phone number</Field.FieldLabel>
-            <Input
-              id="phone"
-              class={FIELD}
-              name="phone"
-              type="tel"
-              autocomplete="tel"
-              inputmode="tel"
-              required
-              aria-invalid={invalid('phone')}
-              aria-describedby={invalid('phone') && errorId('phone')}
-              value={form?.values?.phone ?? ''}
-            />
-            {@render fieldError('phone')}
-          </Field.Field>
+          {@render textField('name', 'Full name', 'text', 'name')}
+          {@render textField('email', 'Email', 'email', 'email')}
+          {@render textField('phone', 'Phone number', 'tel', 'tel')}
 
           <Field.Field data-invalid={invalid('birthday')}>
             <Field.FieldLabel for="birthdayMonth"
@@ -385,16 +366,14 @@
           <Field.Field
             orientation="horizontal"
             class="relative min-h-12 w-auto gap-3 rounded-xl bg-secondary p-3.5"
-            data-invalid={consentError || invalidField === 'consent' ? true : undefined}
+            data-invalid={consentError || invalid('consent')}
           >
             <Checkbox
               id="consent"
               name="consent"
               class="size-6 rounded-[6px] border-2"
-              aria-invalid={consentError ? true : undefined}
-              aria-describedby={consentError || invalidField === 'consent'
-                ? 'consent-error'
-                : undefined}
+              aria-invalid={consentError || invalid('consent')}
+              aria-describedby={(consentError || invalid('consent')) && errorId('consent')}
               onCheckedChange={(checked) => {
                 if (checked) consentError = false;
               }}
@@ -409,11 +388,11 @@
               </Field.FieldLabel>
               <!-- Before the compliance text, or the error lands 130px below the box. -->
               {#if consentError}
-                <Field.FieldError id="consent-error"
+                <Field.FieldError id={errorId('consent')}
                   >Please tick the box so we can send you your gift.</Field.FieldError
                 >
-              {:else if invalidField === 'consent' && formMessage}
-                <Field.FieldError id="consent-error">{formMessage}</Field.FieldError>
+              {:else}
+                {@render fieldError('consent')}
               {/if}
               <Field.FieldDescription class="text-[11.5px] leading-[1.45]">
                 Sent by {data.restaurant.name} via CustomersFly. Up to about 6 messages a month. Msg &amp;
