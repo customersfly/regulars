@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb } from '../../tests/support/db';
 import { emailSpy, resetProviders } from '../../tests/support/providers';
+import { formEvent } from '../../tests/support/requests';
 import type { EmailMessage } from '$lib/server/email/resend';
 import { actions } from './+page.server';
 
@@ -17,16 +18,16 @@ const MESSAGE = 'We do about 90 covers a night and almost nobody comes back twic
 let n = 0;
 
 function post(over: Record<string, string> = {}, ip = `203.0.113.${++n}`) {
-  const form = new FormData();
-  form.set('name', 'Dana Marsh');
-  form.set('email', 'Dana@Restaurant.test');
-  form.set('restaurant', 'The Oak Room');
-  form.set('phone', '(212) 555-2368');
-  form.set('message', MESSAGE);
-  for (const [key, value] of Object.entries(over)) form.set(key, value);
-
+  const fields = {
+    name: 'Dana Marsh',
+    email: 'Dana@Restaurant.test',
+    restaurant: 'The Oak Room',
+    phone: '(212) 555-2368',
+    message: MESSAGE,
+    ...over
+  };
   return actions.default({
-    request: { formData: async () => form },
+    ...formEvent('https://test.local/contact', fields),
     getClientAddress: () => ip
   } as unknown as Parameters<(typeof actions)['default']>[0]);
 }

@@ -2,6 +2,7 @@ import type { RequestEvent } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { findRow, resetDb, testDb } from '../../tests/support/db';
+import { formEvent } from '../../tests/support/requests';
 import {
   makeBroadcast,
   makeCustomer,
@@ -29,15 +30,9 @@ function actionsFor(resolve: () => Promise<typeof REST>, campaignId = '') {
   });
 }
 
-function eventPosting(fields: Record<string, string>) {
-  const form = new FormData();
-  for (const [key, value] of Object.entries(fields)) form.set(key, value);
-  // A real origin: the SMS budget is measured against the offer URL it will carry.
-  return {
-    request: { formData: async () => form },
-    url: new URL('https://customersfly.com/dashboard/testaurant/campaigns')
-  } as unknown as RequestEvent;
-}
+// A real origin: the SMS budget is measured against the offer URL it will carry.
+const eventPosting = (fields: Record<string, string>) =>
+  formEvent('https://customersfly.com/dashboard/testaurant/campaigns', fields) as RequestEvent;
 
 describe('what the campaigns page is given', () => {
   beforeEach(resetDb);

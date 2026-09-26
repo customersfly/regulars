@@ -5,20 +5,21 @@ import { restaurant } from '$lib/server/db/schema';
 import { resetDb } from '../../../../../tests/support/db';
 import { thrownBy } from '../../../../../tests/support/thrown';
 import { fakeBucket, type FakeBucket } from '../../../../../tests/support/r2';
+import { formEvent } from '../../../../../tests/support/requests';
 import { makeRestaurant, makeWelcome } from '../../../../../tests/support/seed';
 import { actions, load } from './+page.server';
 
 /** The QR page's PDF slot. The fake bucket's `calls` log proves the store-new, point-row, delete-old order. */
 
-function eventFor(id: string, opts: { file?: File | null; bucket?: FakeBucket | null } = {}) {
-  const form = new FormData();
-  if (opts.file) form.set('pdf', opts.file);
+function eventFor(id: string, opts: { file?: File; bucket?: FakeBucket | null } = {}) {
   const platform =
     opts.bucket === null ? undefined : { env: { UPLOADS: opts.bucket ?? fakeBucket() } };
   return {
     params: { id },
-    url: new URL(`https://test.local/admin/restaurants/${id}/qr`),
-    request: { formData: async () => form },
+    ...formEvent(
+      `https://test.local/admin/restaurants/${id}/qr`,
+      opts.file ? { pdf: opts.file } : {}
+    ),
     platform
   } as unknown as Parameters<typeof load>[0] & Parameters<typeof actions.uploadPdf>[0];
 }

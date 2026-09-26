@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { restaurant } from '$lib/server/db/schema';
 import { findRow, resetDb } from '../../../../tests/support/db';
+import { formEvent } from '../../../../tests/support/requests';
 import { thrownBy } from '../../../../tests/support/thrown';
 import { makeMember, makeRestaurant, makeUser } from '../../../../tests/support/seed';
 import { actions, load } from './+page.server';
@@ -23,16 +24,15 @@ function eventFor(
   slug: string,
   opts: { file?: File | null; bucket?: Bucket | null; fields?: Record<string, string> } = {}
 ) {
-  const form = new FormData();
-  if (opts.file) form.set('logo', opts.file);
-  for (const [k, v] of Object.entries(opts.fields ?? {})) form.set(k, v);
   const platform =
     opts.bucket === null ? undefined : { env: { UPLOADS: opts.bucket ?? fakeBucket() } };
   return {
     locals: { user },
     params: { slug },
-    url: new URL(`https://test.local/dashboard/${slug}/settings`),
-    request: { formData: async () => form },
+    ...formEvent(`https://test.local/dashboard/${slug}/settings`, {
+      ...opts.fields,
+      ...(opts.file ? { logo: opts.file } : {})
+    }),
     platform
   } as unknown as Parameters<typeof load>[0] & Parameters<typeof actions.uploadLogo>[0];
 }

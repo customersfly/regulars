@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb } from '../../tests/support/db';
 import { resetProviders, sentTo } from '../../tests/support/providers';
+import { formEvent } from '../../tests/support/requests';
 import { makeUser } from '../../tests/support/seed';
 import { actions } from './+page.server';
 
@@ -18,10 +19,8 @@ function post(
   fields: Record<string, string>,
   ip = `198.51.100.${++n}`
 ) {
-  const form = new FormData();
-  for (const [key, value] of Object.entries(fields)) form.set(key, value);
   return actions[action]({
-    request: { formData: async () => form },
+    ...formEvent('https://test.local/login', fields),
     getClientAddress: () => ip
   } as unknown as ActionEvent);
 }

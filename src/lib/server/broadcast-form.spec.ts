@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { formOf } from '../../tests/support/requests';
 import { parseBroadcastForm, parseScheduledFor } from './broadcast-form';
 
 const NY = 'America/New_York';
@@ -13,9 +14,8 @@ function ctx(over: Record<string, unknown> = {}) {
   };
 }
 
-function form(over: Record<string, string> = {}) {
-  const data = new FormData();
-  const values = {
+const form = (over: Record<string, string> = {}) =>
+  formOf({
     name: 'Summer special',
     subject: 'A treat for you',
     body: 'Come by this week.',
@@ -23,10 +23,7 @@ function form(over: Record<string, string> = {}) {
     smsBody: '',
     templateId: '',
     ...over
-  };
-  for (const [key, value] of Object.entries(values)) data.set(key, value);
-  return data;
-}
+  });
 
 describe('parseScheduledFor', () => {
   it('reads the send time on the restaurant clock, not the server clock', () => {
