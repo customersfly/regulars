@@ -42,3 +42,11 @@ export function qualifiedAt() {
     when 'in-store' then ${offer.redeemedAt}
     else least(${offer.clickedAt}, ${offer.redeemedAt}) end`;
 }
+
+/**
+ * The share of issued gifts used, the one rate every page reports. Null before
+ * anything is issued, so a page says so rather than "0%" (or "NaN%").
+ */
+export function useRate({ used, issued }: { used: number; issued: number }): number | null {
+  return issued > 0 ? used / issued : null;
+}

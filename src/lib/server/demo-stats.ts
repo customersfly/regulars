@@ -1,6 +1,7 @@
 import { HISTORY_DAYS, addDays, parseDay, type DayPoint } from '$lib/dashboard/series';
 import type { DashboardHistory, DashboardStats } from '$lib/dashboard/stats';
 import type { Redemption } from '$lib/redemption';
+import { useRate } from './use-rule';
 
 /**
  * The demo restaurant's dashboard: its own counted figures with a generated
@@ -50,7 +51,7 @@ export function withDemoBaseline(live: DashboardStats): DashboardStats {
     clicked: b.offersClicked + live.clicked,
     redeemed: b.offersRedeemed + live.redeemed,
     used,
-    rate: issued > 0 ? used / issued : null,
+    rate: useRate({ used, issued }),
     // Fictional, so no place ID; the review figures come from the baseline.
     hasPlaceId: false,
     reviews: {

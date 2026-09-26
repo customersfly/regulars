@@ -6,7 +6,7 @@ import { automationRow } from './automations';
 import { signupSources } from './partners';
 import type { DashboardStats } from '$lib/dashboard/stats';
 import { modeOf } from '$lib/redemption';
-import { countUsed } from './use-rule';
+import { countUsed, useRate } from './use-rule';
 import { withDemoBaseline } from './demo-stats';
 
 /**
@@ -119,8 +119,7 @@ async function countedStats(rest: StatsRestaurant): Promise<DashboardStats> {
     clicked,
     redeemed,
     used,
-    // Null rather than 0/0: NaN renders as "NaN%".
-    rate: issued > 0 ? used / issued : null,
+    rate: useRate({ used, issued }),
     hasPlaceId: Boolean(rest.googlePlaceId),
     reviews: latestReading
       ? {

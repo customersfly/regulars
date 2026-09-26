@@ -4,7 +4,7 @@ import { offer, offerItem, offerTemplate } from './db/schema';
 import { BY_DAY, localDay } from './dashboard-history';
 import type { DayPoint } from '$lib/dashboard/series';
 import type { Redemption } from '$lib/redemption';
-import { countUsed } from './use-rule';
+import { countUsed, useRate } from './use-rule';
 
 /**
  * How one campaign is doing. The bucketing helpers come from
@@ -43,10 +43,6 @@ export interface StatsScope {
   redemption: Redemption;
 }
 
-/** `AutomationTotals.rate`: null before anything is issued, so a page says so rather than "0%". */
-const rateOf = ({ used, issued }: { used: number; issued: number }) =>
-  issued > 0 ? used / issued : null;
-
 /**
  * Counts and rate for one campaign's offers, in one query. Split from
  * `automationStats` because the campaigns list wants only these, and neon-http
@@ -64,7 +60,7 @@ export async function automationTotals(scope: StatsScope): Promise<AutomationTot
     .from(offer)
     .where(eq(offer.campaignId, scope.campaignId));
 
-  return { ...totals, rate: rateOf(totals) };
+  return { ...totals, rate: useRate(totals) };
 }
 
 /** How one offer in an automation's set is doing, all time. */
@@ -108,7 +104,7 @@ export async function offerStats(scope: StatsScope): Promise<OfferStat[]> {
     // Active first, then the set's own order.
     .orderBy(sql`${offerTemplate.retiredAt} is not null`, asc(offerTemplate.position));
 
-  return rows.map((row) => ({ ...row, rate: rateOf(row) }));
+  return rows.map((row) => ({ ...row, rate: useRate(row) }));
 }
 
 /** The totals, plus the daily series the automation's own page charts. */
