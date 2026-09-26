@@ -1,3 +1,12 @@
+<script lang="ts" module>
+  /**
+   * The form's four field groups. The create page gathers them into steps and
+   * the settings page shows the three it edits as sections, whose ids the
+   * setup checklist links to.
+   */
+  export type RestaurantSectionId = 'identity' | 'offer' | 'brand' | 'contact';
+</script>
+
 <script lang="ts">
   import { untrack } from 'svelte';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
@@ -10,7 +19,6 @@
   import { slugify } from '$lib/slugify';
   import type { PlaceDetails } from '$lib/server/places';
   import PlaceSearch from './place-search.svelte';
-  import type { RestaurantSectionId } from './restaurant-form-sections';
 
   /** The owner-owned fields are optional: the settings page does not carry them. */
   interface Values {
@@ -27,10 +35,10 @@
     contactEmail?: string;
   }
 
-  // The restaurant form's fields, one `section` per instance (groups and order
-  // in `restaurant-form-sections.ts`), shared by the create and settings pages.
-  // A caller must render every section its mode lists: `googlePlaceId` is a
-  // hidden input inside `identity`, and a group left out is a column submitted empty.
+  // The restaurant form's fields, one `section` per instance, shared by the
+  // create and settings pages. A caller must render every section its mode
+  // edits: `googlePlaceId` is a hidden input inside `identity`, and a group
+  // left out is a column submitted empty.
   let {
     values = $bindable(),
     section,

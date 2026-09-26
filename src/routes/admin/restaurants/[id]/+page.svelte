@@ -5,11 +5,12 @@
   import { page } from '$app/state';
   import Seo from '$lib/components/seo.svelte';
   import Notice from '$lib/components/admin/notice.svelte';
-  import RestaurantFields from '$lib/components/admin/restaurant-fields.svelte';
+  import RestaurantFields, {
+    type RestaurantSectionId
+  } from '$lib/components/admin/restaurant-fields.svelte';
   import SetupGaps from '$lib/components/admin/setup-gaps.svelte';
   import Chip from '$lib/components/admin/chip.svelte';
   import { INK_BUTTON, OUTLINE_BUTTON } from '$lib/components/admin/styles';
-  import { SETTINGS_SECTIONS } from '$lib/components/admin/restaurant-form-sections';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
@@ -28,6 +29,32 @@
    * cards on this page.
    */
   let { data, form }: { data: PageData; form: ActionData } = $props();
+
+  /**
+   * The provisioning facts alone, since the owner fields are edited on the
+   * owner dashboard: no `brand`, and `offer` and `contact` reduced to one admin
+   * field each. The ids stay the create form's, and the setup checklist links to them.
+   */
+  const SETTINGS_SECTIONS: readonly { id: RestaurantSectionId; title: string; blurb: string }[] = [
+    {
+      id: 'identity',
+      title: 'The restaurant',
+      blurb:
+        'Who this is, where its signup page lives, the clock its send times are read against, and the address the law puts in the footer of every guest email.'
+    },
+    {
+      id: 'offer',
+      title: 'How guests redeem',
+      blurb:
+        'Whether an offer link opens the ordering site, a page for staff, or both. Set by us, because it changes what every link already in guests’ inboxes does.'
+    },
+    {
+      id: 'contact',
+      title: 'Reviews',
+      blurb:
+        'Where the review request sends a guest a day or two after they use their gift. Without it, no review request is ever sent.'
+    }
+  ];
 
   let submitting = $state(false);
   let pauseDialogOpen = $state(false);

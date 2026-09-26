@@ -1,7 +1,4 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { restaurant } from '$lib/server/db/schema';
 import { resetDb } from '../../../../../../tests/support/db';
 import { thrownBy } from '../../../../../../tests/support/thrown';
 import { fakeBucket, type FakeBucket } from '../../../../../../tests/support/r2';

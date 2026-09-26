@@ -3,12 +3,10 @@
   import { enhance } from '$app/forms';
   import { rail } from '$lib/actions/rail';
   import Seo from '$lib/components/seo.svelte';
-  import RestaurantFields from '$lib/components/admin/restaurant-fields.svelte';
-  import SignupPreview from '$lib/components/admin/signup-preview.svelte';
-  import {
-    RESTAURANT_SECTIONS,
+  import RestaurantFields, {
     type RestaurantSectionId
-  } from '$lib/components/admin/restaurant-form-sections';
+  } from '$lib/components/admin/restaurant-fields.svelte';
+  import SignupPreview from '$lib/components/admin/signup-preview.svelte';
   import Notice from '$lib/components/admin/notice.svelte';
   import { INK_BUTTON } from '$lib/components/admin/styles';
   import { Button } from '$lib/components/ui/button';
