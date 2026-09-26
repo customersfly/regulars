@@ -249,7 +249,6 @@ export async function automationPageData(
   ]);
 
   return {
-    type,
     copy: AUTOMATION_COPY[type],
     /** The offers this automation issues, in the set's own order. */
     offers: found.offers,
@@ -281,8 +280,7 @@ export async function automationPageData(
     },
     // The restaurant's day, not the browser's: `new Date()` in the component
     // would shift every bucket.
-    today: localToday(rest.timezone),
-    timezone: rest.timezone
+    today: localToday(rest.timezone)
   };
 }
 

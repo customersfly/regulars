@@ -37,9 +37,6 @@ export const AUTOMATION_POLICY: Record<AutomationType, AutomationPolicy> = {
   referral: { name: 'Refer a friend', statusOnCreate: 'draft', maxOffers: 1, canSwitchOff: true }
 };
 
-/** How many offers one welcome may hand a guest at once. */
-export const MAX_WELCOME_OFFERS = AUTOMATION_POLICY.welcome.maxOffers;
-
 /** One offer in an automation's set, as the owner's page and the issuer read it. */
 export interface AutomationTemplate {
   id: string;

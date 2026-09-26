@@ -7,7 +7,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
   const rest = await requireMembership(event, event.params.slug);
-  return { restaurantName: rest.name, ...(await listPageData(rest)) };
+  return listPageData(rest);
 };
 
 export const actions: Actions = broadcastActions({
