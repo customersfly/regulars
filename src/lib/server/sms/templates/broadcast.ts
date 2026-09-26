@@ -17,6 +17,13 @@ export interface BroadcastSmsData {
   offer?: { promoCode: string | null; url: string };
 }
 
+/** What follows the body: the offer's code and link on an offer drop, then STOP. */
+const tailOf = (offer: BroadcastSmsData['offer']) =>
+  offer ? `${offerTail(offer.url, offer.promoCode)} ${STOP_NOTICE}` : STOP_NOTICE;
+
+/** The septets between the lead and the tail, less the two spaces separating them from the body. */
+const roomBetween = (lead: string, tail: string) => SMS_LIMIT - septets(lead) - septets(tail) - 2;
+
 /**
  * How many septets the owner's SMS body may use. The offer arm measures a
  * representative token: `generateToken` is always 32 characters, so the
@@ -29,25 +36,20 @@ export function smsBodyBudget(opts: {
   /** The selected template's promo code, when it has one. */
   promoCode?: string | null;
 }): number {
-  const lead = brandLead(opts.restaurantName);
-  const tail = opts.hasOffer
-    ? `${offerTail(offerUrl(opts.origin, 'x'.repeat(32)), opts.promoCode)} ${STOP_NOTICE}`
-    : STOP_NOTICE;
-  // Two separating spaces: lead|body and body|tail.
-  return SMS_LIMIT - septets(lead) - septets(tail) - 2;
+  const offer = opts.hasOffer
+    ? { promoCode: opts.promoCode ?? null, url: offerUrl(opts.origin, 'x'.repeat(32)) }
+    : undefined;
+  return roomBetween(brandLead(opts.restaurantName), tailOf(offer));
 }
 
 /** The broadcast text. The restaurant's name leads: it is the only sender identification a guest gets. */
 export function broadcastSms(data: BroadcastSmsData): SmsMessage {
   const lead = brandLead(data.restaurantName);
-  const tail = data.offer
-    ? `${offerTail(data.offer.url, data.offer.promoCode)} ${STOP_NOTICE}`
-    : STOP_NOTICE;
+  const tail = tailOf(data.offer);
 
   // Clamped as a last resort: the composer refused anything longer, but the
   // budget can move under a saved draft.
-  const room = SMS_LIMIT - septets(lead) - septets(tail) - 2;
-  const body = clamp(gsm7(data.body), Math.max(room, 0));
+  const body = clamp(gsm7(data.body), Math.max(roomBetween(lead, tail), 0));
 
   return textMessage('broadcast', [lead, body, tail]);
 }
