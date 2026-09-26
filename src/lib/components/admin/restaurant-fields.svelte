@@ -6,7 +6,7 @@
   import * as Field from '$lib/components/ui/field';
   import * as NativeSelect from '$lib/components/ui/native-select';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
-  import { REDEMPTION_LABELS, REDEMPTION_MODES } from '$lib/redemption';
+  import { REDEMPTION_LABELS, REDEMPTION_MODES, modeOf, redeemsOnline } from '$lib/redemption';
   import { slugify } from '$lib/slugify';
   import type { PlaceDetails } from '$lib/server/places';
   import PlaceSearch from './place-search.svelte';
@@ -52,6 +52,8 @@
   } = $props();
 
   let settings = $derived(mode === 'settings');
+  // Whether the link has an online door, so the ordering site is required.
+  let online = $derived(redeemsOnline(modeOf(values.redemption)));
 
   let matched = $state<PlaceDetails | null>(null);
   // Suppresses slug auto-suggestion once the admin types their own.
@@ -240,10 +242,10 @@
         name="orderingUrl"
         type="url"
         bind:value={values.orderingUrl}
-        required={values.redemption !== 'in-store'}
+        required={online}
       />
       <Field.FieldDescription>
-        {#if values.redemption === 'in-store'}
+        {#if !online}
           Optional for an in-store restaurant. Nothing links to it until the mode above changes.
         {:else}
           Where guests order online. The online door of every offer link sends them here, unless an

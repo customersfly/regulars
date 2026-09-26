@@ -17,6 +17,7 @@
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CheckIcon from '@lucide/svelte/icons/check';
+  import { modeOf, redeemsOnline } from '$lib/redemption';
   import { cn } from '$lib/utils';
   import type { ActionData, PageData } from './$types';
 
@@ -95,7 +96,7 @@
     Boolean(values.name.trim() && values.slug.trim() && values.timezone.trim()),
     // The ordering site is required only while the link has an online door.
     Boolean(
-      (values.redemption === 'in-store' || values.orderingUrl.trim()) &&
+      (!redeemsOnline(modeOf(values.redemption)) || values.orderingUrl.trim()) &&
       values.offerDescription.trim()
     ),
     // The last step is entirely optional, so it is never outstanding.
@@ -144,11 +145,6 @@
     if (await reportFirstInvalid(formEl)) return;
     formEl.requestSubmit();
   }
-
-  // Jumping from the rail deliberately does not validate; Continue and Create do.
-  function goto(index: number) {
-    step = index;
-  }
 </script>
 
 <Seo title="New restaurant" description="Provision a restaurant account." noindex />
@@ -171,7 +167,8 @@
   </div>
 </div>
 
-<!-- Three pills: the current one charcoal, a finished one marked with the lamp. -->
+<!-- Three pills: the current one charcoal, a finished one marked with the lamp.
+     Jumping from here, or Back, deliberately does not validate; Continue and Create do. -->
 <nav use:rail aria-label="Onboarding steps" class="-mx-4 mb-6 overflow-x-auto rail-fade px-4 py-1">
   <ol class="flex min-w-max items-center gap-2">
     {#each steps as s, i (s.id)}
@@ -180,7 +177,7 @@
       <li class="flex items-center gap-2">
         <button
           type="button"
-          onclick={() => goto(i)}
+          onclick={() => (step = i)}
           aria-current={current ? 'step' : undefined}
           class={cn(
             'flex items-center gap-2 rounded-full py-2 pr-4 pl-2',
@@ -267,7 +264,7 @@
             type="button"
             variant="ghost"
             size="cta-sm"
-            onclick={() => goto(step - 1)}
+            onclick={() => (step -= 1)}
             disabled={step === 0}
             class="rounded-[0.875rem] font-bold text-muted-foreground"
           >

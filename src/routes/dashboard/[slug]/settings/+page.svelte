@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { REDEMPTION_LABELS } from '$lib/redemption';
+  import { REDEMPTION_LABELS, redeemsOnline } from '$lib/redemption';
   import { monogramLetter } from '$lib/monogram';
   import { untrack } from 'svelte';
   import type { SubmitFunction } from '@sveltejs/kit';
@@ -49,7 +49,7 @@
   // Read from the saved value, not the box: the warning is about what is happening now.
   let repliesLand = $derived(data.contactEmail !== '');
 
-  let inStoreOnly = $derived(data.redemption === 'in-store');
+  let inStoreOnly = $derived(!redeemsOnline(data.redemption));
   // The admin form's own labels, so one vocabulary names the mode everywhere.
   let redemptionLabel = $derived(REDEMPTION_LABELS[data.redemption].toLowerCase());
 
