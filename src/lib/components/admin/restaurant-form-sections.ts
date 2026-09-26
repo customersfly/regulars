@@ -43,7 +43,7 @@ export const RESTAURANT_SECTIONS: readonly RestaurantSection[] = [
     label: 'Logo',
     title: 'Logo',
     blurb:
-      'The mark at the top of the signup page and of every guest email. Without one, guests see the restaurant\u2019s initial \u2014 the same initial in both places.',
+      'The mark at the top of the signup page and of every guest email. Without one, guests see the restaurant\u2019s initial, the same initial in both places.',
     icon: ImageIcon
   },
   {

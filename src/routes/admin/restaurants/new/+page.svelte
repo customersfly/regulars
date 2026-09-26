@@ -244,7 +244,6 @@
                 placesEnabled={data.placesEnabled}
                 logoAccept={data.logoAccept}
                 onlogo={(file) => (logoFile = file)}
-                seedsBirthdayOffer
               />
             {/each}
           </Field.FieldGroup>

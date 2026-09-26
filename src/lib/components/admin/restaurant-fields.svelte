@@ -7,6 +7,7 @@
   import * as NativeSelect from '$lib/components/ui/native-select';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import { REDEMPTION_LABELS, REDEMPTION_MODES } from '$lib/redemption';
+  import { slugify } from '$lib/slugify';
   import PlaceSearch, { type PlaceDetails } from './place-search.svelte';
   import type { RestaurantSectionId } from './restaurant-form-sections';
 
@@ -35,8 +36,6 @@
     mode = 'create',
     timezones,
     placesEnabled,
-    seedsBirthdayOffer = false,
-    currentLogoKey = null,
     logoAccept = '',
     onlogo
   }: {
@@ -46,9 +45,6 @@
     mode?: 'create' | 'settings';
     timezones: string[];
     placesEnabled: boolean;
-    /** True where this text also opens the birthday campaign; its own flag so the note tracks provisioning. */
-    seedsBirthdayOffer?: boolean;
-    currentLogoKey?: string | null;
     logoAccept?: string;
     /** The file the admin just picked, or null when cleared, for the create page's preview. */
     onlogo?: (file: File | null) => void;
@@ -62,19 +58,7 @@
 
   function onNameInput() {
     if (settings || slugTouched) return;
-    values.slug = slugifyClient(values.name);
-  }
-
-  // The only slug-suggestion implementation; the server only validates (`slugProblem`).
-  function slugifyClient(name: string): string {
-    return name
-      .normalize('NFKD')
-      .replace(/\p{Diacritic}/gu, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 40)
-      .replace(/-+$/, '');
+    values.slug = slugify(values.name);
   }
 
   function applyPlace(details: PlaceDetails) {
@@ -83,7 +67,7 @@
     values.googleReviewUrl = details.reviewUrl;
     if (details.address) values.address = details.address;
     if (details.timeZone) values.timezone = details.timeZone;
-    if (!settings && !slugTouched) values.slug = slugifyClient(details.name);
+    if (!settings && !slugTouched) values.slug = slugify(details.name);
     // A starting point, never an overwrite: the listing's website is usually the homepage.
     if (!settings && !values.orderingUrl && details.websiteUri) {
       values.orderingUrl = details.websiteUri;
@@ -278,14 +262,12 @@
         class="py-3"
       />
       <Field.FieldDescription>
-        Shown to guests exactly as written, e.g. "A free tiramisù on your next visit".
-        {#if seedsBirthdayOffer}
-          It also opens the <strong class="font-medium">birthday offer</strong>, which starts
-          sending on guests' birthdays right away. The owner rewords that one separately on their
-          Campaigns page, so write something worth honouring on any day, not only at signup.
-        {/if}
-        Once the restaurant exists, the owner can reword it and add up to four more for guests to choose
-        from, on their Campaigns page.
+        Shown to guests exactly as written, e.g. "A free tiramisù on your next visit". It also opens
+        the <strong class="font-medium">birthday offer</strong>, which starts sending on guests'
+        birthdays right away. The owner rewords that one separately on their Campaigns page, so
+        write something worth honouring on any day, not only at signup. Once the restaurant exists,
+        the owner can reword it and add up to four more for guests to choose from, on their
+        Campaigns page.
       </Field.FieldDescription>
     </Field.Field>
 
@@ -314,13 +296,11 @@
     <Field.FieldLabel for="logo">Logo</Field.FieldLabel>
     <!-- Wrapped on purpose: `Field` puts `w-full` on every direct child and would stretch the mark. -->
     <div class="flex items-center gap-3 rounded-xl bg-background p-4">
-      <BrandMark name={values.name} logoKey={currentLogoKey} size="md" class="ring-offset-0" />
+      <BrandMark name={values.name} logoKey={null} size="md" class="ring-offset-0" />
       <div class="min-w-0 flex-1">
-        <p class="text-sm font-bold">{currentLogoKey ? 'Current logo' : 'No logo yet'}</p>
+        <p class="text-sm font-bold">No logo yet</p>
         <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
-          {currentLogoKey
-            ? 'What guests see on the signup page and at the top of every email.'
-            : 'Guests see this initial instead, on the signup page and in every email.'}
+          Guests see this initial instead, on the signup page and in every email.
         </p>
       </div>
     </div>
