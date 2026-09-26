@@ -119,8 +119,9 @@ export async function demoVisit(cookies: Cookies) {
 
 /**
  * Opportunistic purge, called from demo request handlers in place of a cron.
- * Demo leads are never purged. Failures are swallowed: a purge hiccup must
- * never break the demo itself.
+ * Demo leads are never purged. Stale rate-limit counters, which nothing else
+ * prunes, go too. Failures are swallowed: a purge hiccup must never break the
+ * demo itself.
  */
 export async function purgeDemoData(): Promise<void> {
   try {
