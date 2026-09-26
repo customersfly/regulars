@@ -51,6 +51,8 @@
   let invalidField = $derived(form && 'field' in form ? form.field : null);
   let formMessage = $derived(form && 'message' in form ? form.message : null);
   const errorId = (field: string) => `${field}-error`;
+  // `true` or absent, as `data-invalid` and `aria-invalid` want it.
+  const invalid = (field: string) => invalidField === field || undefined;
   let succeeded = $derived(form && 'status' in form ? form : null);
   // Only for a new signup of the demo restaurant. A real restaurant's guest
   // gets the token by message alone: it is the credential.
@@ -286,12 +288,12 @@
         }}
       >
         {#snippet fieldError(field: string)}
-          {#if invalidField === field && formMessage}
+          {#if invalid(field) && formMessage}
             <Field.FieldError id={errorId(field)}>{formMessage}</Field.FieldError>
           {/if}
         {/snippet}
         <Field.FieldGroup>
-          <Field.Field data-invalid={invalidField === 'name' ? true : undefined}>
+          <Field.Field data-invalid={invalid('name')}>
             <Field.FieldLabel for="name">Full name</Field.FieldLabel>
             <Input
               id="name"
@@ -299,13 +301,13 @@
               name="name"
               autocomplete="name"
               required
-              aria-invalid={invalidField === 'name' ? true : undefined}
-              aria-describedby={invalidField === 'name' ? errorId('name') : undefined}
+              aria-invalid={invalid('name')}
+              aria-describedby={invalid('name') && errorId('name')}
               value={form?.values?.name ?? ''}
             />
             {@render fieldError('name')}
           </Field.Field>
-          <Field.Field data-invalid={invalidField === 'email' ? true : undefined}>
+          <Field.Field data-invalid={invalid('email')}>
             <Field.FieldLabel for="email">Email</Field.FieldLabel>
             <Input
               id="email"
@@ -314,13 +316,13 @@
               type="email"
               autocomplete="email"
               required
-              aria-invalid={invalidField === 'email' ? true : undefined}
-              aria-describedby={invalidField === 'email' ? errorId('email') : undefined}
+              aria-invalid={invalid('email')}
+              aria-describedby={invalid('email') && errorId('email')}
               value={form?.values?.email ?? ''}
             />
             {@render fieldError('email')}
           </Field.Field>
-          <Field.Field data-invalid={invalidField === 'phone' ? true : undefined}>
+          <Field.Field data-invalid={invalid('phone')}>
             <Field.FieldLabel for="phone">Phone number</Field.FieldLabel>
             <Input
               id="phone"
@@ -330,14 +332,14 @@
               autocomplete="tel"
               inputmode="tel"
               required
-              aria-invalid={invalidField === 'phone' ? true : undefined}
-              aria-describedby={invalidField === 'phone' ? errorId('phone') : undefined}
+              aria-invalid={invalid('phone')}
+              aria-describedby={invalid('phone') && errorId('phone')}
               value={form?.values?.phone ?? ''}
             />
             {@render fieldError('phone')}
           </Field.Field>
 
-          <Field.Field>
+          <Field.Field data-invalid={invalid('birthday')}>
             <Field.FieldLabel for="birthdayMonth"
               >Birthday <span class="font-normal text-muted-foreground">(optional)</span
               ></Field.FieldLabel
@@ -349,6 +351,8 @@
                 id="birthdayMonth"
                 name="birthdayMonth"
                 class={SELECT}
+                aria-invalid={invalid('birthday')}
+                aria-describedby={invalid('birthday') && errorId('birthday')}
                 value={form?.values?.birthdayMonth ?? ''}
               >
                 <NativeSelect.Option value="">Month</NativeSelect.Option>
