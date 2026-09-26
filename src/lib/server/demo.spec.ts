@@ -3,15 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { makeCustomer, makeOffer, makeRestaurant, makeWelcome } from '../../tests/support/seed';
 import { customer, demoLead, offer, rateLimit, restaurant } from './db/schema';
-import {
-  DEMO_BASELINE,
-  DEMO_OFFER_DAYS,
-  DEMO_SLUG,
-  demoHistory,
-  demoVisitor,
-  purgeDemoData
-} from './demo';
-import { HISTORY_DAYS, addDays, flowDelta, levelDelta, rangeFor } from '$lib/dashboard/series';
+import { DEMO_OFFER_DAYS, DEMO_SLUG, demoVisitor, purgeDemoData } from './demo';
 
 /** A demo restaurant with a welcome campaign, as the walkthrough leaves it. */
 async function demoRestaurant() {
@@ -197,58 +189,5 @@ describe('ensureDemoRestaurant', () => {
     await resetDb();
     const rebuilt = await (await freshEnsure())();
     expect(rebuilt.slug).toBe(DEMO_SLUG);
-  });
-});
-
-describe('demoHistory', () => {
-  const TODAY = '2026-07-29';
-
-  it('covers every day the deltas reach back to', () => {
-    // HISTORY_DAYS + 1, inclusive of `today - HISTORY_DAYS`.
-    const h = demoHistory(TODAY);
-    expect(h.signups).toHaveLength(HISTORY_DAYS + 1);
-    expect(h.clicks).toHaveLength(HISTORY_DAYS + 1);
-    expect(h.redemptions).toHaveLength(HISTORY_DAYS + 1);
-    expect(h.signups[0].day).toBe(addDays(TODAY, -HISTORY_DAYS));
-    expect(h.signups.at(-1)!.day).toBe(TODAY);
-  });
-
-  it('gives every range a comparison, so no tile silently loses its percentage', () => {
-    const h = demoHistory(TODAY);
-    for (const key of ['7d', '30d', '90d'] as const) {
-      const range = rangeFor(key);
-      expect(flowDelta(h.signups, TODAY, range).ratio, `signups ${key}`).not.toBeNull();
-      expect(flowDelta(h.clicks, TODAY, range).ratio, `clicks ${key}`).not.toBeNull();
-      expect(flowDelta(h.redemptions, TODAY, range).ratio, `redemptions ${key}`).not.toBeNull();
-      expect(
-        levelDelta(h.reviews, TODAY, range, h.reviewBaseline)?.ratio,
-        `reviews ${key}`
-      ).not.toBeNull();
-    }
-  });
-
-  it('is stable for a given day, so the chart does not reshuffle between loads', () => {
-    expect(demoHistory(TODAY)).toEqual(demoHistory(TODAY));
-  });
-
-  it('keeps a day’s clicks below its signups, so the funnel reads the right way up', () => {
-    const h = demoHistory(TODAY);
-    const signupsByDay = new Map(h.signups.map((p) => [p.day, p.value]));
-    for (const point of h.clicks) {
-      expect(point.value, point.day).toBeLessThanOrEqual(signupsByDay.get(point.day) ?? 0);
-    }
-    // The counter is the quieter door: fewer redemptions than clicks.
-    const sum = (points: { value: number }[]) => points.reduce((n, p) => n + p.value, 0);
-    expect(sum(h.redemptions)).toBeGreaterThan(0);
-    expect(sum(h.redemptions)).toBeLessThan(sum(h.clicks));
-    for (const point of h.redemptions) {
-      expect(point.value, point.day).toBeLessThanOrEqual(signupsByDay.get(point.day) ?? 0);
-    }
-  });
-
-  it('climbs from the baseline’s starting review count to its current one', () => {
-    const h = demoHistory(TODAY);
-    expect(h.reviews[0].value).toBe(DEMO_BASELINE.googleReviewsStart);
-    expect(h.reviews.at(-1)!.value).toBe(DEMO_BASELINE.googleReviewsCurrent);
   });
 });

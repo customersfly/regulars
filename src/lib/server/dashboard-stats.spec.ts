@@ -10,9 +10,10 @@ import {
 } from '../../tests/support/seed';
 import { reviewCountEntry } from './db/schema';
 import { localToday } from './dashboard-history';
-import { ownerStats } from './dashboard-stats';
+import { dashboardStats } from './dashboard-stats';
+import { DEMO_BASELINE } from './demo-stats';
 
-// The assembly pulls five results out of one `Promise.all`; the risk is a
+// The assembly pulls six results out of one `Promise.all`; the risk is a
 // silent mismatch between that array and its destructuring.
 
 beforeEach(resetDb);
@@ -20,7 +21,7 @@ beforeEach(resetDb);
 describe('a restaurant with nothing yet', () => {
   it('reports zeroes, a null rate, and no reviews — never NaN', async () => {
     const rest = await makeRestaurant();
-    const stats = await ownerStats(rest);
+    const stats = await dashboardStats(rest);
 
     expect(stats.signups).toBe(0);
     expect(stats.clicked).toBe(0);
@@ -33,7 +34,7 @@ describe('a restaurant with nothing yet', () => {
 
   it('dates itself in the restaurant’s timezone, and says which one', async () => {
     const rest = await makeRestaurant({ timezone: 'Asia/Tokyo' });
-    const stats = await ownerStats(rest);
+    const stats = await dashboardStats(rest);
     expect(stats.today).toBe(localToday('Asia/Tokyo'));
     // Carried so "as of" and "counting since" render in the restaurant's zone.
     expect(stats.timezone).toBe('Asia/Tokyo');
@@ -42,7 +43,7 @@ describe('a restaurant with nothing yet', () => {
   it('reports zero clicks, which is what the clicks chart’s empty state reads', async () => {
     // The series always has buckets, so the card reads this figure, not the array's length.
     const rest = await makeRestaurant();
-    expect((await ownerStats(rest)).clicked).toBe(0);
+    expect((await dashboardStats(rest)).clicked).toBe(0);
   });
 });
 
@@ -52,7 +53,7 @@ describe('the headline figures', () => {
     await makeCustomer(rest.id);
     await makeCustomer(rest.id, { createdAt: new Date(Date.now() - 30 * 86_400_000) });
 
-    const stats = await ownerStats(rest);
+    const stats = await dashboardStats(rest);
     expect(stats.signups).toBe(2);
     expect(stats.signupsThisWeek).toBe(1);
   });
@@ -67,7 +68,7 @@ describe('the headline figures', () => {
     // Issued and never opened stays in the denominator.
     await makeOffer({ restaurantId: rest.id, customerId: other.id, campaignId: welcome.id });
 
-    const stats = await ownerStats(rest);
+    const stats = await dashboardStats(rest);
     expect(stats.issued).toBe(2);
     expect(stats.clicked).toBe(1);
     expect(stats.rate).toBe(0.5);
@@ -83,9 +84,16 @@ describe('the headline figures', () => {
       { clickedAt: new Date() }
     );
 
-    const stats = await ownerStats(rest);
+    const stats = await dashboardStats(rest);
     expect(stats.issued).toBe(1);
     expect(stats.clicked).toBe(0);
+  });
+
+  it('lays the generated baseline over a demo restaurant’s own counts', async () => {
+    const demo = await makeRestaurant({ isDemo: true });
+    await makeCustomer(demo.id);
+
+    expect((await dashboardStats(demo)).signups).toBe(DEMO_BASELINE.totalSignups + 1);
   });
 
   it('excludes another restaurant entirely', async () => {
@@ -93,7 +101,7 @@ describe('the headline figures', () => {
     const theirs = await makeRestaurant();
     await makeCustomer(theirs.id);
 
-    expect((await ownerStats(mine)).signups).toBe(0);
+    expect((await dashboardStats(mine)).signups).toBe(0);
   });
 });
 
@@ -111,7 +119,7 @@ describe('the review summary', () => {
     await addReading(rest.id, 87, first);
     await addReading(rest.id, 114, new Date(), 4.6);
 
-    const stats = await ownerStats(rest);
+    const stats = await dashboardStats(rest);
     expect(stats.reviews).toMatchObject({ start: 87, current: 114, rating: 4.6 });
     expect(stats.reviews!.since).toBe(first.toISOString());
   });
@@ -120,7 +128,7 @@ describe('the review summary', () => {
     const rest = await makeRestaurant();
     await addReading(rest.id, 40, new Date());
 
-    const stats = await ownerStats(rest);
+    const stats = await dashboardStats(rest);
     expect(stats.reviews).toMatchObject({ start: 40, current: 40 });
   });
 
@@ -128,7 +136,7 @@ describe('the review summary', () => {
     const rest = await makeRestaurant();
     await addReading(rest.id, 40, new Date());
 
-    const stats = await ownerStats(rest);
+    const stats = await dashboardStats(rest);
     // The component is written against strings; this pins the contract.
     expect(typeof stats.reviews!.updatedAt).toBe('string');
     expect(Number.isNaN(Date.parse(stats.reviews!.updatedAt))).toBe(false);
@@ -138,8 +146,8 @@ describe('the review summary', () => {
     const without = await makeRestaurant({ googlePlaceId: null });
     const withPlace = await makeRestaurant({ googlePlaceId: 'ChIJtest' });
 
-    expect((await ownerStats(without)).hasPlaceId).toBe(false);
-    expect((await ownerStats(withPlace)).hasPlaceId).toBe(true);
+    expect((await dashboardStats(without)).hasPlaceId).toBe(false);
+    expect((await dashboardStats(withPlace)).hasPlaceId).toBe(true);
   });
 });
 
@@ -166,7 +174,7 @@ describe('the in-store figures', () => {
     );
     await makeOffer({ restaurantId: rest.id, customerId: d.id, campaignId: welcome.id });
 
-    const stats = await ownerStats(rest);
+    const stats = await dashboardStats(rest);
 
     expect(stats.redemption).toBe('both');
     expect(stats.issued).toBe(4);
@@ -189,17 +197,17 @@ describe('the in-store figures', () => {
       );
     }
 
-    const stats = await ownerStats(rest);
+    const stats = await dashboardStats(rest);
     expect(stats).toMatchObject({ issued: 2, clicked: 1, redeemed: 1, used: 1, rate: 0.5 });
   });
 
   it('carries the mode, and reads an unknown one as online', async () => {
-    expect((await ownerStats(await makeRestaurant())).redemption).toBe('online');
-    expect((await ownerStats(await makeRestaurant({ redemption: 'in-store' }))).redemption).toBe(
-      'in-store'
-    );
+    expect((await dashboardStats(await makeRestaurant())).redemption).toBe('online');
+    expect(
+      (await dashboardStats(await makeRestaurant({ redemption: 'in-store' }))).redemption
+    ).toBe('in-store');
     const rest = await makeRestaurant();
-    expect((await ownerStats({ ...rest, redemption: 'counter' })).redemption).toBe('online');
+    expect((await dashboardStats({ ...rest, redemption: 'counter' })).redemption).toBe('online');
   });
 
   it('charts a redemption on its day, and the chart sums to the tile', async () => {
@@ -214,7 +222,7 @@ describe('the in-store figures', () => {
       );
     }
 
-    const stats = await ownerStats(rest);
+    const stats = await dashboardStats(rest);
     expect(stats.history.redemptions).toEqual([
       { day: localToday(rest.timezone, redeemedAt), value: 2 }
     ]);
@@ -235,7 +243,7 @@ describe('the history handed to the charts', () => {
       { clickedAt }
     );
 
-    const stats = await ownerStats(rest);
+    const stats = await dashboardStats(rest);
     const day = localToday(rest.timezone, clickedAt);
     expect(stats.history.clicks).toEqual([{ day, value: 1 }]);
   });
@@ -251,7 +259,7 @@ describe('the history handed to the charts', () => {
       );
     }
 
-    const stats = await ownerStats(rest);
+    const stats = await dashboardStats(rest);
     const charted = stats.history.clicks.reduce((sum, p) => sum + p.value, 0);
     // The tile and the chart are the same clicks seen two ways.
     expect(charted).toBe(stats.clicked);

@@ -7,8 +7,6 @@ import { leadNotificationEmail } from './email/templates/lead-notification';
 import { toE164 } from './sms/phone';
 import { offerItemsJson, parseItems } from './offer-items';
 import { upsertSeedOffer, upsertAutomation } from './automations';
-import { addDays, HISTORY_DAYS, parseDay, type DayPoint } from '$lib/dashboard/series';
-import type { DashboardHistory } from '$lib/dashboard/stats';
 
 export const DEMO_SLUG = 'trattoria-sole';
 
@@ -134,86 +132,6 @@ export async function purgeDemoData(): Promise<void> {
   } catch (e) {
     console.error('demo purge failed', e);
   }
-}
-
-// Baseline sample numbers for the demo dashboard. Code constants, not rows, so
-// the purge cannot eat them. Self-consistent: 131 of 214 links clicked, 27
-// redeemed at the counter, 9 did both, so 149 used.
-export const DEMO_BASELINE = {
-  totalSignups: 214,
-  signupsThisWeek: 9,
-  offersClicked: 131,
-  offersRedeemed: 27,
-  offersUsed: 149,
-  googleReviewsStart: 87,
-  googleReviewsCurrent: 114
-};
-
-/**
- * The demo dashboard's history, in the same shape as a real restaurant's.
- * Generated rather than seeded: the purge would sweep backdated rows. Every
- * value derives from its own date, never `Math.random()`, so the chart is
- * stable across requests and viewers.
- */
-export function demoHistory(today: string): DashboardHistory {
-  // `HISTORY_DAYS + 1`: the series must cover `today - HISTORY_DAYS` inclusive,
-  // or a tile loses its percentage on the longest range.
-  const span = HISTORY_DAYS + 1;
-  const days = Array.from({ length: span }, (_, i) => addDays(today, -(span - 1 - i)));
-  const last = days.length - 1;
-
-  const signups: DayPoint[] = [];
-  const clicks: DayPoint[] = [];
-  const redemptions: DayPoint[] = [];
-  const reviews: DayPoint[] = [];
-
-  const reviewsGained = DEMO_BASELINE.googleReviewsCurrent - DEMO_BASELINE.googleReviewsStart;
-
-  days.forEach((day, i) => {
-    const progress = i / last;
-    const growth = 0.65 + 0.7 * progress;
-    // Friday and Saturday carry a restaurant's week.
-    const weekday = parseDay(day).getUTCDay();
-    const busy = weekday === 5 || weekday === 6 ? 1.5 : weekday === 0 ? 1.1 : 0.8;
-
-    const joined = Math.round(growth * busy * (0.6 + 1.4 * hashDay(day, 1)));
-    signups.push({ day, value: joined });
-
-    // Derived from the day's own signups so the two charts tell one story.
-    clicks.push({ day, value: Math.round(joined * (0.5 + 0.2 * hashDay(day, 2))) });
-
-    // Saturday always has at least one: every 7-day comparison window holds a
-    // Saturday, and a window summing to zero leaves the tile with no percentage.
-    const walkedIn = Math.round(joined * (0.2 + 0.3 * hashDay(day, 3)));
-    redemptions.push({ day, value: weekday === 6 ? Math.max(1, walkedIn) : walkedIn });
-
-    // Monotonic by construction: `round` of a rising line.
-    reviews.push({
-      day,
-      value: DEMO_BASELINE.googleReviewsStart + Math.round(reviewsGained * progress)
-    });
-  });
-
-  // Null on purpose: the window's own first day is the opening level.
-  return { signups, clicks, redemptions, reviews, reviewBaseline: null };
-}
-
-/**
- * A stable number in [0, 1) for a day and a purpose. FNV-1a finished with
- * mulberry32's avalanche, so neighbouring days do not produce neighbouring values.
- */
-function hashDay(key: string, salt: number): number {
-  let h = 2166136261 ^ salt;
-  for (let i = 0; i < key.length; i++) {
-    h ^= key.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  h ^= h >>> 15;
-  h = Math.imul(h, 2246822507);
-  h ^= h >>> 13;
-  h = Math.imul(h, 3266489909);
-  h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
 }
 
 /**

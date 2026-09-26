@@ -12,7 +12,7 @@ import {
   makeWelcome
 } from '../../tests/support/seed';
 import { automationActions, automationPageData, automationTypeFrom } from './automation-routes';
-import { ownerStats } from './dashboard-stats';
+import { dashboardStats } from './dashboard-stats';
 import { campaign } from './db/schema';
 import { findAutomation, type AutomationType } from './automations';
 
@@ -505,7 +505,7 @@ describe('what an automation page is given', () => {
     }
 
     const data = await automationPageData(rest, 'welcome', ORIGIN);
-    const dashboard = await ownerStats(rest);
+    const dashboard = await dashboardStats(rest);
 
     expect(data.stats.issued).toBe(3);
     expect(data.stats.clicked).toBe(2);

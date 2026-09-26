@@ -30,12 +30,11 @@ export interface StatsRestaurant {
  * counted with its generated baseline laid over (`withDemoBaseline`).
  */
 export async function dashboardStats(rest: StatsRestaurant): Promise<DashboardStats> {
-  const counted = await ownerStats(rest);
+  const counted = await countedStats(rest);
   return rest.isDemo ? withDemoBaseline(counted) : counted;
 }
 
-/** The figures as counted, for any restaurant. */
-export async function ownerStats(rest: Omit<StatsRestaurant, 'isDemo'>): Promise<DashboardStats> {
+async function countedStats(rest: StatsRestaurant): Promise<DashboardStats> {
   const mode = modeOf(rest.redemption);
   // Not awaited up front: only the campaign-scoped queries wait on it. The row,
   // not the issuing set: a welcome with every offer retired still has a funnel.
@@ -46,7 +45,7 @@ export async function ownerStats(rest: Omit<StatsRestaurant, 'isDemo'>): Promise
       db
         .select({
           total: count(),
-          thisWeek: sql<number>`count(*) filter (where ${customer.createdAt} >= now() - interval '7 days')`
+          thisWeek: sql<number>`count(*) filter (where ${customer.createdAt} >= now() - interval '7 days')::int`
         })
         .from(customer)
         .where(eq(customer.restaurantId, rest.id)),
@@ -63,9 +62,10 @@ export async function ownerStats(rest: Omit<StatsRestaurant, 'isDemo'>): Promise
           })
           .from(offer)
           .where(
-            welcome
-              ? and(eq(offer.restaurantId, rest.id), eq(offer.campaignId, welcome.campaignId))
-              : eq(offer.restaurantId, rest.id)
+            and(
+              eq(offer.restaurantId, rest.id),
+              welcome ? eq(offer.campaignId, welcome.campaignId) : undefined
+            )
           )
       ),
 
@@ -106,19 +106,15 @@ export async function ownerStats(rest: Omit<StatsRestaurant, 'isDemo'>): Promise
         })
       )
     ]);
-
-  const issued = Number(offers.issued);
-  const clicked = Number(offers.clicked);
-  const redeemed = Number(offers.redeemed);
-  const used = Number(offers.used);
+  const { issued, clicked, redeemed, used } = offers;
 
   return {
     // The restaurant's day, not the server's or the viewer's.
     today: localToday(rest.timezone),
     timezone: rest.timezone,
     redemption: mode,
-    signups: Number(signups.total),
-    signupsThisWeek: Number(signups.thisWeek),
+    signups: signups.total,
+    signupsThisWeek: signups.thisWeek,
     issued,
     clicked,
     redeemed,
