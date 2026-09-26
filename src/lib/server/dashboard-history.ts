@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, isNotNull, lt, sql, type AnyColumn } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, lt, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import { db } from './db';
 import { customer, offer, reviewCountEntry } from './db/schema';
 import { HISTORY_DAYS, type DayPoint } from '$lib/dashboard/series';
@@ -49,26 +49,32 @@ export const localDay = (column: AnyColumn, timezone: AnyColumn | string) =>
  */
 export const BY_DAY = sql`1`;
 
+/**
+ * The offers `scope` selects that were stamped at `stamp` since `since`, one
+ * point per local day. `isNotNull` is implied by the window, and spelled out
+ * so the partial `clicked_at is not null` index matches.
+ */
+export function offersByDay(
+  stamp: typeof offer.clickedAt | typeof offer.redeemedAt,
+  timezone: string,
+  since: SQL,
+  scope: SQL | undefined
+) {
+  return db
+    .select({ day: localDay(stamp, timezone), value: sql<number>`count(*)::int` })
+    .from(offer)
+    .where(and(scope, isNotNull(stamp), gte(stamp, since)))
+    .groupBy(BY_DAY)
+    .orderBy(BY_DAY);
+}
+
 export async function dashboardHistory(scope: HistoryScope): Promise<DashboardHistory> {
   const { restaurantId, timezone, campaignId } = scope;
   const since = historyStart();
-
-  // `isNotNull` is implied by the window, and spelled out so the partial
-  // `clicked_at is not null` index matches.
-  const offersByDay = (stamp: typeof offer.clickedAt | typeof offer.redeemedAt) =>
-    db
-      .select({ day: localDay(stamp, timezone), value: sql<number>`count(*)::int` })
-      .from(offer)
-      .where(
-        and(
-          eq(offer.restaurantId, restaurantId),
-          isNotNull(stamp),
-          gte(stamp, since),
-          campaignId ? eq(offer.campaignId, campaignId) : undefined
-        )
-      )
-      .groupBy(BY_DAY)
-      .orderBy(BY_DAY);
+  const offers = and(
+    eq(offer.restaurantId, restaurantId),
+    campaignId ? eq(offer.campaignId, campaignId) : undefined
+  );
 
   const [signups, clicks, redemptions, readings, [baseline]] = await Promise.all([
     db
@@ -79,9 +85,9 @@ export async function dashboardHistory(scope: HistoryScope): Promise<DashboardHi
       .orderBy(BY_DAY),
 
     // First clicks only: `clicked_at` records the first tap.
-    offersByDay(offer.clickedAt),
+    offersByDay(offer.clickedAt, timezone, since, offers),
     // Fetched for every restaurant; the page decides from `redemption` whether to draw it.
-    offersByDay(offer.redeemedAt),
+    offersByDay(offer.redeemedAt, timezone, since, offers),
 
     // Reduced to the last reading per day below, not `max`: a Google total can
     // fall when a review is deleted.
