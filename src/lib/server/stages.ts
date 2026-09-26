@@ -292,7 +292,7 @@ export async function countAgedOut(
 ): Promise<number> {
   const stage = STAGES[kind];
   const { from } = stage.window(now);
-  const [row] = await withStageJoins(db.select({ n: count() }).from(offer).$dynamic()).where(
+  const [{ n }] = await withStageJoins(db.select({ n: count() }).from(offer).$dynamic()).where(
     and(
       stageWhere(stage),
       between(stage.clock(), new Date(from.getTime() - bandMs), from),
@@ -301,7 +301,7 @@ export async function countAgedOut(
       stillOwed(stage, freshPass())
     )
   );
-  return row?.n ?? 0;
+  return n;
 }
 
 /**
@@ -317,7 +317,7 @@ export async function countOwedTexts(
 ): Promise<number> {
   const stage = STAGES[kind];
   const { from, to } = stage.window(now);
-  const [row] = await withStageJoins(db.select({ n: count() }).from(offer).$dynamic()).where(
+  const [{ n }] = await withStageJoins(db.select({ n: count() }).from(offer).$dynamic()).where(
     and(
       eq(offer.restaurantId, scope.restaurantId),
       scope.campaignId ? eq(offer.campaignId, scope.campaignId) : undefined,
@@ -327,5 +327,5 @@ export async function countOwedTexts(
       noRowOn(kind, 'sms')
     )
   );
-  return row?.n ?? 0;
+  return n;
 }
