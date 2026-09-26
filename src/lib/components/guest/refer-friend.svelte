@@ -67,7 +67,7 @@
   <button
     type="button"
     onclick={share}
-    class="flex min-h-13 w-full items-center justify-center gap-2 rounded-[0.875rem] border-2 border-primary px-6 text-base font-bold text-primary-ink"
+    class="flex min-h-13 w-full items-center justify-center gap-2 rounded-xl border-2 border-primary px-6 text-base font-bold text-primary-ink"
   >
     {#if copied}
       <CheckIcon class="size-5" aria-hidden="true" />

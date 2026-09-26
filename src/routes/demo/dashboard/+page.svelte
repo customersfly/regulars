@@ -38,8 +38,8 @@
     { label: 'Settings', icon: SlidersHorizontalIcon, here: false }
   ];
 
-  let ownRow = 'flex items-center gap-3.5 border-t border-border py-3 first:border-t-0';
-  let tile = 'flex size-10 shrink-0 items-center justify-center rounded-xl';
+  const ownRow = 'flex items-center gap-3.5 border-t border-border py-3 first:border-t-0';
+  const tile = 'flex size-10 shrink-0 items-center justify-center rounded-xl';
 </script>
 
 {#snippet thatsYou()}
@@ -102,7 +102,7 @@
       {#each tabs as { label, icon: Icon, here } (label)}
         <span
           class={cn(
-            'flex items-center gap-2 rounded-[0.625rem] px-3.5 py-2 text-sm whitespace-nowrap',
+            'flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm whitespace-nowrap',
             here ? 'bg-foreground font-bold text-background' : 'font-medium text-muted-foreground'
           )}
           aria-current={here ? 'page' : undefined}

@@ -1,17 +1,14 @@
 <script lang="ts">
   import { signupPath } from '$lib/guest-links';
   import { page } from '$app/state';
-  import { rail } from '$lib/actions/rail';
   import { OUTLINE_BUTTON } from '$lib/components/admin/styles';
   import Chip from '$lib/components/admin/chip.svelte';
   import MarkTile from '$lib/components/admin/mark-tile.svelte';
+  import TabRail, { type RailTab } from '$lib/components/admin/tab-rail.svelte';
+  import RestaurantSwitcher from '$lib/components/restaurant-switcher.svelte';
   import { Button } from '$lib/components/ui/button';
-  import * as Command from '$lib/components/ui/command';
-  import * as Popover from '$lib/components/ui/popover';
-  import CheckIcon from '@lucide/svelte/icons/check';
   import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
   import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
-  import { cn } from '$lib/utils';
   import type { LayoutData } from './$types';
 
   // One restaurant's band inside the admin console: identity, the doors out
@@ -22,15 +19,6 @@
 
   let base = $derived(`/admin/restaurants/${data.restaurant.id}`);
   let paused = $derived(data.restaurant.pausedAt !== null);
-  let switcherOpen = $state(false);
-
-  let sections = $derived([
-    { href: base, label: 'Overview', count: 0 },
-    { href: `${base}/customers`, label: 'Customers', count: 0 },
-    { href: `${base}/offers`, label: 'Offers', count: 0 },
-    { href: `${base}/sends`, label: 'Failed sends', count: data.failedSends },
-    { href: `${base}/qr`, label: 'QR & print', count: 0 }
-  ]);
 
   // The overview is the bare path, so it is current only when nothing follows it.
   function isCurrent(href: string): boolean {
@@ -38,11 +26,15 @@
     return href === base ? path === base : path.startsWith(href);
   }
 
-  /** The same section under another restaurant; anything deeper names a record and is dropped. */
-  function switchTo(id: string): string {
-    const rest = page.url.pathname.slice(base.length).split('/').filter(Boolean);
-    return `/admin/restaurants/${id}${rest[0] ? `/${rest[0]}` : ''}`;
-  }
+  let tabs: RailTab[] = $derived(
+    [
+      { href: base, label: 'Overview' },
+      { href: `${base}/customers`, label: 'Customers' },
+      { href: `${base}/offers`, label: 'Offers' },
+      { href: `${base}/sends`, label: 'Failed sends', count: data.failedSends },
+      { href: `${base}/qr`, label: 'QR & print' }
+    ].map((tab) => ({ ...tab, current: isCurrent(tab.href) }))
+  );
 </script>
 
 <!-- The way back is the console's breadcrumb above this band (`admin/+layout.svelte`). -->
@@ -105,74 +97,29 @@
       </Button>
 
       {#if data.restaurants.length > 1}
-        <Popover.Root bind:open={switcherOpen}>
-          <Popover.Trigger>
-            <!-- A disclosure button, not a combobox: bits-ui points `aria-controls` at a dialog. -->
-            {#snippet child({ props })}
-              <Button
-                {...props}
-                variant="outline"
-                size="cta-sm"
-                class={OUTLINE_BUTTON}
-                aria-label="Switch restaurant, currently {data.restaurant.name}"
-              >
-                Switch restaurant
-                <ChevronsUpDownIcon data-icon="inline-end" class="text-muted-foreground" />
-              </Button>
-            {/snippet}
-          </Popover.Trigger>
-          <Popover.Content class="w-72 p-0" align="end">
-            <Command.Root>
-              <Command.Input placeholder="Search restaurants…" />
-              <Command.List>
-                <Command.Empty>No restaurant found.</Command.Empty>
-                <Command.Group value="restaurants">
-                  {#each data.restaurants as rest (rest.id)}
-                    <!-- Keyed on the slug, which is unique; two restaurants can share a name. -->
-                    <Command.LinkItem
-                      value={rest.slug}
-                      keywords={[rest.name]}
-                      href={switchTo(rest.id)}
-                      onSelect={() => (switcherOpen = false)}
-                      aria-current={rest.id === data.restaurant.id ? 'true' : undefined}
-                    >
-                      <CheckIcon class={cn(rest.id !== data.restaurant.id && 'text-transparent')} />
-                      <span class="truncate">{rest.name}</span>
-                    </Command.LinkItem>
-                  {/each}
-                </Command.Group>
-              </Command.List>
-            </Command.Root>
-          </Popover.Content>
-        </Popover.Root>
+        <RestaurantSwitcher
+          restaurants={data.restaurants}
+          current={data.restaurant}
+          baseOf={(rest) => `/admin/restaurants/${rest.id}`}
+        >
+          {#snippet trigger(props)}
+            <Button
+              {...props}
+              variant="outline"
+              size="cta-sm"
+              class={OUTLINE_BUTTON}
+              aria-label="Switch restaurant, currently {data.restaurant.name}"
+            >
+              Switch restaurant
+              <ChevronsUpDownIcon data-icon="inline-end" class="text-muted-foreground" />
+            </Button>
+          {/snippet}
+        </RestaurantSwitcher>
       {/if}
     </div>
   </div>
 
-  <!-- The scroller carries the fade: a mask fades everything its element paints. -->
-  <nav
-    use:rail
-    class="-mx-4 overflow-x-auto rail-fade px-4 pb-1"
-    aria-label="{data.restaurant.name} sections"
-  >
-    <div class="inline-flex gap-1 rounded-3xl bg-card p-1 shadow-hard">
-      {#each sections as section (section.href)}
-        {@const current = isCurrent(section.href)}
-        <a
-          href={section.href}
-          class={cn(
-            'flex items-center rounded-lg px-4 py-2.5 text-[15px] whitespace-nowrap',
-            current ? 'bg-foreground font-bold text-background' : 'font-medium'
-          )}
-          aria-current={current ? 'page' : undefined}
-        >
-          {section.label}{#if section.count}<span class="tabular-nums">
-              &nbsp;· {section.count}</span
-            >{/if}
-        </a>
-      {/each}
-    </div>
-  </nav>
+  <TabRail label="{data.restaurant.name} sections" {tabs} class="pb-1" />
 </div>
 
 {@render children()}

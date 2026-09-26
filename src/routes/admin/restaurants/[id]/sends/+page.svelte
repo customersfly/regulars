@@ -1,13 +1,21 @@
 <script lang="ts">
-  import { formatCount } from '$lib/format';
+  import { countOf } from '$lib/format';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
+  import EmptyCard from '$lib/components/admin/empty-card.svelte';
   import Pager from '$lib/components/admin/pager.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
   import Seo from '$lib/components/seo.svelte';
   import { zonedDateFormat } from '$lib/wall-clock';
   import Notice from '$lib/components/admin/notice.svelte';
-  import { OUTLINE_BUTTON } from '$lib/components/admin/styles';
+  import {
+    OUTLINE_BUTTON,
+    TABLE_CARD,
+    TABLE_CELL,
+    TABLE_HEAD,
+    TABLE_HEAD_ROW,
+    TABLE_ROW
+  } from '$lib/components/admin/styles';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
   import * as Table from '$lib/components/ui/table';
@@ -78,9 +86,8 @@
 {#if data.sends.total}
   <SectionHeading title="Failed sends">
     {#snippet description()}
-      {formatCount(data.sends.total)}
-      {data.sends.total === 1 ? 'message' : 'messages'} did not reach their guest. Retrying sends the
-      same message again on the same record. Nothing is duplicated.
+      {countOf(data.sends.total, 'message')} did not reach their guest. Retrying sends the same message
+      again on the same record. Nothing is duplicated.
     {/snippet}
   </SectionHeading>
 {:else}
@@ -94,36 +101,28 @@
 {/if}
 
 {#if data.sends.rows.length}
-  <div class="overflow-x-auto rounded-3xl bg-card shadow-hard">
+  <div class={TABLE_CARD}>
     <Table.Root>
       <Table.Header>
-        <Table.Row class="border-b-2 border-background hover:bg-transparent">
-          <Table.Head class="h-auto px-4 py-3.5 text-xs font-bold text-muted-foreground">
-            Guest
-          </Table.Head>
-          <Table.Head class="h-auto px-4 py-3.5 text-xs font-bold text-muted-foreground">
-            Message
-          </Table.Head>
-          <Table.Head class="h-auto px-4 py-3.5 text-xs font-bold text-muted-foreground">
-            Why it failed
-          </Table.Head>
-          <Table.Head
-            class="h-auto w-40 px-4 py-3.5 text-right text-xs font-bold text-muted-foreground"
-          >
+        <Table.Row class={TABLE_HEAD_ROW}>
+          <Table.Head class={TABLE_HEAD}>Guest</Table.Head>
+          <Table.Head class={TABLE_HEAD}>Message</Table.Head>
+          <Table.Head class={TABLE_HEAD}>Why it failed</Table.Head>
+          <Table.Head class="{TABLE_HEAD} w-40 text-right">
             <span class="sr-only">Retry</span>
           </Table.Head>
         </Table.Row>
       </Table.Header>
       <Table.Body>
         {#each data.sends.rows as row (row.id)}
-          <Table.Row class="border-background last:border-0 hover:bg-accent">
-            <Table.Cell class="px-4 py-3.5 align-top">
+          <Table.Row class={TABLE_ROW}>
+            <Table.Cell class={TABLE_CELL}>
               <div class="flex flex-col">
                 <span class="font-semibold">{row.name}</span>
                 <span class="font-mono text-[13px] text-muted-foreground">{row.recipient}</span>
               </div>
             </Table.Cell>
-            <Table.Cell class="px-4 py-3.5 align-top">
+            <Table.Cell class={TABLE_CELL}>
               <div class="flex flex-col gap-1">
                 <span class="flex items-center gap-1.5">
                   {#if row.channel === 'sms'}
@@ -140,7 +139,7 @@
                 <span class="text-[13px] text-muted-foreground">{row.campaignName}</span>
               </div>
             </Table.Cell>
-            <Table.Cell class="max-w-sm px-4 py-3.5 align-top">
+            <Table.Cell class="{TABLE_CELL} max-w-sm">
               <p class="text-sm">{row.error ?? 'Unknown'}</p>
               <p class="mt-1 text-[13px] text-muted-foreground">
                 {dateFormat.format(row.createdAt)}
@@ -153,7 +152,7 @@
                 {/if}
               </p>
             </Table.Cell>
-            <Table.Cell class="px-4 py-3.5 text-right align-top">
+            <Table.Cell class="{TABLE_CELL} text-right">
               {#if row.blockedReason}
                 <span class="text-[13px] text-muted-foreground">
                   {BLOCKED_LABELS[row.blockedReason]}
@@ -184,13 +183,9 @@
     <Pager total={data.sends.total} page={data.sends.page} perPage={data.sends.perPage} />
   </div>
 {:else if data.sends.total}
-  <!-- Past the end of the list. -->
-  <div class="rounded-3xl bg-card p-8 text-center shadow-hard">
-    <h3 class="text-xl font-bold">Nothing on this page</h3>
-    <p class="mx-auto mt-2 max-w-prose text-[15px] leading-relaxed text-muted-foreground">
-      That page number is past the end of the list.
-    </p>
-    <div class="mt-5 flex justify-center">
+  <EmptyCard title="Nothing on this page">
+    That page number is past the end of the list.
+    {#snippet action()}
       <Button
         href="/admin/restaurants/{data.restaurant.id}/sends"
         variant="outline"
@@ -199,8 +194,8 @@
       >
         Back to the first page
       </Button>
-    </div>
-  </div>
+    {/snippet}
+  </EmptyCard>
 {:else}
   <!-- The healthy state is empty, and healthy should read as quiet. -->
   <div class="rounded-3xl bg-card p-6 shadow-hard">

@@ -21,7 +21,7 @@
     // Page one is the bare URL, so one view has one URL.
     if (next <= 1) url.searchParams.delete('page');
     else url.searchParams.set('page', String(next));
-    goto(url, { replaceState: false });
+    goto(url);
   }
 
   // One square per page, the current one charcoal. Sized for a thumb rather

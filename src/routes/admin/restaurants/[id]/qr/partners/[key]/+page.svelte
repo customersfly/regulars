@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatCount } from '$lib/format';
+  import { countOf, formatCount } from '$lib/format';
   import Seo from '$lib/components/seo.svelte';
   import CardRecipe from '$lib/components/admin/card-recipe.svelte';
   import Chip from '$lib/components/admin/chip.svelte';
@@ -18,11 +18,8 @@
 
 <SectionHeading title={data.partner.name}>
   {#snippet description()}
-    Partner code · {formatCount(data.partner.signups)}
-    {data.partner.signups === 1 ? 'signup' : 'signups'}, {formatCount(data.partner.used)} used their gift{data
-      .partner.retired
-      ? ' · retired, still credited'
-      : ''}.
+    Partner code · {countOf(data.partner.signups, 'signup')}, {formatCount(data.partner.used)} used their
+    gift{data.partner.retired ? ' · retired, still credited' : ''}.
   {/snippet}
   {#snippet actions()}
     <Chip tone="ground">

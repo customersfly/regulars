@@ -6,14 +6,12 @@
     xs: { logo: 'max-h-10 max-w-30', pad: '[--pad:5px]', mark: 'size-10 text-base' },
     sm: { logo: 'max-h-11 max-w-33', pad: '[--pad:6px]', mark: 'size-11 text-lg' },
     md: { logo: 'max-h-12 max-w-36', pad: '[--pad:6px]', mark: 'size-12 text-xl' },
-    lg: { logo: 'max-h-14 max-w-42', pad: '[--pad:7px]', mark: 'size-14 text-2xl' },
     band: {
       logo: 'max-h-12 max-w-24 sm:max-h-14 sm:max-w-42',
       pad: '[--pad:6px] sm:[--pad:7px]',
       mark: 'size-12 text-xl sm:size-14 sm:text-2xl'
     },
-    xl: { logo: 'max-h-16 max-w-64', pad: '[--pad:9px]', mark: 'size-16 text-3xl' },
-    '2xl': { logo: 'max-h-20 max-w-80', pad: '[--pad:11px]', mark: 'size-20 text-3xl' }
+    xl: { logo: 'max-h-16 max-w-64', pad: '[--pad:9px]', mark: 'size-16 text-3xl' }
   } as const;
 
   export type BrandMarkSize = keyof typeof SIZES;
@@ -27,29 +25,26 @@
   // with (`monogramLetter` is the one answer to "which letter"). Size it with
   // the `size` prop, never a `size-*` class through `class`: tailwind-merge
   // would let it beat the logo's height and square it again. `framed={false}`
-  // draws the bare file for the email preview, which cannot draw the stub.
-  // `src` draws a logo picked but not yet uploaded, and wins over `logoKey`.
+  // draws the bare file, as the guest mastheads and the email preview do.
   // `tone` picks the monogram's disc: `soft` is the tinted disc the app uses,
   // `filled` the solid one the guest pages print, in the restaurant's ink.
   let {
     name,
     logoKey,
-    src = null,
-    size = '2xl',
+    size,
     framed = true,
     tone = 'soft',
     class: className
   }: {
     name: string;
     logoKey: string | null;
-    src?: string | null;
-    size?: BrandMarkSize;
+    size: BrandMarkSize;
     framed?: boolean;
     tone?: 'soft' | 'filled';
     class?: string;
   } = $props();
 
-  let logo = $derived(src ?? (logoKey ? `/logos/${logoKey}` : null));
+  let logo = $derived(logoKey ? `/logos/${logoKey}` : null);
 </script>
 
 {#if logo && framed}

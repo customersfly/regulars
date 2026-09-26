@@ -12,7 +12,6 @@
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
   import StoreIcon from '@lucide/svelte/icons/store';
   import type { SubmitFunction } from '@sveltejs/kit';
-  import type { Snippet } from 'svelte';
 
   // One gift on a guest's offer. The gift in hand is a block filled with the
   // restaurant's ink; a gift still on offer is a white card with an outlined
@@ -43,7 +42,6 @@
     onChoose,
     onChange,
     heading = null,
-    footer,
     onRedeemed
   }: {
     gift: Gift;
@@ -69,7 +67,6 @@
     onChange?: () => void;
     /** The line above the gift on a ticket that stands alone. */
     heading?: string | null;
-    footer?: Snippet;
     /** The redemption landed; the page owns the anchors so the shared ticker sees them. */
     onRedeemed: (giftId: string, ageMs: number) => void;
   } = $props();
@@ -310,6 +307,4 @@
       {/if}
     {/if}
   {/if}
-
-  {@render footer?.()}
 </article>

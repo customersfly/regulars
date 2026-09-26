@@ -203,7 +203,7 @@
   </a>
 
   <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-    <!-- `h2`: both layouts that render this composer already carry the page's `h1`. -->
+    <!-- `h2`: the dashboard layout's band is the page's `h1`. -->
     <h2 class="font-display text-3xl sm:text-4xl">
       {broadcast.name || 'New one-time campaign'}
     </h2>

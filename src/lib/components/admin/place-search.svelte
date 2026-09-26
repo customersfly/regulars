@@ -12,7 +12,8 @@
   let loading = $state(false);
   let problem = $state<string | null>(null);
   // One token spans "type, then pick" so Google bills it as a single session.
-  let sessionToken = $state(crypto.randomUUID());
+  // A plain variable: only the requests read it, and nothing renders it.
+  let sessionToken = crypto.randomUUID();
 
   // The admin guard redirects a lapsed session to the login page, which fetch
   // follows and reports 200. So require JSON back, never trust the status alone.

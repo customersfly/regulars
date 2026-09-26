@@ -66,7 +66,7 @@
       {:else if token}
         <a
           href={resubscribePath(token)}
-          class="inline-flex min-h-13 items-center justify-center rounded-[0.875rem] border-2 border-primary px-6 text-base font-bold text-primary-ink"
+          class="inline-flex min-h-13 items-center justify-center rounded-xl border-2 border-primary px-6 text-base font-bold text-primary-ink"
         >
           Changed your mind? Stay on the list
         </a>

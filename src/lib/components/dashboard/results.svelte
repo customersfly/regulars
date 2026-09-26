@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatCount, formatPercent } from '$lib/format';
+  import { countOf, formatCount, formatPercent } from '$lib/format';
   import * as ToggleGroup from '$lib/components/ui/toggle-group';
   import * as Card from '$lib/components/ui/card';
   import ActivityCard from './activity-card.svelte';
@@ -65,9 +65,14 @@
   let redemptionSpark = $derived(redemptionBuckets.map((b) => b.value));
 
   // Stated in words beside the chart's title, because the plot is `aria-hidden`
-  // furniture until the table under it is opened.
-  let signupsInRange = $derived(total(signupBuckets));
-  let busiestDay = $derived(Math.max(...signupBuckets.map((b) => b.value), 0));
+  // furniture until the table under it is opened. The busiest bucket is a week
+  // on the 90-day range, which groups by week.
+  let signupsCaption = $derived.by(() => {
+    const busiest = formatCount(Math.max(...signupSpark, 0));
+    const peak =
+      range.grain === 'day' ? `${busiest} on the busiest day` : `${busiest} in the busiest week`;
+    return `Last ${range.label} · ${countOf(total(signupBuckets), 'signup')} · ${peak}`;
+  });
 
   // New reviews accumulated across the window, not the running total; `reviewChartState` decides.
   let reviewState = $derived(
@@ -205,14 +210,12 @@
 <div class="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
   <TrendCard
     title="Signups by day"
-    description="Last {range.label} · {formatCount(signupsInRange)}
-    {signupsInRange === 1 ? 'signup' : 'signups'} · {formatCount(busiestDay)} on the busiest day"
+    description={signupsCaption}
     form="bar"
     buckets={signupBuckets}
     grain={range.grain}
     color="var(--chart-2)"
     seriesLabel="Signups"
-    format={formatCount}
     empty={stats.signups === 0}
     emptyTitle="No signups yet"
     emptyDescription="Guests appear here as soon as the first one scans your table card."
@@ -230,7 +233,6 @@
     grain={range.grain}
     color="var(--chart-3)"
     seriesLabel="New reviews"
-    format={formatCount}
     emptyTitle={reviewChart.emptyTitle}
     emptyDescription={reviewChart.emptyDescription}
   >
@@ -313,7 +315,6 @@
         grain={range.grain}
         color="var(--chart-1)"
         seriesLabel="Clicks"
-        format={formatCount}
         empty={stats.clicked === 0}
         emptyTitle="No link clicks yet"
         emptyDescription="Clicks appear here as soon as a VIP uses the ordering link in their welcome message."
@@ -329,7 +330,6 @@
         grain={range.grain}
         color="var(--chart-5)"
         seriesLabel="Redemptions"
-        format={formatCount}
         empty={stats.redeemed === 0}
         emptyTitle="No in-store redemptions yet"
         emptyDescription="Redemptions appear here as soon as a VIP shows their welcome gift to staff."

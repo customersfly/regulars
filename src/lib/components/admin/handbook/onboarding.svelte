@@ -1,31 +1,27 @@
 <script lang="ts">
   import Callout from './callout.svelte';
   import Step from './step.svelte';
+  import Topic from './topic.svelte';
 </script>
 
 <div class="flex flex-col gap-8">
-  <div class="flex flex-col gap-3">
-    <h4 id="before-you-start" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
-      Before you start
-    </h4>
+  <Topic id="before-you-start" title="Before you start">
     <p>
       Have the restaurant's Google listing, owner email, ordering site, gift wording and any POS
       code ready. Confirm whether guests redeem online, in store or both. Text sending uses the
       platform's shared number; there is no per-restaurant sender setup.
     </p>
-  </div>
+  </Topic>
 
   <ol class="flex list-none flex-col gap-8">
     <Step id="create" n={1} title="Create the restaurant">
       <p>
-        Open <a class="font-medium underline underline-offset-4" href="/admin/restaurants/new"
-          >New restaurant</a
-        >. The form has three steps and saves only on Create restaurant. Search Google first: it
-        fills the name, address, timezone, review link and place ID, derives a slug and suggests a
-        website while the ordering URL is empty. Without Places configured, enter the fields
-        manually.
+        Open <a href="/admin/restaurants/new">New restaurant</a>. The form has three steps and saves
+        only on Create restaurant. Search Google first: it fills the name, address, timezone, review
+        link and place ID, derives a slug and suggests a website while the ordering URL is empty.
+        Without Places configured, enter the fields manually.
       </p>
-      <ul class="ml-5 flex list-disc flex-col gap-1.5">
+      <ul>
         <li>
           <strong>Slug:</strong> check it before saving. It is permanent and printed in every QR code.
         </li>
@@ -111,15 +107,12 @@
     </Step>
   </ol>
 
-  <div class="flex flex-col gap-3">
-    <h4 id="verify" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
-      Verify the setup
-    </h4>
+  <Topic id="verify" title="Verify the setup">
     <p>
-      Check <a class="font-medium underline underline-offset-4" href="/admin">/admin</a> for setup gaps:
-      owner access, ordering site for online modes, postal address, review link and reply-to. A missing
-      review link suppresses review requests. A missing online destination causes a 404 on a direct redirect
-      or removes that gift's online button; in-store redemption can still work.
+      Check <a href="/admin">/admin</a> for setup gaps: owner access, ordering site for online modes,
+      postal address, review link and reply-to. A missing review link suppresses review requests. A missing
+      online destination causes a 404 on a direct redirect or removes that gift's online button; in-store
+      redemption can still work.
     </p>
     <p>
       Test signup with an inbox and phone you control, verify delivery, then check the owner's
@@ -132,5 +125,5 @@
       Places access. Its first reading establishes the starting count; later readings show the
       change.
     </Callout>
-  </div>
+  </Topic>
 </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { countOf, listAnd } from '$lib/format';
+  import EmptyCard from '$lib/components/admin/empty-card.svelte';
   import RestaurantCard from '$lib/components/admin/restaurant-card.svelte';
   import { INK_BUTTON } from '$lib/components/admin/styles';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
@@ -41,6 +42,15 @@
       : data.restaurants
   );
 </script>
+
+<!-- The empty list's door. Charcoal, not the lamp: the Restaurants heading
+     already carries the lit "New restaurant", and this is the same door again. -->
+{#snippet newRestaurant()}
+  <Button href="/admin/restaurants/new" variant="ghost" size="cta-sm" class={INK_BUTTON}>
+    New restaurant
+    <ArrowRightIcon />
+  </Button>
+{/snippet}
 
 <Seo title="Admin" description="CustomersFly administration." noindex />
 
@@ -144,27 +154,16 @@
   {#each shown as restaurant (restaurant.id)}
     <RestaurantCard {restaurant} />
   {:else}
-    <div class="rounded-3xl bg-card p-8 text-center shadow-hard md:col-span-2">
-      <h3 class="text-xl font-bold">
-        {data.restaurants.length ? 'Nothing matches that' : 'No restaurants yet'}
-      </h3>
-      <p class="mx-auto mt-2 max-w-prose text-[15px] leading-relaxed text-muted-foreground">
-        {#if data.restaurants.length}
-          Try part of the name, or the slug printed on the restaurant's QR code.
-        {:else}
-          The first one you create gets a signup page, a QR code and a welcome campaign.
-        {/if}
-      </p>
-      {#if !data.restaurants.length}
-        <!-- Charcoal, not the lamp: the heading above already carries the lit
-             "New restaurant", and this is the same door a second time. -->
-        <div class="mt-5 flex justify-center">
-          <Button href="/admin/restaurants/new" variant="ghost" size="cta-sm" class={INK_BUTTON}>
-            New restaurant
-            <ArrowRightIcon />
-          </Button>
-        </div>
+    <EmptyCard
+      title={data.restaurants.length ? 'Nothing matches that' : 'No restaurants yet'}
+      action={data.restaurants.length ? undefined : newRestaurant}
+      class="md:col-span-2"
+    >
+      {#if data.restaurants.length}
+        Try part of the name, or the slug printed on the restaurant's QR code.
+      {:else}
+        The first one you create gets a signup page, a QR code and a welcome campaign.
       {/if}
-    </div>
+    </EmptyCard>
   {/each}
 </div>

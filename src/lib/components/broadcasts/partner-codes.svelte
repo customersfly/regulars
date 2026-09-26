@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatCount, formatPercent } from '$lib/format';
+  import { countOf, formatCount, formatPercent } from '$lib/format';
   import { Button } from '$lib/components/ui/button';
   import QrCodeIcon from '@lucide/svelte/icons/qr-code';
   import { CARD, OUTLINE_BTN, ROW, SECTION_TEXT, SECTION_TITLE } from './lamp';
@@ -32,8 +32,7 @@
         <div class="min-w-40 flex-1">
           <p class="text-[15px] font-bold">{partner.name}</p>
           <p class="mt-0.5 text-[13px] leading-snug text-muted-foreground tabular-nums">
-            {formatCount(partner.signups)}
-            {partner.signups === 1 ? 'signup' : 'signups'} · {formatCount(partner.used)} used their gift
+            {countOf(partner.signups, 'signup')} · {formatCount(partner.used)} used their gift
             {#if partner.signups > 0}
               ({formatPercent(partner.used / partner.signups)})
             {/if}

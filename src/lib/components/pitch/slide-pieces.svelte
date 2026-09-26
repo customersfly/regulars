@@ -3,6 +3,7 @@
   import { renderSVG } from 'uqr';
   import { reveal } from '$lib/actions/reveal';
   import { SITE_URL } from '$lib/constants';
+  import { monogramLetter } from '$lib/monogram';
   import SlideShell from './slide-shell.svelte';
   import { GENERIC, GENERIC_PLACEMENTS, type Placement } from './prospects';
   import type { SlideProps } from './slides';
@@ -42,7 +43,7 @@
       .map((p, i) => ({ shape: SHAPES[i], placement: p }))
   );
   const hookOf = (p: Placement) => p.hook ?? 'First time here?';
-  const initial = $derived(who.shortName.trim().charAt(0).toUpperCase());
+  const initial = $derived(monogramLetter(who.shortName));
 
   // Shape, then location, unless the location already names the shape
   // ("Box sticker · Delivery bag / box sticker").

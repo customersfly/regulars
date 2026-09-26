@@ -34,8 +34,9 @@
     unlocks?: string;
   } = $props();
 
-  let tile = 'flex flex-col gap-3 rounded-3xl p-5 sm:p-6';
-  let title = 'text-xl font-bold tracking-tight text-balance sm:text-[1.375rem] sm:leading-[1.05]';
+  const tile = 'flex flex-col gap-3 rounded-3xl p-5 sm:p-6';
+  const title =
+    'text-xl font-bold tracking-tight text-balance sm:text-[1.375rem] sm:leading-[1.05]';
 </script>
 
 {#if state === 'locked'}

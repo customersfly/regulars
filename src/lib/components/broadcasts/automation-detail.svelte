@@ -126,9 +126,10 @@
   let offOpen = $state(false);
 
   const range = rangeFor('30d');
-  let buckets = $derived(bucketSum(stats.clicks, buildBuckets(today, range)));
-  let clickSpark = $derived(buckets.map((b) => b.value));
-  let redemptionBuckets = $derived(bucketSum(stats.redemptions, buildBuckets(today, range)));
+  let days = $derived(buildBuckets(today, range));
+  let clickBuckets = $derived(bucketSum(stats.clicks, days));
+  let clickSpark = $derived(clickBuckets.map((b) => b.value));
+  let redemptionBuckets = $derived(bucketSum(stats.redemptions, days));
   let redemptionSpark = $derived(redemptionBuckets.map((b) => b.value));
 
   // One tile per door the restaurant has.
@@ -441,11 +442,10 @@
         title="Link clicks"
         description="The last 30 days."
         form="bar"
-        {buckets}
+        buckets={clickBuckets}
         grain={range.grain}
         color="var(--chart-2)"
         seriesLabel="Clicks"
-        format={formatCount}
         empty={stats.clicked === 0}
         emptyTitle="No link clicks yet"
         emptyDescription="They appear here as guests use the online door of their gift."
@@ -460,7 +460,6 @@
         grain={range.grain}
         color="var(--chart-5)"
         seriesLabel="Redemptions"
-        format={formatCount}
         empty={stats.redeemed === 0}
         emptyTitle="No in-store redemptions yet"
         emptyDescription="They appear here as guests tap “Redeem in store” in front of your staff."

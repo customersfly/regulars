@@ -58,7 +58,7 @@
           designed. Half-Letter is 5.5 × 8.5in, which is the aspect ratio drawn.
         -->
         <div
-          class="flex aspect-[5.5/8.5] flex-col items-center justify-center gap-2 self-start rounded-[0.875rem] border-2 border-dashed border-border"
+          class="flex aspect-[5.5/8.5] flex-col items-center justify-center gap-2 self-start rounded-xl border-2 border-dashed border-border"
           aria-hidden="true"
         >
           <FileTextIcon class="size-6 text-muted-foreground" />
@@ -112,7 +112,7 @@
       >
         <!-- White backing, whatever the theme: the code is pinned dark-on-white
              and many scanners reject an inverted one. -->
-        <div class="self-start rounded-[0.875rem] bg-white p-2.5 [&_svg]:block [&_svg]:size-full">
+        <div class="self-start rounded-xl bg-white p-2.5 [&_svg]:block [&_svg]:size-full">
           {@html data.qrSvg}
         </div>
 
@@ -124,7 +124,7 @@
           </p>
 
           <p
-            class="max-w-full truncate rounded-[0.625rem] bg-muted px-2.5 py-1.5 font-mono text-xs text-muted-foreground"
+            class="max-w-full truncate rounded-lg bg-muted px-2.5 py-1.5 font-mono text-xs text-muted-foreground"
             title={data.signupUrl}
           >
             {data.signupUrl}
@@ -135,7 +135,7 @@
             download
             variant="outline"
             size="cta-sm"
-            class="rounded-[0.875rem] border-2 font-bold"
+            class="border-2 font-bold"
           >
             <DownloadIcon />
             Download PNG

@@ -3,6 +3,7 @@
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import StoreIcon from '@lucide/svelte/icons/store';
   import { guestAccent } from '$lib/guest-accent';
+  import { signupPath } from '$lib/guest-links';
   import { monogramLetter } from '$lib/monogram';
   import { hostOf } from '$lib/utils';
 
@@ -101,14 +102,14 @@
     </p>
 
     <span
-      class="mt-1 inline-flex rounded-[0.875rem] px-5 py-3 text-[15px] font-bold"
+      class="mt-1 inline-flex rounded-xl px-5 py-3 text-[15px] font-bold"
       style="background-color: {accent.fill}; color: {accent.onFill}"
     >
       Join the club
     </span>
 
     <p class="font-mono text-xs break-all" style="color: {PAPER_MUTED}">
-      customersfly.com/{displaySlug}/vip
+      customersfly.com{signupPath(displaySlug)}
     </p>
   </div>
 

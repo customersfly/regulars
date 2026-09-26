@@ -10,6 +10,7 @@
   import Seo from '$lib/components/seo.svelte';
   import SignInArt from '$lib/components/login/sign-in-art.svelte';
   import { CONTACT_EMAIL } from '$lib/constants';
+  import { countdown } from '$lib/redeem-window';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
@@ -39,10 +40,8 @@
   let resendIn = $derived(
     sentAt ? Math.max(0, Math.ceil((RESEND_COOLDOWN_MS - elapsed) / 1000)) : 0
   );
-  let clock = $derived.by(() => {
-    const total = Math.ceil(remaining / 1000);
-    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
-  });
+  // The offer page's countdown format, rounded up so "0:00" means expired.
+  let clock = $derived(countdown(remaining));
 
   $effect(() => {
     if (!onCodeStep) return;
@@ -80,9 +79,9 @@
   // `--foreground`. `border` beats the joined group's `border-y border-r`, and
   // the radius is restated for the first and last cell.
   const SLOT =
-    'h-14 w-11 rounded-[0.875rem] border-2 border-primary-foreground/25 font-display text-2xl ' +
-    'bg-[oklch(0.99_0.005_80)] text-[oklch(0.24_0.012_60)] first:rounded-l-[0.875rem] ' +
-    'last:rounded-r-[0.875rem] data-[active=true]:border-primary-foreground ' +
+    'h-14 w-11 rounded-xl border-2 border-primary-foreground/25 font-display text-2xl ' +
+    'bg-[oklch(0.99_0.005_80)] text-[oklch(0.24_0.012_60)] first:rounded-l-xl ' +
+    'last:rounded-r-xl data-[active=true]:border-primary-foreground ' +
     'sm:h-17 sm:w-14 sm:text-3xl dark:bg-[oklch(0.99_0.005_80)]';
 </script>
 
@@ -178,7 +177,7 @@
                 form="resend-code"
                 variant="outline"
                 size="cta-sm"
-                class="rounded-[0.875rem] border-2 font-bold"
+                class="border-2 font-bold"
                 disabled={submitting || resendIn > 0}
               >
                 <RotateCcwIcon />

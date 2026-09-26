@@ -7,6 +7,7 @@
   import DownloadIcon from '@lucide/svelte/icons/download';
   import InboxIcon from '@lucide/svelte/icons/inbox';
   import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
+  import { countOf } from '$lib/format';
   import { monogramLetter } from '$lib/monogram';
   import type { PageData } from './$types';
 
@@ -70,8 +71,7 @@
     <div class="mb-5 rounded-xl bg-destructive/10 p-5">
       <p class="flex items-center gap-2 font-bold text-destructive">
         <TriangleAlertIcon class="size-4 shrink-0" aria-hidden="true" />
-        {unalerted}
-        {unalerted === 1 ? 'lead' : 'leads'} arrived without an alert reaching us
+        {countOf(unalerted, 'lead')} arrived without an alert reaching us
       </p>
       <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
         The rows below were still captured, but nobody was told, so nothing has been followed up

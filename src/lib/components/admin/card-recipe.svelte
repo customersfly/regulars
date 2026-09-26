@@ -151,7 +151,7 @@
                   {...props}
                   variant="ghost"
                   size="cta-sm"
-                  class="rounded-[0.875rem] font-bold"
+                  class="font-bold"
                   disabled={uploading || removing}
                 >
                   {#if removing}<Spinner />{/if}

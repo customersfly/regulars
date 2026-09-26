@@ -1,6 +1,6 @@
 <script lang="ts">
   import { DIRECT_SOURCE } from '$lib/constants';
-  import { formatCount } from '$lib/format';
+  import { countOf, formatCount } from '$lib/format';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
@@ -21,6 +21,7 @@
   import DownloadIcon from '@lucide/svelte/icons/download';
   import PlusIcon from '@lucide/svelte/icons/plus';
   import SignpostIcon from '@lucide/svelte/icons/signpost';
+  import { signupPath } from '$lib/guest-links';
   import { slugify } from '$lib/slugify';
   import type { ActionData, PageData } from './$types';
 
@@ -31,13 +32,10 @@
   let addOpen = $state(false);
   let adding = $state(false);
 
-  // The key follows the name until an admin edits it themselves.
+  // The key follows the name until an admin types one themselves.
   let name = $state('');
-  let key = $state('');
-  let keyTouched = $state(false);
-  $effect(() => {
-    if (!keyTouched) key = slugify(name);
-  });
+  let typedKey = $state<string | null>(null);
+  let key = $derived(typedKey ?? slugify(name));
 
   let partnerMessage = $derived(form && 'partnerMessage' in form ? form.partnerMessage : null);
 
@@ -50,8 +48,7 @@
         addOpen = false;
         toast.success(`${result.data?.partnerAdded ?? 'The partner'} has its own code now.`);
         name = '';
-        key = '';
-        keyTouched = false;
+        typedKey = null;
       }
       await update({ reset: false });
     };
@@ -172,13 +169,12 @@
                   <Input
                     id="partner-key"
                     name="key"
-                    bind:value={key}
-                    oninput={() => (keyTouched = true)}
+                    bind:value={() => key, (typed) => (typedKey = typed)}
                     placeholder="main-street-barber"
                     required
                   />
                   <Field.FieldDescription>
-                    The code opens <code>/{data.restaurant.slug}/vip?via={key || '…'}</code>.
+                    The code opens <code>{signupPath(data.restaurant.slug)}?via={key || '…'}</code>.
                     Printed, so it cannot be changed later.
                   </Field.FieldDescription>
                 </Field.Field>
@@ -215,16 +211,12 @@
       {:else}
         <p class="text-sm text-muted-foreground">
           <span class="font-bold text-foreground">{DIRECT_SOURCE}</span>:
-          {formatCount(data.direct.signups)}
-          {data.direct.signups === 1 ? 'signup' : 'signups'}, {formatCount(data.direct.used)} used their
-          gift.
+          {countOf(data.direct.signups, 'signup')}, {formatCount(data.direct.used)} used their gift.
         </p>
         {#if data.referred}
           <p class="text-sm text-muted-foreground">
             <span class="font-bold text-foreground">Referrals</span>:
-            {formatCount(data.referred.signups)}
-            {data.referred.signups === 1 ? 'signup' : 'signups'}, {formatCount(data.referred.used)} used
-            their gift.
+            {countOf(data.referred.signups, 'signup')}, {formatCount(data.referred.used)} used their gift.
           </p>
         {/if}
 
@@ -305,12 +297,7 @@
                     use:enhance={trackRetire}
                   >
                     <input type="hidden" name="key" value={partner.key} />
-                    <Button
-                      type="submit"
-                      variant="ghost"
-                      size="cta-sm"
-                      class="rounded-[0.875rem] font-bold"
-                    >
+                    <Button type="submit" variant="ghost" size="cta-sm" class="font-bold">
                       {partner.retired ? 'Restore' : 'Retire'}
                     </Button>
                   </form>
