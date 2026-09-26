@@ -26,15 +26,6 @@ import type { SmsMessage } from './sms/twilio';
  * sent and another when it is retried or previewed.
  */
 
-export type MessageType =
-  | 'welcome'
-  | 'reminder'
-  | 'review-request'
-  | 'referral-invite'
-  | 'referral-reward'
-  | 'birthday'
-  | 'broadcast';
-
 /** One gift as the guest is told about it: snapshotted on the offer when it was issued. */
 export type Gift = OfferLike;
 
@@ -61,6 +52,8 @@ export type Message =
       copy: { subject: string; body: string; smsBody: string };
       offer: (OfferRef & { gift: Gift }) | null;
     };
+
+export type MessageType = Message['type'];
 
 /** The restaurant a message comes from. A `restaurant` row satisfies it. */
 export interface Sender {
