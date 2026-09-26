@@ -1,14 +1,13 @@
 import { error, fail } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { restaurant } from '$lib/server/db/schema';
+import { restaurant, type Restaurant } from '$lib/server/db/schema';
 import {
   captureDemoLead,
   DEMO_COOKIE_MAX_AGE,
   DEMO_OFFER_COOKIE,
   DEMO_SLUG,
-  ensureDemoRestaurant,
-  type Restaurant
+  ensureDemoRestaurant
 } from '$lib/server/demo';
 import { attributionFor, enroll, parseSignup, welcomeFor } from '$lib/server/enrollment';
 import { VIA_PARAM } from '$lib/server/partners';

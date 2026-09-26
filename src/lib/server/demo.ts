@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { db } from './db';
-import { customer, demoLead, offer, rateLimit, restaurant } from './db/schema';
+import { customer, demoLead, offer, rateLimit, restaurant, type Restaurant } from './db/schema';
 import { platformNotifyRecipients } from './email/recipients';
 import { sendEmail } from './email/resend';
 import { leadNotificationEmail } from './email/templates/lead-notification';
@@ -54,8 +54,6 @@ const DEMO_WELCOME_SECOND = {
 const DEMO_BIRTHDAY = {
   description: 'A complimentary dessert to celebrate your birthday'
 };
-
-export type Restaurant = typeof restaurant.$inferSelect;
 
 let ensured: Promise<Restaurant> | undefined;
 

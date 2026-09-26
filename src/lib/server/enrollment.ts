@@ -1,10 +1,10 @@
 import { and, desc, eq } from 'drizzle-orm';
 import { db } from './db';
-import { customer, offer } from './db/schema';
+import { customer, offer, type Restaurant } from './db/schema';
 import { findAutomation, plannedItemsFor, type AutomationCampaign } from './automations';
 import { generateToken } from './codes';
 import { deliver, recordLedger, signupBudget, type LegOutcome } from './delivery';
-import { purgeDemoData, type Restaurant } from './demo';
+import { purgeDemoData } from './demo';
 import { sendEmail } from './email/resend';
 import { confirmResubscribeEmail } from './email/templates/confirm-resubscribe';
 import { logoUrl } from './logos';
