@@ -13,7 +13,6 @@ export interface Paged<T> {
   total: number;
   page: number;
   perPage: number;
-  pageCount: number;
 }
 
 /** Reads `?page=`, clamping unusable values to 1. A page past the end is not clamped: it yields an empty page. */
@@ -28,11 +27,5 @@ export function parsePage(url: URL, perPage: number = DEFAULT_PER_PAGE): PageReq
  * `count()`, not a `count(*) over ()` window, which returns no rows past the end.
  */
 export function paged<T>(rows: T[], total: number, req: PageRequest): Paged<T> {
-  return {
-    rows,
-    total,
-    page: req.page,
-    perPage: req.perPage,
-    pageCount: Math.max(1, Math.ceil(total / req.perPage))
-  };
+  return { rows, total, page: req.page, perPage: req.perPage };
 }
