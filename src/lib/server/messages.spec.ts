@@ -91,7 +91,7 @@ describe('every guest message', () => {
 
   it('names the logo by slug, from the same origin as every other link', () => {
     // By slug and not by object key: the email outlives the object.
-    const preview = 'https://pr-142-customersfly-com.pages.dev';
+    const preview = 'https://pr-142-customersfly.customersfly.workers.dev';
     const email = compose(
       EXAMPLES.welcome,
       { ...sender, logoKey: 'abc.png' },
@@ -140,7 +140,7 @@ describe('the review request', () => {
       EXAMPLES['review-request'],
       { ...sender, name: 'The Extraordinarily Long Restaurant Name Company Limited' },
       guest,
-      'https://pr-142-customersfly-com.pages.dev'
+      'https://pr-142-customersfly.customersfly.workers.dev'
     ).sms();
     expect(segments(sms.body)).toBe(1);
   });
