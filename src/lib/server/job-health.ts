@@ -4,7 +4,7 @@ import { db } from './db';
 import { jobRun } from './db/schema';
 import { platformNotifyRecipients } from './email/recipients';
 import { isEmailConfigured, sendEmail } from './email/resend';
-import { agedOutEmail } from './email/templates/aged-out';
+import { agedOutEmail, type AgedOutData } from './email/templates/aged-out';
 import { jobHealthEmail } from './email/templates/job-health';
 import { consumeRateLimit } from './rate-limit';
 import { formatAge } from './time';
@@ -203,10 +203,7 @@ const AGED_OUT_COOLDOWN_SECONDS = 6 * 60 * 60;
  * Mails when guests reached the end of the sending window unsent. The origin
  * gate comes before the cooldown is spent, so a preview cannot burn the window.
  */
-export async function alertAgedOut(
-  counts: { reminders: number; reviewRequests: number; referralInvites: number; bandHours: number },
-  origin: string
-): Promise<void> {
+export async function alertAgedOut(counts: AgedOutData, origin: string): Promise<void> {
   try {
     if (counts.reminders + counts.reviewRequests + counts.referralInvites <= 0) return;
 
