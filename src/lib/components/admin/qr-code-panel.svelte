@@ -44,7 +44,7 @@
           >
             {signupUrl}
           </code>
-          <CopyButton value={signupUrl} noun="link" />
+          <CopyButton value={signupUrl} />
         </div>
       </div>
       <div class="flex flex-col gap-2 border-t border-background pt-4">

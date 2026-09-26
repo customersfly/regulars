@@ -4,6 +4,7 @@
   import StoreIcon from '@lucide/svelte/icons/store';
   import { guestAccent } from '$lib/guest-accent';
   import { monogramLetter } from '$lib/monogram';
+  import { hostOf } from '$lib/utils';
 
   /**
    * The guest's side of the form being filled in, live: the signup page and the
@@ -58,15 +59,7 @@
   let online = $derived(redeemsOnline(modeOf(redemption)));
 
   // The host alone. An address that will not parse is shown as typed, not as "nowhere yet".
-  let ordering = $derived.by(() => {
-    const raw = orderingUrl.trim();
-    if (!raw) return null;
-    try {
-      return new URL(raw).host;
-    } catch {
-      return raw;
-    }
-  });
+  let ordering = $derived(orderingUrl.trim() ? hostOf(orderingUrl.trim()) : null);
 </script>
 
 <div class="flex flex-col gap-3">

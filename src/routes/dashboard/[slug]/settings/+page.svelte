@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { hostOf } from '$lib/utils';
   import { REDEMPTION_LABELS, redeemsOnline } from '$lib/redemption';
   import { monogramLetter } from '$lib/monogram';
   import { untrack } from 'svelte';
@@ -53,14 +54,8 @@
   // The admin form's own labels, so one vocabulary names the mode everywhere.
   let redemptionLabel = $derived(REDEMPTION_LABELS[data.redemption].toLowerCase());
 
-  // The saved host, not the one being typed; an unparseable value shows nothing.
-  let orderingHost = $derived.by(() => {
-    try {
-      return new URL(data.orderingUrl).host;
-    } catch {
-      return null;
-    }
-  });
+  // The saved host, not the one being typed. Saved values have passed `isHttpUrl`.
+  let orderingHost = $derived(data.orderingUrl ? hostOf(data.orderingUrl) : null);
 
   // The remove dialog is closed from here: an `AlertDialog.Action` given
   // `type="submit"` no longer dismisses itself.

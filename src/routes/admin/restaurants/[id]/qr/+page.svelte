@@ -258,7 +258,7 @@
                     class="min-w-0 truncate rounded-lg bg-card px-2.5 py-1.5 font-mono text-[13px]"
                     >{partner.url}</code
                   >
-                  <CopyButton value={partner.url} noun="link" />
+                  <CopyButton value={partner.url} />
                 </div>
 
                 <p class="text-sm tabular-nums">

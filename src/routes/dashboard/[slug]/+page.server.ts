@@ -1,6 +1,7 @@
 import { ownerActivity } from '$lib/server/dashboard-activity';
 import { dashboardStats } from '$lib/server/dashboard-stats';
 import { requireMembership } from '$lib/server/membership';
+import { restaurantSignupUrl } from '$lib/server/partners';
 import { qrSvg } from '$lib/server/qr';
 import type { PageServerLoad } from './$types';
 
@@ -15,8 +16,7 @@ export const load: PageServerLoad = async (event) => {
     rest.isDemo ? [] : ownerActivity(rest)
   ]);
 
-  // The request's origin, never an env var, so the code is for the site you are looking at.
-  const signupUrl = `${event.url.origin}/${rest.slug}/vip`;
+  const signupUrl = restaurantSignupUrl(event.url.origin, rest.slug);
 
   return {
     slug: rest.slug,

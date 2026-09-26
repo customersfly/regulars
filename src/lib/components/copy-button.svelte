@@ -10,8 +10,8 @@
    */
   let {
     value,
-    /** What was copied, named in the toast: "Address copied." */
-    noun = 'address'
+    /** What was copied, named in the toast: "Link copied." */
+    noun = 'link'
   }: { value: string; noun?: string } = $props();
 
   let copied = $state(false);
