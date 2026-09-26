@@ -13,13 +13,13 @@ import { consumeRateLimit } from './rate-limit';
 import { rewardFriendName } from './referral-rewards';
 import { REFERRAL_DEFAULTS } from './referrals';
 import {
-  canEmail,
   canRequestReview,
-  canSms,
   emailEligible,
+  emailEligibleRow,
   isPaused,
   offerBlocksSend,
-  smsEligible
+  smsEligible,
+  smsEligibleRow
 } from './sending';
 import { toE164 } from './sms/phone';
 import { isSmsConfigured } from './sms/twilio';
@@ -246,14 +246,13 @@ function needsOffer(row: Joined): boolean {
 function blockingReason(row: Joined): RetryFailure | null {
   if (broadcastStopped(row.campaignStatus, row.runStatus)) return 'cancelled';
 
-  const rest = { pausedAt: row.pausedAt };
-  if (isPaused(rest)) return 'paused';
+  if (isPaused(row)) return 'paused';
 
   if (row.channel === 'email') {
-    if (!canEmail(rest, { emailOptedOutAt: row.emailOptedOutAt })) return 'opted-out';
+    if (!emailEligibleRow(row)) return 'opted-out';
     if (!isEmailConfigured()) return 'not-configured';
   } else {
-    if (!canSms(rest, row)) return 'opted-out';
+    if (!smsEligibleRow(row)) return 'opted-out';
     if (!isSmsConfigured()) return 'not-configured';
     // Checked before the send so an untextable number does not burn SMS budget.
     if (!toE164(row.phone)) return 'bad-number';
@@ -272,11 +271,7 @@ function blockingReason(row: Joined): RetryFailure | null {
     if (blocked) return blocked;
   }
 
-  if (row.kind === 'review-request') {
-    if (!canRequestReview({ pausedAt: row.pausedAt, googleReviewUrl: row.googleReviewUrl })) {
-      return 'no-review-url';
-    }
-  }
+  if (row.kind === 'review-request' && !canRequestReview(row)) return 'no-review-url';
   // An invite with nothing to promise. The programme being off is `cancelled`,
   // above: the invite is ledgered under the referral campaign.
   if (row.kind === 'referral-invite' && !row.rewardText) return 'offer-missing';
