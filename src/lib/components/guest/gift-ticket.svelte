@@ -32,16 +32,16 @@
     gift,
     canRedeemInStore,
     timezone,
-    anchor = null,
+    anchor,
     now,
-    failMessage = null,
-    number = null,
-    setSize = null,
-    choice = null,
-    locked = false,
+    failMessage,
+    number,
+    setSize,
+    choice,
+    locked,
     onChoose,
     onChange,
-    heading = null,
+    heading,
     onRedeemed
   }: {
     gift: Gift;
@@ -50,23 +50,23 @@
     /** The restaurant's zone, for the settled date. */
     timezone: string;
     /** This gift's redemption mapped onto the device clock, once it has one. */
-    anchor?: LiveAnchor | null;
+    anchor: LiveAnchor | null;
     /** The page's shared tick, so one interval drives every live ticket. */
     now: number;
     /** A refusal that named *this* gift, and no other. */
     failMessage?: string | null;
     /** The printed gift number in a set, and the set's size for readers. */
-    number?: number | null;
-    setSize?: number | null;
+    number: number | null;
+    setSize: number | null;
     /** Null when there is nothing to choose; otherwise where this ticket stands. */
-    choice?: 'open' | 'selected' | null;
+    choice: 'open' | 'selected' | null;
     /** A redemption is in flight, so no other gift may be taken up. */
-    locked?: boolean;
-    onChoose?: () => void;
+    locked: boolean;
+    onChoose: () => void;
     /** Puts the selection back, so every gift offers its Choose button again. */
-    onChange?: () => void;
+    onChange: () => void;
     /** The line above the gift on a ticket that stands alone. */
-    heading?: string | null;
+    heading: string | null;
     /** The redemption landed; the page owns the anchors so the shared ticker sees them. */
     onRedeemed: (giftId: string, ageMs: number) => void;
   } = $props();
@@ -208,12 +208,7 @@
 
     {#if choice === 'open'}
       {#if !locked}
-        <Button
-          size="guest"
-          variant="guest-outline"
-          class="self-start px-5"
-          onclick={() => onChoose?.()}
-        >
+        <Button size="guest" variant="guest-outline" class="self-start px-5" onclick={onChoose}>
           Choose<span class="sr-only">: {gift.description}</span>
         </Button>
       {/if}
@@ -299,7 +294,7 @@
           <button
             type="button"
             class="ms-1 inline-flex min-h-8 items-center font-medium underline underline-offset-4"
-            onclick={() => onChange?.()}
+            onclick={onChange}
           >
             Change<span class="sr-only"> gift</span>
           </button>
