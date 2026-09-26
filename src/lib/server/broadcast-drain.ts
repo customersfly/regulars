@@ -246,7 +246,7 @@ async function drainRun(
       sender: ctx.r,
       origin,
       channels: { email: sendsEmail(channels), sms: sendsSms(channels) },
-      message: (_row, issued) => ({
+      message: (issued) => ({
         type: 'broadcast',
         copy: {
           subject: ctx.c.subject ?? '',

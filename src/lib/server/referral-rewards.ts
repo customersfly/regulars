@@ -303,7 +303,7 @@ export async function runReferralRewards(
             sender: row.restaurant,
             origin,
             channels: { email: mails, sms: texts },
-            message: (_guest, issued) => ({
+            message: (issued) => ({
               type: 'referral-reward',
               offer: issued,
               gift: { description: row.description, promoCode: issued.promoCode },

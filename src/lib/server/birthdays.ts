@@ -245,7 +245,7 @@ export async function runBirthdays(
           sender: work.restaurant,
           origin,
           channels: { email: sendsEmail(work.channels), sms: texts },
-          message: (_guest, issued) => ({
+          message: (issued) => ({
             type: 'birthday',
             offer: issued,
             gift: { description: work.description, promoCode: issued.promoCode }

@@ -98,8 +98,11 @@ export interface FanOutSpec<Offer extends PlannedOffer | null = PlannedOffer | n
   offer: Offer;
   /** The channels this run sends on. At least one, or the engine throws. */
   channels: { email: boolean; sms: boolean };
-  /** What one recipient is sent; both channels cite the one offer issued. */
-  message(recipient: FanOutRecipient, issued: Offer extends null ? null : IssuedOffer): Message;
+  /**
+   * What each recipient is sent, given the offer issued to them; both channels
+   * cite it. The recipient's own name and links are `compose`'s to add.
+   */
+  message(issued: Offer extends null ? null : IssuedOffer): Message;
   /**
    * Asked every `STOP_CHECK_EVERY` recipients: may this run still send? Returning
    * false stops the batch. Omit when nothing can revoke it mid-flight.
@@ -193,10 +196,7 @@ async function ensureOffer(
     try {
       // Offer and gift in one statement; it returns everything the message
       // needs, so the per-recipient path stays at one query.
-      const created = await issueOffer(
-        { ...args, token: generateToken(), runId: args.runId },
-        items
-      );
+      const created = await issueOffer({ ...args, token: generateToken() }, items);
       return { id: created.id, token: created.token, promoCode: created.items[0].promoCode };
     } catch (e) {
       const constraint = uniqueViolationConstraint(e);
@@ -332,7 +332,7 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
       // `issued` is non-null exactly when `spec.offer` is, a correlation
       // TypeScript cannot re-derive inside this generic.
       const composed = compose(
-        spec.message(row, issued as Offer extends null ? null : IssuedOffer),
+        spec.message(issued as Offer extends null ? null : IssuedOffer),
         spec.sender,
         row,
         spec.origin
