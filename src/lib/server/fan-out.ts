@@ -274,6 +274,7 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
   result.due = rows.length;
 
   const pacer = new Pacer(opts.gapMs ?? GAP_MS);
+  const budget = sendBudget(spec.restaurantId);
   let sinceStopCheck = 0;
 
   for (const row of rows) {
@@ -301,7 +302,6 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
     // text-only recipient must leave nothing behind, and a refused recipient
     // stays due. An undialable number needs no budget; it is owed a `skipped`
     // row regardless, or the run would never close.
-    const budget = sendBudget(spec.restaurantId);
     const dialable = wantsSms && toE164(row.phone) !== null;
     let smsBudget: SmsBudget | null = null;
     if (dialable) {
