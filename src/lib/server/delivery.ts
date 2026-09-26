@@ -54,21 +54,6 @@ export type LegOutcome =
   /** Another sender holds this leg. Nothing was done. */
   | { status: 'lost-claim' };
 
-/** Whether a leg reached a provider, which is what pacing and billing care about. */
-export function calledProvider(outcome: LegOutcome): boolean {
-  switch (outcome.status) {
-    case 'sent':
-    case 'failed':
-      return true;
-    case 'skipped':
-      return outcome.reason === 'opted-out';
-    case 'unsent':
-      return outcome.reason === 'throttled';
-    default:
-      return false;
-  }
-}
-
 /** The ledger's `error` text for a skip, as the admin reads it. */
 export const SKIP_TEXT: Record<SkipReason, string> = {
   'opted-out': `${SMS_ERROR_OPTED_OUT}: recipient opted out`,

@@ -19,7 +19,7 @@ import { isEmailConfigured } from './email/resend';
 import { db } from './db';
 import { campaign, customer, message, offer, restaurant } from './db/schema';
 import { firstActiveOfferText } from './automations';
-import type { ScheduledKind } from './ledger';
+import type { Channel, ScheduledKind } from './ledger';
 import type { Message } from './messages';
 import { giftsToShow, offerItemsJson, parseItems } from './offer-items';
 import { freshPass, type Pass } from './pass';
@@ -209,7 +209,7 @@ export const STAGES: Record<ScheduledKind, StageRecord> = {
 };
 
 /** No row for this stage on this channel yet, in any state. */
-function noRowOn(kind: ScheduledKind, channel: 'email' | 'sms') {
+function noRowOn(kind: ScheduledKind, channel: Channel) {
   return notExists(
     db
       .select({ one: sql`1` })

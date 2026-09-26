@@ -19,6 +19,7 @@ import { db } from './db';
 import { campaign, campaignRun, customer, message, offer, restaurant } from './db/schema';
 import { deliver, sendBudget, SKIP_TEXT, UNSENT_TEXT, type Ledger } from './delivery';
 import { isEmailConfigured } from './email/resend';
+import type { Channel, MessageKind } from './ledger';
 import { giftsToShow, offerItemsJson, parseItems, type OfferItemSnapshot } from './offer-items';
 import { paged, type PageRequest, type Paged } from './paging';
 import { compose, messageTypeOf, type Message } from './messages';
@@ -62,9 +63,6 @@ export type RetryResult = { ok: true } | { ok: false; reason: RetryFailure };
 // Caps an admin clicking down a long bounced list from spending the quota.
 const EMAIL_RETRIES_PER_DAY = 100;
 const SMS_RETRIES_PER_DAY = 50;
-
-export type Channel = 'email' | 'sms';
-export type MessageKind = 'initial' | 'reminder' | 'review-request' | 'referral-invite';
 
 /**
  * The reward an invite promises: the first active offer of the campaign the row

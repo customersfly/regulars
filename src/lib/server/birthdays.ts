@@ -1,6 +1,7 @@
 import { and, asc, count, eq, isNull, notExists, or, sql } from 'drizzle-orm';
 import { claimDailyRun } from './broadcasts';
 import { fanOutRun, recipientColumns } from './fan-out';
+import type { Channel } from './ledger';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
 import { emailEligible, reachableOn, sendsEmail, sendsSms, smsEligible } from './sending';
@@ -140,7 +141,7 @@ interface BirthdayScope {
  */
 async function dueBirthdayGuests(scope: BirthdayScope, limit: number) {
   /** Nothing on this channel from this campaign this year. */
-  const notReachedOn = (channel: 'email' | 'sms') =>
+  const notReachedOn = (channel: Channel) =>
     notExists(
       db
         .select({ one: sql`1` })

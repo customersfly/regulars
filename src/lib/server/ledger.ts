@@ -8,13 +8,18 @@ import { message } from './db/schema';
  * `delivery.ts` is the one caller that settles them.
  */
 
+/** One row per channel, so a guest reached on both holds two. */
+export type Channel = 'email' | 'sms';
+
 /** The stages the hourly sequence sends about an offer. Each is one row per offer per channel. */
 export type ScheduledKind = 'reminder' | 'review-request' | 'referral-invite';
 
+/** Which message in the campaign's sequence; see `message.kind`. */
+export type MessageKind = 'initial' | ScheduledKind;
+
 export interface MessageRecord {
-  channel: 'email' | 'sms';
-  /** Which message in the campaign's sequence; see `message.kind`. */
-  kind: 'initial' | ScheduledKind;
+  channel: Channel;
+  kind: MessageKind;
   recipient: string;
   status: 'pending' | 'sent' | 'failed' | 'skipped';
   restaurantId: string;
@@ -43,7 +48,7 @@ export async function recordMessage(record: MessageRecord): Promise<void> {
 
 /** A scheduled send about one specific offer. `offerId` is half the claim key. */
 export interface MessageClaim {
-  channel: 'email' | 'sms';
+  channel: Channel;
   kind: ScheduledKind;
   recipient: string;
   restaurantId: string;
@@ -78,7 +83,7 @@ export async function claimMessage(claim: MessageClaim): Promise<string | null> 
  * is part of the key, so a recipient on 'both' holds one row per channel.
  */
 export interface BroadcastClaim {
-  channel: 'email' | 'sms';
+  channel: Channel;
   kind: 'initial';
   recipient: string;
   restaurantId: string;
@@ -116,7 +121,7 @@ export async function releaseClaim(id: string): Promise<void> {
     await db.delete(message).where(eq(message.id, id));
   } catch (e) {
     // Leaves a `pending` row the stale sweep settles as failed; throwing would cost the batch.
-    console.error(`offers: releasing claim ${id} failed: ${e instanceof Error ? e.message : e}`);
+    console.error(`message: could not release claim ${id}`, e);
   }
 }
 

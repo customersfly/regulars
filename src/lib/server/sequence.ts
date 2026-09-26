@@ -3,7 +3,7 @@ import { db } from './db';
 import { offer } from './db/schema';
 import { deliver, Pacer, scheduledLedger, sendBudget, type LegOutcome } from './delivery';
 import { isEmailConfigured, type EmailMessage } from './email/resend';
-import type { ScheduledKind } from './ledger';
+import type { Channel, ScheduledKind } from './ledger';
 import { compose } from './messages';
 import { GAP_MS, Pass, UNIT, type StageLimit } from './pass';
 import { emptyRewards, runReferralRewards, type RewardSummary } from './referral-rewards';
@@ -119,7 +119,7 @@ async function stillEligible(offerId: string, kind: ScheduledKind) {
 function tally(
   summary: RunSummary,
   pass: Pass,
-  channel: 'email' | 'sms',
+  channel: Channel,
   restaurantId: string,
   outcome: LegOutcome
 ) {
@@ -179,7 +179,7 @@ async function attempt(summary: RunSummary, run: () => Promise<number>): Promise
 }
 
 /** Where one leg is ledgered: under the stage's own campaign for the row. */
-function ledgerFor(kind: ScheduledKind, row: StageRow, channel: 'email' | 'sms') {
+function ledgerFor(kind: ScheduledKind, row: StageRow, channel: Channel) {
   return scheduledLedger({
     channel,
     kind,

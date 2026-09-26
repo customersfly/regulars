@@ -24,6 +24,7 @@ import {
 } from './db/schema';
 import { firstActiveOfferId } from './automations';
 import { fanOutRun, recipientColumns } from './fan-out';
+import type { Channel } from './ledger';
 import { REFERRAL_DEFAULTS } from './referrals';
 import {
   emailEligible,
@@ -110,7 +111,7 @@ export function rewardsEarned(campaignId: unknown, referrerId: unknown) {
 }
 
 /** Nothing sent, or tried, to the referrer on this channel for this reward. True while there is no run. */
-function noRowOn(channel: 'email' | 'sms') {
+function noRowOn(channel: Channel) {
   return notExists(
     db
       .select({ one: sql`1` })
