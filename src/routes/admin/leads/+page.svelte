@@ -7,7 +7,7 @@
   import DownloadIcon from '@lucide/svelte/icons/download';
   import InboxIcon from '@lucide/svelte/icons/inbox';
   import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
-  import { countOf } from '$lib/format';
+  import { countOf, formatCount } from '$lib/format';
   import { monogramLetter } from '$lib/monogram';
   import type { PageData } from './$types';
 
@@ -56,13 +56,13 @@
   <!-- The all-time count is what this page is about, so it takes the lamp. -->
   <div class="mb-5 grid grid-cols-2 gap-4 sm:max-w-md">
     <div class="rounded-3xl bg-primary p-5 text-primary-foreground">
-      <p class="font-display text-4xl">{data.leads.length}</p>
+      <p class="font-display text-4xl">{formatCount(data.leads.length)}</p>
       <p class="mt-1.5 text-[13px]">
         {data.leads.length === 1 ? 'lead' : 'leads'}, all time
       </p>
     </div>
     <div class="rounded-3xl bg-card p-5 shadow-hard">
-      <p class="font-display text-4xl">{thisWeek}</p>
+      <p class="font-display text-4xl">{formatCount(thisWeek)}</p>
       <p class="mt-1.5 text-[13px] text-muted-foreground">in the last 7 days</p>
     </div>
   </div>

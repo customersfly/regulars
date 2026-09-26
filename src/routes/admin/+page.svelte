@@ -114,10 +114,8 @@
   {#snippet description()}
     {#if needAttention > 0}
       <!-- Counted, not a ratio: the demo can never be in the numerator. -->
-      {needAttention}
-      {needAttention === 1 ? 'restaurant' : 'restaurants'} still {needAttention === 1
-        ? 'needs'
-        : 'need'} something before {needAttention === 1 ? 'it is' : "they're"} fully set up.
+      {countOf(needAttention, 'restaurant')} still {needAttention === 1 ? 'needs' : 'need'} something
+      before {needAttention === 1 ? 'it is' : "they're"} fully set up.
     {:else}
       Every restaurant account, what it still needs, and whether guests are actually using it.
     {/if}
