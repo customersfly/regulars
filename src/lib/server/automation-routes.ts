@@ -31,7 +31,7 @@ import {
   rewardCapProblem,
   setRewardCap
 } from './referrals';
-import { smsEligible } from './sending';
+import { isPaused, smsEligible } from './sending';
 import { parseOfferLink, parsePromoCode, formText } from './validation';
 // Who each switch would text comes from the stage records the job selects by;
 // the page must not compute its own.
@@ -215,6 +215,7 @@ export async function automationPageData(rest: Restaurant, type: AutomationType,
     timezone: rest.timezone,
     redemption: modeOf(rest.redemption)
   };
+  const copy = AUTOMATION_COPY[type];
   const preview = previewAutomation(rest, type, found, origin);
   const [stats, offers, retired, ownAudience, reminderAudienceText, reviewAudienceText, referral] =
     await Promise.all([
@@ -222,8 +223,8 @@ export async function automationPageData(rest: Restaurant, type: AutomationType,
       offerStats(scope),
       automationTemplates(found.campaignId, { includeRetired: true }),
       ownMessageAudience(rest.id, type, found.status),
-      AUTOMATION_COPY[type].hasReminder ? reminderAudience(rest.id, found.campaignId) : null,
-      AUTOMATION_COPY[type].hasReview
+      copy.hasReminder ? reminderAudience(rest.id, found.campaignId) : null,
+      copy.hasReview
         ? reviewAudience(rest.id, found.campaignId, Boolean(rest.googleReviewUrl))
         : null,
       type === 'referral'
@@ -234,7 +235,7 @@ export async function automationPageData(rest: Restaurant, type: AutomationType,
     ]);
 
   return {
-    copy: AUTOMATION_COPY[type],
+    copy,
     /** The offers this automation issues, in the set's own order. */
     offers: found.offers,
     retired: retired.filter((t) => t.retiredAt !== null),
@@ -246,7 +247,7 @@ export async function automationPageData(rest: Restaurant, type: AutomationType,
     status: found.status,
     // A paused restaurant sends nothing (`canEmail`/`canSms` gate on it), so
     // the page must not read "Active".
-    paused: rest.pausedAt !== null,
+    paused: isPaused(rest),
     // The columns themselves, not a boolean: the page renders all three values.
     channels: found.channels,
     reminderChannels: found.reminderChannels,
