@@ -19,9 +19,8 @@ import { todayInZone } from './time';
 export const BIRTHDAY_SEND_HOUR = 9;
 
 /**
- * Guests mailed per tick, across every restaurant. The subrequest sum is in
- * `api/cron/birthdays/+server.ts`; raise this without redoing it there and
- * the ceiling stops meaning anything. A run that truncates resumes next tick.
+ * What one tick may spend across every restaurant: a guest costs one, two if
+ * the campaign texts. A run that truncates resumes next tick.
  */
 export const BIRTHDAY_BATCH = 200;
 

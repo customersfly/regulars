@@ -11,7 +11,7 @@ import { canEmail, canSms, offerBlocksSend, sendsEmail, sendsSms } from './sendi
 import { toE164 } from './sms/phone';
 import type { SmsMessage } from './sms/twilio';
 import {
-  AGE_OUT_BAND_MS,
+  AGE_OUT_BAND_HOURS,
   countAgedOut,
   dueFor,
   SEQUENCE_PAGE,
@@ -374,9 +374,8 @@ export async function runSequence(
     }
     // `warn`, not `error`: nothing failed; the design is too small for the load.
     if (summary.agedOut) {
-      const hours = Math.round(AGE_OUT_BAND_MS / 3_600_000);
       console.warn(
-        `sequence: ${summary.agedOut} ${kind}(s) left the window unsent in the last ${hours}h`
+        `sequence: ${summary.agedOut} ${kind}(s) left the window unsent in the last ${AGE_OUT_BAND_HOURS}h`
       );
     }
   }

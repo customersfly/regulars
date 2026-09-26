@@ -276,7 +276,8 @@ export type StageRow = Awaited<ReturnType<typeof dueFor>>[number];
  * rather than the hour between ticks: cron triggers run early or late, and
  * an overlapping band reports a rate instead of missing or double-counting.
  */
-export const AGE_OUT_BAND_MS = 3 * HOUR_MS;
+export const AGE_OUT_BAND_HOURS = 3;
+export const AGE_OUT_BAND_MS = AGE_OUT_BAND_HOURS * HOUR_MS;
 
 /**
  * Offers that left this stage's window still owed it. An aged-out offer has no
