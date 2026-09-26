@@ -19,10 +19,8 @@ export const load: PageServerLoad = async (event) => {
   const signupUrl = `${event.url.origin}/${rest.slug}/vip`;
 
   return {
-    restaurantName: rest.name,
     slug: rest.slug,
     paused: rest.pausedAt !== null,
-    timezone: rest.timezone,
     stats,
     activity,
     signupUrl,

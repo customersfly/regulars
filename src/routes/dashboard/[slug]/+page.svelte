@@ -15,7 +15,7 @@
   // The restaurant's zone, like every other date on this page: an owner
   // checking in from another timezone should still read their own calendar.
   let day = $derived(
-    zonedDateFormat(data.timezone, { month: 'short', day: 'numeric', year: 'numeric' })
+    zonedDateFormat(data.stats.timezone, { month: 'short', day: 'numeric', year: 'numeric' })
   );
 </script>
 
