@@ -29,7 +29,7 @@ import { consumeRateLimit } from './rate-limit';
  */
 
 /** A runaway guard, not a product limit. */
-export const MAX_RECIPIENTS_PER_RUN = 20_000;
+const MAX_RECIPIENTS_PER_RUN = 20_000;
 
 /** Broadcasts a restaurant may start in a day. Applies to admins too. */
 export const SENDS_PER_DAY = 10;
@@ -184,7 +184,7 @@ export function owedOn(runId: string, channels: string) {
  * Recipients of a running broadcast still owed something. `worked` cannot answer
  * this: a settled email marks the recipient worked while their text stays owed.
  */
-export async function countRemainingRecipients(
+async function countRemainingRecipients(
   restaurantId: string,
   run: { id: string; startedAt: Date },
   channels: string
@@ -201,7 +201,7 @@ export async function countRemainingRecipients(
   return Number(row?.n ?? 0);
 }
 
-/** Recipients by state, messages by channel; shared by the single-run read and the list. */
+/** Recipients by state, messages by channel, per run. */
 const PROGRESS_COLUMNS = {
   sent: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} = 'sent')`,
   failed: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} = 'failed')`,
@@ -212,60 +212,33 @@ const PROGRESS_COLUMNS = {
   smsFailed: sql<number>`count(*) filter (where ${message.channel} = 'sms' and ${message.status} = 'failed')`
 } as const;
 
-const NO_PROGRESS: BroadcastProgress = {
-  sent: 0,
-  failed: 0,
-  pending: 0,
-  worked: 0,
-  remaining: null,
-  smsSent: 0,
-  smsFailed: 0
-};
-
+/** A run's counts as numbers, or zeros for a campaign with no run yet. Always a fresh object. */
 function toProgress(
-  row: Record<Exclude<keyof BroadcastProgress, 'remaining'>, unknown> | undefined
+  row?: Record<Exclude<keyof BroadcastProgress, 'remaining'>, unknown>
 ): BroadcastProgress {
-  if (!row) return NO_PROGRESS;
   return {
-    sent: Number(row.sent ?? 0),
-    failed: Number(row.failed ?? 0),
-    pending: Number(row.pending ?? 0),
-    worked: Number(row.worked ?? 0),
+    sent: Number(row?.sent ?? 0),
+    failed: Number(row?.failed ?? 0),
+    pending: Number(row?.pending ?? 0),
+    worked: Number(row?.worked ?? 0),
     remaining: null,
-    smsSent: Number(row.smsSent ?? 0),
-    smsFailed: Number(row.smsFailed ?? 0)
+    smsSent: Number(row?.smsSent ?? 0),
+    smsFailed: Number(row?.smsFailed ?? 0)
   };
 }
 
-/** Progress counted from the ledger, so it cannot disagree with what was sent. */
-async function progressFor(runId: string | null): Promise<BroadcastProgress> {
-  if (!runId) return NO_PROGRESS;
-  const [row] = await db.select(PROGRESS_COLUMNS).from(message).where(eq(message.runId, runId));
-  return toProgress(row);
-}
+/**
+ * These campaigns with their latest run and its progress, counted from the
+ * ledger so it cannot disagree with what was sent. Two queries however many
+ * there are, plus one per running run: neon-http pays a round trip per statement.
+ */
+async function summarize(
+  restaurantId: string,
+  campaigns: (typeof campaign.$inferSelect)[]
+): Promise<BroadcastSummary[]> {
+  if (campaigns.length === 0) return [];
 
-/** The most recent run for a campaign, live or finished. */
-async function latestRun(campaignId: string) {
-  const [row] = await db
-    .select()
-    .from(campaignRun)
-    .where(eq(campaignRun.campaignId, campaignId))
-    .orderBy(desc(campaignRun.startedAt))
-    .limit(1);
-  return row;
-}
-
-/** Broadcasts only, in three queries regardless of count: neon-http pays a round trip per statement. */
-export async function listBroadcasts(restaurantId: string): Promise<BroadcastSummary[]> {
-  const rows = await db
-    .select({ c: campaign })
-    .from(campaign)
-    .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, 'broadcast')))
-    .orderBy(desc(campaign.createdAt));
-  if (rows.length === 0) return [];
-
-  const campaignIds = rows.map((r) => r.c.id);
-
+  const campaignIds = campaigns.map((c) => c.id);
   const runs = await db
     .selectDistinctOn([campaignRun.campaignId])
     .from(campaignRun)
@@ -281,33 +254,36 @@ export async function listBroadcasts(restaurantId: string): Promise<BroadcastSum
         .where(inArray(message.runId, runIds))
         .groupBy(message.runId)
     : [];
-  const progressByRun = new Map(counts.map((c) => [c.runId, toProgress(c)]));
+  const countsByRun = new Map(counts.map((c) => [c.runId, c]));
 
-  // `remaining` only for running runs: `worked` alone reads 100% with texts still owed.
-  for (const { c } of rows) {
-    const run = runByCampaign.get(c.id);
-    if (run?.status !== 'running') continue;
-    const progress = progressByRun.get(run.id) ?? { ...NO_PROGRESS };
-    progress.remaining = await countRemainingRecipients(
-      restaurantId,
-      { id: run.id, startedAt: run.startedAt },
-      c.channels
-    );
-    progressByRun.set(run.id, progress);
-  }
+  return Promise.all(
+    campaigns.map(async (c) => {
+      const run = runByCampaign.get(c.id);
+      const progress = toProgress(run && countsByRun.get(run.id));
+      // Only for a running run: `worked` alone reads 100% with texts still owed.
+      if (run?.status === 'running') {
+        progress.remaining = await countRemainingRecipients(restaurantId, run, c.channels);
+      }
+      return shape(c, run, progress);
+    })
+  );
+}
 
-  return rows.map(({ c }) => {
-    const run = runByCampaign.get(c.id);
-    return shape(c, run, progressByRun.get(run?.id ?? '') ?? NO_PROGRESS);
-  });
+export async function listBroadcasts(restaurantId: string): Promise<BroadcastSummary[]> {
+  const rows = await db
+    .select()
+    .from(campaign)
+    .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, 'broadcast')))
+    .orderBy(desc(campaign.createdAt));
+  return summarize(restaurantId, rows);
 }
 
 export async function getBroadcast(
   restaurantId: string,
   campaignId: string
 ): Promise<BroadcastSummary | undefined> {
-  const [row] = await db
-    .select({ c: campaign })
+  const rows = await db
+    .select()
     .from(campaign)
     // Scoped by restaurant as well as id: a crafted post naming another's campaign finds nothing.
     .where(
@@ -318,17 +294,8 @@ export async function getBroadcast(
       )
     )
     .limit(1);
-  if (!row) return undefined;
-  const run = await latestRun(row.c.id);
-  const progress = await progressFor(run?.id ?? null);
-  if (run?.status === 'running') {
-    progress.remaining = await countRemainingRecipients(
-      restaurantId,
-      { id: run.id, startedAt: run.startedAt },
-      row.c.channels
-    );
-  }
-  return shape(row.c, run, progress);
+  const [found] = await summarize(restaurantId, rows);
+  return found;
 }
 
 function shape(
@@ -353,6 +320,25 @@ function shape(
   };
 }
 
+/** An unsaved draft, shaped like a saved one so the composer needs no branch. */
+export function emptyBroadcast(): BroadcastSummary {
+  return {
+    id: '',
+    name: '',
+    channels: 'email',
+    smsBody: '',
+    subject: '',
+    body: '',
+    status: 'draft',
+    templateId: null,
+    scheduledFor: null,
+    sentAt: null,
+    createdAt: new Date(),
+    run: null,
+    progress: toProgress()
+  };
+}
+
 /** The restaurant's offer templates, for the compose form's picker. */
 export async function listTemplates(restaurantId: string) {
   return db
@@ -372,6 +358,22 @@ export async function listTemplates(restaurantId: string) {
     .from(offerTemplate)
     .where(eq(offerTemplate.restaurantId, restaurantId))
     .orderBy(offerTemplate.name);
+}
+
+/** One of the restaurant's library templates. An automation's own offer is not attachable. */
+async function libraryTemplate(restaurantId: string, templateId: string) {
+  const [row] = await db
+    .select({ description: offerTemplate.description, promoCode: offerTemplate.promoCode })
+    .from(offerTemplate)
+    .where(
+      and(
+        eq(offerTemplate.id, templateId),
+        eq(offerTemplate.restaurantId, restaurantId),
+        isNull(offerTemplate.campaignId)
+      )
+    )
+    .limit(1);
+  return row;
 }
 
 /** Creates a template. An automation's own are managed in `automations.ts`. */
@@ -424,20 +426,8 @@ export async function saveBroadcast(
   input: BroadcastInput,
   campaignId?: string
 ): Promise<SaveResult> {
-  // Must be this restaurant's, and a library one: an automation's own offer is not attachable.
-  if (input.templateId) {
-    const [owned] = await db
-      .select({ id: offerTemplate.id })
-      .from(offerTemplate)
-      .where(
-        and(
-          eq(offerTemplate.id, input.templateId),
-          eq(offerTemplate.restaurantId, restaurantId),
-          isNull(offerTemplate.campaignId)
-        )
-      )
-      .limit(1);
-    if (!owned) return { ok: false, reason: 'not-editable' };
+  if (input.templateId && !(await libraryTemplate(restaurantId, input.templateId))) {
+    return { ok: false, reason: 'not-editable' };
   }
 
   if (campaignId) {
@@ -687,20 +677,13 @@ async function buildSample(restaurantId: string, found: BroadcastSummary, origin
   const [rest] = await db.select().from(restaurant).where(eq(restaurant.id, restaurantId)).limit(1);
   if (!rest) return null;
 
-  const template = found.templateId
-    ? (await listTemplates(restaurantId)).find((t) => t.id === found.templateId)
-    : undefined;
+  const gift = found.templateId ? await libraryTemplate(restaurantId, found.templateId) : undefined;
 
   return compose(
     {
       type: 'broadcast',
       copy: { subject: found.subject, body: found.body, smsBody: found.smsBody },
-      offer: template
-        ? {
-            token: 'sample',
-            gift: { description: template.description, promoCode: template.promoCode }
-          }
-        : null
+      offer: gift ? { token: 'sample', gift } : null
     },
     rest,
     { name: 'there', unsubscribeToken: 'sample' },
