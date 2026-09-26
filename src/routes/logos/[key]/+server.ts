@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { getUpload } from '$lib/server/uploads';
+import { getUpload, uploadResponse } from '$lib/server/uploads';
 import type { RequestHandler } from './$types';
 
 /**
@@ -11,12 +11,8 @@ export const GET: RequestHandler = async ({ params, platform }) => {
   const object = await getUpload(platform, params.key);
   if (!object) error(404, 'Not found');
 
-  return new Response(object.body as unknown as BodyInit, {
-    headers: {
-      'content-type': object.httpMetadata?.contentType ?? 'application/octet-stream',
-      'cache-control': 'public, max-age=31536000, immutable',
-      etag: object.httpEtag,
-      'x-content-type-options': 'nosniff'
-    }
+  return uploadResponse(object, {
+    'cache-control': 'public, max-age=31536000, immutable',
+    etag: object.httpEtag
   });
 };

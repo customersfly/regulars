@@ -3,7 +3,7 @@ import { signupUrl } from '$lib/guest-links';
 import { partnerSignupUrl } from './partners';
 import { qrSvg } from './qr';
 import { qrPng } from './qr-png';
-import { getUpload } from './uploads';
+import { getUpload, uploadResponse } from './uploads';
 
 /**
  * The signup QR and the printable card as downloads, for the admin's and the
@@ -62,12 +62,9 @@ export async function cardPdfFile(
   const object = await getUpload(platform, key);
   if (!object) error(404, 'The card is no longer in storage.');
 
-  return new Response(object.body as unknown as BodyInit, {
-    headers: {
-      'content-type': 'application/pdf',
-      'content-disposition': `attachment; filename="${filename}"`,
-      'x-content-type-options': 'nosniff',
-      'cache-control': PRIVATE
-    }
+  return uploadResponse(object, {
+    'content-type': 'application/pdf',
+    'content-disposition': `attachment; filename="${filename}"`,
+    'cache-control': PRIVATE
   });
 }

@@ -48,6 +48,21 @@ export async function getUpload(
   return (await env.UPLOADS_FALLBACK?.get(key, options)) ?? null;
 }
 
+/**
+ * A stored object as the response body. `nosniff` always, so a browser never
+ * second-guesses the stored type into something it would run; the cast bridges
+ * workers-types' stream and the DOM's `BodyInit`.
+ */
+export function uploadResponse(object: R2ObjectBody, headers: Record<string, string>): Response {
+  return new Response(object.body as unknown as BodyInit, {
+    headers: {
+      'content-type': object.httpMetadata?.contentType ?? 'application/octet-stream',
+      'x-content-type-options': 'nosniff',
+      ...headers
+    }
+  });
+}
+
 /** A validated file, ready to store. The key is flat: an R2 route param cannot contain a slash. */
 export interface Upload {
   key: string;

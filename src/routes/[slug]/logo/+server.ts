@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
-import { getUpload } from '$lib/server/uploads';
+import { getUpload, uploadResponse } from '$lib/server/uploads';
 import type { RequestHandler } from './$types';
 
 /**
@@ -75,16 +75,7 @@ export const GET: RequestHandler = async ({ params, platform, request }) => {
     if (!object) error(404, 'Not found');
   }
 
-  const headers = {
-    'cache-control': CACHE,
-    etag: object.httpEtag,
-    'x-content-type-options': 'nosniff'
-  };
+  const headers = { 'cache-control': CACHE, etag: object.httpEtag };
   if (!('body' in object)) return new Response(null, { status: 304, headers });
-  return new Response(object.body as unknown as BodyInit, {
-    headers: {
-      ...headers,
-      'content-type': object.httpMetadata?.contentType ?? 'application/octet-stream'
-    }
-  });
+  return uploadResponse(object, headers);
 };
