@@ -264,7 +264,7 @@ async function seed(): Promise<void> {
       orderingUrl: 'https://order.bellavista.test',
       // Both doors, so the in-store tiles and the offer page's chooser are exercised.
       redemption: 'both',
-      // Set so `hasPlaceId` is true and the review tile offers to refresh.
+      // Set so `hasPlaceId` is true, as for a restaurant whose reviews are tracked.
       googlePlaceId: 'ChIJseed0000000000000000000',
       googleReviewUrl:
         'https://search.google.com/local/writereview?placeid=ChIJseed0000000000000000000',
