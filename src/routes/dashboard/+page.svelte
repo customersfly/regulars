@@ -2,12 +2,12 @@
   import { countOf, formatCount } from '$lib/format';
   import { signupPath } from '$lib/guest-links';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
+  import Segmented from '$lib/components/dashboard/segmented.svelte';
   import Sparkline from '$lib/components/dashboard/sparkline.svelte';
   import Seo from '$lib/components/seo.svelte';
   import * as Card from '$lib/components/ui/card';
   import * as Empty from '$lib/components/ui/empty';
   import * as InputGroup from '$lib/components/ui/input-group';
-  import * as ToggleGroup from '$lib/components/ui/toggle-group';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CirclePauseIcon from '@lucide/svelte/icons/circle-pause';
   import SearchIcon from '@lucide/svelte/icons/search';
@@ -42,8 +42,12 @@
   let weekTotal = $derived(weekSeries.reduce((sum, n) => sum + n, 0));
 
   // Filtering and sorting appear together, past the same threshold as the console's filter.
+  const SORTS = [
+    { key: 'name', label: 'A–Z' },
+    { key: 'busiest', label: 'Busiest week' }
+  ] as const;
   let query = $state('');
-  let sort = $state<'name' | 'busiest'>('name');
+  let sort = $state<(typeof SORTS)[number]['key']>('name');
   let controls = $derived(data.restaurants.length > 6);
   let needle = $derived(query.trim().toLowerCase());
 
@@ -105,21 +109,7 @@
         />
       </InputGroup.Root>
 
-      <ToggleGroup.Root
-        type="single"
-        variant="outline"
-        value={sort}
-        onValueChange={(value) => {
-          // bits-ui clears a single-select group when the active item is
-          // clicked again; there is no unsorted state to show.
-          if (value) sort = value as 'name' | 'busiest';
-        }}
-        class="gap-1 rounded-xl bg-card p-1 shadow-hard *:h-10 *:rounded-[0.75rem] *:border-0 *:bg-transparent *:px-4 *:font-bold *:data-[state=on]:bg-foreground *:data-[state=on]:text-background"
-        aria-label="Sort restaurants"
-      >
-        <ToggleGroup.Item value="name">A–Z</ToggleGroup.Item>
-        <ToggleGroup.Item value="busiest">Busiest week</ToggleGroup.Item>
-      </ToggleGroup.Root>
+      <Segmented options={SORTS} bind:value={sort} label="Sort restaurants" />
 
       <p class="sr-only" role="status">
         {shown.length} of {data.restaurants.length} restaurants shown
