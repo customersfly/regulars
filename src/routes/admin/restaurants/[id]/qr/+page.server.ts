@@ -34,7 +34,7 @@ export const load: PageServerLoad = async (event) => {
     listPartners(rest.id)
   ]);
 
-  const url = signupUrl(event.url.origin, rest.slug);
+  const ownUrl = signupUrl(event.url.origin, rest.slug);
 
   const counts = partners.length
     ? await sourceCounts(rest.id, welcome?.campaignId, rest.redemption)
@@ -42,11 +42,11 @@ export const load: PageServerLoad = async (event) => {
   const referred = countsFor(counts, REFERRAL_SOURCE_ID);
 
   return {
-    signupUrl: url,
-    qrSvg: qrSvg(url),
+    signupUrl: ownUrl,
+    qrSvg: qrSvg(ownUrl),
     prompt: qrPdfPrompt({
       restaurantName: rest.name,
-      signupUrl: url,
+      signupUrl: ownUrl,
       offerDescription: welcome?.description,
       address: rest.address
     }),
