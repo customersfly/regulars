@@ -23,8 +23,9 @@ export default defineConfig({
       adapter: adapter(),
 
       typescript: {
+        // The plain-Node files too: the seed writes its rows straight against the schema.
         config: (config) => {
-          config.include.push('../drizzle.config.ts');
+          config.include.push('../drizzle.config.ts', '../scripts/**/*.ts');
         }
       }
     })

@@ -195,8 +195,6 @@ async function assertScratchDatabase(): Promise<void> {
  * from offers and messages to campaigns.
  */
 async function wipe(): Promise<void> {
-  if (SLUG === 'trattoria-sole') throw new Error('that is the demo restaurant');
-
   const [existing] = await db
     .select({ id: restaurant.id, name: restaurant.name })
     .from(restaurant)
