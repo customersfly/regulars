@@ -1,6 +1,5 @@
-import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../tests/support/db';
+import { findRow, resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, smsSpy } from '../../tests/support/providers';
 import { rateLimitCount } from '../../tests/support/rate-limit';
 import { makeWelcomedOffer } from '../../tests/support/seed';
@@ -194,9 +193,7 @@ describe('deliver, by text', () => {
     expect(await rows()).toMatchObject([
       { status: 'skipped', error: '21610: recipient opted out' }
     ]);
-    const db = await testDb();
-    const [guest] = await db.select().from(customer).where(eq(customer.id, s.cust.id));
-    expect(guest.smsOptedOutAt).toBeInstanceOf(Date);
+    expect((await findRow(customer, s.cust.id)).smsOptedOutAt).toBeInstanceOf(Date);
     // Billed: Twilio took the call.
     expect(await spent(s.rest.id)).toBe(1);
   });

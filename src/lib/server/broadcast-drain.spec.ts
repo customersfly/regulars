@@ -43,8 +43,6 @@ async function sending(count: number, opts: { offerDrop?: boolean } = {}) {
   return { rest, broadcast, run, customers, template };
 }
 
-const statusOf = (campaignId: string) => findRow(campaign, campaignId);
-
 describe('runDueBroadcasts', () => {
   beforeEach(async () => {
     await resetDb();
@@ -66,10 +64,10 @@ describe('runDueBroadcasts', () => {
     expect(rows.every((r) => r.status === 'sent')).toBe(true);
     expect(await db.select().from(offer).where(eq(offer.runId, run.id))).toHaveLength(3);
 
-    const [after] = await db.select().from(campaignRun).where(eq(campaignRun.id, run.id));
+    const after = await findRow(campaignRun, run.id);
     expect(after.status).toBe('done');
     expect(after.finishedAt).toBeInstanceOf(Date);
-    const [c] = await db.select().from(campaign).where(eq(campaign.id, broadcast.id));
+    const c = await findRow(campaign, broadcast.id);
     expect(c.status).toBe('sent');
     expect(c.sentAt).toBeInstanceOf(Date);
   });
@@ -312,9 +310,7 @@ describe('runDueBroadcasts', () => {
 
     const blocked = await runDueBroadcasts(ORIGIN);
     expect(blocked.runs[0]).toMatchObject({ due: 0, finished: false });
-    expect((await db.select().from(campaignRun).where(eq(campaignRun.id, run.id)))[0].status).toBe(
-      'running'
-    );
+    expect((await findRow(campaignRun, run.id)).status).toBe('running');
 
     // Settle the straggler, and the next tick can close the run.
     await db.update(message).set({ status: 'sent' }).where(eq(message.status, 'pending'));
@@ -363,10 +359,8 @@ describe('runDueBroadcasts', () => {
     expect(tick.runs[0].stopped).toBe(true);
     expect(tick.runs[0].finished).toBe(false);
 
-    const [c] = await db.select().from(campaign).where(eq(campaign.id, broadcast.id));
-    expect(c.status).toBe('sending');
-    const [r] = await db.select().from(campaignRun).where(eq(campaignRun.id, run.id));
-    expect(r.status).toBe('running');
+    expect((await findRow(campaign, broadcast.id)).status).toBe('sending');
+    expect((await findRow(campaignRun, run.id)).status).toBe('running');
   });
 
   it('refuses to drain a paused restaurant', async () => {
@@ -427,7 +421,7 @@ describe('runDueBroadcasts', () => {
     expect(await sentTo()).toEqual([]);
     expect(tick.repaired).toBe(1);
     expect(await db.select().from(campaignRun)).toHaveLength(1);
-    const [c] = await db.select().from(campaign).where(eq(campaign.id, broadcast.id));
+    const c = await findRow(campaign, broadcast.id);
     expect(c.status).toBe('sent');
     // Stamped with when the send actually completed, not when the repair ran.
     expect(c.sentAt).toEqual(finishedAt);
@@ -443,7 +437,7 @@ describe('runDueBroadcasts', () => {
     const tick = await runDueBroadcasts(ORIGIN);
 
     expect(tick.repaired).toBe(1);
-    const [after] = await db.select().from(campaignRun).where(eq(campaignRun.id, run.id));
+    const after = await findRow(campaignRun, run.id);
     expect(after.status).toBe('cancelled');
     expect(after.finishedAt).toBeInstanceOf(Date);
     expect(await sentTo()).toEqual([]);
@@ -478,7 +472,6 @@ describe('the stale-claim sweep', () => {
 
   it('settles a broadcast claim its Worker abandoned, letting the run finish', async () => {
     const { rest, broadcast, run, customers } = await sending(1);
-    const db = await testDb();
     const claim = await makeMessage(
       {
         restaurantId: rest.id,
@@ -494,7 +487,7 @@ describe('the stale-claim sweep', () => {
     const tick = await runDueBroadcasts(ORIGIN);
 
     expect(tick.swept).toBe(1);
-    const [after] = await db.select().from(message).where(eq(message.id, claim.id));
+    const after = await findRow(message, claim.id);
     expect(after.status).toBe('failed');
     expect(after.error).toBe('abandoned mid-send');
     // ...and with nothing left in flight, the run closes.
@@ -505,7 +498,6 @@ describe('the stale-claim sweep', () => {
     // The sequence tests whether a row exists, so a stuck `pending` reminder
     // would silently cost the guest that stage.
     const { rest, welcome, cust, off } = await makeWelcomedOffer();
-    const db = await testDb();
     const claim = await makeMessage(
       {
         restaurantId: rest.id,
@@ -521,8 +513,7 @@ describe('the stale-claim sweep', () => {
     const tick = await runDueBroadcasts(ORIGIN);
 
     expect(tick.swept).toBe(1);
-    const [after] = await db.select().from(message).where(eq(message.id, claim.id));
-    expect(after.status).toBe('failed');
+    expect((await findRow(message, claim.id)).status).toBe('failed');
   });
 
   it('leaves a claim that is merely still in flight alone', async () => {
@@ -562,8 +553,8 @@ describe('promoteScheduled', () => {
     });
 
     expect(await promoteScheduled(new Date())).toBe(1);
-    expect((await statusOf(due.id)).status).toBe('sending');
-    expect((await statusOf(later.id)).status).toBe('scheduled');
+    expect((await findRow(campaign, due.id)).status).toBe('sending');
+    expect((await findRow(campaign, later.id)).status).toBe('scheduled');
   });
 
   it('promotes each broadcast once, so a second tick finds nothing', async () => {
