@@ -47,7 +47,7 @@ export async function recordMessage(record: MessageRecord): Promise<void> {
 }
 
 /** A scheduled send about one specific offer. `offerId` is half the claim key. */
-export interface MessageClaim {
+export interface ScheduledClaim {
   channel: Channel;
   kind: ScheduledKind;
   recipient: string;
@@ -64,7 +64,7 @@ export interface MessageClaim {
  * Any existing row blocks, including a failed one; re-sending a failure is the
  * admin's decision.
  */
-export async function claimMessage(claim: MessageClaim): Promise<string | null> {
+export async function claimScheduledMessage(claim: ScheduledClaim): Promise<string | null> {
   const [row] = await db
     .insert(message)
     .values({ ...claim, status: 'pending' })
@@ -78,11 +78,12 @@ export async function claimMessage(claim: MessageClaim): Promise<string | null> 
 }
 
 /**
- * One recipient of one broadcast run. `runId` is the claim: it separates "this
- * run already reached Alice" from "Alice has been reached before". `channel`
- * is part of the key, so a recipient on 'both' holds one row per channel.
+ * One recipient of one campaign run: a broadcast's, a birthday's or a reward's.
+ * `runId` is the claim: it separates "this run already reached Alice" from
+ * "Alice has been reached before". `channel` is part of the key, so a recipient
+ * on 'both' holds one row per channel.
  */
-export interface BroadcastClaim {
+export interface RunClaim {
   channel: Channel;
   kind: 'initial';
   recipient: string;
@@ -95,10 +96,11 @@ export interface BroadcastClaim {
 }
 
 /**
- * Takes the right to mail one recipient in one run. Returns the row id, or null
- * when this run already reached them. Throws on a database error, like `claimMessage`.
+ * Takes the right to reach one recipient in one run. Returns the row id, or
+ * null when this run already reached them. Throws on a database error, like
+ * `claimScheduledMessage`.
  */
-export async function claimBroadcastMessage(claim: BroadcastClaim): Promise<string | null> {
+export async function claimRunMessage(claim: RunClaim): Promise<string | null> {
   const [row] = await db
     .insert(message)
     .values({ ...claim, status: 'pending' })

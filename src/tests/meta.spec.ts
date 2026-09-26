@@ -141,7 +141,7 @@ describe('sending', () => {
       'src/lib/server/sms/twilio.ts'
     ]);
     const writes =
-      /\b(sendSms|claimMessage|claimBroadcastMessage|settleMessage|releaseClaim|recordMessage)\s*\(/;
+      /\b(sendSms|claimScheduledMessage|claimRunMessage|settleMessage|releaseClaim|recordMessage)\s*\(/;
     const offenders = sourceFiles('src')
       .map((file) => file.replaceAll('\\', '/'))
       .filter((file) => !owners.has(file))

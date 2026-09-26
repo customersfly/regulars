@@ -1,12 +1,12 @@
 import { sendEmail, type EmailMessage } from './email/resend';
 import {
-  claimBroadcastMessage,
-  claimMessage,
+  claimRunMessage,
+  claimScheduledMessage,
   recordMessage,
   releaseClaim,
   settleMessage,
-  type BroadcastClaim,
-  type MessageClaim,
+  type RunClaim,
+  type ScheduledClaim,
   type MessageRecord
 } from './ledger';
 import { cacheSmsOptOut } from './sending';
@@ -120,13 +120,13 @@ function claimedLedger(take: (recipient: string) => Promise<string | null>): Led
 }
 
 /** A follow-up stage about one offer (`message_scheduled_send_uq`). */
-export function scheduledLedger(claim: Omit<MessageClaim, 'recipient'>): Ledger {
-  return claimedLedger((recipient) => claimMessage({ ...claim, recipient }));
+export function scheduledLedger(claim: Omit<ScheduledClaim, 'recipient'>): Ledger {
+  return claimedLedger((recipient) => claimScheduledMessage({ ...claim, recipient }));
 }
 
 /** One recipient of one campaign run (`message_broadcast_claim_uq`). */
-export function runLedger(claim: Omit<BroadcastClaim, 'recipient'>): Ledger {
-  return claimedLedger((recipient) => claimBroadcastMessage({ ...claim, recipient }));
+export function runLedger(claim: Omit<RunClaim, 'recipient'>): Ledger {
+  return claimedLedger((recipient) => claimRunMessage({ ...claim, recipient }));
 }
 
 /**
