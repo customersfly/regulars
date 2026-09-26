@@ -1,5 +1,5 @@
 import { fail } from '@sveltejs/kit';
-import { CONTACT_EMAIL } from '$lib/constants';
+import { CONTACT_EMAIL, CONTACT_MESSAGE_MAX } from '$lib/constants';
 import { platformNotifyRecipients } from '$lib/server/email/recipients';
 import { sendEmail } from '$lib/server/email/resend';
 import { contactMessageEmail } from '$lib/server/email/templates/contact-message';
@@ -14,7 +14,6 @@ import type { Actions } from './$types';
  */
 
 const MESSAGE_MIN = 10;
-const MESSAGE_MAX = 4000;
 const NAME_MAX = 120;
 const FIELD_MAX = 160;
 
@@ -50,7 +49,7 @@ export const actions: Actions = {
       return refuse(400, 'Please write a line or two about what you need.', 'message');
     }
     if (
-      input.message.length > MESSAGE_MAX ||
+      input.message.length > CONTACT_MESSAGE_MAX ||
       input.name.length > NAME_MAX ||
       input.restaurant.length > FIELD_MAX ||
       input.phone.length > FIELD_MAX

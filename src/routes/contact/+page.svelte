@@ -1,7 +1,7 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import Seo from '$lib/components/seo.svelte';
-  import { CONTACT_EMAIL } from '$lib/constants';
+  import { CONTACT_EMAIL, CONTACT_MESSAGE_MAX } from '$lib/constants';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
   import { Textarea } from '$lib/components/ui/textarea';
@@ -17,9 +17,6 @@
   import type { ActionData } from './$types';
 
   let { form }: { form: ActionData } = $props();
-
-  // The action's own limit, which this page cannot import.
-  const MESSAGE_MAX = 4000;
 
   // What happens after Send. Nothing here is automated: no autoresponder, no sequence.
   const next = [
@@ -250,7 +247,7 @@
                   rows={6}
                   class="min-h-44"
                   required
-                  maxlength={MESSAGE_MAX}
+                  maxlength={CONTACT_MESSAGE_MAX}
                   placeholder="The kind of place you run, how guests order today, and what you're hoping to fix."
                   aria-invalid={errorFor('message') ? 'true' : undefined}
                   aria-describedby={errorFor('message') ? 'contact-message-error' : undefined}
@@ -262,9 +259,9 @@
                     {errorFor('message')}
                   </Field.FieldError>
                 {/if}
-                {#if typed > MESSAGE_MAX - 500}
+                {#if typed > CONTACT_MESSAGE_MAX - 500}
                   <Field.FieldDescription>
-                    {MESSAGE_MAX - typed} characters left.
+                    {CONTACT_MESSAGE_MAX - typed} characters left.
                   </Field.FieldDescription>
                 {/if}
               </Field.Field>

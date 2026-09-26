@@ -8,6 +8,9 @@ export const TAGLINE = 'Turning first-time guests into repeat customers';
  */
 export const CONTACT_EMAIL = 'will@customersfly.com';
 
+/** The longest contact-form message: the action's limit and the page's countdown. */
+export const CONTACT_MESSAGE_MAX = 4000;
+
 // Shown in email footers (CAN-SPAM requires a physical address). Matches the
 // address on the Twilio toll-free verification, deliberately.
 export const COMPANY_ADDRESS = 'CustomersFly, 38 Poplar Street, Belmont, MA 02478';
