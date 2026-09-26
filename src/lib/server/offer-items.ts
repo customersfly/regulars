@@ -1,6 +1,8 @@
 import { asc, eq, sql, type SQL } from 'drizzle-orm';
+import { generateToken } from './codes';
 import { db } from './db';
 import { offer, offerItem } from './db/schema';
+import { uniqueViolationConstraint } from './validation';
 
 /**
  * The gifts inside one offer, and the writes that touch them. The guest picks
@@ -120,19 +122,20 @@ function itemValues(offerId: string, items: PlannedItem[]) {
   );
 }
 
+/** Whose offer, and for which send: `runId` is a run's, absent for the welcome. */
+interface IssueTarget {
+  restaurantId: string;
+  customerId: string;
+  campaignId: string;
+  runId?: string | null;
+}
+
 /**
  * Issues an offer and its gifts as one statement: an offer with no items is a
- * `/go` link that 404s at the guest. The unique-violation error surfaces
- * unchanged so callers can tell a race from a token collision.
+ * `/go` link that 404s at the guest.
  */
-export async function issueOffer(
-  values: {
-    token: string;
-    restaurantId: string;
-    customerId: string;
-    campaignId: string;
-    runId?: string | null;
-  },
+async function issueOffer(
+  values: IssueTarget & { token: string },
   items: PlannedItem[]
 ): Promise<IssuedOfferRow> {
   if (items.length === 0) throw new Error('issueOffer: an offer needs at least one gift');
@@ -156,6 +159,36 @@ export async function issueOffer(
 
   const row = result.rows[0];
   return { id: offerId, token: row.token, items: parseItems(row.items) };
+}
+
+/**
+ * Issues a guest's offer for one send, or adopts the one a concurrent request
+ * issued first: `offer_customer_active_uq` allows one per guest per send, and
+ * when the insert hits it, `existing` looks the holder up. The index is matched
+ * by name, which is why it keeps that name. A token collision, vanishingly
+ * rare, retries with a fresh token.
+ */
+export async function issueOrAdopt<T>(
+  target: IssueTarget,
+  items: PlannedItem[],
+  existing: () => Promise<T | undefined>
+): Promise<{ created: IssuedOfferRow } | { adopted: T }> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return { created: await issueOffer({ ...target, token: generateToken() }, items) };
+    } catch (e) {
+      const constraint = uniqueViolationConstraint(e);
+      if (constraint === null) throw e;
+      if (constraint.includes('offer_customer_active')) {
+        const found = await existing();
+        // Conflicted a moment ago and gone now: deleted from under us. The
+        // caller's next attempt inserts cleanly.
+        if (found === undefined) throw e;
+        return { adopted: found };
+      }
+      if (attempt >= 3) throw e;
+    }
+  }
 }
 
 /**
