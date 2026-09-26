@@ -140,10 +140,7 @@ export async function restaurantActivity(
       .from(customer)
       .groupBy(customer.restaurantId),
     db
-      .select({
-        restaurantId: offer.restaurantId,
-        clicks: sql<number>`count(*) filter (where ${offer.clickedAt} is not null)`
-      })
+      .select({ restaurantId: offer.restaurantId, clicks: count(offer.clickedAt) })
       .from(offer)
       .groupBy(offer.restaurantId),
 
@@ -164,16 +161,16 @@ export async function restaurantActivity(
       .groupBy(BY_DAY, restaurant.id, restaurant.timezone)
   ]);
 
-  const clicksBy = new Map(offers.map((row) => [row.restaurantId, Number(row.clicks)]));
+  const clicksBy = new Map(offers.map((row) => [row.restaurantId, row.clicks]));
   const sparkBy = sparklines(spark, now);
 
   return new Map(
     signups.map((row) => [
       row.restaurantId,
       {
-        vips: Number(row.vips),
+        vips: row.vips,
         clicks: clicksBy.get(row.restaurantId) ?? 0,
-        lastSignupAgeSeconds: Number(row.lastSignupAgeSeconds),
+        lastSignupAgeSeconds: row.lastSignupAgeSeconds,
         signupDays: sparkBy.get(row.restaurantId) ?? ZERO_WEEK
       }
     ])
@@ -196,7 +193,7 @@ function sparklines(
       entry = { timezone: row.timezone, days: new Map() };
       byRestaurant.set(row.restaurantId, entry);
     }
-    entry.days.set(row.day, Number(row.value));
+    entry.days.set(row.day, row.value);
   }
 
   const series = new Map<string, number[]>();

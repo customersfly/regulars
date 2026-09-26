@@ -150,9 +150,7 @@ export async function sourceCounts(
     .where(eq(customer.restaurantId, restaurantId))
     // By position, for the reason given in `signupSources`.
     .groupBy(sql`1`);
-  return new Map(
-    rows.map((r) => [r.partnerId, { signups: Number(r.signups), used: Number(r.used) }])
-  );
+  return new Map(rows.map(({ partnerId, ...counts }) => [partnerId, counts]));
 }
 
 const ZERO: SourceCounts = { signups: 0, used: 0 };
@@ -210,8 +208,8 @@ export async function signupSources(scope: {
   const series = new Map<string | null, { signups: DayPoint[]; used: DayPoint[] }>();
   for (const row of rows) {
     const entry = series.get(row.partnerId) ?? { signups: [], used: [] };
-    entry.signups.push({ day: row.day, value: Number(row.signups) });
-    entry.used.push({ day: row.day, value: Number(row.used) });
+    entry.signups.push({ day: row.day, value: row.signups });
+    entry.used.push({ day: row.day, value: row.used });
     series.set(row.partnerId, entry);
   }
 
