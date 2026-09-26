@@ -135,7 +135,7 @@ export async function recordJobSuccess(job: JobName, origin: string): Promise<vo
     await mailJobHealth('recovered', job, new Date(recoveredFrom), recipients);
   } catch (e) {
     // Never throws: losing a heartbeat must not turn a successful run into a 500.
-    console.error(`job-health: recording ${job} failed`, e);
+    logError(`job-health: recording ${job} failed`, e);
   }
 }
 
@@ -165,7 +165,7 @@ export async function checkJobHealth(job: JobName, origin: string): Promise<void
 
     await mailJobHealth('down', job, new Date(row.last_success_at), recipients);
   } catch (e) {
-    console.error(`job-health: checking ${job} failed`, e);
+    logError(`job-health: checking ${job} failed`, e);
   }
 }
 

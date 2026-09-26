@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { db } from './db';
 import { message } from './db/schema';
+import { logError } from './log';
 
 /**
  * The message ledger: one row per campaign send, per channel. Scheduled sends
@@ -42,7 +43,7 @@ export async function recordMessage(record: MessageRecord): Promise<void> {
       sentAt: record.status === 'sent' ? new Date() : null
     });
   } catch (e) {
-    console.error(`message: could not record ${record.channel} ${record.kind}`, e);
+    logError(`message: could not record ${record.channel} ${record.kind}`, e);
   }
 }
 
@@ -123,7 +124,7 @@ export async function releaseClaim(id: string): Promise<void> {
     await db.delete(message).where(eq(message.id, id));
   } catch (e) {
     // Leaves a `pending` row the stale sweep settles as failed; throwing would cost the batch.
-    console.error(`message: could not release claim ${id}`, e);
+    logError(`message: could not release claim ${id}`, e);
   }
 }
 
@@ -152,6 +153,6 @@ export async function settleMessage(
       })
       .where(eq(message.id, id));
   } catch (e) {
-    console.error(`message: could not settle ${id} as ${outcome.status}`, e);
+    logError(`message: could not settle ${id} as ${outcome.status}`, e);
   }
 }

@@ -225,8 +225,7 @@ describe('checkJobHealth', () => {
       await expect(checkJobHealth('sequence', PROD)).resolves.toBeUndefined();
 
       expect(loggedError).toHaveBeenCalledWith(
-        expect.stringContaining('job-health: checking sequence failed'),
-        expect.any(Error)
+        'job-health: checking sequence failed: connection reset'
       );
       const { sendEmail } = await emailSpy();
       expect(sendEmail).not.toHaveBeenCalled();
