@@ -1,8 +1,7 @@
 <script lang="ts">
   import { redeemsInStore, type Redemption } from '$lib/redemption';
   import { untrack } from 'svelte';
-  import { applyAction, enhance } from '$app/forms';
-  import { invalidateAll } from '$app/navigation';
+  import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
@@ -10,7 +9,6 @@
   import { Textarea } from '$lib/components/ui/textarea';
   import * as Alert from '$lib/components/ui/alert';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
-  import * as Dialog from '$lib/components/ui/dialog';
   import * as Field from '$lib/components/ui/field';
   import * as NativeSelect from '$lib/components/ui/native-select';
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
@@ -18,6 +16,7 @@
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
   import BroadcastStatus from './broadcast-status.svelte';
+  import LibraryOfferDialog from './library-offer-dialog.svelte';
   import EmailPreview from '$lib/components/messages/email-preview.svelte';
   import SmsPreview from '$lib/components/messages/sms-preview.svelte';
   import {
@@ -36,6 +35,7 @@
     SELECT,
     TEXTAREA
   } from './lamp';
+  import { hostOf } from '$lib/utils';
   import { dateTimeLocalInZone } from '$lib/wall-clock';
   import {
     brandLead,
@@ -45,7 +45,7 @@
     sendsSms as sendsSmsOn,
     STOP_NOTICE
   } from '$lib/sms';
-  import type { ActionResult } from '@sveltejs/kit';
+  import type { SubmitFunction } from '@sveltejs/kit';
   import type { BroadcastSummary } from '$lib/server/broadcasts';
 
   interface Template {
@@ -88,57 +88,6 @@
     form: Record<string, unknown> | null;
   } = $props();
 
-  let inStore = $derived(redeemsInStore(redemption));
-  let linkWord = $derived(inStore ? 'gift link' : 'ordering link');
-  let onlineHost = $derived.by(() => {
-    const url = selectedTemplate?.orderingUrl;
-    if (!url) return null;
-    try {
-      return new URL(url).host;
-    } catch {
-      return url;
-    }
-  });
-  let linkOpens = $derived(
-    redemption === 'both'
-      ? `to their gift: order online${onlineHost ? ` at ${onlineHost}` : ''}, or redeem in store in front of your staff`
-      : redemption === 'in-store'
-        ? 'to their gift, redeemed in store in front of your staff'
-        : onlineHost
-          ? `to ${onlineHost}, this offer's own link`
-          : 'to your ordering site'
-  );
-
-  const num = new Intl.NumberFormat('en-US');
-
-  // Convenience only; the server rejects a past time regardless.
-  let nowLocal = $derived(dateTimeLocalInZone(new Date(), timezone));
-
-  // The "Send at" value is a wall clock in the restaurant's zone, so it is
-  // parsed field by field: `new Date(string)` would read it in the browser's zone.
-  const whenFormat = new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit'
-  });
-  let scheduledLabel = $derived.by(() => {
-    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(values.scheduledFor ?? '');
-    if (!m) return 'Send now';
-    const [, y, mo, d, h, mi] = m.map(Number);
-    return `Schedule for ${whenFormat.format(new Date(y, mo - 1, d, h, mi))}`;
-  });
-
-  let submitting = $state(false);
-  let sendOpen = $state(false);
-  let stopOpen = $state(false);
-
-  // The "new offer" dialog's errors are held here rather than in `form`, so a
-  // failed create never raises the page-level alert.
-  let offerOpen = $state(false);
-  let offerSubmitting = $state(false);
-  let offerError = $state<string | null>(null);
-
   // Seeded once and then owned by the form, so a re-render cannot clobber what is being typed.
   let values = $state(
     untrack(() => ({
@@ -166,6 +115,23 @@
   let sendsEmail = $derived(sendsEmailOn(values.channels));
   let sendsText = $derived(sendsSmsOn(values.channels));
 
+  let selectedTemplate = $derived(templates.find((t) => t.id === values.templateId));
+
+  let inStore = $derived(redeemsInStore(redemption));
+  let linkWord = $derived(inStore ? 'gift link' : 'ordering link');
+  let onlineHost = $derived(
+    selectedTemplate?.orderingUrl ? hostOf(selectedTemplate.orderingUrl) : null
+  );
+  let linkOpens = $derived(
+    redemption === 'both'
+      ? `to their gift: order online${onlineHost ? ` at ${onlineHost}` : ''}, or redeem in store in front of your staff`
+      : redemption === 'in-store'
+        ? 'to their gift, redeemed in store in front of your staff'
+        : onlineHost
+          ? `to ${onlineHost}, this offer's own link`
+          : 'to your ordering site'
+  );
+
   // A template the map has no entry for falls back to the worst-case with-offer
   // floor, never the code-less budget.
   let smsRoom = $derived(
@@ -175,8 +141,6 @@
   );
   let smsUsed = $derived(septets(gsm7(values.smsBody)));
   let smsOver = $derived(smsUsed > smsRoom);
-
-  let selectedTemplate = $derived(templates.find((t) => t.id === values.templateId));
 
   // Assembled from the same parts as the server template, `brandLead` included.
   // The link is a placeholder; its length is what the budget above accounted for.
@@ -195,45 +159,39 @@
       .join(' ')
   );
 
-  function track() {
+  const num = new Intl.NumberFormat('en-US');
+
+  // Convenience only; the server rejects a past time regardless.
+  let nowLocal = $derived(dateTimeLocalInZone(new Date(), timezone));
+
+  // The "Send at" value is a wall clock in the restaurant's zone, so it is
+  // parsed field by field: `new Date(string)` would read it in the browser's zone.
+  const whenFormat = new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit'
+  });
+  let scheduledLabel = $derived.by(() => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(values.scheduledFor);
+    if (!m) return 'Send now';
+    const [, y, mo, d, h, mi] = m.map(Number);
+    return `Schedule for ${whenFormat.format(new Date(y, mo - 1, d, h, mi))}`;
+  });
+
+  let submitting = $state(false);
+  let sendOpen = $state(false);
+  let stopOpen = $state(false);
+
+  const track: SubmitFunction = () => {
     submitting = true;
-    return async ({
-      result,
-      update
-    }: {
-      result: { type: string };
-      update: (opts?: { reset?: boolean }) => Promise<void>;
-    }) => {
+    return async ({ update }) => {
       submitting = false;
       sendOpen = false;
       stopOpen = false;
       await update({ reset: false });
     };
-  }
-
-  // Never calls `update()`: applyAction would replace the `form` prop and clear
-  // the page-level alert. The new offer is selected only after invalidateAll,
-  // because a native select bound to a value with no matching option renders blank.
-  function trackNewOffer() {
-    offerSubmitting = true;
-    offerError = null;
-    return async ({ result }: { result: ActionResult }) => {
-      offerSubmitting = false;
-      if (result.type === 'success' && typeof result.data?.templateId === 'string') {
-        offerOpen = false;
-        await invalidateAll();
-        values.templateId = result.data.templateId;
-        toast.success('Offer added and attached. Save to keep it.');
-      } else if (result.type === 'failure') {
-        offerError = (result.data?.message as string | undefined) ?? 'Something went wrong.';
-      } else if (result.type === 'redirect') {
-        // A signed-out session redirects to the login page; follow it.
-        await applyAction(result);
-      } else {
-        offerError = 'Something went wrong.';
-      }
-    };
-  }
+  };
 </script>
 
 <div class="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4">
@@ -440,119 +398,26 @@
                 Save draft
               </Button>
 
-              <Dialog.Root
-                bind:open={offerOpen}
-                onOpenChange={(open) => {
-                  if (open) offerError = null;
+              <LibraryOfferDialog
+                description="Goes into your offer library too, so any one-time campaign can attach it."
+                onadded={(templateId) => {
+                  values.templateId = templateId;
+                  toast.success('Offer added and attached. Save to keep it.');
                 }}
               >
-                <Dialog.Trigger>
-                  {#snippet child({ props })}
-                    <!-- type="button": a bare <button> inside the save form submits it. -->
-                    <Button
-                      {...props}
-                      type="button"
-                      variant="outline"
-                      size="cta-sm"
-                      class={OUTLINE_BTN}
-                    >
-                      New offer
-                    </Button>
-                  {/snippet}
-                </Dialog.Trigger>
-                <!-- `Dialog.Content` is portalled, so the form inside it is not nested in the save form. -->
-                <Dialog.Content class={DIALOG}>
-                  <Dialog.Header class={DIALOG_HEAD}>
-                    <Dialog.Title class={DIALOG_TITLE}>New offer</Dialog.Title>
-                    <Dialog.Description class={DIALOG_TEXT}>
-                      Goes into your offer library too, so any one-time campaign can attach it.
-                    </Dialog.Description>
-                  </Dialog.Header>
-                  <form method="post" action="?/addTemplate" use:enhance={trackNewOffer}>
-                    <Field.FieldGroup>
-                      {#if offerError}
-                        <Alert.Root variant="destructive">
-                          <CircleAlertIcon />
-                          <Alert.Description>{offerError}</Alert.Description>
-                        </Alert.Root>
-                      {/if}
-                      <div class="grid gap-4 sm:grid-cols-2">
-                        <Field.Field>
-                          <Field.FieldLabel for="newTemplateName" class={LABEL}>
-                            Name
-                          </Field.FieldLabel>
-                          <Input
-                            id="newTemplateName"
-                            name="templateName"
-                            placeholder="Slow Tuesday"
-                            required
-                            class={INPUT}
-                          />
-                          <Field.FieldDescription class={HINT}>
-                            Your label, never shown to guests.
-                          </Field.FieldDescription>
-                        </Field.Field>
-                        <Field.Field>
-                          <Field.FieldLabel for="newTemplatePromoCode" class={LABEL}>
-                            Promo code
-                          </Field.FieldLabel>
-                          <Input
-                            id="newTemplatePromoCode"
-                            name="templatePromoCode"
-                            maxlength={16}
-                            placeholder="BOGOPIZZA"
-                            class="{INPUT} font-mono tracking-[0.1em] uppercase"
-                          />
-                          <Field.FieldDescription class={HINT}>
-                            Optional: the code guests enter at your ordering checkout.
-                          </Field.FieldDescription>
-                        </Field.Field>
-                      </div>
-                      <Field.Field>
-                        <Field.FieldLabel for="newTemplateDescription" class={LABEL}>
-                          Offer
-                        </Field.FieldLabel>
-                        <Textarea
-                          id="newTemplateDescription"
-                          name="templateDescription"
-                          rows={2}
-                          placeholder="A free starter on your next visit"
-                          required
-                          class={TEXTAREA}
-                        />
-                        <Field.FieldDescription class={HINT}>
-                          Shown to guests exactly as written.
-                        </Field.FieldDescription>
-                      </Field.Field>
-                    </Field.FieldGroup>
-                    <Dialog.Footer class="{DIALOG_FOOT} mt-6">
-                      <Dialog.Close>
-                        {#snippet child({ props })}
-                          <Button
-                            {...props}
-                            type="button"
-                            variant="outline"
-                            size="cta-sm"
-                            class={OUTLINE_BTN}
-                          >
-                            Cancel
-                          </Button>
-                        {/snippet}
-                      </Dialog.Close>
-                      <Button
-                        type="submit"
-                        variant="ghost"
-                        size="cta-sm"
-                        disabled={offerSubmitting}
-                        class={CHARCOAL_BTN}
-                      >
-                        {#if offerSubmitting}<Spinner />{/if}
-                        Add offer
-                      </Button>
-                    </Dialog.Footer>
-                  </form>
-                </Dialog.Content>
-              </Dialog.Root>
+                {#snippet trigger(props)}
+                  <!-- type="button": a bare <button> inside the save form submits it. -->
+                  <Button
+                    {...props}
+                    type="button"
+                    variant="outline"
+                    size="cta-sm"
+                    class={OUTLINE_BTN}
+                  >
+                    New offer
+                  </Button>
+                {/snippet}
+              </LibraryOfferDialog>
             </div>
           {/if}
         </Field.FieldGroup>
@@ -580,13 +445,12 @@
         {#if editable}
           <Field.Field>
             <Field.FieldLabel for="scheduledFor" class={LABEL}>Send at</Field.FieldLabel>
+            <!-- Posted by the confirmation dialog's own form, which carries it hidden. -->
             <Input
               id="scheduledFor"
-              name="scheduledFor"
               type="datetime-local"
               min={nowLocal}
               bind:value={values.scheduledFor}
-              form="start-form"
               class={INPUT}
             />
             <Field.FieldDescription class={HINT}>
@@ -629,7 +493,7 @@
               </AlertDialog.Header>
               <AlertDialog.Footer class={DIALOG_FOOT}>
                 <AlertDialog.Cancel size="cta-sm" class={OUTLINE_BTN}>Cancel</AlertDialog.Cancel>
-                <form id="start-form" method="post" action="?/start" use:enhance={track}>
+                <form method="post" action="?/start" use:enhance={track}>
                   <input type="hidden" name="scheduledFor" value={values.scheduledFor} />
                   <AlertDialog.Action
                     type="submit"
