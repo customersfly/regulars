@@ -13,7 +13,7 @@
 
   /**
    * These five are card stock, so they carry literal values like every other
-   * printed object (`table-card.svelte`, `signup-preview.svelte`): cream stock,
+   * printed object (`signup-preview.svelte`, `sign-in-art.svelte`): cream stock,
    * the restaurant's ink, charcoal text and a hairline rule. A piece of card on
    * a table does not repaint itself when the deck changes ground.
    */
