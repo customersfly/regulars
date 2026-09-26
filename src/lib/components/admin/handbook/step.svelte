@@ -1,19 +1,17 @@
 <script lang="ts" module>
+  import { createContext } from 'svelte';
+
   /**
    * How a step learns whether it is the one being read. The handbook page owns
    * the scroll-spy and puts its current anchor here; a step compares its own
    * `id` against it. Context rather than a prop because the steps are written
    * inside the prose components, which never see the page's state.
    */
-  export const HANDBOOK_ACTIVE = Symbol('handbook-active');
-
-  export interface HandbookActive {
-    readonly id: string;
-  }
+  export const [getHandbookActive, setHandbookActive] = createContext<{ readonly id: string }>();
 </script>
 
 <script lang="ts">
-  import { getContext, type Snippet } from 'svelte';
+  import type { Snippet } from 'svelte';
 
   // One step of the onboarding sequence. `id` is written by the caller, not
   // derived: it is a rail target and `sections.spec.ts` reads it as a literal.
@@ -29,11 +27,11 @@
     children: Snippet;
   } = $props();
 
-  const active = getContext<HandbookActive | undefined>(HANDBOOK_ACTIVE);
+  const active = getHandbookActive();
 
   // The handbook's one lit thing: the chip of the step currently under the
   // reader. Exactly one, because the scroll-spy names exactly one anchor.
-  let lit = $derived(active?.id === id);
+  let lit = $derived(active.id === id);
 </script>
 
 <li class="scroll-mt-24">
