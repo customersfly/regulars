@@ -167,7 +167,7 @@ async function dueBirthdayGuests(scope: BirthdayScope, limit: number) {
 export async function runBirthdays(
   origin: string,
   now = new Date(),
-  opts: { batchUnits?: number; deadlineMs?: number } = {}
+  opts: { batchUnits?: number } = {}
 ): Promise<BirthdaySummary> {
   const summary: BirthdaySummary = {
     due: 0,
@@ -179,7 +179,7 @@ export async function runBirthdays(
     errors: 0,
     stopped: false
   };
-  const deadline = Date.now() + (opts.deadlineMs ?? BIRTHDAY_DEADLINE_MS);
+  const deadline = Date.now() + BIRTHDAY_DEADLINE_MS;
   let budget = opts.batchUnits ?? BIRTHDAY_BATCH;
 
   let live: Awaited<ReturnType<typeof activeBirthdayCampaigns>>;
