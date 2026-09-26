@@ -81,7 +81,7 @@
     /** Today in the restaurant's zone, as the chart's days are keyed. */
     today: string;
     /** The referral programme's own limit and funnel; absent on every other automation. */
-    referral?: { cap: number; capMax: number; stats: ReferralStats } | null;
+    referral: { cap: number; capMax: number; stats: ReferralStats } | null;
     form: Record<string, unknown> | null;
   }
 
@@ -105,7 +105,7 @@
     reminderAudience,
     reviewAudience,
     today,
-    referral = null,
+    referral,
     form
   }: Props = $props();
 
@@ -132,7 +132,6 @@
   // One tile per door the restaurant has.
   let showClicks = $derived(redeemsOnline(redemption));
   let showRedemptions = $derived(redeemsInStore(redemption));
-  let tileCount = $derived(2 + (showClicks ? 1 : 0) + (showRedemptions ? 1 : 0));
   let wording = $derived(USE_WORDING[redemption]);
 
   // Posts a form and toasts. `closes` dismisses the dialog itself: an
@@ -390,7 +389,12 @@
     </div>
   {/if}
 
-  <div class={['grid gap-4', tileCount === 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3']}>
+  <div
+    class={[
+      'grid gap-4',
+      showClicks && showRedemptions ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'
+    ]}
+  >
     <StatTile
       label={referral ? 'Rewards sent' : 'Offers sent'}
       value={formatCount(stats.issued)}
