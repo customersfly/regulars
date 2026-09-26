@@ -37,6 +37,7 @@
   );
   // A texting run drains a smaller batch per minute.
   let perMinute = $derived(broadcastPerMinute(broadcast.channels));
+  let minutesLeft = $derived(Math.max(1, Math.ceil((total - done) / perMinute)));
 </script>
 
 <div class="flex flex-wrap items-center gap-2">
@@ -66,10 +67,7 @@
     Sending continues on its own. You can close this page. Roughly
     {num.format(perMinute)} guests a minute.
     {#if total > done}
-      About {Math.max(1, Math.ceil((total - done) / perMinute))} minute{(total - done) / perMinute >
-      1
-        ? 's'
-        : ''} left.
+      About {minutesLeft} minute{minutesLeft === 1 ? '' : 's'} left.
     {/if}
   </p>
 {/if}

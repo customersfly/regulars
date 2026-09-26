@@ -32,7 +32,7 @@
   let {
     welcome,
     birthday,
-    referral = undefined,
+    referral,
     basePath,
     paused = false,
     /** The restaurant's doors; decide the caption under the rate. */
@@ -40,7 +40,7 @@
   }: {
     welcome: Automation | undefined;
     birthday: Automation | undefined;
-    referral?: Automation | undefined;
+    referral: Automation | undefined;
     basePath: string;
     paused?: boolean;
     redemption?: Redemption;
@@ -51,38 +51,34 @@
   const num = new Intl.NumberFormat('en-US');
   const pct = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
 
+  const CARDS = [
+    {
+      type: 'welcome',
+      title: 'Welcome offer',
+      when: 'Sent the moment a guest joins',
+      icon: SparklesIcon
+    },
+    {
+      type: 'birthday',
+      title: 'Birthday offer',
+      when: 'Sent on the morning of their birthday',
+      icon: CakeIcon
+    },
+    // The figures are the reward's: how many were earned, and how many of those used.
+    {
+      type: 'referral',
+      title: 'Refer a friend',
+      when: 'Invite sent an hour after a guest uses their welcome gift',
+      icon: UserPlusIcon
+    }
+  ] as const;
+
   // A card states, a page edits.
   let cards = $derived(
-    [
-      welcome
-        ? {
-            type: 'welcome',
-            title: 'Welcome offer',
-            when: 'Sent the moment a guest joins',
-            icon: SparklesIcon,
-            a: welcome
-          }
-        : null,
-      birthday
-        ? {
-            type: 'birthday',
-            title: 'Birthday offer',
-            when: 'Sent on the morning of their birthday',
-            icon: CakeIcon,
-            a: birthday
-          }
-        : null,
-      // The figures are the reward's: how many were earned, and how many of those used.
-      referral
-        ? {
-            type: 'referral',
-            title: 'Refer a friend',
-            when: 'Invite sent an hour after a guest uses their welcome gift',
-            icon: UserPlusIcon,
-            a: referral
-          }
-        : null
-    ].filter((r) => r !== null)
+    CARDS.flatMap((card) => {
+      const a = { welcome, birthday, referral }[card.type];
+      return a ? [{ ...card, a }] : [];
+    })
   );
 
   function channelLabel(channels: string): string {
