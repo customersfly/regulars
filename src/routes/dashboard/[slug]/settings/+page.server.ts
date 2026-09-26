@@ -35,6 +35,25 @@ export const load: PageServerLoad = async (event) => {
   };
 };
 
+/** The columns this page writes: the owner's own, never a provisioning fact. */
+type OwnerColumns = Partial<
+  Pick<typeof restaurant.$inferInsert, 'orderingUrl' | 'contactEmail' | 'accent' | 'logoKey'>
+>;
+
+const writeColumns = (id: string, values: OwnerColumns) =>
+  db.update(restaurant).set(values).where(eq(restaurant.id, id));
+
+/** One field's save, false when the write failed; the action words the refusal. */
+async function saveField(id: string, values: OwnerColumns, what: string): Promise<boolean> {
+  try {
+    await writeColumns(id, values);
+    return true;
+  } catch (e) {
+    logError(`settings: saving ${what} failed`, e);
+    return false;
+  }
+}
+
 export const actions: Actions = {
   // Each action re-checks the membership named in the URL; a POST runs no parent load.
 
@@ -54,13 +73,7 @@ export const actions: Actions = {
       });
     }
 
-    try {
-      await db
-        .update(restaurant)
-        .set({ orderingUrl: orderingUrl || null })
-        .where(eq(restaurant.id, rest.id));
-    } catch (e) {
-      logError('settings: saving ordering site failed', e);
+    if (!(await saveField(rest.id, { orderingUrl: orderingUrl || null }, 'ordering site'))) {
       return fail(500, { orderingMessage: "Couldn't save that link just now." });
     }
     return { orderingSaved: true as const };
@@ -78,13 +91,7 @@ export const actions: Actions = {
       return fail(400, { contactMessage: 'Please enter a valid email address.' });
     }
 
-    try {
-      await db
-        .update(restaurant)
-        .set({ contactEmail: contactEmail || null })
-        .where(eq(restaurant.id, rest.id));
-    } catch (e) {
-      logError('settings: saving contact email failed', e);
+    if (!(await saveField(rest.id, { contactEmail: contactEmail || null }, 'contact email'))) {
       return fail(500, { contactMessage: "Couldn't save that address just now." });
     }
     return { contactSaved: true as const, cleared: contactEmail === '' };
@@ -96,16 +103,11 @@ export const actions: Actions = {
    */
   saveAccent: async (event) => {
     const rest = await requireMembership(event, event.params.slug);
-    const accent = parseGuestAccent((await event.request.formData()).get('accent')?.toString());
+    const accent = parseGuestAccent(formText(await event.request.formData(), 'accent'));
     if (!accent) return fail(400, { accentMessage: 'Please choose one of the inks shown.' });
 
-    try {
-      await db
-        .update(restaurant)
-        .set({ accent: accent === DEFAULT_GUEST_ACCENT ? null : accent })
-        .where(eq(restaurant.id, rest.id));
-    } catch (e) {
-      logError('settings: saving accent failed', e);
+    const stored = accent === DEFAULT_GUEST_ACCENT ? null : accent;
+    if (!(await saveField(rest.id, { accent: stored }, 'accent'))) {
       return fail(500, { accentMessage: "Couldn't save that just now." });
     }
     return { accentSaved: true as const };
@@ -124,7 +126,7 @@ export const actions: Actions = {
     const failed = await replaceUpload(
       bucket,
       upload,
-      () => db.update(restaurant).set({ logoKey: upload.key }).where(eq(restaurant.id, rest.id)),
+      () => writeColumns(rest.id, { logoKey: upload.key }),
       rest.logoKey
     );
     if (failed === 'store') return fail(500, { message: "Couldn't upload that logo just now." });
@@ -137,7 +139,7 @@ export const actions: Actions = {
     if (!rest.logoKey) return { removed: true as const };
 
     const removed = await removeUpload(event.platform?.env.UPLOADS, rest.logoKey, () =>
-      db.update(restaurant).set({ logoKey: null }).where(eq(restaurant.id, rest.id))
+      writeColumns(rest.id, { logoKey: null })
     );
     if (!removed) return fail(500, { message: "Couldn't remove the logo just now." });
     return { removed: true as const };
