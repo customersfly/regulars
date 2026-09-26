@@ -445,7 +445,6 @@
         grain={range.grain}
         color="var(--chart-2)"
         seriesLabel="Clicks"
-        format={formatCount}
         empty={stats.clicked === 0}
         emptyTitle="No link clicks yet"
         emptyDescription="They appear here as guests use the online door of their gift."
@@ -460,7 +459,6 @@
         grain={range.grain}
         color="var(--chart-5)"
         seriesLabel="Redemptions"
-        format={formatCount}
         empty={stats.redeemed === 0}
         emptyTitle="No in-store redemptions yet"
         emptyDescription="They appear here as guests tap “Redeem in store” in front of your staff."

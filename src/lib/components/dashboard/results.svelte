@@ -213,7 +213,6 @@
     grain={range.grain}
     color="var(--chart-2)"
     seriesLabel="Signups"
-    format={formatCount}
     empty={stats.signups === 0}
     emptyTitle="No signups yet"
     emptyDescription="Guests appear here as soon as the first one scans your table card."
@@ -231,7 +230,6 @@
     grain={range.grain}
     color="var(--chart-3)"
     seriesLabel="New reviews"
-    format={formatCount}
     emptyTitle={reviewChart.emptyTitle}
     emptyDescription={reviewChart.emptyDescription}
   >
@@ -314,7 +312,6 @@
         grain={range.grain}
         color="var(--chart-1)"
         seriesLabel="Clicks"
-        format={formatCount}
         empty={stats.clicked === 0}
         emptyTitle="No link clicks yet"
         emptyDescription="Clicks appear here as soon as a VIP uses the ordering link in their welcome message."
@@ -330,7 +327,6 @@
         grain={range.grain}
         color="var(--chart-5)"
         seriesLabel="Redemptions"
-        format={formatCount}
         empty={stats.redeemed === 0}
         emptyTitle="No in-store redemptions yet"
         emptyDescription="Redemptions appear here as soon as a VIP shows their welcome gift to staff."

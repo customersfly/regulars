@@ -4,6 +4,7 @@
   import * as Card from '$lib/components/ui/card';
   import * as Chart from '$lib/components/ui/chart';
   import * as Empty from '$lib/components/ui/empty';
+  import { formatCount } from '$lib/format';
   import {
     dayFormat,
     formatDay,
@@ -27,8 +28,6 @@
     /** The series' colour. Must clear 3:1 against the card in both modes. */
     color,
     seriesLabel,
-    /** Renders a value, for the axis, the tooltip and the table. */
-    format,
     footer,
     /** An explicit flag: a quiet month is thirty real zeroes, and only the caller knows whether they mean "nothing yet". */
     empty = buckets.length === 0,
@@ -43,7 +42,6 @@
     grain: Grain;
     color: string;
     seriesLabel: string;
-    format: (value: number) => string;
     footer?: Snippet;
     empty?: boolean;
     emptyTitle?: string;
@@ -69,7 +67,7 @@
   });
 </script>
 
-<!-- The tooltip's own renderer prints `value.toLocaleString()`; this applies `format` instead. -->
+<!-- The tooltip's own renderer prints `value.toLocaleString()`; this groups it like every other figure. -->
 {#snippet tooltipRow({ value, name }: { value: unknown; name: string })}
   <div class="flex flex-1 items-center justify-between gap-3 leading-none">
     <span class="flex items-center gap-1.5 text-muted-foreground">
@@ -77,7 +75,7 @@
       {name}
     </span>
     <span class="font-mono font-medium text-foreground tabular-nums">
-      {format(Number(value))}
+      {formatCount(Number(value))}
     </span>
   </div>
 {/snippet}
@@ -129,7 +127,7 @@
                   return tickKeys(scale.domain() as string[], Math.abs(to - from));
                 }
               },
-              yAxis: { format, ticks: 4 },
+              yAxis: { format: formatCount, ticks: 4 },
               bars: { strokeWidth: 0 }
             }}
           >
@@ -151,7 +149,7 @@
             rule={false}
             props={{
               xAxis: { format: (date: Date) => labels.tick(formatDay(date)) },
-              yAxis: { format, ticks: 4 },
+              yAxis: { format: formatCount, ticks: 4 },
               // `fillOpacity`, not `fill-opacity`: the hyphenated spelling lands
               // beside LayerChart's camelCase default rather than over it.
               area: { line: { class: 'stroke-2' }, fillOpacity: 0.15 }
@@ -188,7 +186,7 @@
                   <th scope="row" class="py-1 text-start font-normal text-muted-foreground">
                     {labels.full(bucket.start)}
                   </th>
-                  <td class="py-1 text-end">{format(bucket.value)}</td>
+                  <td class="py-1 text-end">{formatCount(bucket.value)}</td>
                 </tr>
               {/each}
             </tbody>
