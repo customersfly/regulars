@@ -1,4 +1,4 @@
-import { asc, count, desc, eq, sql, and } from 'drizzle-orm';
+import { and, asc, count, desc, eq } from 'drizzle-orm';
 import { db } from './db';
 import { customer, offer, reviewCountEntry } from './db/schema';
 import { dashboardHistory, localToday } from './dashboard-history';
@@ -42,13 +42,7 @@ async function countedStats(rest: StatsRestaurant): Promise<DashboardStats> {
 
   const [[signups], [offers], [firstReading], [latestReading], history, sources] =
     await Promise.all([
-      db
-        .select({
-          total: count(),
-          thisWeek: sql<number>`count(*) filter (where ${customer.createdAt} >= now() - interval '7 days')::int`
-        })
-        .from(customer)
-        .where(eq(customer.restaurantId, rest.id)),
+      db.select({ total: count() }).from(customer).where(eq(customer.restaurantId, rest.id)),
 
       // Scoped to the welcome campaign so these stay a welcome-funnel story;
       // `used` counts each offer once, through the doors the restaurant has.
@@ -114,7 +108,6 @@ async function countedStats(rest: StatsRestaurant): Promise<DashboardStats> {
     timezone: rest.timezone,
     redemption: mode,
     signups: signups.total,
-    signupsThisWeek: signups.thisWeek,
     issued,
     clicked,
     redeemed,

@@ -48,14 +48,12 @@ describe('a restaurant with nothing yet', () => {
 });
 
 describe('the headline figures', () => {
-  it('counts signups, and this week separately', async () => {
+  it('counts every signup, however old', async () => {
     const rest = await makeRestaurant();
     await makeCustomer(rest.id);
-    await makeCustomer(rest.id, { createdAt: new Date(Date.now() - 30 * 86_400_000) });
+    await makeCustomer(rest.id, { createdAt: new Date(Date.now() - 400 * 86_400_000) });
 
-    const stats = await dashboardStats(rest);
-    expect(stats.signups).toBe(2);
-    expect(stats.signupsThisWeek).toBe(1);
+    expect((await dashboardStats(rest)).signups).toBe(2);
   });
 
   it('divides clicks by everything issued, ignored offers included', async () => {

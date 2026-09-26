@@ -46,6 +46,8 @@
   let history = $derived(stats.history);
 
   let signupDelta = $derived(flowDelta(history.signups, stats.today, range));
+  // The week under the all-time figure, by the restaurant's days like every chart here.
+  let signupsThisWeek = $derived(flowDelta(history.signups, stats.today, rangeFor('7d')).value);
   let clickDelta = $derived(flowDelta(history.clicks, stats.today, range));
   let redemptionDelta = $derived(flowDelta(history.redemptions, stats.today, range));
 
@@ -152,7 +154,7 @@
     value={formatCount(stats.signups)}
     delta={signupDelta}
     previousLabel={range.previousLabel}
-    sub="{formatCount(stats.signupsThisWeek)} joined in the last 7 days"
+    sub="{formatCount(signupsThisWeek)} joined in the last 7 days"
     spark={signupSpark}
     color="var(--chart-2)"
     lit
