@@ -1,5 +1,5 @@
 import { isAdmin } from '$lib/server/auth';
-import { requireMembership, restaurantsFor } from '$lib/server/membership';
+import { ownerAccount, requireMembership, restaurantsFor } from '$lib/server/membership';
 import type { LayoutServerLoad } from './$types';
 
 /**
@@ -8,14 +8,10 @@ import type { LayoutServerLoad } from './$types';
  * every action calls `requireMembership` itself.
  */
 export const load: LayoutServerLoad = async (event) => {
-  const { user } = event.locals;
-
-  // `?? { id: '' }`, not `user!.id`: `Promise.all` evaluates both arguments
-  // first, so a bare assertion would throw for a signed-out visitor before
-  // `requireMembership` could redirect them.
+  const user = ownerAccount(event);
   const [restaurant, restaurants] = await Promise.all([
     requireMembership(event, event.params.slug),
-    restaurantsFor(user ?? { id: '' })
+    restaurantsFor(user)
   ]);
 
   return {
