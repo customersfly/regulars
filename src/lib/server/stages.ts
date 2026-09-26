@@ -9,24 +9,20 @@ import {
   isNull,
   lte,
   notExists,
-  notInArray,
-  or,
   sql,
   type SQL
 } from 'drizzle-orm';
 import type { PgSelect } from 'drizzle-orm/pg-core';
-import { isEmailConfigured } from './email/resend';
 import { db } from './db';
 import { campaign, customer, message, offer, restaurant } from './db/schema';
 import { firstActiveOfferText } from './automations';
 import type { Channel, ScheduledKind } from './ledger';
 import type { Message } from './messages';
 import { giftsToShow, offerItemsJson, parseItems } from './offer-items';
-import { freshPass, type Pass } from './pass';
+import { freshPass, owedThisPass, type Pass } from './pass';
 import { REFERRAL_DEFAULTS } from './referrals';
 import {
   canRequestReview,
-  emailEligible,
   engaged,
   engagedAt,
   inReferralProgramme,
@@ -36,7 +32,6 @@ import {
   smsEligible,
   unengaged
 } from './sending';
-import { isSmsConfigured } from './sms/twilio';
 
 /**
  * The follow-up stages of the message sequence, each described once: which
@@ -198,33 +193,14 @@ function noRowOn(kind: ScheduledKind, channel: Channel) {
 }
 
 /**
- * Offers still owed this stage on some channel its switch sends it on, and
- * that this pass could actually send. Without it the age-ordered page is spent
- * on already-settled rows; settling a row is what takes it out of the next
- * page, which is what makes a drain terminate. "Some channel", not all: an
- * offer whose email went out is still owed its text. An arm this pass cannot
- * send (no provider, throttled, the restaurant's texts spent) is dropped, or
- * its rows win every page and hold it against everything behind them.
- * Uses `message_offer_kind_idx` on (offerId, kind).
+ * Offers still owed this stage on a channel its switch sends it on, and that
+ * this pass could actually send. Without it the age-ordered page is spent on
+ * already-settled rows; settling a row is what takes it out of the next page,
+ * which is what makes a drain terminate. Uses `message_offer_kind_idx` on
+ * (offerId, kind).
  */
 function stillOwed(stage: StageRecord, pass: Pass) {
-  const arms = [
-    // 'sms' is a legal value of the column, so the email arm consults the knob too.
-    isEmailConfigured() && !pass.emailThrottled
-      ? and(inArray(stage.knob, ['email', 'both']), emailEligible(), noRowOn(stage.kind, 'email'))
-      : undefined,
-    isSmsConfigured() && !pass.smsThrottled
-      ? and(
-          inArray(stage.knob, ['sms', 'both']),
-          smsEligible(),
-          noRowOn(stage.kind, 'sms'),
-          pass.smsExhausted.size > 0 ? notInArray(restaurant.id, [...pass.smsExhausted]) : undefined
-        )
-      : undefined
-  ].filter(Boolean);
-  // No arm at all is nothing owed, not everything.
-  if (arms.length === 0) return sql`false`;
-  return arms.length > 1 ? or(...arms) : arms[0];
+  return owedThisPass(pass, stage.knob, (channel) => noRowOn(stage.kind, channel));
 }
 
 /**

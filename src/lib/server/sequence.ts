@@ -2,14 +2,14 @@ import { eq } from 'drizzle-orm';
 import { db } from './db';
 import { offer } from './db/schema';
 import { deliver, Pacer, scheduledLedger, sendBudget, type LegOutcome } from './delivery';
-import { isEmailConfigured, type EmailMessage } from './email/resend';
+import type { EmailMessage } from './email/resend';
 import type { Channel, ScheduledKind } from './ledger';
 import { compose } from './messages';
 import { GAP_MS, Pass, UNIT, type StageLimit } from './pass';
 import { emptyRewards, runReferralRewards, type RewardSummary } from './referral-rewards';
 import { canEmail, canSms, offerBlocksSend, sendsEmail, sendsSms } from './sending';
 import { toE164 } from './sms/phone';
-import { isSmsConfigured, type SmsMessage } from './sms/twilio';
+import type { SmsMessage } from './sms/twilio';
 import {
   AGE_OUT_BAND_MS,
   countAgedOut,
@@ -223,7 +223,7 @@ export async function runSequence(
       stage.summary.throttled = true;
       return 0;
     }
-    if (!isEmailConfigured()) return 0;
+    if (!pass.mails()) return 0;
     const outcome = await deliver({
       channel: 'email',
       to: row.customer.email,
@@ -242,11 +242,9 @@ export async function runSequence(
       stage.summary.throttled = true;
       return 0;
     }
-    if (pass.smsExhausted.has(row.restaurant.id)) return 0;
-    if (!canSms(row.restaurant, row.customer)) return 0;
     // Before the budget, so an environment with no Twilio secrets cannot spend
     // a restaurant's daily texts proving it cannot text.
-    if (!isSmsConfigured()) return 0;
+    if (!pass.texts(row.restaurant.id) || !canSms(row.restaurant, row.customer)) return 0;
     const outcome = await deliver({
       channel: 'sms',
       phone: row.customer.phone,

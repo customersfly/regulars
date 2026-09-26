@@ -1,3 +1,10 @@
+import { and, inArray, notInArray, or, sql, type SQL } from 'drizzle-orm';
+import { restaurant } from './db/schema';
+import { isEmailConfigured } from './email/resend';
+import type { Channel } from './ledger';
+import { emailEligible, smsEligible } from './sending';
+import { isSmsConfigured } from './sms/twilio';
+
 /**
  * One hourly run of the message sequence: what it may still spend, when it
  * must stop, and what it has learned about its providers. Every stage and the
@@ -77,10 +84,51 @@ export class Pass {
     this.units -= units;
   }
 
+  /** Whether this pass may still send email: a provider to call, and not throttled. */
+  mails(): boolean {
+    return !this.emailThrottled && isEmailConfigured();
+  }
+
+  /** Whether this pass may still text, and text this restaurant when one is named. */
+  texts(restaurantId?: string): boolean {
+    if (this.smsThrottled || !isSmsConfigured()) return false;
+    return restaurantId === undefined || !this.smsExhausted.has(restaurantId);
+  }
+
   /** How much it has learned that narrows what is owed; it only ever grows. */
   learned(): number {
     return this.smsExhausted.size + Number(this.smsThrottled) + Number(this.emailThrottled);
   }
+}
+
+/**
+ * Owed on some channel `knob` sends on that this pass can still send: the guest
+ * is eligible there and `noRowOn` holds for it. "Some channel", not all: a guest
+ * whose email went out is still owed their text. An arm this pass cannot send
+ * (no provider, throttled, the restaurant's texts spent) is dropped, or its rows
+ * win every page and hold it against everything behind them. Needs `customer`
+ * and `restaurant` in scope.
+ */
+export function owedThisPass(pass: Pass, knob: SQL, noRowOn: (channel: Channel) => SQL): SQL {
+  const exhausted = [...pass.smsExhausted];
+  return (
+    or(
+      // 'sms' is a legal value of the column, so the email arm consults the knob too.
+      pass.mails()
+        ? and(inArray(knob, ['email', 'both']), emailEligible(), noRowOn('email'))
+        : undefined,
+      pass.texts()
+        ? and(
+            inArray(knob, ['sms', 'both']),
+            smsEligible(),
+            noRowOn('sms'),
+            exhausted.length > 0 ? notInArray(restaurant.id, exhausted) : undefined
+          )
+        : undefined
+    ) ??
+    // No arm at all is nothing owed, not everything.
+    sql`false`
+  );
 }
 
 /**
