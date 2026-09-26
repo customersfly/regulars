@@ -175,8 +175,8 @@ captions never sit on it. On guest pages the restaurant's ink is the lamp and ou
 on charcoal, the foreground on light grounds, the caption grey on guest pages and in email footers.
 The old amber-on-cream mark competed with every lit control near it.
 
-**Printed objects keep their palette across themes.** Table cards, signup previews, sign-in art
-and the pitch deck represent paper, not surrounding app chrome. Guest-page inks are a measured
+**Printed objects keep their palette across themes.** Signup previews, sign-in art and the
+pitch deck represent paper, not surrounding app chrome. Guest-page inks are a measured
 set for legibility on cream; free colour input would bypass those checks.
 
 **Page sections never pin a palette.** That is for printed objects only. The landing page's results

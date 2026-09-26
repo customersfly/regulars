@@ -46,8 +46,8 @@
           loses replies; a missing address uses CustomersFly's email-footer address.
         </li>
         <li>
-          <strong>Google review link and timezone:</strong> check both. The link enables review requests;
-          the timezone controls local scheduling.
+          <strong>Google review link and timezone:</strong> check both. The link enables review requests
+          and must be a full http(s) address; the timezone controls local scheduling.
         </li>
         <li>
           <strong>Logo:</strong> optional PNG, JPEG or WebP up to 2 MB. It keeps its proportions; without
