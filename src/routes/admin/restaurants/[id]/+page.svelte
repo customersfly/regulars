@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
   import { page } from '$app/state';
   import Seo from '$lib/components/seo.svelte';
@@ -135,31 +136,25 @@
   ]);
 
   // Also the settings form's: `reset: false` keeps what was typed on a refusal.
-  function track() {
+  const track: SubmitFunction = () => {
     submitting = true;
-    return async ({ update }: { update: (opts?: { reset?: boolean }) => Promise<void> }) => {
+    return async ({ update }) => {
       submitting = false;
       pauseDialogOpen = false;
       removing = null;
       await update({ reset: false });
     };
-  }
+  };
 
   // Unlike `track`, this must not close the dialog: the result renders inside
   // it, and only a success clears the fields.
-  function trackInvite() {
+  const trackInvite: SubmitFunction = () => {
     submitting = true;
-    return async ({
-      result,
-      update
-    }: {
-      result: { type: string };
-      update: (opts?: { reset?: boolean }) => Promise<void>;
-    }) => {
+    return async ({ result, update }) => {
       submitting = false;
       await update({ reset: result.type === 'success' });
     };
-  }
+  };
 </script>
 
 <Seo title={data.restaurant.name} description="Restaurant settings." noindex />

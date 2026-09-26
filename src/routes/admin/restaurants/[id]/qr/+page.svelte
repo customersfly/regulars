@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
   import Seo from '$lib/components/seo.svelte';
@@ -39,15 +40,9 @@
 
   let partnerMessage = $derived(form && 'partnerMessage' in form ? form.partnerMessage : null);
 
-  function trackAdd() {
+  const trackAdd: SubmitFunction = () => {
     adding = true;
-    return async ({
-      result,
-      update
-    }: {
-      result: { type: string; data?: Record<string, unknown> };
-      update: (opts?: { reset?: boolean }) => Promise<void>;
-    }) => {
+    return async ({ result, update }) => {
       adding = false;
       if (result.type === 'success') {
         // Closed on success only: a refused key keeps the dialog open with the message.
@@ -59,16 +54,10 @@
       }
       await update({ reset: false });
     };
-  }
+  };
 
-  function trackRetire() {
-    return async ({
-      result,
-      update
-    }: {
-      result: { type: string; data?: Record<string, unknown> };
-      update: () => Promise<void>;
-    }) => {
+  const trackRetire: SubmitFunction = () => {
+    return async ({ result, update }) => {
       if (result.type === 'success' && result.data) {
         if (result.data.partnerRetired) {
           toast.success(
@@ -80,7 +69,7 @@
       }
       await update();
     };
-  }
+  };
 </script>
 
 <Seo title="Signup QR code" description="The code guests scan, and its printable PDF." noindex />

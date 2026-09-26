@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
   import Notice from '$lib/components/admin/notice.svelte';
@@ -66,23 +67,19 @@
   );
 
   // Closes the remove dialog itself: an `AlertDialog.Action` given `type="submit"` no longer does.
-  function track(which: 'upload' | 'remove') {
-    if (which === 'upload') uploading = true;
-    else {
-      removing = true;
-      removeOpen = false;
-    }
-    return async ({
-      result,
-      update
-    }: {
-      result: { type: string };
-      update: (opts?: { reset?: boolean }) => Promise<void>;
-    }) => {
-      uploading = false;
-      removing = false;
-      if (result.type === 'success') fileName = null;
-      await update({ reset: result.type === 'success' });
+  function track(which: 'upload' | 'remove'): SubmitFunction {
+    return () => {
+      if (which === 'upload') uploading = true;
+      else {
+        removing = true;
+        removeOpen = false;
+      }
+      return async ({ result, update }) => {
+        uploading = false;
+        removing = false;
+        if (result.type === 'success') fileName = null;
+        await update({ reset: result.type === 'success' });
+      };
     };
   }
 
@@ -172,7 +169,7 @@
               </AlertDialog.Header>
               <AlertDialog.Footer>
                 <AlertDialog.Cancel>Keep it</AlertDialog.Cancel>
-                <form method="post" action="?/removePdf" use:enhance={() => track('remove')}>
+                <form method="post" action="?/removePdf" use:enhance={track('remove')}>
                   <AlertDialog.Action type="submit" variant="destructive">
                     Remove PDF
                   </AlertDialog.Action>
@@ -283,7 +280,7 @@
               method="post"
               action="?/uploadPdf"
               enctype="multipart/form-data"
-              use:enhance={() => track('upload')}
+              use:enhance={track('upload')}
               class="flex flex-wrap items-center gap-2"
             >
               <label for="pdf" class="sr-only">PDF file</label>
