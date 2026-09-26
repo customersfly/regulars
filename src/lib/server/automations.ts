@@ -101,9 +101,10 @@ export async function automationTemplates(
     })
     .from(offerTemplate)
     .where(
-      opts.includeRetired
-        ? eq(offerTemplate.campaignId, campaignId)
-        : and(eq(offerTemplate.campaignId, campaignId), isNull(offerTemplate.retiredAt))
+      and(
+        eq(offerTemplate.campaignId, campaignId),
+        opts.includeRetired ? undefined : isNull(offerTemplate.retiredAt)
+      )
     )
     .orderBy(
       sql`${offerTemplate.retiredAt} is not null`,
