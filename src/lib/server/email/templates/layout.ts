@@ -232,7 +232,7 @@ function masthead(
 <table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:12px auto 0;"><tr><td width="48" height="4" bgcolor="${ink.fill}" style="width:48px;height:4px;border-radius:2px;background:${ink.fill};font-size:0;line-height:0;">&nbsp;</td></tr></table>`;
 }
 
-export function emailShell(opts: {
+function emailShell(opts: {
   brandName: string;
   preheader: string;
   contentHtml: string;
@@ -333,6 +333,11 @@ export interface GuestLetterhead {
   logoUrl?: string;
   /** The restaurant's ink, a `$lib/guest-accent` key. Absent, the house amber. */
   accent?: string | null;
+}
+
+/** The shell for CustomersFly's own mail: the wordmark alone, our address, no unsubscribe link. */
+export function platformShell(opts: { preheader: string; contentHtml: string }): string {
+  return emailShell({ brandName: SITE_NAME, platform: true, ...opts });
 }
 
 /**

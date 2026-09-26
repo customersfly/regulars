@@ -2,7 +2,7 @@ import type { EmailMessage } from '../resend';
 import {
   contactLink,
   detailRows,
-  emailShell,
+  platformShell,
   escapeHtml,
   heading,
   note,
@@ -38,9 +38,7 @@ export function contactMessageEmail(data: ContactMessageData): EmailMessage {
     ...(data.phone ? [['Phone', contactLink('tel', data.phone)] as [string, string]] : []),
     ...(data.restaurant ? [['Restaurant', escapeHtml(data.restaurant)] as [string, string]] : [])
   ];
-  const html = emailShell({
-    brandName: 'CustomersFly',
-    platform: true,
+  const html = platformShell({
     preheader: `${data.name} wrote in through the contact page`,
     contentHtml: `
 ${heading('Someone wrote in from the contact page')}

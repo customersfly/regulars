@@ -1,6 +1,6 @@
 import type { EmailMessage } from '../resend';
 import { formatOfferDate } from '../../time';
-import { contactLink, detailRows, emailShell, escapeHtml, heading, paragraph } from './layout';
+import { contactLink, detailRows, platformShell, escapeHtml, heading, paragraph } from './layout';
 
 export interface LeadNotificationData {
   name: string;
@@ -20,9 +20,7 @@ export function leadNotificationEmail(data: LeadNotificationData): EmailMessage 
     ...(data.phone ? [['Phone', contactLink('tel', data.phone)] as [string, string]] : []),
     ['Signed up', escapeHtml(formatOfferDate(data.createdAt, 'UTC'))]
   ];
-  const html = emailShell({
-    brandName: 'CustomersFly',
-    platform: true,
+  const html = platformShell({
     preheader: `${data.name} tried the demo and wants to hear from you`,
     contentHtml: `
 ${heading('New sales lead from the demo')}
