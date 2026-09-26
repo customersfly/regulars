@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb } from '../../../../../tests/support/db';
-import { fakeBucket, type FakeBucket } from '../../../../../tests/support/r2';
+import { thrownBy } from '../../../../../tests/support/thrown';
+import { fakeBucket, PDF_TEXT, type FakeBucket } from '../../../../../tests/support/r2';
 import { makeMember, makeRestaurant, makeUser } from '../../../../../tests/support/seed';
 import { GET } from './+server';
 
@@ -15,17 +16,7 @@ const eventFor = (user: unknown, slug: string, bucket: FakeBucket | null, fallba
     platform: bucket === null ? undefined : { env: { UPLOADS: bucket, UPLOADS_FALLBACK: fallback } }
   }) as unknown as Parameters<typeof GET>[0];
 
-/** SvelteKit's `error`/`redirect` throw; this reads what they threw. */
-async function thrownBy(fn: () => unknown) {
-  try {
-    await fn();
-    return null;
-  } catch (e) {
-    return e as { status?: number; location?: string };
-  }
-}
-
-const BODY = new TextEncoder().encode('%PDF-1.7\nfake body');
+const BODY = new TextEncoder().encode(PDF_TEXT);
 
 async function restWithCard(bucket: FakeBucket, key = 'qr-pdf-owner-test.pdf') {
   const rest = await makeRestaurant({ qrPdfKey: key, qrPdfUploadedAt: new Date() });

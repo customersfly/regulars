@@ -7,6 +7,7 @@
 import { COMPANY_ADDRESS, SITE_NAME, SITE_URL } from '$lib/constants';
 import { DEFAULT_GUEST_ACCENT, parseGuestAccent, type GuestAccentKey } from '$lib/guest-accent';
 import { monogramLetter } from '$lib/monogram';
+import type { EmailMessage } from '../resend';
 
 /**
  * Hex transcriptions of the app's oklch tokens in src/routes/layout.css, copied
@@ -27,8 +28,6 @@ export const PALETTE = {
   amber: '#ffc921',
   /** --primary-ink: amber dark enough to read as text or a border */
   amberInk: '#985700',
-  /** --accent: a warm tint. The ticket and code blocks are filled in `INK` now. */
-  amberTint: '#f5ecd8',
   /** --primary-foreground: text on the lamp */
   onAmber: '#241e1a'
 } as const;
@@ -66,10 +65,10 @@ export const INK: Record<GuestAccentKey, EmailInk> = {
  * CustomersFly's own mail knows no restaurant, so it prints in charcoal: the
  * masthead rule and the code block. Its one button is the lamp instead.
  */
-export const PLATFORM_INK: EmailInk = { fill: PALETTE.ink, onFill: CREAM };
+const PLATFORM_INK: EmailInk = { fill: PALETTE.ink, onFill: CREAM };
 
 /** The lamp, for the single button on CustomersFly's own mail. */
-export const LAMP: EmailInk = { fill: PALETTE.amber, onFill: PALETTE.onAmber };
+const LAMP: EmailInk = { fill: PALETTE.amber, onFill: PALETTE.onAmber };
 
 /** The ink to print a guest email in: the restaurant's stored accent, else the house amber. */
 export function emailInk(accent?: string | null): EmailInk {
@@ -77,9 +76,13 @@ export function emailInk(accent?: string | null): EmailInk {
 }
 
 // Rubik is the app's face; mail clients that block webfonts get the system sans.
-export const FONT_SANS = "'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-export const FONT_DISPLAY = FONT_SANS;
-export const FONT_MONO = 'ui-monospace,Menlo,Consolas,monospace';
+// The display face is the same family at its heaviest weight.
+const FONT_SANS = "'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+const FONT_DISPLAY = FONT_SANS;
+const FONT_MONO = 'ui-monospace,Menlo,Consolas,monospace';
+
+/** The small tracked-caps label beside a promo code and over a sign-in code or a quote. */
+const CAPS_LABEL = `font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${PALETTE.muted};`;
 
 export function escapeHtml(value: string): string {
   return value
@@ -130,7 +133,7 @@ export function button(href: string, label: string, ink: EmailInk = LAMP): strin
  */
 export function offerTicket(
   opts: { description: string; promoCode?: string | null },
-  ink: EmailInk = emailInk(),
+  ink: EmailInk,
   place?: { number: number; total: number }
 ): string {
   const { description, promoCode } = opts;
@@ -139,7 +142,7 @@ export function offerTicket(
     ? `
 <tr><td style="border-top:2px dashed ${PALETTE.ink};padding:12px 18px 14px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-<td valign="middle" style="font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${PALETTE.muted};">Use code at checkout</td>
+<td valign="middle" style="${CAPS_LABEL}">Use code at checkout</td>
 <td valign="middle" align="right" style="font-family:${FONT_MONO};font-size:22px;font-weight:700;line-height:1.2;letter-spacing:0.1em;word-break:break-all;color:${PALETTE.ink};">${escapeHtml(promoCode)}</td>
 </tr></table>
 </td></tr>`
@@ -154,7 +157,7 @@ export function offerTicket(
 /** A guest's gifts, one numbered ticket each, as the offer page draws them. */
 export function offerTickets(
   offers: Array<{ description: string; promoCode?: string | null }>,
-  ink: EmailInk = emailInk()
+  ink: EmailInk
 ): string {
   return offers
     .map((offer, index) => offerTicket(offer, ink, { number: index + 1, total: offers.length }))
@@ -162,10 +165,10 @@ export function offerTickets(
 }
 
 /** A bare code in the ticket's outline: the sign-in code, which has no offer. */
-export function codeBlock(code: string, label = 'Your offer code'): string {
+export function codeBlock(code: string, label: string): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0;border-collapse:separate;border:2px solid ${PALETTE.ink};border-radius:16px;"><tr>
 <td style="padding:16px 18px;">
-<div style="font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${PALETTE.muted};">${escapeHtml(label)}</div>
+<div style="${CAPS_LABEL}">${escapeHtml(label)}</div>
 <div style="font-family:${FONT_MONO};font-size:26px;font-weight:700;line-height:1.2;letter-spacing:0.12em;word-break:break-all;color:${PALETTE.ink};margin:8px 0 0;">${escapeHtml(code)}</div>
 </td></tr></table>`;
 }
@@ -174,16 +177,18 @@ export function codeBlock(code: string, label = 'Your offer code'): string {
  * Somebody else's words, set apart from ours, line breaks kept. `text` is plain
  * text and is escaped here; it must never take markup.
  */
-export function quoteBlock(text: string, label?: string): string {
-  const caption = label
-    ? `<div style="font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${PALETTE.muted};margin:0 0 8px;">${escapeHtml(label)}</div>`
-    : '';
+export function quoteBlock(text: string, label: string): string {
   // CRLF first, or a Windows-typed message gains a stray carriage return per break.
   const body = escapeHtml(text).replaceAll('\r\n', '\n').replaceAll('\n', '<br />');
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;"><tr>
 <td bgcolor="${PALETTE.canvas}" style="border:1px solid ${PALETTE.hairline};border-radius:16px;background:${PALETTE.canvas};padding:18px 20px;">
-${caption}<div style="font-family:${FONT_SANS};font-size:15px;line-height:1.65;color:${PALETTE.ink};">${body}</div>
+<div style="${CAPS_LABEL}margin:0 0 8px;">${escapeHtml(label)}</div><div style="font-family:${FONT_SANS};font-size:15px;line-height:1.65;color:${PALETTE.ink};">${body}</div>
 </td></tr></table>`;
+}
+
+/** A `mailto:` or `tel:` link for a detail row: the address or number, reachable from the inbox. */
+export function contactLink(scheme: 'mailto' | 'tel', value: string): string {
+  return `<a href="${scheme}:${escapeHtml(value)}" style="color:${PALETTE.ink};">${escapeHtml(value)}</a>`;
 }
 
 /**
@@ -227,7 +232,7 @@ function masthead(
 <table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:12px auto 0;"><tr><td width="48" height="4" bgcolor="${ink.fill}" style="width:48px;height:4px;border-radius:2px;background:${ink.fill};font-size:0;line-height:0;">&nbsp;</td></tr></table>`;
 }
 
-export function emailShell(opts: {
+function emailShell(opts: {
   brandName: string;
   preheader: string;
   contentHtml: string;
@@ -304,16 +309,60 @@ ${poweredBy}
 </html>`;
 }
 
-/** Plain-text footer mirroring emailShell's, appended to each email's text body. */
-export function textFooter(
-  brandName: string,
-  unsubscribeUrl?: string,
-  postalAddress?: string
-): string {
+/** Plain-text footer mirroring emailShell's, appended to each guest email's text body. */
+function textFooter(brandName: string, unsubscribeUrl?: string, postalAddress?: string): string {
   const lines = [
-    `Sent by CustomersFly on behalf of ${brandName}`,
+    `Sent by ${SITE_NAME} on behalf of ${brandName}`,
     postalAddress || COMPANY_ADDRESS
   ];
   if (unsubscribeUrl) lines.push(`Unsubscribe: ${unsubscribeUrl}`);
   return `\n\n---\n${lines.join('\n')}`;
+}
+
+/** What every guest email says about who sends it and to whom (`compose`'s letterhead). */
+export interface GuestLetterhead {
+  restaurantName: string;
+  /** The guest's name as they typed it; greetings take the first word. */
+  name: string;
+  unsubscribeUrl: string;
+  /** Reply-To, so a guest who replies reaches the restaurant rather than the send-only sender. */
+  contactEmail?: string;
+  /** The restaurant's postal address for the compliance footer. */
+  postalAddress?: string;
+  /** Absolute URL of the restaurant's logo, if it has one. */
+  logoUrl?: string;
+  /** The restaurant's ink, a `$lib/guest-accent` key. Absent, the house amber. */
+  accent?: string | null;
+}
+
+/** The shell for CustomersFly's own mail: the wordmark alone, our address, no unsubscribe link. */
+export function platformShell(opts: { preheader: string; contentHtml: string }): string {
+  return emailShell({ brandName: SITE_NAME, platform: true, ...opts });
+}
+
+/**
+ * A guest email from its parts: the body in the restaurant's shell, the text
+ * with its footer, and the headers that reply to the restaurant and unsubscribe.
+ * `unsubscribeUrl` is optional for the resubscribe confirmation alone.
+ */
+export function guestEmail(
+  from: Omit<GuestLetterhead, 'name' | 'unsubscribeUrl'> & { unsubscribeUrl?: string },
+  parts: { subject: string; preheader: string; contentHtml: string; text: string }
+): EmailMessage {
+  return {
+    subject: parts.subject,
+    html: emailShell({
+      brandName: from.restaurantName,
+      logoUrl: from.logoUrl,
+      ink: emailInk(from.accent),
+      unsubscribeUrl: from.unsubscribeUrl,
+      postalAddress: from.postalAddress,
+      preheader: parts.preheader,
+      contentHtml: parts.contentHtml
+    }),
+    text: `${parts.text}${textFooter(from.restaurantName, from.unsubscribeUrl, from.postalAddress)}`,
+    listUnsubscribeUrl: from.unsubscribeUrl,
+    fromName: from.restaurantName,
+    replyTo: from.contactEmail
+  };
 }

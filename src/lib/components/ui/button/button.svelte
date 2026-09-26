@@ -17,29 +17,30 @@
         destructive:
           'bg-destructive/10 hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/20 text-destructive focus-visible:border-destructive/40 dark:hover:bg-destructive/30',
         link: 'text-primary underline-offset-4 hover:underline',
-        // The product's one call to action. It used to be hand-written seven
-        // times — a pill with its arrow sat in a second, nested circle, each
-        // copy with its own shadow. One pill, one fill, the arrow inline and
-        // nudged on hover. `cta-inverse` is the same control on an amber band.
-        // `cta` is the lamp: the one lit control on a screen, charcoal text on
-        // amber. `cta-inverse` is charcoal with lit text, for a light ground.
-        cta: 'rounded-[0.875rem] bg-primary font-bold text-primary-foreground hover:bg-primary/90 [&_svg]:transition-transform hover:[&_svg:last-child]:translate-x-0.5',
+        // The call to action: one block, one fill, the arrow inline and nudged
+        // on hover. `cta` is the lamp, the one lit control on a screen: charcoal
+        // text on amber. The base's `rounded-xl` is the control radius all three share.
+        cta: 'bg-primary font-bold text-primary-foreground hover:bg-primary/90 [&_svg]:transition-transform hover:[&_svg:last-child]:translate-x-0.5',
         // `cta-charcoal` is the same block with the ground's own ink as text, for
         // a screen whose lamp is already spent elsewhere.
         'cta-charcoal':
-          'rounded-[0.875rem] bg-foreground font-bold text-background hover:bg-foreground/90 [&_svg]:transition-transform hover:[&_svg:last-child]:translate-x-0.5',
+          'bg-foreground font-bold text-background hover:bg-foreground/90 [&_svg]:transition-transform hover:[&_svg:last-child]:translate-x-0.5',
+        // `cta-inverse` is charcoal with lit text, and counts as the lamp.
         // Charcoal in both modes: `primary-foreground` never flips, so the pair
         // stays 10.69:1 in the dark, where `foreground` would be near-white.
         'cta-inverse':
-          'rounded-[0.875rem] bg-primary-foreground font-bold text-primary hover:bg-primary-foreground/90 [&_svg]:transition-transform hover:[&_svg:last-child]:translate-x-0.5'
+          'bg-primary-foreground font-bold text-primary hover:bg-primary-foreground/90 [&_svg]:transition-transform hover:[&_svg:last-child]:translate-x-0.5',
+        // A guest page's other door, with size `guest`: the restaurant's ink as
+        // an outline, so the one filled thing on the screen stays the lamp.
+        'guest-outline':
+          'border-2 border-primary bg-transparent text-primary-ink hover:bg-primary/10 hover:text-foreground'
       },
       size: {
         // Sized for the call-to-action variants, and for any control a guest
         // taps on a phone: 48px is the floor for a thumb at a table.
         'cta-sm': "h-11 gap-2 px-4 text-sm [&_svg:not([class*='size-'])]:size-4",
         cta: "h-13 gap-2.5 px-7 text-base [&_svg:not([class*='size-'])]:size-4",
-        guest:
-          "h-13 gap-2 rounded-[0.875rem] px-6 text-base font-bold [&_svg:not([class*='size-'])]:size-4",
+        guest: "h-13 gap-2 px-6 text-base font-bold [&_svg:not([class*='size-'])]:size-4",
         default:
           'h-8 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
         xs: "h-6 gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",

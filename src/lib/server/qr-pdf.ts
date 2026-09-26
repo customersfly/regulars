@@ -1,4 +1,8 @@
-import type { R2Bucket } from '@cloudflare/workers-types';
+import { fail } from '@sveltejs/kit';
+import { eq } from 'drizzle-orm';
+import { db } from './db';
+import { partner, restaurant } from './db/schema';
+import { removeUpload, replaceUpload, type Upload } from './uploads';
 
 /**
  * The printable QR PDF: a table card designed outside the app and uploaded
@@ -10,10 +14,10 @@ const MAX_BYTES = 10 * 1024 * 1024;
 
 export const QR_PDF_ACCEPT_ATTR = 'application/pdf,.pdf';
 
-export type QrPdfUpload =
+type QrPdfUpload =
   | { status: 'none' }
   | { status: 'invalid'; message: string }
-  | { status: 'ok'; key: string; body: ArrayBuffer };
+  | ({ status: 'ok'; body: ArrayBuffer } & Upload);
 
 const MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // "%PDF-"
 
@@ -34,46 +38,85 @@ export async function readQrPdfUpload(value: FormDataEntryValue | null): Promise
     return { status: 'invalid', message: "That file isn't a PDF." };
   }
   // Flat key: an R2 route param cannot contain a slash.
-  return { status: 'ok', key: `qr-pdf-${crypto.randomUUID()}.pdf`, body };
+  return {
+    status: 'ok',
+    key: `qr-pdf-${crypto.randomUUID()}.pdf`,
+    contentType: 'application/pdf',
+    body
+  };
 }
 
-/** Stores the object. Content type is our constant, never the client's. */
-export async function putQrPdf(bucket: R2Bucket, upload: Extract<QrPdfUpload, { status: 'ok' }>) {
-  await bucket.put(upload.key, upload.body, {
-    httpMetadata: { contentType: 'application/pdf' }
-  });
+/** Points a card's row at a stored PDF, or at none. */
+type SetCardKey = (key: string | null) => Promise<unknown>;
+
+const cardColumns = (key: string | null) => ({
+  qrPdfKey: key,
+  qrPdfUploadedAt: key ? new Date() : null
+});
+
+/** The restaurant's own table card, for the two actions below. */
+export function restaurantCard(id: string): SetCardKey {
+  return (key) => db.update(restaurant).set(cardColumns(key)).where(eq(restaurant.id, id));
+}
+
+/** A partner's window card, for the two actions below. */
+export function partnerCard(id: string): SetCardKey {
+  return (key) => db.update(partner).set(cardColumns(key)).where(eq(partner.id, id));
 }
 
 /**
- * Best-effort removal of a replaced PDF. Never throws: an orphaned object is
- * cheaper than failing a save that has otherwise succeeded.
+ * The `uploadPdf` action the restaurant's card and every partner's share:
+ * validate, then swap the stored card through `replaceUpload`.
  */
-export async function deleteQrPdf(bucket: R2Bucket, key: string | null | undefined) {
-  if (!key) return;
-  try {
-    await bucket.delete(key);
-  } catch (e) {
-    console.error(`qr-pdf: could not delete ${key}: ${e instanceof Error ? e.message : e}`);
-  }
+export async function uploadCardPdf(
+  event: { request: Request; platform?: App.Platform },
+  oldKey: string | null,
+  setKey: SetCardKey
+) {
+  const upload = await readQrPdfUpload((await event.request.formData()).get('pdf'));
+  if (upload.status === 'none') return fail(400, { pdfMessage: 'Choose a PDF file first.' });
+  if (upload.status === 'invalid') return fail(400, { pdfMessage: upload.message });
+
+  const bucket = event.platform?.env.UPLOADS;
+  if (!bucket) return fail(500, { pdfMessage: 'Uploads are not configured.' });
+
+  const failed = await replaceUpload(bucket, upload, () => setKey(upload.key), oldKey);
+  if (failed === 'store') return fail(500, { pdfMessage: "Couldn't upload that PDF." });
+  if (failed === 'point') return fail(500, { pdfMessage: "Couldn't save that PDF just now." });
+  return { pdfSaved: true as const };
+}
+
+/** The shared `removePdf` action. A card already gone is the outcome asked for, not a failure. */
+export async function removeCardPdf(
+  event: { platform?: App.Platform },
+  oldKey: string | null,
+  setKey: SetCardKey
+) {
+  if (!oldKey) return { pdfRemoved: true as const };
+  const removed = await removeUpload(event.platform?.env.UPLOADS, oldKey, () => setKey(null));
+  if (!removed) return fail(500, { pdfMessage: "Couldn't remove the PDF just now." });
+  return { pdfRemoved: true as const };
 }
 
 /**
  * The prompt an admin hands to an AI agent, with the QR SVG, to get the card
  * designed. Deliberately short and leaves colour to the agent: prescribing the
- * palette got back bland cards. The offer is required, never invented. The
- * prompt makes the agent supply the quiet zone, since `qrSvg` leans on the
- * white backing its callers give it.
+ * palette got back bland cards. The offer is required, never invented: with no
+ * welcome offer there is no prompt, since a card printed then would advertise
+ * a gift nobody can claim. The prompt makes the agent supply the quiet zone,
+ * since `qrSvg` leans on the white backing its callers give it.
  */
 export function qrPdfPrompt(opts: {
   restaurantName: string;
   signupUrl: string;
-  offerDescription: string;
+  offerDescription: string | undefined;
   address: string | null;
   /** The partner business whose window this card hangs in, for a partner code's card. */
-  partner?: { name: string } | null;
-}): string {
+  partner?: { name: string };
+}): string | null {
   // Lowercased the way the VIP page renders it mid-sentence.
-  const offer = opts.offerDescription.toLowerCase();
+  const offer = opts.offerDescription?.trim().toLowerCase();
+  if (!offer) return null;
   // No address, no line: nothing for the agent to improvise into.
   const address = opts.address ? `\n- Somewhere quiet, the address: ${opts.address}` : '';
   const piece = opts.partner ? 'window card' : 'table card';

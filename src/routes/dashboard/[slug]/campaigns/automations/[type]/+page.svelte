@@ -11,16 +11,14 @@
 <div class="mx-auto w-full max-w-5xl px-4 pt-7 pb-14 sm:pb-20">
   <AutomationDetail
     backHref="/dashboard/{data.restaurant.slug}/campaigns"
-    backLabel="Campaigns"
     copy={data.copy}
     offers={data.offers}
     retired={data.retired}
     offerStats={data.offerStats}
     maxOffers={data.maxOffers}
     canAddOffer={data.canAddOffer}
-    plural={data.plural}
     status={data.status}
-    paused={data.paused}
+    paused={data.restaurant.paused}
     channels={data.channels}
     reminderChannels={data.reminderChannels}
     reviewChannels={data.reviewChannels}

@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
-  // The opening line of one of a restaurant's admin pages; the band above names
-  // the restaurant. `description` is a snippet because it usually carries a count.
+  // The opening line of an admin page; inside a restaurant, the band above names
+  // it. `description` is a snippet because it usually carries a count.
   let { title, description, actions }: { title: string; description?: Snippet; actions?: Snippet } =
     $props();
 </script>

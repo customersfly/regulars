@@ -2,38 +2,22 @@
   import { Input } from '$lib/components/ui/input';
   import { Spinner } from '$lib/components/ui/spinner';
   import SearchIcon from '@lucide/svelte/icons/search';
-
-  interface Suggestion {
-    placeId: string;
-    mainText: string;
-    secondaryText: string;
-  }
-
-  export interface PlaceDetails {
-    placeId: string;
-    name: string;
-    address: string;
-    timeZone: string;
-    reviewUrl: string;
-    /** The listing's own website; prefills an empty ordering-site field. */
-    websiteUri: string;
-    rating: number | null;
-    userRatingCount: number | null;
-  }
+  import type { PlaceDetails, PlaceSuggestion } from '$lib/server/places';
 
   let { onselect }: { onselect: (details: PlaceDetails) => void } = $props();
 
   let query = $state('');
-  let suggestions = $state<Suggestion[]>([]);
+  let suggestions = $state<PlaceSuggestion[]>([]);
   let highlighted = $state(-1);
   let loading = $state(false);
   let problem = $state<string | null>(null);
   // One token spans "type, then pick" so Google bills it as a single session.
-  let sessionToken = $state(crypto.randomUUID());
+  // A plain variable: only the requests read it, and nothing renders it.
+  let sessionToken = crypto.randomUUID();
 
   // The admin guard redirects a lapsed session to the login page, which fetch
   // follows and reports 200. So require JSON back, never trust the status alone.
-  async function postJson<T>(url: string, body: unknown, signal: AbortSignal): Promise<T> {
+  async function postJson<T>(url: string, body: unknown, signal?: AbortSignal): Promise<T> {
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -61,7 +45,7 @@
     loading = true;
     const timer = setTimeout(async () => {
       try {
-        const data = await postJson<{ suggestions: Suggestion[] }>(
+        const data = await postJson<{ suggestions: PlaceSuggestion[] }>(
           '/admin/api/places/suggest',
           { input: q, sessionToken },
           controller.signal
@@ -84,17 +68,16 @@
     };
   });
 
-  async function choose(suggestion: Suggestion) {
+  async function choose(suggestion: PlaceSuggestion) {
     // Clearing the query first stops the debounce firing another search.
     query = '';
     suggestions = [];
     loading = true;
     try {
-      const details = await postJson<PlaceDetails>(
-        '/admin/api/places/details',
-        { placeId: suggestion.placeId, sessionToken },
-        new AbortController().signal
-      );
+      const details = await postJson<PlaceDetails>('/admin/api/places/details', {
+        placeId: suggestion.placeId,
+        sessionToken
+      });
       onselect(details);
       problem = null;
     } catch (e) {
@@ -128,7 +111,9 @@
     <SearchIcon
       class="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
     />
+    <!-- The id is the one `restaurant-fields` labels the lookup with. -->
     <Input
+      id="place-search"
       bind:value={query}
       {onkeydown}
       autocomplete="off"

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb } from '../../../../../tests/support/db';
+import { formEvent } from '../../../../../tests/support/requests';
 import {
   makeCustomer,
   makePartner,
@@ -16,16 +17,11 @@ import { actions, load } from './+page.server';
  * restaurant in the URL on the way out.
  */
 
-function eventFor(id: string, fields: Record<string, string> = {}) {
-  const form = new FormData();
-  for (const [key, value] of Object.entries(fields)) form.set(key, value);
-  return {
+const eventFor = (id: string, fields: Record<string, string> = {}) =>
+  ({
     params: { id },
-    url: new URL(`https://test.local/admin/restaurants/${id}/qr`),
-    request: { formData: async () => form },
-    platform: undefined
-  } as unknown as Parameters<typeof load>[0] & Parameters<typeof actions.addPartner>[0];
-}
+    ...formEvent(`https://test.local/admin/restaurants/${id}/qr`, fields)
+  }) as unknown as Parameters<typeof load>[0] & Parameters<typeof actions.addPartner>[0];
 
 type Loaded = {
   partners: {
@@ -40,7 +36,7 @@ type Loaded = {
   direct: { signups: number; used: number };
 };
 
-type Failure = { status: number; data: { partnerMessage: string; values?: { key: string } } };
+type Failure = { status: number; data: { partnerMessage: string } };
 
 describe('partner codes on the QR page', () => {
   beforeEach(resetDb);
@@ -79,7 +75,7 @@ describe('partner codes on the QR page', () => {
     expect((await findPartner(rest.id, 'main-street'))?.name).toBe('Main Street Barber');
   });
 
-  it('refuses a malformed key, a missing name and a taken key, keeping what was typed', async () => {
+  it('refuses a malformed key, a missing name and a taken key, creating nothing', async () => {
     const rest = await makeRestaurant();
     await makePartner(rest.id, { key: 'taken' });
 
@@ -87,12 +83,14 @@ describe('partner codes on the QR page', () => {
       eventFor(rest.id, { name: 'Gym', key: 'no spaces here' })
     )) as unknown as Failure;
     expect(malformed.status).toBe(400);
-    expect(malformed.data.values?.key).toBe('no spaces here');
+    expect(malformed.data.partnerMessage).toBeTruthy();
+    expect(await findPartner(rest.id, 'no spaces here')).toBeUndefined();
 
     const nameless = (await actions.addPartner(
       eventFor(rest.id, { name: '  ', key: 'gym' })
     )) as unknown as Failure;
     expect(nameless.status).toBe(400);
+    expect(await findPartner(rest.id, 'gym')).toBeUndefined();
 
     const taken = (await actions.addPartner(
       eventFor(rest.id, { name: 'Another', key: 'taken' })

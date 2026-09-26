@@ -1,7 +1,6 @@
 <script lang="ts" module>
   const SIZES = {
-    sm: 'size-11 rounded-[0.75rem] text-lg',
-    md: 'size-12 rounded-[0.875rem] text-xl',
+    md: 'size-12 rounded-xl text-xl',
     lg: 'size-14 rounded-[1rem] text-2xl'
   } as const;
 

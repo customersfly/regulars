@@ -1,15 +1,15 @@
-import { and, asc, eq, gte, isNotNull, sql } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { db } from './db';
 import { offer, offerItem, offerTemplate } from './db/schema';
-import { BY_DAY, localDay } from './dashboard-history';
+import { offersByDay } from './dashboard-history';
 import type { DayPoint } from '$lib/dashboard/series';
 import type { Redemption } from '$lib/redemption';
-import { countUsed } from './use-rule';
+import { countUsed, useRate } from './use-rule';
 
 /**
- * How one campaign is doing. The bucketing helpers come from
- * `dashboard-history.ts`: a second `to_char(… at time zone …)` would be a
- * second answer to which day a late-evening click fell on.
+ * How one campaign is doing. The daily series is `offersByDay`, the
+ * dashboard's own: a second `to_char(… at time zone …)` would be a second
+ * answer to which day a late-evening click fell on.
  */
 
 /** Days fetched for the series: the chart's 30, plus margin at the edges. */
@@ -49,8 +49,7 @@ export interface StatsScope {
  * sends one HTTP round trip per statement.
  */
 export async function automationTotals(scope: StatsScope): Promise<AutomationTotals> {
-  const { campaignId } = scope;
-
+  // An aggregate with no GROUP BY always returns its one row.
   const [totals] = await db
     .select({
       issued: sql<number>`count(*)::int`,
@@ -59,13 +58,9 @@ export async function automationTotals(scope: StatsScope): Promise<AutomationTot
       used: countUsed(scope.redemption)
     })
     .from(offer)
-    .where(eq(offer.campaignId, campaignId));
+    .where(eq(offer.campaignId, scope.campaignId));
 
-  const issued = totals?.issued ?? 0;
-  const clicked = totals?.clicked ?? 0;
-  const redeemed = totals?.redeemed ?? 0;
-  const used = totals?.used ?? 0;
-  return { issued, clicked, redeemed, used, rate: issued > 0 ? used / issued : null };
+  return { ...totals, rate: useRate(totals) };
 }
 
 /** How one offer in an automation's set is doing, all time. */
@@ -109,42 +104,18 @@ export async function offerStats(scope: StatsScope): Promise<OfferStat[]> {
     // Active first, then the set's own order.
     .orderBy(sql`${offerTemplate.retiredAt} is not null`, asc(offerTemplate.position));
 
-  return rows.map((row) => ({ ...row, rate: row.issued > 0 ? row.used / row.issued : null }));
+  return rows.map((row) => ({ ...row, rate: useRate(row) }));
 }
 
 /** The totals, plus the daily series the automation's own page charts. */
 export async function automationStats(scope: StatsScope): Promise<AutomationStats> {
-  const { campaignId, timezone } = scope;
-  const clickDay = localDay(offer.clickedAt, timezone);
-  const redemptionDay = localDay(offer.redeemedAt, timezone);
-  const window = sql`now() - make_interval(days => ${WINDOW_DAYS})`;
+  const since = sql`now() - make_interval(days => ${WINDOW_DAYS})`;
+  const campaignOffers = eq(offer.campaignId, scope.campaignId);
 
   const [totals, clicks, redemptions] = await Promise.all([
     automationTotals(scope),
-    db
-      .select({ day: clickDay, value: sql<number>`count(*)::int` })
-      .from(offer)
-      .where(
-        and(
-          eq(offer.campaignId, campaignId),
-          isNotNull(offer.clickedAt),
-          gte(offer.clickedAt, window)
-        )
-      )
-      .groupBy(BY_DAY)
-      .orderBy(BY_DAY),
-    db
-      .select({ day: redemptionDay, value: sql<number>`count(*)::int` })
-      .from(offer)
-      .where(
-        and(
-          eq(offer.campaignId, campaignId),
-          isNotNull(offer.redeemedAt),
-          gte(offer.redeemedAt, window)
-        )
-      )
-      .groupBy(BY_DAY)
-      .orderBy(BY_DAY)
+    offersByDay(offer.clickedAt, scope.timezone, since, campaignOffers),
+    offersByDay(offer.redeemedAt, scope.timezone, since, campaignOffers)
   ]);
 
   return { ...totals, clicks, redemptions };

@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { eq } from 'drizzle-orm';
-import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
-import { resetDb } from '../../../../tests/support/db';
+import { findRow, resetDb } from '../../../../tests/support/db';
+import { formEvent } from '../../../../tests/support/requests';
+import { thrownBy } from '../../../../tests/support/thrown';
 import { makeMember, makeRestaurant, makeUser } from '../../../../tests/support/seed';
 import { actions, load } from './+page.server';
 
@@ -11,71 +11,49 @@ import { actions, load } from './+page.server';
 
 type Bucket = { put: ReturnType<typeof vi.fn>; delete: ReturnType<typeof vi.fn> };
 
-function fakeBucket(): Bucket {
+/** A bucket whose writes are spies, so a test can see the row as each one found it. */
+function spyBucket(): Bucket {
   return { put: vi.fn(async () => undefined), delete: vi.fn(async () => undefined) };
 }
 
-function pngFile(bytes = 16): File {
-  return new File([new Uint8Array(bytes)], 'logo.png', { type: 'image/png' });
-}
+const pngFile = () => new File([new Uint8Array(16)], 'logo.png', { type: 'image/png' });
 
 function eventFor(
   user: unknown,
   slug: string,
   opts: { file?: File | null; bucket?: Bucket | null; fields?: Record<string, string> } = {}
 ) {
-  const form = new FormData();
-  if (opts.file) form.set('logo', opts.file);
-  for (const [k, v] of Object.entries(opts.fields ?? {})) form.set(k, v);
   const platform =
-    opts.bucket === null ? undefined : { env: { UPLOADS: opts.bucket ?? fakeBucket() } };
+    opts.bucket === null ? undefined : { env: { UPLOADS: opts.bucket ?? spyBucket() } };
   return {
     locals: { user },
     params: { slug },
-    url: new URL(`https://test.local/dashboard/${slug}/settings`),
-    request: { formData: async () => form },
+    ...formEvent(`https://test.local/dashboard/${slug}/settings`, {
+      ...opts.fields,
+      ...(opts.file ? { logo: opts.file } : {})
+    }),
     platform
   } as unknown as Parameters<typeof load>[0] & Parameters<typeof actions.uploadLogo>[0];
 }
 
-/** SvelteKit's `error`/`redirect` throw; this reads what they threw. */
-async function thrownBy(fn: () => unknown) {
-  try {
-    await fn();
-    return null;
-  } catch (e) {
-    return e as { status?: number; location?: string };
-  }
-}
-
-async function logoKeyOf(id: string) {
-  const [row] = await db
-    .select({ logoKey: restaurant.logoKey })
-    .from(restaurant)
-    .where(eq(restaurant.id, id));
-  return row?.logoKey;
-}
+const logoKeyOf = async (id: string) => (await findRow(restaurant, id)).logoKey;
 
 describe('/dashboard/[slug]/settings', () => {
   beforeEach(resetDb);
 
   describe('load', () => {
-    it('hands a member their restaurant, its logo, ordering site and reply address', async () => {
-      const rest = await makeRestaurant({ logoKey: 'old.png', contactEmail: 'hello@bella.test' });
+    it('hands a member their ordering site and reply address', async () => {
+      const rest = await makeRestaurant({ contactEmail: 'hello@bella.test' });
       const owner = await makeUser();
       await makeMember(owner.id, rest.id);
 
       const data = (await load(eventFor(owner, rest.slug))) as {
-        slug: string;
-        logoKey: string | null;
         orderingUrl: string;
         contactEmail: string;
         sendingAddress: string;
         logoAccept: string;
       };
 
-      expect(data.slug).toBe(rest.slug);
-      expect(data.logoKey).toBe('old.png');
       expect(data.orderingUrl).toBe(rest.orderingUrl);
       expect(data.contactEmail).toBe('hello@bella.test');
       // `.env.test`'s EMAIL_FROM, read from the environment rather than hardcoded in the page.
@@ -104,16 +82,12 @@ describe('/dashboard/[slug]/settings', () => {
     });
 
     it('hands an admin any restaurant, membership or not', async () => {
-      const rest = await makeRestaurant({ logoKey: 'old.png' });
+      const rest = await makeRestaurant({ contactEmail: 'hello@bella.test' });
       const admin = await makeUser({ role: 'admin' });
 
-      const data = (await load(eventFor(admin, rest.slug))) as {
-        slug: string;
-        logoKey: string | null;
-      };
+      const data = (await load(eventFor(admin, rest.slug))) as { contactEmail: string };
 
-      expect(data.slug).toBe(rest.slug);
-      expect(data.logoKey).toBe('old.png');
+      expect(data.contactEmail).toBe('hello@bella.test');
     });
 
     it('sends a signed-out visitor to the login page', async () => {
@@ -132,13 +106,7 @@ describe('/dashboard/[slug]/settings', () => {
   });
 
   describe('saveOrderingUrl', () => {
-    async function orderingUrlOf(id: string) {
-      const [row] = await db
-        .select({ orderingUrl: restaurant.orderingUrl })
-        .from(restaurant)
-        .where(eq(restaurant.id, id));
-      return row?.orderingUrl;
-    }
+    const orderingUrlOf = async (id: string) => (await findRow(restaurant, id)).orderingUrl;
 
     it('lets a member point their offer links at a new ordering site', async () => {
       const rest = await makeRestaurant();
@@ -215,13 +183,7 @@ describe('/dashboard/[slug]/settings', () => {
   });
 
   describe('saveContactEmail', () => {
-    async function contactEmailOf(id: string) {
-      const [row] = await db
-        .select({ contactEmail: restaurant.contactEmail })
-        .from(restaurant)
-        .where(eq(restaurant.id, id));
-      return row?.contactEmail;
-    }
+    const contactEmailOf = async (id: string) => (await findRow(restaurant, id)).contactEmail;
 
     it('points guest replies at a new address, lower-cased like the admin form', async () => {
       const rest = await makeRestaurant();
@@ -282,13 +244,7 @@ describe('/dashboard/[slug]/settings', () => {
   });
 
   describe('saveAccent', () => {
-    async function accentOf(id: string) {
-      const [row] = await db
-        .select({ accent: restaurant.accent })
-        .from(restaurant)
-        .where(eq(restaurant.id, id));
-      return row?.accent;
-    }
+    const accentOf = async (id: string) => (await findRow(restaurant, id)).accent;
 
     it('stores a known ink, and stores the house amber as no choice at all', async () => {
       const rest = await makeRestaurant();
@@ -338,7 +294,7 @@ describe('/dashboard/[slug]/settings', () => {
       const rest = await makeRestaurant({ logoKey: 'old.png' });
       const owner = await makeUser();
       await makeMember(owner.id, rest.id);
-      const bucket = fakeBucket();
+      const bucket = spyBucket();
       const order: string[] = [];
       bucket.put.mockImplementation(async () => {
         order.push('put');
@@ -366,7 +322,7 @@ describe('/dashboard/[slug]/settings', () => {
       const rest = await makeRestaurant({ logoKey: 'old.png' });
       const owner = await makeUser();
       await makeMember(owner.id, rest.id);
-      const bucket = fakeBucket();
+      const bucket = spyBucket();
       const svg = new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' });
 
       const result = await actions.uploadLogo(eventFor(owner, rest.slug, { file: svg, bucket }));
@@ -404,7 +360,7 @@ describe('/dashboard/[slug]/settings', () => {
       const theirs = await makeRestaurant();
       const owner = await makeUser();
       await makeMember(owner.id, mine.id);
-      const bucket = fakeBucket();
+      const bucket = spyBucket();
 
       const thrown = await thrownBy(() =>
         actions.uploadLogo(eventFor(owner, theirs.slug, { file: pngFile(), bucket }))
@@ -420,7 +376,7 @@ describe('/dashboard/[slug]/settings', () => {
       const rest = await makeRestaurant({ logoKey: 'old.png' });
       const owner = await makeUser();
       await makeMember(owner.id, rest.id);
-      const bucket = fakeBucket();
+      const bucket = spyBucket();
       let keyAtDelete: string | null | undefined = 'unset';
       bucket.delete.mockImplementation(async () => {
         keyAtDelete = await logoKeyOf(rest.id);
@@ -438,7 +394,7 @@ describe('/dashboard/[slug]/settings', () => {
       const rest = await makeRestaurant();
       const owner = await makeUser();
       await makeMember(owner.id, rest.id);
-      const bucket = fakeBucket();
+      const bucket = spyBucket();
 
       const result = await actions.removeLogo(eventFor(owner, rest.slug, { bucket }));
 

@@ -1,10 +1,12 @@
-import { generateOfferToken } from '$lib/server/codes';
+import { generateToken } from '$lib/server/codes';
 import { giftsToShow } from '$lib/server/offer-items';
-import { DEMO_OFFER_COOKIE, DEMO_SLUG, demoVisitor, ensureDemoRestaurant } from '$lib/server/demo';
-import { compose, type Message } from '$lib/server/messages';
-import { segments, sendsSms } from '$lib/sms';
+import { DEMO_SLUG, demoVisit } from '$lib/server/demo';
+import { previewMessage, SAMPLE_GUEST } from '$lib/server/automation-preview';
+import type { Message } from '$lib/server/messages';
+import { sendsSms } from '$lib/sms';
 import { firstName } from '$lib/guest-name';
 import { findAutomation } from '$lib/server/automations';
+import { demoProgress } from '$lib/components/demo/steps';
 import type { PageServerLoad } from './$types';
 
 /**
@@ -14,10 +16,8 @@ import type { PageServerLoad } from './$types';
  * stage uses is read from the campaign's columns, never described in prose.
  */
 export const load: PageServerLoad = async ({ cookies, url }) => {
-  const rest = await ensureDemoRestaurant();
-
   // The visitor's own offer when there is one, sample data otherwise.
-  const visitor = await demoVisitor(rest.id, cookies.get(DEMO_OFFER_COOKIE));
+  const { rest, visitor } = await demoVisit(cookies);
 
   const welcome = await findAutomation(rest.id, 'welcome');
 
@@ -29,21 +29,13 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
   // The visitor's own offer, or a real-length stand-in: a short placeholder
   // would leave the text room the real send has to clamp, and report a segment
   // count no real message has. The previews are sandboxed, so no link is followed.
-  const offer = { token: visitor?.token ?? generateOfferToken() };
-  const guest = {
-    name: visitor?.name ?? 'Sofia',
-    unsubscribeToken: visitor?.unsubscribeToken ?? 'sample'
-  };
+  const offer = { token: visitor?.token ?? generateToken() };
+  const guest = visitor ?? SAMPLE_GUEST;
 
   /** One stage's two messages, composed as the real send composes them. */
   const render = (message: Message, texts: boolean, live = false) => {
-    const composed = compose(message, rest, guest, url.origin);
-    const email = composed.email();
-    const sms = texts ? composed.sms() : null;
-    return {
-      email: { subject: email.subject, html: email.html },
-      sms: sms ? { body: sms.body, segments: segments(sms.body), live } : null
-    };
+    const { email, sms } = previewMessage(message, rest, guest, url.origin, texts);
+    return { email, sms: sms && { ...sms, live } };
   };
 
   const welcomeTexts = sendsSms(welcome?.channels ?? 'email');
@@ -92,9 +84,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     name: firstName(guest.name),
     sample: !visitor,
     restaurantName: rest.name,
-    // Either door counts as used.
-    clicked: Boolean(visitor?.clickedAt || visitor?.redeemedAt),
-    hasOffer: Boolean(visitor),
+    progress: demoProgress(visitor),
     offerToken: visitor?.token ?? null,
     demoSlug: DEMO_SLUG,
     stages

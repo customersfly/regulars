@@ -1,21 +1,22 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../../tests/support/db';
 import { resetProviders, sentTo, smsSpy } from '../../../tests/support/providers';
-import { makeCustomer, makeRestaurant, makeWelcome } from '../../../tests/support/seed';
-import { signUpAs } from '../../../tests/support/signup';
+import { exhaustRateLimit, rateLimitCounts } from '../../../tests/support/rate-limit';
+import {
+  makeCustomer,
+  makeRestaurant,
+  makeSignupRestaurant,
+  makeWelcome
+} from '../../../tests/support/seed';
+import { SIGNUP_PHONE as PHONE, signUpAs } from '../../../tests/support/signup';
 import { campaign, customer, message } from '$lib/server/db/schema';
 
 // Every guard between the public signup POST and the Twilio bill is pinned here.
 
-const PHONE = '+12125550123';
-
 /** A real (non-demo) restaurant whose welcome campaign texts. */
-async function textingRestaurant(over: Parameters<typeof makeRestaurant>[0] = {}) {
-  const rest = await makeRestaurant(over);
-  const { campaign: welcome } = await makeWelcome(rest.id, { channels: 'both' });
-  return { rest, welcome };
-}
+const textingRestaurant = (over: Parameters<typeof makeSignupRestaurant>[0] = {}) =>
+  makeSignupRestaurant(over, { channels: 'both' });
 
 const signUp = signUpAs({ name: 'Nadia', email: 'guest@example.test', phone: PHONE });
 
@@ -114,10 +115,7 @@ describe('a signup at a restaurant whose welcome campaign texts', () => {
     // The welcome text has no second chance (`isNewCustomer`), so a budget
     // refusal is a `failed` row for the admin retry worklist.
     const { rest } = await textingRestaurant();
-    const db = await testDb();
-    await db.execute(
-      sql`insert into rate_limit (key, window_start, count) values ('sms:global', now(), 100000)`
-    );
+    await exhaustRateLimit('sms:global');
 
     await signUp(rest.slug);
 
@@ -133,10 +131,7 @@ describe('a signup at a restaurant whose welcome campaign texts', () => {
   it('records nothing for a refusal on the abuse caps', async () => {
     // A bot hammering the form must not be able to fill the ledger with rows.
     const { rest } = await textingRestaurant();
-    const db = await testDb();
-    await db.execute(
-      sql`insert into rate_limit (key, window_start, count) values (${'sms:phone:' + PHONE}, now(), 100000)`
-    );
+    await exhaustRateLimit(`sms:phone:${PHONE}`);
 
     await signUp(rest.slug);
 
@@ -195,11 +190,7 @@ describe('a signup at a restaurant whose welcome campaign texts', () => {
     expect(row.status).toBe('failed');
     expect(row.error).toContain('20429');
 
-    const db = await testDb();
-    const counts = await db.execute<{ key: string; count: number }>(
-      sql`select key, count from rate_limit where key like 'sms:%' order by key`
-    );
-    const byKey = new Map(counts.rows.map((r) => [r.key, Number(r.count)]));
+    const byKey = await rateLimitCounts('sms:');
     expect(byKey.get(`sms:rest:${rest.id}`)).toBe(0);
     expect(byKey.get('sms:global')).toBe(0);
     expect(byKey.get(`sms:phone:${PHONE}`)).toBe(1);

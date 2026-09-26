@@ -1,9 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { restaurant } from '$lib/server/db/schema';
 import { resetDb } from '../../../../../../tests/support/db';
-import { fakeBucket, type FakeBucket } from '../../../../../../tests/support/r2';
+import { thrownBy } from '../../../../../../tests/support/thrown';
+import { fakeBucket, PDF_TEXT, type FakeBucket } from '../../../../../../tests/support/r2';
 import { makeRestaurant } from '../../../../../../tests/support/seed';
 import { GET } from './+server';
 
@@ -20,17 +18,7 @@ const eventFor = (id: string, bucket: FakeBucket | null, fallback?: FakeBucket) 
     platform: bucket === null ? undefined : { env: { UPLOADS: bucket, UPLOADS_FALLBACK: fallback } }
   }) as unknown as Parameters<typeof GET>[0];
 
-/** SvelteKit's `error` throws; this reads what it threw. */
-async function thrownBy(fn: () => unknown) {
-  try {
-    await fn();
-    return null;
-  } catch (e) {
-    return e as { status?: number };
-  }
-}
-
-const BODY = new TextEncoder().encode('%PDF-1.7\nfake body');
+const BODY = new TextEncoder().encode(PDF_TEXT);
 
 async function restWithPdf(bucket: FakeBucket, key = 'qr-pdf-test.pdf') {
   const rest = await makeRestaurant({ qrPdfKey: key, qrPdfUploadedAt: new Date() });
@@ -41,7 +29,7 @@ async function restWithPdf(bucket: FakeBucket, key = 'qr-pdf-test.pdf') {
 describe('GET /admin/restaurants/[id]/qr/pdf', () => {
   beforeEach(resetDb);
 
-  it('serves the stored bytes as an attachment named after the restaurant', async () => {
+  it('serves the stored bytes under the name the owner downloads them by', async () => {
     const bucket = fakeBucket();
     const rest = await restWithPdf(bucket);
 
@@ -50,9 +38,9 @@ describe('GET /admin/restaurants/[id]/qr/pdf', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/pdf');
     expect(res.headers.get('content-disposition')).toBe(
-      `attachment; filename="${rest.slug}-signup-qr.pdf"`
+      `attachment; filename="${rest.slug}-table-card.pdf"`
     );
-    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(BODY);
   });

@@ -1,16 +1,4 @@
-import {
-  and,
-  asc,
-  eq,
-  gt,
-  inArray,
-  isNotNull,
-  isNull,
-  notExists,
-  notInArray,
-  or,
-  sql
-} from 'drizzle-orm';
+import { and, asc, eq, gt, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db } from './db';
 import {
@@ -24,19 +12,20 @@ import {
 } from './db/schema';
 import { firstActiveOfferId } from './automations';
 import { fanOutRun, recipientColumns } from './fan-out';
-import { REFERRAL_DEFAULTS } from './referrals';
+import type { Channel } from './ledger';
+import { programmeRewardCap, REFERRAL_DEFAULTS } from './referrals';
 import {
-  emailEligible,
+  emailEligibleRow,
   referralCampaign,
   referralJoin,
   sendsEmail,
   sendsSms,
-  smsEligible
+  smsEligibleRow
 } from './sending';
-import { GAP_MS, UNIT, type Pass, type StageLimit } from './pass';
-import { isEmailConfigured } from './email/resend';
+import { GAP_MS, owedThisPass, UNIT, type Pass, type StageLimit } from './pass';
 import { qualifiedAt } from './use-rule';
-import { isSmsConfigured } from './sms/twilio';
+import { logError } from './log';
+import { DAY_MS } from '$lib/wall-clock';
 
 /**
  * Referral rewards: when a friend uses their welcome gift, the guest who
@@ -50,18 +39,18 @@ import { isSmsConfigured } from './sms/twilio';
  * See docs/decisions.md, "A referral reward is a run of one".
  */
 
-/** Rows per pass, like the sequence's own page. */
-export const REWARD_PAGE = 15;
+/** Rows per page, like the sequence stages' own (`SEQUENCE_PAGE`). */
+const REWARD_PAGE = 15;
 
 /**
  * How far back a friend's visit may lie and still pay out. Wide, unlike the
  * sequence's windows: the reward is a promise already made, so a restaurant
  * paused or switched off for a fortnight catches up when it comes back.
  */
-export const REWARD_LOOKBACK_DAYS = 30;
+const REWARD_LOOKBACK_DAYS = 30;
 
 export interface RewardSummary {
-  /** Rewards selected as owed, summed over passes. */
+  /** Rewards selected as owed, summed over pages. */
   due: number;
   /** Rewards whose run this tick created, as opposed to adopted. */
   issued: number;
@@ -110,7 +99,7 @@ export function rewardsEarned(campaignId: unknown, referrerId: unknown) {
 }
 
 /** Nothing sent, or tried, to the referrer on this channel for this reward. True while there is no run. */
-function noRowOn(channel: 'email' | 'sms') {
+function noRowOn(channel: Channel) {
   return notExists(
     db
       .select({ one: sql`1` })
@@ -131,24 +120,8 @@ function noRowOn(channel: 'email' | 'sms') {
  * send, or a text that waited on the day's budget). A referrer reachable on no
  * channel is not selected, so they spend no slot.
  */
-export async function dueRewards(now: Date, pass: Pass, limit = REWARD_PAGE) {
-  const lookback = new Date(now.getTime() - REWARD_LOOKBACK_DAYS * 86_400_000);
-  const channels = referralCampaign.channels;
-  const arms = [
-    isEmailConfigured() && !pass.emailThrottled
-      ? and(inArray(channels, ['email', 'both']), emailEligible(), noRowOn('email'))
-      : undefined,
-    isSmsConfigured() && !pass.smsThrottled
-      ? and(
-          inArray(channels, ['sms', 'both']),
-          smsEligible(),
-          noRowOn('sms'),
-          pass.smsExhausted.size > 0 ? notInArray(restaurant.id, [...pass.smsExhausted]) : undefined
-        )
-      : undefined
-  ].filter(Boolean);
-  if (arms.length === 0) return [];
-
+export async function dueRewards(now: Date, pass: Pass) {
+  const lookback = new Date(now.getTime() - REWARD_LOOKBACK_DAYS * DAY_MS);
   return (
     db
       .select({
@@ -189,13 +162,13 @@ export async function dueRewards(now: Date, pass: Pass, limit = REWARD_PAGE) {
           gt(qualifiedAt(), lookback),
           or(
             isNotNull(campaignRun.id),
-            sql`${rewardsEarned(referralCampaign.id, customer.id)} < coalesce(${referralCampaign.rewardCap}, ${REFERRAL_DEFAULTS.cap})`
+            sql`${rewardsEarned(referralCampaign.id, customer.id)} < ${programmeRewardCap()}`
           ),
-          arms.length > 1 ? or(...arms) : arms[0]
+          owedThisPass(pass, sql`${referralCampaign.channels}`, noRowOn)
         )
       )
       .orderBy(asc(qualifiedAt()), asc(friend.id))
-      .limit(limit)
+      .limit(REWARD_PAGE)
   );
 }
 
@@ -282,18 +255,17 @@ export async function runReferralRewards(
     for (const row of fresh) {
       tried.add(rewardRunKey(row.referrer.id, row.friendId));
 
-      const mails = sendsEmail(row.channels) && isEmailConfigured() && !pass.emailThrottled;
+      // The channels this referrer can be sent on now, as the engine will
+      // re-check them, so the price and `due` below agree with what it sends.
+      const mails = sendsEmail(row.channels) && pass.mails() && emailEligibleRow(row.referrer);
       const texts =
-        sendsSms(row.channels) &&
-        isSmsConfigured() &&
-        !pass.smsThrottled &&
-        !pass.smsExhausted.has(row.restaurant.id);
+        sendsSms(row.channels) && pass.texts(row.restaurant.id) && smsEligibleRow(row.referrer);
       // The run claim, then a leg per channel at the sequence's own prices.
       // Reachable on no channel this pass (the restaurant's texts ran out a
       // row ago): nothing to send, so no run to claim. A later pass pays it.
       if (!mails && !texts) continue;
-      const legs = (mails ? UNIT.email : 0) + (texts ? UNIT.sms : 0);
-      if (!pass.affords(limit, UNIT.claim + legs)) {
+      const legsCost = (mails ? UNIT.email : 0) + (texts ? UNIT.sms : 0);
+      if (!pass.affords(limit, UNIT.claim + legsCost)) {
         summary.stopped = true;
         return summary;
       }
@@ -342,7 +314,7 @@ export async function runReferralRewards(
             sender: row.restaurant,
             origin,
             channels: { email: mails, sms: texts },
-            message: (_guest, issued) => ({
+            message: (issued) => ({
               type: 'referral-reward',
               offer: issued,
               gift: { description: row.description, promoCode: issued.promoCode },
@@ -363,7 +335,7 @@ export async function runReferralRewards(
         summary.sentSms += result.sentSms;
         summary.failedSms += result.failedSms;
         summary.errors += result.errors;
-        pass.charge(result.attempted * legs);
+        pass.charge(result.attempted * legsCost);
         if (result.smsBudgetExhausted) pass.smsExhausted.add(row.restaurant.id);
         if (result.smsRateLimited) pass.smsThrottled = true;
         // The email limit is the whole account's, as it is for a broadcast.
@@ -375,9 +347,7 @@ export async function runReferralRewards(
       } catch (e) {
         summary.errors++;
         pass.charge(UNIT.claim);
-        console.error(
-          `referral-reward: ${row.referrer.id}/${row.friendId} failed: ${e instanceof Error ? e.message : e}`
-        );
+        logError(`referral-reward: ${row.referrer.id}/${row.friendId} failed`, e);
       }
     }
 

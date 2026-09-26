@@ -85,10 +85,13 @@ export function gsm7(value: string): string {
   return out;
 }
 
+/** One folded character's cost: an extension character rides behind an escape byte. */
+const septetsOf = (char: string) => (GSM7_EXTENDED.includes(char) ? 2 : 1);
+
 /** Septet cost of an already-folded string; extension characters cost two. */
 export function septets(value: string): number {
   let total = 0;
-  for (const char of value) total += GSM7_EXTENDED.includes(char) ? 2 : 1;
+  for (const char of value) total += septetsOf(char);
   return total;
 }
 
@@ -113,12 +116,14 @@ export function brandLead(restaurantName: string): string {
 }
 
 /**
- * An offer's tail: the tracked link, led by the promo code when there is one.
- * Never clamped (a trimmed code is wrong and a trimmed URL is dead); everything
- * else in a template is measured against what it leaves.
+ * How every text ends: its link, led by the promo code when there is one, then
+ * the STOP notice; the notice alone for a text with no link. Never clamped (a
+ * trimmed code is wrong, a trimmed URL is dead and the notice is required);
+ * everything else in a template is measured against what it leaves.
  */
-export function offerTail(url: string, code?: string | null): string {
-  return code ? `Code: ${gsm7(code)} ${gsm7(url)}` : gsm7(url);
+export function smsTail(url?: string, code?: string | null): string {
+  if (!url) return STOP_NOTICE;
+  return code ? `Code: ${gsm7(code)} ${gsm7(url)} ${STOP_NOTICE}` : `${gsm7(url)} ${STOP_NOTICE}`;
 }
 
 /**
@@ -130,7 +135,7 @@ export function clamp(value: string, budget: number): string {
   let out = '';
   let used = 0;
   for (const char of value) {
-    const cost = GSM7_EXTENDED.includes(char) ? 2 : 1;
+    const cost = septetsOf(char);
     if (used + cost > budget) break;
     out += char;
     used += cost;

@@ -34,15 +34,6 @@ describe('parsePage', () => {
 describe('paged', () => {
   it('reports the page it was given alongside the total behind it', () => {
     const result = paged(['a', 'b'], 57, { page: 2, perPage: 25, offset: 25 });
-    expect(result).toEqual({ rows: ['a', 'b'], total: 57, page: 2, perPage: 25, pageCount: 3 });
-  });
-
-  it('never reports fewer than one page, so the pager has something to render', () => {
-    expect(paged([], 0, { page: 1, perPage: 25, offset: 0 }).pageCount).toBe(1);
-  });
-
-  it('does not add a page for an exactly full last one', () => {
-    expect(paged([], 50, { page: 1, perPage: 25, offset: 0 }).pageCount).toBe(2);
-    expect(paged([], 51, { page: 1, perPage: 25, offset: 0 }).pageCount).toBe(3);
+    expect(result).toEqual({ rows: ['a', 'b'], total: 57, page: 2, perPage: 25 });
   });
 });

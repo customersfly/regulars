@@ -1,8 +1,10 @@
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import { db } from './db';
 import { campaign, customer, message, offer, restaurant } from './db/schema';
-import { qualifiedAt } from './use-rule';
+import { referralCampaign } from './sending';
+import { qualifiedAt, welcomeOfferJoin } from './use-rule';
 import { firstName } from '$lib/guest-name';
+import { signupPath } from '$lib/guest-links';
 
 // Refer a friend: a guest's personal link onto the one signup page. Like a
 // partner code it is a source (`customer.referred_by_customer_id`, written once
@@ -24,9 +26,13 @@ export const REFERRAL_DEFAULTS = { description: '$5 off $15', cap: 5 } as const;
 /** Mirrors `campaign_reward_cap_valid`. */
 export const REWARD_CAP_MAX = 50;
 
+/** The joined programme's reward limit, the default where it sets none. Needs `referralCampaign` joined. */
+export const programmeRewardCap = () =>
+  sql<number>`coalesce(${referralCampaign.rewardCap}, ${REFERRAL_DEFAULTS.cap})`;
+
 /** Where `/r/{code}` lands: the ordinary signup page, carrying the code. */
 export function referralSignupPath(slug: string, code: string): string {
-  return `/${slug}/vip?${REF_PARAM}=${encodeURIComponent(code)}`;
+  return `${signupPath(slug)}?${REF_PARAM}=${encodeURIComponent(code)}`;
 }
 
 /** Codes are generated lowercase; a typed or pasted one is compared the same way. */
@@ -93,6 +99,7 @@ export async function referralStats(
   campaignId: string,
   welcomeCampaignId: string | undefined
 ): Promise<ReferralStats> {
+  // Aggregates with no GROUP BY: each always returns its one row.
   const [[invites], [friends]] = await Promise.all([
     db
       .select({ n: sql<number>`count(distinct ${message.offerId})::int` })
@@ -111,18 +118,8 @@ export async function referralStats(
       })
       .from(customer)
       .innerJoin(restaurant, eq(restaurant.id, customer.restaurantId))
-      // `offer_customer_active_uq` gives a guest at most one welcome offer, so this cannot fan out.
-      .leftJoin(
-        offer,
-        welcomeCampaignId
-          ? and(eq(offer.customerId, customer.id), eq(offer.campaignId, welcomeCampaignId))
-          : sql`false`
-      )
+      .leftJoin(offer, welcomeOfferJoin(welcomeCampaignId))
       .where(and(eq(customer.restaurantId, restaurantId), isNotNull(customer.referredByCustomerId)))
   ]);
-  return {
-    invited: Number(invites?.n ?? 0),
-    joined: Number(friends?.joined ?? 0),
-    qualified: Number(friends?.qualified ?? 0)
-  };
+  return { invited: invites.n, joined: friends.joined, qualified: friends.qualified };
 }

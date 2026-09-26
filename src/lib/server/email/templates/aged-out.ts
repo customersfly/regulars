@@ -1,6 +1,7 @@
 import { SITE_URL } from '$lib/constants';
 import type { EmailMessage } from '../resend';
-import { button, detailRows, emailShell, escapeHtml, heading, paragraph } from './layout';
+import { button, detailRows, platformShell, escapeHtml, heading, paragraph } from './layout';
+import { countOf, listAnd } from '$lib/format';
 
 export interface AgedOutData {
   /** Reminders that left their window still owed, over the band below. */
@@ -18,17 +19,17 @@ export interface AgedOutData {
  */
 export function agedOutEmail(data: AgedOutData): EmailMessage {
   const total = data.reminders + data.reviewRequests + data.referralInvites;
-  const parts = [
-    data.reminders > 0 ? `${data.reminders} reminder${data.reminders === 1 ? '' : 's'}` : null,
-    data.reviewRequests > 0
-      ? `${data.reviewRequests} review request${data.reviewRequests === 1 ? '' : 's'}`
-      : null,
-    data.referralInvites > 0
-      ? `${data.referralInvites} referral invite${data.referralInvites === 1 ? '' : 's'}`
-      : null
-  ].filter(Boolean) as string[];
-  const what =
-    parts.length > 2 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts.join(' and ');
+  const what = listAnd(
+    (
+      [
+        [data.reminders, 'reminder'],
+        [data.reviewRequests, 'review request'],
+        [data.referralInvites, 'referral invite']
+      ] as const
+    )
+      .filter(([n]) => n > 0)
+      .map(([n, noun]) => countOf(n, noun))
+  );
 
   const subject = `CustomersFly: guests are ageing out of the sequence unsent`;
 
@@ -52,9 +53,7 @@ export function agedOutEmail(data: AgedOutData): EmailMessage {
     'send was ever attempted. What changes it is giving the sequence more of each hour, or ' +
     'spreading the offers that created the cohort over more than one send.';
 
-  const html = emailShell({
-    brandName: 'CustomersFly',
-    platform: true,
+  const html = platformShell({
     preheader: `${total} in the last ${data.bandHours} hours`,
     contentHtml: `
 ${heading('Guests are ageing out of the sequence')}

@@ -1,19 +1,26 @@
+import { SLUG_MAX_LENGTH } from '$lib/slugify';
+
 // Shared input validation, applied from several routes.
+
+/** A form field's text, trimmed; empty when it is missing or a file. */
+export function formText(form: FormData, key: string): string {
+  const value = form.get(key);
+  return typeof value === 'string' ? value.trim() : '';
+}
 
 /** Deliberately permissive: anything stricter rejects addresses that deliver. */
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Lowercase words joined by single hyphens, e.g. "fioritaly", "the-oak-room". */
-export const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-export const SLUG_MIN_LENGTH = 2;
-export const SLUG_MAX_LENGTH = 40;
+const SLUG_MIN_LENGTH = 2;
 
 /**
  * Uppercase-only because `parsePromoCode` uppercases before testing. The cap
  * is tight on purpose: the code is spent out of the SMS septet budget.
  */
-export const PROMO_CODE_RE = /^[A-Z0-9-]{2,16}$/;
+const PROMO_CODE_RE = /^[A-Z0-9-]{2,16}$/;
 
 /** An offer template's own link, from a form. Empty means "the restaurant's ordering page". */
 export function parseOfferLink(raw: string): { url: string | null; message: string | null } {
@@ -57,7 +64,7 @@ export function isHttpUrl(value: string): boolean {
  * forever. Keep in step with the top level of src/routes (`meta.spec.ts`
  * checks). Retired routes stay reserved, since their links are in old messages.
  */
-export const RESERVED_SLUGS = [
+const RESERVED_SLUGS = new Set([
   'contact',
   'demo',
   'go',
@@ -77,23 +84,25 @@ export const RESERVED_SLUGS = [
   'terms',
   'unsubscribe',
   'logos'
-] as const;
+]);
 
 export function isReservedSlug(slug: string): boolean {
-  return (RESERVED_SLUGS as readonly string[]).includes(slug.toLowerCase());
+  return RESERVED_SLUGS.has(slug.toLowerCase());
 }
 
-// Slug suggestion is client-side only (restaurant-fields.svelte); the server only validates.
+/** Why a slug-shaped value is unusable, named as its form names it, or null when it is fine. */
+function slugShapeProblem(value: string, noun: 'URL name' | 'code name'): string | null {
+  if (value.length < SLUG_MIN_LENGTH) return `The ${noun} is too short.`;
+  if (value.length > SLUG_MAX_LENGTH) return `The ${noun} is too long.`;
+  if (!SLUG_RE.test(value)) return 'Use lowercase letters, numbers and single hyphens only.';
+  return null;
+}
 
 /** Human-readable reason the slug is unusable, or null when it's fine. */
 export function slugProblem(slug: string): string | null {
-  if (slug.length < SLUG_MIN_LENGTH) return 'The URL name is too short.';
-  if (slug.length > SLUG_MAX_LENGTH) return 'The URL name is too long.';
-  if (!SLUG_RE.test(slug)) {
-    return 'Use lowercase letters, numbers and single hyphens only.';
-  }
-  if (isReservedSlug(slug)) return 'That URL name is reserved by the app.';
-  return null;
+  const shape = slugShapeProblem(slug, 'URL name');
+  if (shape) return shape;
+  return isReservedSlug(slug) ? 'That URL name is reserved by the app.' : null;
 }
 
 /**
@@ -101,10 +110,7 @@ export function slugProblem(slug: string): string | null {
  * shape rules, but not the reserved list: a key is a query value, never a route segment.
  */
 export function partnerKeyProblem(key: string): string | null {
-  if (key.length < SLUG_MIN_LENGTH) return 'The code name is too short.';
-  if (key.length > SLUG_MAX_LENGTH) return 'The code name is too long.';
-  if (!SLUG_RE.test(key)) return 'Use lowercase letters, numbers and single hyphens only.';
-  return null;
+  return slugShapeProblem(key, 'code name');
 }
 
 /**
@@ -120,7 +126,7 @@ export function isValidTimeZone(timeZone: string): boolean {
  * driver didn't say which), or null when the error isn't a unique violation.
  */
 export function uniqueViolationConstraint(e: unknown): string | null {
-  for (const c of [e, (e as { cause?: unknown })?.cause]) {
+  for (const c of withCause(e)) {
     const err = c as { code?: string; constraint?: string } | undefined;
     if (err?.code === '23505') return err.constraint ?? '';
     if (/duplicate key/i.test(String(c))) {
@@ -129,3 +135,17 @@ export function uniqueViolationConstraint(e: unknown): string | null {
   }
   return null;
 }
+
+/**
+ * Whether an error is a delete or update refused by a foreign key: 23503, or
+ * 23001 when the key is `ON DELETE RESTRICT`.
+ */
+export function isForeignKeyViolation(e: unknown): boolean {
+  return withCause(e).some((c) => {
+    const code = (c as { code?: string } | undefined)?.code;
+    return code === '23503' || code === '23001' || /foreign key constraint/i.test(String(c));
+  });
+}
+
+/** The error and the driver error Drizzle may have wrapped it around. */
+const withCause = (e: unknown): unknown[] => [e, (e as { cause?: unknown })?.cause];

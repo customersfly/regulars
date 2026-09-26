@@ -4,6 +4,7 @@ import { env } from '$env/dynamic/private';
 import { db } from '$lib/server/db';
 import { message } from '$lib/server/db/schema';
 import { svixHeaders, verifySvixSignature } from '$lib/server/svix';
+import { UNSUBSCRIBE_PATH } from '$lib/guest-links';
 import type { RequestHandler } from './$types';
 
 // Resend delivery events, folded back onto the ledger row that sent them. Resend
@@ -76,7 +77,7 @@ export const POST: RequestHandler = async ({ request }) => {
     case 'email.clicked': {
       const link = event.data?.click?.link ?? '';
       // An unsubscribe click is not engagement.
-      if (link.includes('/unsubscribe')) break;
+      if (link.includes(UNSUBSCRIBE_PATH)) break;
       await db
         .update(message)
         .set({ clickedAt: eventTime(event.data?.click?.timestamp, event.created_at) })

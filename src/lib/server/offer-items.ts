@@ -1,6 +1,8 @@
-import { asc, eq, sql } from 'drizzle-orm';
+import { asc, eq, sql, type SQL } from 'drizzle-orm';
+import { generateToken } from './codes';
 import { db } from './db';
 import { offer, offerItem } from './db/schema';
+import { uniqueViolationConstraint } from './validation';
 
 /**
  * The gifts inside one offer, and the writes that touch them. The guest picks
@@ -22,13 +24,7 @@ export interface OfferItemSnapshot {
 }
 
 /** One gift to issue: a template, and the text to freeze onto the item. */
-export interface PlannedItem {
-  templateId: string;
-  position: number;
-  description: string;
-  promoCode: string | null;
-  orderingUrl: string | null;
-}
+export type PlannedItem = Omit<OfferItemSnapshot, 'id'>;
 
 /** The offer row an issue produced, with the gifts inside it. */
 export interface IssuedOfferRow {
@@ -37,34 +33,13 @@ export interface IssuedOfferRow {
   items: OfferItemSnapshot[];
 }
 
-/** What `offer_item` rows look like coming back through `json_agg`. */
-interface RawItem {
-  id: string;
-  templateId: string;
-  position: number;
-  description: string;
-  promoCode: string | null;
-  orderingUrl: string | null;
-}
-
-function reviveItem(raw: RawItem): OfferItemSnapshot {
-  return {
-    id: raw.id,
-    templateId: raw.templateId,
-    position: Number(raw.position),
-    description: raw.description,
-    promoCode: raw.promoCode,
-    orderingUrl: raw.orderingUrl
-  };
-}
-
 /**
- * This offer's gifts as a JSON column, for a select that already has `offer`
- * in scope. A correlated subquery so callers keep one row per offer; the id
- * is the tiebreak for a stable order. Pair it with `parseItems`.
+ * The `offer_item` rows `from` names, as a JSON array in the order the guest
+ * was given them; the id is the tiebreak for a stable order. `from` must name
+ * them `i`.
  */
-export function offerItemsJson() {
-  return sql<RawItem[]>`coalesce((
+function itemsJson(from: SQL) {
+  return sql<OfferItemSnapshot[]>`coalesce((
     select json_agg(json_build_object(
       'id', i."id",
       'templateId', i."template_id",
@@ -73,17 +48,25 @@ export function offerItemsJson() {
       'promoCode', i."promo_code",
       'orderingUrl', i."ordering_url"
     ) order by i."position", i."id")
-    from ${offerItem} i
-    where i."offer_id" = ${offer.id}
+    from ${from}
   ), '[]'::json)`;
 }
 
+/**
+ * This offer's gifts as a JSON column, for a select that already has `offer`
+ * in scope. A correlated subquery so callers keep one row per offer. Pair it
+ * with `parseItems`.
+ */
+export function offerItemsJson() {
+  return itemsJson(sql`${offerItem} i where i."offer_id" = ${offer.id}`);
+}
+
 /** Whatever `offerItemsJson` came back as, as real snapshots. */
-export function parseItems(raw: RawItem[] | string | null): OfferItemSnapshot[] {
+export function parseItems(raw: OfferItemSnapshot[] | string | null): OfferItemSnapshot[] {
   if (!raw) return [];
   // A driver configured without the json type parser hands back the text.
-  const rows: RawItem[] = typeof raw === 'string' ? JSON.parse(raw) : raw;
-  return rows.map(reviveItem);
+  const rows: OfferItemSnapshot[] = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  return rows.map((item) => ({ ...item, position: Number(item.position) }));
 }
 
 /** This offer's gifts, in the order the guest was given them. */
@@ -139,25 +122,26 @@ function itemValues(offerId: string, items: PlannedItem[]) {
   );
 }
 
+/** Whose offer, and for which send: `runId` is a run's, absent for the welcome. */
+interface IssueTarget {
+  restaurantId: string;
+  customerId: string;
+  campaignId: string;
+  runId?: string | null;
+}
+
 /**
  * Issues an offer and its gifts as one statement: an offer with no items is a
- * `/go` link that 404s at the guest. The unique-violation error surfaces
- * unchanged so callers can tell a race from a token collision.
+ * `/go` link that 404s at the guest.
  */
-export async function issueOffer(
-  values: {
-    token: string;
-    restaurantId: string;
-    customerId: string;
-    campaignId: string;
-    runId?: string | null;
-  },
+async function issueOffer(
+  values: IssueTarget & { token: string },
   items: PlannedItem[]
 ): Promise<IssuedOfferRow> {
   if (items.length === 0) throw new Error('issueOffer: an offer needs at least one gift');
   const offerId = crypto.randomUUID();
 
-  const result = await db.execute<{ token: string; items: RawItem[] | string }>(sql`
+  const result = await db.execute<{ token: string; items: OfferItemSnapshot[] | string }>(sql`
     with o as (
       insert into ${offer} ("id", "token", "restaurant_id", "customer_id", "campaign_id", "run_id")
       values (${offerId}, ${values.token}, ${values.restaurantId}, ${values.customerId},
@@ -169,21 +153,42 @@ export async function issueOffer(
       values ${itemValues(offerId, items)}
       returning "id", "template_id", "position", "description", "promo_code", "ordering_url"
     )
-    select o."token", coalesce((
-      select json_agg(json_build_object(
-        'id', i."id",
-        'templateId', i."template_id",
-        'position', i."position",
-        'description', i."description",
-        'promoCode', i."promo_code",
-        'orderingUrl', i."ordering_url"
-      ) order by i."position", i."id") from i
-    ), '[]'::json) as "items"
+    select o."token", ${itemsJson(sql`i`)} as "items"
     from o
   `);
 
   const row = result.rows[0];
   return { id: offerId, token: row.token, items: parseItems(row.items) };
+}
+
+/**
+ * Issues a guest's offer for one send, or adopts the one a concurrent request
+ * issued first: `offer_customer_active_uq` allows one per guest per send, and
+ * when the insert hits it, `existing` looks the holder up. The index is matched
+ * by name, which is why it keeps that name. A token collision, vanishingly
+ * rare, retries with a fresh token.
+ */
+export async function issueOrAdopt<T>(
+  target: IssueTarget,
+  items: PlannedItem[],
+  existing: () => Promise<T | undefined>
+): Promise<{ created: IssuedOfferRow } | { adopted: T }> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return { created: await issueOffer({ ...target, token: generateToken() }, items) };
+    } catch (e) {
+      const constraint = uniqueViolationConstraint(e);
+      if (constraint === null) throw e;
+      if (constraint.includes('offer_customer_active')) {
+        const found = await existing();
+        // Conflicted a moment ago and gone now: deleted from under us. The
+        // caller's next attempt inserts cleanly.
+        if (found === undefined) throw e;
+        return { adopted: found };
+      }
+      if (attempt >= 3) throw e;
+    }
+  }
 }
 
 /**

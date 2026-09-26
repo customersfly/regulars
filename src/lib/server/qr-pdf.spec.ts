@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { PDF_TEXT, pdfFile } from '../../tests/support/r2';
 import { qrPdfPrompt, readQrPdfUpload } from './qr-pdf';
-
-function pdfFile(content: BlobPart[] = ['%PDF-1.7\nfake body'], name = 'card.pdf'): File {
-  return new File(content, name, { type: 'application/pdf' });
-}
 
 describe('readQrPdfUpload', () => {
   it('treats a missing or empty field as "none chosen", not an error', async () => {
@@ -43,7 +40,7 @@ describe('readQrPdfUpload', () => {
     if (result.status !== 'ok') throw new Error(`expected ok, got ${result.status}`);
     // Flat because an R2 route param cannot contain a slash; prefixed to tell PDFs from logos.
     expect(result.key).toMatch(/^qr-pdf-[0-9a-f-]{36}\.pdf$/);
-    expect(new TextDecoder().decode(result.body)).toBe('%PDF-1.7\nfake body');
+    expect(new TextDecoder().decode(result.body)).toBe(PDF_TEXT);
   });
 });
 
@@ -68,6 +65,11 @@ describe('qrPdfPrompt', () => {
     expect(prompt).toContain('clear white margin');
     // Colour is deliberately the agent's: no hex codes in the prompt.
     expect(prompt).not.toMatch(/#[0-9a-f]{6}/i);
+  });
+
+  it('is withheld without a welcome offer, rather than inventing one', () => {
+    expect(qrPdfPrompt({ ...opts, offerDescription: undefined })).toBeNull();
+    expect(qrPdfPrompt({ ...opts, offerDescription: '  ' })).toBeNull();
   });
 
   it('puts the address on the card, and omits the line entirely without one', () => {

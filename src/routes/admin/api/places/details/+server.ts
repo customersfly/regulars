@@ -1,17 +1,15 @@
 import { error, json } from '@sveltejs/kit';
-import { isPlacesConfigured, placeDetails } from '$lib/server/places';
-import { consumeRateLimit } from '$lib/server/rate-limit';
+import { isPlacesConfigured, placeDetails, placesLookupAllowed } from '$lib/server/places';
+import { logError } from '$lib/server/log';
 import type { RequestHandler } from './$types';
 
-// Same limit structure as suggest/ — see the comment there.
 export const POST: RequestHandler = async ({ request, getClientAddress }) => {
   if (!isPlacesConfigured()) error(503, 'Place search is not configured.');
-  const allowed =
-    (await consumeRateLimit(`places:ip:${getClientAddress()}`, 300, 3600)) &&
-    (await consumeRateLimit('places:global', 2000, 86_400));
-  if (!allowed) error(429, 'Too many lookups. Please try again shortly.');
+  if (!(await placesLookupAllowed(getClientAddress()))) {
+    error(429, 'Too many lookups. Please try again shortly.');
+  }
 
-  const { placeId, sessionToken } = (await request.json()) as {
+  const { placeId, sessionToken } = (await request.json().catch(() => ({}))) as {
     placeId?: string;
     sessionToken?: string;
   };
@@ -20,7 +18,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
   try {
     return json(await placeDetails(placeId, sessionToken));
   } catch (e) {
-    console.error(`places: details failed: ${e instanceof Error ? e.message : e}`);
+    logError('places: details failed', e);
     error(502, 'Could not load that place right now.');
   }
 };

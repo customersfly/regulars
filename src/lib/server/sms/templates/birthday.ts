@@ -1,25 +1,11 @@
-import {
-  brandLead,
-  clamp,
-  gsm7,
-  MIN_DESCRIPTION,
-  offerTail,
-  segments,
-  septets,
-  SMS_LIMIT,
-  STOP_NOTICE
-} from '$lib/sms';
+import { brandLead, clamp, gsm7, MIN_DESCRIPTION, septets, SMS_LIMIT, smsTail } from '$lib/sms';
 import type { SmsMessage } from '../twilio';
+import { textMessage, type OfferSmsData } from './text-message';
 import { firstName } from '$lib/guest-name';
 
-export interface BirthdaySmsData {
-  restaurantName: string;
+export interface BirthdaySmsData extends OfferSmsData {
+  /** The guest's name as they typed it. */
   name: string;
-  offerDescription: string;
-  /** The literal ordering-site promo code, when the campaign has one. */
-  promoCode: string | null;
-  /** The tracked /go/{token} link to the restaurant's own ordering site. */
-  offerUrl: string;
 }
 
 /**
@@ -33,7 +19,7 @@ export interface BirthdaySmsData {
  */
 export function birthdaySms(data: BirthdaySmsData): SmsMessage {
   const lead = brandLead(data.restaurantName);
-  const tail = `${offerTail(data.offerUrl, data.promoCode)} ${STOP_NOTICE}`;
+  const tail = smsTail(data.offerUrl, data.promoCode);
 
   const named = `Happy birthday, ${clamp(gsm7(firstName(data.name)), 16)}!`;
   const greeting = septets(`${lead} ${named} ${tail}`) <= SMS_LIMIT ? named : 'Happy birthday!';
@@ -41,9 +27,5 @@ export function birthdaySms(data: BirthdaySmsData): SmsMessage {
   const room = SMS_LIMIT - septets(`${lead} ${greeting} ${tail}`) - 1;
   const description = room >= MIN_DESCRIPTION ? clamp(gsm7(data.offerDescription), room) : '';
 
-  const body = [lead, greeting, description, tail].filter(Boolean).join(' ');
-  if (segments(body) > 1) {
-    console.warn(`sms: birthday is ${segments(body)} segments (${septets(body)} septets)`);
-  }
-  return { body };
+  return textMessage('birthday', [lead, greeting, description, tail]);
 }

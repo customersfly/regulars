@@ -25,8 +25,8 @@ export type ReviewChartState =
 /**
  * Net new reviews across the window, bucketed for the chart. Plotted as the gain
  * rather than the total, so the y-axis starts at zero without being truncated.
- * The opening level is the same one the tile's delta measures against, so the
- * chart's peak and the badge above it are always the same number.
+ * The opening level is the reading on the day before the window's first day
+ * (`windowOpenedOn`).
  */
 export function reviewChartState(input: {
   today: string;
@@ -43,9 +43,8 @@ export function reviewChartState(input: {
   // left edge of the chart.
   const opening = levelAt(points, windowOpenedOn(today, range), baseline);
 
-  // Not a shorter chart: the chart renders exactly when the tile has a delta,
-  // so falling back to the first reading inside the window would draw a climb
-  // under a badge showing nothing.
+  // Not a shorter chart: measured from the first reading inside the window,
+  // the climb would start somewhere other than where the axis says the window began.
   if (opening === null) return { kind: 'baseline-only' };
 
   const buckets = buildBuckets(today, range);

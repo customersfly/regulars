@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { RequestEvent } from '@sveltejs/kit';
 import { handleGuards } from './hooks.server';
+import { thrownBy } from './tests/support/thrown';
 
 // The hook is the only role guard for the endpoints and form actions under
 // `/admin`; nothing below it re-checks the role. These tests call it the way a
@@ -16,16 +17,6 @@ function run(pathname: string, user: unknown) {
     resolve,
     result: handleGuards({ event, resolve } as Parameters<typeof handleGuards>[0])
   };
-}
-
-/** SvelteKit's `error`/`redirect` throw; this reads what they threw. */
-async function thrownBy(fn: () => unknown) {
-  try {
-    await fn();
-    return null;
-  } catch (e) {
-    return e as { status?: number; location?: string };
-  }
 }
 
 const owner = { id: 'u1', role: 'owner' };

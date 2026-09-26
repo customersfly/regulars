@@ -2,21 +2,18 @@
   import Seo from '$lib/components/seo.svelte';
   import Pass from '$lib/components/demo/pass.svelte';
   import StepCard from '$lib/components/demo/step-card.svelte';
-  import { DEMO_STEPS } from '$lib/components/demo/steps';
+  import { DEMO_STEPS, STEPS_DONE } from '$lib/components/demo/steps';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import ChartColumnIcon from '@lucide/svelte/icons/chart-column';
   import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
   import QrCodeIcon from '@lucide/svelte/icons/qr-code';
   import SmartphoneIcon from '@lucide/svelte/icons/smartphone';
-  import { offerPath } from '$lib/guest-links';
+  import { offerPath, signupPath } from '$lib/guest-links';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
 
-  // Only the offer's existence and its use are recorded, so four beats
-  // collapse onto three positions; `used` settles the first three and the
-  // fourth never settles, since nothing marks the dashboard as read.
-  let done = $derived(data.progress === 'used' ? 3 : data.progress === 'offer' ? 1 : 0);
+  let done = $derived(STEPS_DONE[data.progress]);
 
   let states = $derived.by((): ('done' | 'current' | 'ready' | 'locked')[] => {
     if (data.progress === 'used') return ['done', 'done', 'done', 'current'];
@@ -26,7 +23,7 @@
   });
 
   let hrefs = $derived([
-    `/${data.demoSlug}/vip`,
+    signupPath(data.demoSlug),
     data.offerToken ? '/demo/messages' : null,
     data.offerToken ? offerPath(data.offerToken) : null,
     data.progress === 'used' ? '/demo/dashboard' : null
@@ -43,7 +40,7 @@
 
   // The pass repeats whichever card is `current`; below `lg` it hides it.
   let primary = $derived({
-    href: hrefs[done] ?? `/${data.demoSlug}/vip`,
+    href: hrefs[done] ?? signupPath(data.demoSlug),
     label: ctas[done]
   });
 

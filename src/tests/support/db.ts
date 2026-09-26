@@ -1,5 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
+import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { drizzle, type PgliteDatabase } from 'drizzle-orm/pglite';
 import * as schema from '$lib/server/db/schema';
 
@@ -8,7 +9,7 @@ import * as schema from '$lib/server/db/schema';
  * from the same `drizzle/` folder production uses. See docs/decisions.md,
  * "Tests run on PGlite".
  */
-export type TestDb = PgliteDatabase<typeof schema>;
+type TestDb = PgliteDatabase<typeof schema>;
 
 // A global symbol, not module scope: `vi.resetModules()` in the adapter specs
 // would tear a module-scoped cache out from under the shared workers.
@@ -38,6 +39,26 @@ export function createTestDb(): Promise<TestDb> {
 export async function testDb(): Promise<TestDb> {
   const { db } = await import('$lib/server/db');
   return db as unknown as TestDb;
+}
+
+/** One row by its `id`, as the code under test left it. */
+export async function findRow<T extends PgTable & { id: PgColumn }>(
+  table: T,
+  id: string
+): Promise<T['$inferSelect']> {
+  const db = await testDb();
+  // Widened for drizzle, which cannot check a generic table's selection.
+  const [row] = await db
+    .select()
+    .from(table as PgTable)
+    .where(eq(table.id, id));
+  return row as T['$inferSelect'];
+}
+
+/** What the doors write on an offer: the click, the redemption and the gift picked. */
+export async function stampsOf(offerId: string) {
+  const { clickedAt, redeemedAt, chosenItemId } = await findRow(schema.offer, offerId);
+  return { clickedAt, redeemedAt, chosenItemId };
 }
 
 /**

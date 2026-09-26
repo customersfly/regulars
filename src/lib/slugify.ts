@@ -1,3 +1,6 @@
+/** The longest slug `slugProblem` accepts, and so the longest this suggests. */
+export const SLUG_MAX_LENGTH = 40;
+
 /**
  * A name turned into a URL segment: "Main Street Barber" → "main-street-barber".
  * A suggestion only; the server validates what is submitted (`slugProblem`).
@@ -10,6 +13,6 @@ export function slugify(name: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 40)
+    .slice(0, SLUG_MAX_LENGTH)
     .replace(/-+$/, '');
 }

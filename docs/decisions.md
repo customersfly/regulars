@@ -162,7 +162,7 @@ writes the chosen item and engagement together. A spent offer never frees a seco
 
 **The chart palette is a measured ramp per mode.** Light leads with charcoal and continues in amber
 at ink weight; dark leads with the lamp. A shared ramp did not meet contrast on both cards, and the
-lamp itself is 1.3:1 on a light card, so it never draws a series there. Recompute contrast before
+lamp itself is 1.5:1 on a light card, so it never draws a series there. Recompute contrast before
 changing `--chart-*`; one hue cannot identify unrelated categorical series. Review charts need an
 opening baseline, which is why every history provider owes `HISTORY_DAYS + 1` days.
 
@@ -175,8 +175,8 @@ captions never sit on it. On guest pages the restaurant's ink is the lamp and ou
 on charcoal, the foreground on light grounds, the caption grey on guest pages and in email footers.
 The old amber-on-cream mark competed with every lit control near it.
 
-**Printed objects keep their palette across themes.** Table cards, signup previews, sign-in art
-and the pitch deck represent paper, not surrounding app chrome. Guest-page inks are a measured
+**Printed objects keep their palette across themes.** Signup previews, sign-in art and the
+pitch deck represent paper, not surrounding app chrome. Guest-page inks are a measured
 set for legibility on cream; free colour input would bypass those checks.
 
 **Page sections never pin a palette.** That is for printed objects only. The landing page's results

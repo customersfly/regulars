@@ -16,13 +16,11 @@
     query,
     keep = {},
     clearHref,
-    label = 'Search guests',
     on = 'card'
   }: {
     query: string;
     keep?: Record<string, string>;
     clearHref: string;
-    label?: string;
     /**
      * Which surface it sits on. A field is a block in the other surface's
      * colour, so on a card it is the ground and on the ground it is a card:
@@ -49,7 +47,7 @@
       type="search"
       value={query}
       placeholder="Name, email or phone"
-      aria-label={label}
+      aria-label="Search guests"
       class="min-w-0 flex-1 bg-transparent text-[15px] outline-none"
     />
     {#if query}

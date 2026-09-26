@@ -17,7 +17,7 @@ export interface DeckSlide {
 // The deck alternates two grounds so a run of light slides does not read as one
 // long slide: the warm grey the page already sits on, and the near-white card
 // colour. There is no amber tint: amber is the lamp, never a surface.
-const WARM = 'bg-card';
+const CARD = 'bg-card';
 
 // The opener and the closer, and nothing else: charcoal with a single flat
 // amber disc. Not `dark` — the deck is pinned light and `deck.spec.ts` says so.
@@ -26,23 +26,21 @@ const CHARCOAL = 'bg-foreground text-card';
 export const DECK = [
   { id: 'hello', label: 'CustomersFly', class: CHARCOAL },
   { id: 'problem', label: 'The problem' },
-  { id: 'sources', label: 'Where guests come from', class: WARM },
+  { id: 'sources', label: 'Where guests come from', class: CARD },
   // Only a prospect with competitor figures gets the comparison.
   { id: 'block', label: 'Your block', when: (p) => Boolean(p?.block?.length) },
   { id: 'loop', label: 'How it works' },
-  { id: 'guest', label: 'What your guests see', class: WARM },
+  { id: 'guest', label: 'What your guests see', class: CARD },
   { id: 'owner', label: 'What you see' },
-  { id: 'placements', label: 'Where the codes go', class: WARM },
+  { id: 'placements', label: 'Where the codes go', class: CARD },
   { id: 'roi', label: 'What it earns' },
-  { id: 'done-for-you', label: 'Done for you', class: WARM },
+  { id: 'done-for-you', label: 'Done for you', class: CARD },
   { id: 'demo', label: 'Try it live' },
   { id: 'pieces', label: 'The pieces' },
   { id: 'ask', label: 'Next step', class: CHARCOAL }
 ] as const satisfies readonly DeckSlide[];
 
 export type SlideId = (typeof DECK)[number]['id'];
-
-export const SLIDE_IDS: readonly SlideId[] = DECK.map((s) => s.id);
 
 /** The slides a given deck shows, in order. */
 export function deckFor(prospect: Prospect | null): DeckSlide[] {

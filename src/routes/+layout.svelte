@@ -4,7 +4,7 @@
   import { navigating, page } from '$app/state';
   import { ModeWatcher } from 'mode-watcher';
   import { Toaster } from '$lib/components/ui/sonner';
-  import Header from '$lib/components/header.svelte';
+  import Header from '$lib/components/header/header.svelte';
   import Footer from '$lib/components/footer.svelte';
 
   let { children } = $props();

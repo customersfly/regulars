@@ -52,12 +52,13 @@ describe('landingPath', () => {
 });
 
 describe('loginUrlFor', () => {
-  it('encodes a string path into the redirect parameter', () => {
-    expect(loginUrlFor('/redeem')).toBe('/login?redirect=%2Fredeem');
+  it('encodes the path into the redirect parameter', () => {
+    expect(loginUrlFor(new URL('https://customersfly.com/redeem'))).toBe(
+      '/login?redirect=%2Fredeem'
+    );
   });
 
   it('sends the root to plain /login', () => {
-    expect(loginUrlFor('/')).toBe('/login');
     expect(loginUrlFor(new URL('https://customersfly.com/'))).toBe('/login');
   });
 

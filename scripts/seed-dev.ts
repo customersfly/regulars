@@ -76,7 +76,7 @@ const {
 
 /* ------------------------------------------------------------------ values */
 
-/** FNV-1a over a day string and a salt. Same shape as demo.ts's `hashDay`. */
+/** FNV-1a over a day string and a salt: `hashDay` in demo-stats.ts, without its avalanche. */
 function hashDay(day: string, salt: string): number {
   let h = 2166136261;
   for (const ch of `${day}:${salt}`) {
@@ -195,64 +195,54 @@ async function assertScratchDatabase(): Promise<void> {
  * from offers and messages to campaigns.
  */
 async function wipe(): Promise<void> {
-  if (SLUG === 'trattoria-sole') throw new Error('that is the demo restaurant');
-
   const [existing] = await db
     .select({ id: restaurant.id, name: restaurant.name })
     .from(restaurant)
     .where(eq(restaurant.slug, SLUG));
 
-  let seededOwnerId: string | null = null;
+  if (!existing) return;
 
-  if (existing) {
-    // The whole safety argument: without this the target is identified by slug alone.
-    const [marker] = await db
-      .select({ id: campaign.id, ownerId: campaign.body })
-      .from(campaign)
-      .where(and(eq(campaign.restaurantId, existing.id), eq(campaign.type, MARKER_TYPE)))
-      .limit(1);
+  // The whole safety argument: without this the target is identified by slug alone.
+  const [marker] = await db
+    .select({ id: campaign.id, ownerId: campaign.body })
+    .from(campaign)
+    .where(and(eq(campaign.restaurantId, existing.id), eq(campaign.type, MARKER_TYPE)))
+    .limit(1);
 
-    seededOwnerId = marker?.ownerId ?? null;
-
-    if (!marker) {
-      throw new Error(
-        `a restaurant already owns the slug "${SLUG}" and it is not this script's fixture:\n` +
-          `    ${existing.name} (${existing.id})\n` +
-          `  It carries no seed marker, so as far as this script can tell its guests,\n` +
-          `  offers and campaigns are somebody's real data. Refusing to touch it.\n` +
-          `\n` +
-          `  Check DATABASE_URL first. There is deliberately no flag to override this:\n` +
-          `  a flag would make the guard advisory, which is the same as not having one.\n` +
-          `  If you are certain it is disposable, delete it by hand and run again.`
-      );
-    }
+  if (!marker) {
+    throw new Error(
+      `a restaurant already owns the slug "${SLUG}" and it is not this script's fixture:\n` +
+        `    ${existing.name} (${existing.id})\n` +
+        `  It carries no seed marker, so as far as this script can tell its guests,\n` +
+        `  offers and campaigns are somebody's real data. Refusing to touch it.\n` +
+        `\n` +
+        `  Check DATABASE_URL first. There is deliberately no flag to override this:\n` +
+        `  a flag would make the guard advisory, which is the same as not having one.\n` +
+        `  If you are certain it is disposable, delete it by hand and run again.`
+    );
   }
 
-  if (existing) {
-    const campaigns = await db
-      .select({ id: campaign.id })
-      .from(campaign)
-      .where(eq(campaign.restaurantId, existing.id));
-    const ids = campaigns.map((c) => c.id);
+  const campaigns = await db
+    .select({ id: campaign.id })
+    .from(campaign)
+    .where(eq(campaign.restaurantId, existing.id));
+  const ids = campaigns.map((c) => c.id);
 
-    await db.delete(message).where(eq(message.restaurantId, existing.id));
-    // `offer_item` cascades with its offer.
-    await db.delete(offer).where(eq(offer.restaurantId, existing.id));
-    if (ids.length) await db.delete(campaignRun).where(inArray(campaignRun.campaignId, ids));
-    // An automation's offers cascade with their campaign; the sweep below takes the library ones.
-    await db.delete(campaign).where(eq(campaign.restaurantId, existing.id));
-    await db.delete(offerTemplate).where(eq(offerTemplate.restaurantId, existing.id));
-    // customer, review_count_entry and restaurant_member all cascade.
-    await db.delete(restaurant).where(eq(restaurant.id, existing.id));
-    console.log('  removed the previous seed');
-  }
+  await db.delete(message).where(eq(message.restaurantId, existing.id));
+  // `offer_item` cascades with its offer.
+  await db.delete(offer).where(eq(offer.restaurantId, existing.id));
+  if (ids.length) await db.delete(campaignRun).where(inArray(campaignRun.campaignId, ids));
+  // An automation's offers cascade with their campaign; the sweep below takes the library ones.
+  await db.delete(campaign).where(eq(campaign.restaurantId, existing.id));
+  await db.delete(offerTemplate).where(eq(offerTemplate.restaurantId, existing.id));
+  // customer, review_count_entry and restaurant_member all cascade.
+  await db.delete(restaurant).where(eq(restaurant.id, existing.id));
+  console.log('  removed the previous seed');
 
   // Only the account the last run created, by recorded id. "Every owner member
   // of the fixture" also describes a real owner given a look at it, and deleting
   // them cascades to their sessions and every other membership they hold.
-  if (seededOwnerId) {
-    await db.delete(user).where(eq(user.id, seededOwnerId));
-  }
+  if (marker.ownerId) await db.delete(user).where(eq(user.id, marker.ownerId));
 }
 
 /* -------------------------------------------------------------------- seed */
@@ -274,7 +264,7 @@ async function seed(): Promise<void> {
       orderingUrl: 'https://order.bellavista.test',
       // Both doors, so the in-store tiles and the offer page's chooser are exercised.
       redemption: 'both',
-      // Set so `hasPlaceId` is true and the review tile offers to refresh.
+      // Set so `hasPlaceId` is true, as for a restaurant whose reviews are tracked.
       googlePlaceId: 'ChIJseed0000000000000000000',
       googleReviewUrl:
         'https://search.google.com/local/writereview?placeid=ChIJseed0000000000000000000',
@@ -441,8 +431,10 @@ async function seed(): Promise<void> {
     ])
     .returning({ id: campaign.id });
 
+  // The welcome's set, the birthday's and the referral's one each, and the library.
+  const offerCount = welcomeOffers.length + 2 + libraryRows.length;
   console.log(
-    `  5 offers, ${automationRows.length + broadcastRows.length} campaigns (welcome sends ${welcomeOffers.length})`
+    `  ${offerCount} offers, ${automationRows.length + broadcastRows.length} campaigns (welcome sends ${welcomeOffers.length})`
   );
 
   /* --- guests, offers and the ledger ----------------------------------- */
@@ -491,6 +483,8 @@ async function seed(): Promise<void> {
             ? `${first} ${FIRST_NAMES[(seq + 5) % FIRST_NAMES.length]} ${last}`
             : `${first} ${last}`;
       const customerId = crypto.randomUUID();
+      const email = `${first.toLowerCase()}.${seq}@example.test`;
+      const phone = `+1212555${String(1000 + (seq % 9000)).padStart(4, '0')}`;
 
       // ~60% agree to texts, ~35% give a birthday. Both month and day or
       // neither — `customer_birthday_valid` rejects half a date.
@@ -515,8 +509,8 @@ async function seed(): Promise<void> {
         restaurantId: rest.id,
         partnerId,
         name,
-        email: `${first.toLowerCase()}.${seq}@example.test`,
-        phone: `+1212555${String(1000 + (seq % 9000)).padStart(4, '0')}`,
+        email,
+        phone,
         birthdayMonth: hasBirthday ? month : null,
         birthdayDay: hasBirthday ? dayOfMonth : null,
         emailConsentAt: joined,
@@ -573,27 +567,17 @@ async function seed(): Promise<void> {
         if ((clickedAt || redeemedAt) && index === pickIndex) picks.push({ offerId, itemId });
       });
 
-      messages.push({
-        restaurantId: rest.id,
-        customerId,
-        offerId,
-        campaignId: welcome.id,
-        channel: 'email',
-        kind: 'initial',
-        recipient: `${first.toLowerCase()}.${seq}@example.test`,
-        status: 'sent',
-        sentAt: joined,
-        createdAt: joined
-      });
-      if (wantsSms) {
+      const sends: Array<[string, string]> = [['email', email]];
+      if (wantsSms) sends.push(['sms', phone]);
+      for (const [channel, recipient] of sends) {
         messages.push({
           restaurantId: rest.id,
           customerId,
           offerId,
           campaignId: welcome.id,
-          channel: 'sms',
+          channel,
           kind: 'initial',
-          recipient: `+1212555${String(1000 + (seq % 9000)).padStart(4, '0')}`,
+          recipient,
           status: 'sent',
           sentAt: joined,
           createdAt: joined
@@ -729,15 +713,14 @@ async function seed(): Promise<void> {
       `an account already uses ${OWNER_EMAIL}, and this script did not create it:\n` +
         `    ${clash.id} (role: ${clash.role})\n` +
         `  It is somebody's login, so it is not going to be deleted to make room.\n` +
-        `  Point SEED_OWNER at a different address by reordering LEAD_NOTIFY_EMAIL,\n` +
+        `  Seed a different owner address by reordering LEAD_NOTIFY_EMAIL,\n` +
         `  or remove that account by hand if you are certain it is disposable.`
     );
   }
 
-  const userId = ownerId;
   const now = new Date();
   await db.insert(user).values({
-    id: userId,
+    id: ownerId,
     name: 'Bella Vista Owner',
     email: OWNER_EMAIL,
     emailVerified: true,
@@ -745,7 +728,7 @@ async function seed(): Promise<void> {
     createdAt: now,
     updatedAt: now
   });
-  await db.insert(restaurantMember).values({ userId, restaurantId: rest.id });
+  await db.insert(restaurantMember).values({ userId: ownerId, restaurantId: rest.id });
 
   console.log('');
   console.log('done. sign in at /login as a restaurant owner with:');
@@ -759,24 +742,22 @@ async function seed(): Promise<void> {
   }
 }
 
-/** Inserts in batches: Postgres caps a statement at 65535 bound parameters. */
+// Rows per statement: Postgres caps a statement at 65535 bound parameters.
+const CHUNK = 400;
+
 async function insertChunked(
   table: Parameters<typeof db.insert>[0],
-  rows: Array<Record<string, unknown>>,
-  size = 400
+  rows: Array<Record<string, unknown>>
 ): Promise<void> {
-  for (let i = 0; i < rows.length; i += size) {
-    await db.insert(table).values(rows.slice(i, i + size) as never);
+  for (let i = 0; i < rows.length; i += CHUNK) {
+    await db.insert(table).values(rows.slice(i, i + CHUNK) as never);
   }
 }
 
 /** Records each engaged offer's pick. After the items, since an offer names one of its own. */
-async function applyPicks(
-  picks: Array<{ offerId: string; itemId: string }>,
-  size = 400
-): Promise<void> {
-  for (let i = 0; i < picks.length; i += size) {
-    const rows = picks.slice(i, i + size).map((p) => sql`(${p.offerId}, ${p.itemId})`);
+async function applyPicks(picks: Array<{ offerId: string; itemId: string }>): Promise<void> {
+  for (let i = 0; i < picks.length; i += CHUNK) {
+    const rows = picks.slice(i, i + CHUNK).map((p) => sql`(${p.offerId}, ${p.itemId})`);
     await db.execute(sql`
       update ${offer} set "chosen_item_id" = v.item_id
       from (values ${sql.join(rows, sql`, `)}) as v (offer_id, item_id)

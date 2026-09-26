@@ -2,25 +2,32 @@ import type { RequestEvent } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
+import { thrownBy } from '../../tests/support/thrown';
+import { formEvent } from '../../tests/support/requests';
 import {
   daysFromNow,
   makeAutomation,
   makeCustomer,
   makeOffer,
   makeRestaurant,
-  makeTemplate,
   makeWelcome
 } from '../../tests/support/seed';
 import { automationActions, automationPageData, automationTypeFrom } from './automation-routes';
-import { ownerStats } from './dashboard-stats';
+import { dashboardStats } from './dashboard-stats';
 import { campaign } from './db/schema';
-import { findAutomation, type AutomationType } from './automations';
+import { AUTOMATION_TYPES, findAutomation, type AutomationType } from './automations';
 
 // The route is wiring; every rule lives in the factory, driven here through
 // the `resolve` that names the restaurant.
 
 const REST = {
   id: '',
+  name: 'Testaurant',
+  slug: 'testaurant',
+  logoKey: null,
+  accent: null,
+  contactEmail: null,
+  address: null,
   timezone: 'America/New_York',
   pausedAt: null as Date | null,
   googleReviewUrl: null as string | null,
@@ -32,14 +39,8 @@ function actionsFor(resolve: () => Promise<typeof REST>, type: AutomationType = 
   return automationActions({ resolve, type: () => type });
 }
 
-function eventPosting(fields: Record<string, string>) {
-  const form = new FormData();
-  for (const [key, value] of Object.entries(fields)) form.set(key, value);
-  return {
-    request: { formData: async () => form },
-    url: new URL('https://customersfly.com/dashboard/testaurant/campaigns')
-  } as unknown as RequestEvent;
-}
+const eventPosting = (fields: Record<string, string>) =>
+  formEvent('https://customersfly.com/dashboard/testaurant/campaigns', fields) as RequestEvent;
 
 async function save(
   restaurantId: string,
@@ -92,14 +93,13 @@ async function channelsFor(restaurantId: string, type: AutomationType) {
 }
 
 describe('which automation the URL names', () => {
-  it('accepts the two that exist', () => {
-    expect(automationTypeFrom('welcome')).toBe('welcome');
-    expect(automationTypeFrom('birthday')).toBe('birthday');
+  it('accepts every automation there is', () => {
+    for (const type of AUTOMATION_TYPES) expect(automationTypeFrom(type)).toBe(type);
   });
 
-  it('404s on anything else rather than matching no row', () => {
-    expect(() => automationTypeFrom('broadcast')).toThrow();
-    expect(() => automationTypeFrom(undefined)).toThrow();
+  it('404s on anything else rather than matching no row', async () => {
+    expect((await thrownBy(() => automationTypeFrom('broadcast')))?.status).toBe(404);
+    expect((await thrownBy(() => automationTypeFrom(undefined)))?.status).toBe(404);
   });
 });
 
@@ -244,7 +244,7 @@ describe('an automation’s offer set', () => {
     );
 
     expect(await setOf(rest.id)).toEqual(['A free starter', 'A free dessert']);
-    // The first offer stays the one the admin form edits.
+    // Added at the end, so the set's first offer (the flattened `description`) is unchanged.
     expect((await findAutomation(rest.id, 'welcome'))?.description).toBe('A free starter');
   });
 
@@ -478,13 +478,6 @@ describe('what an automation page is given', () => {
 
   const ORIGIN = 'https://customersfly.com';
 
-  /** A second, unpaused restaurant with a welcome offer, for the pause test. */
-  async function open() {
-    const rest = await makeRestaurant();
-    await makeWelcome(rest.id);
-    return rest;
-  }
-
   it('404s for an automation the restaurant was never provisioned with', async () => {
     const rest = await makeRestaurant();
 
@@ -505,7 +498,7 @@ describe('what an automation page is given', () => {
     }
 
     const data = await automationPageData(rest, 'welcome', ORIGIN);
-    const dashboard = await ownerStats(rest);
+    const dashboard = await dashboardStats(rest);
 
     expect(data.stats.issued).toBe(3);
     expect(data.stats.clicked).toBe(2);
@@ -525,7 +518,7 @@ describe('what an automation page is given', () => {
 
     const data = await automationPageData(rest, 'welcome', ORIGIN);
 
-    expect(data.preview?.stages.map((s) => s.label)).toEqual([
+    expect(data.preview.stages.map((s) => s.label)).toEqual([
       'Welcome offer',
       'Reminder',
       'Review request'
@@ -560,7 +553,7 @@ describe('what an automation page is given', () => {
 
     const data = await automationPageData(rest, 'birthday', ORIGIN);
 
-    expect(data.preview?.stages.map((s) => s.label)).toEqual(['Birthday offer', 'Reminder']);
+    expect(data.preview.stages.map((s) => s.label)).toEqual(['Birthday offer', 'Reminder']);
     expect(data.copy.hasReminder).toBe(true);
     expect(data.copy.hasReview).toBe(false);
     expect(data.copy.canSwitchOff).toBe(true);
@@ -597,14 +590,6 @@ describe('what an automation page is given', () => {
     expect(data.preview!.stages.every((s) => s.blocked === null)).toBe(true);
   });
 
-  it('reports a paused restaurant as paused', async () => {
-    const rest = await makeRestaurant({ pausedAt: new Date() });
-    await makeWelcome(rest.id);
-
-    expect((await automationPageData(rest, 'welcome', ORIGIN)).paused).toBe(true);
-    expect((await automationPageData(await open(), 'welcome', ORIGIN)).paused).toBe(false);
-  });
-
   it('describes who a text switch reaches, without claiming the whole list', async () => {
     // The welcome text goes out at signup, so it reaches nobody already on the list.
     const rest = await makeRestaurant();
@@ -616,8 +601,9 @@ describe('what an automation page is given', () => {
     expect(welcome.smsAudience).toMatch(/joined in the last 30 days/i);
 
     await makeBirthday(rest.id);
+    await makeCustomer(rest.id, { smsConsentAt: new Date(), birthdayMonth: 5, birthdayDay: 1 });
     const birthday = await automationPageData(rest, 'birthday', ORIGIN);
-    expect(birthday.smsAudience).toMatch(/birthday on file/i);
+    expect(birthday.smsAudience).toMatch(/^1 guest has a birthday on file/i);
     expect(birthday.smsAudience).toMatch(/one text a year/i);
   });
 
@@ -774,20 +760,16 @@ describe('the referral programme’s page', () => {
     const rest = await programme();
     expect(automationTypeFrom('referral')).toBe('referral');
 
-    const data = await automationPageData(
-      { ...REST, id: rest.id },
-      'referral',
-      'https://customersfly.com'
-    );
+    const data = await automationPageData(rest, 'referral', 'https://customersfly.com');
 
     expect(data.copy).toMatchObject({ canSwitchOff: true, hasReview: false, hasReminder: true });
-    expect(data.plural).toBe(false);
+    expect(data.maxOffers).toBe(1);
     expect(data.referral).toEqual({
       cap: 5,
       capMax: 50,
       stats: { invited: 0, joined: 0, qualified: 0 }
     });
-    expect(data.preview?.stages.map((s) => s.label)).toEqual([
+    expect(data.preview.stages.map((s) => s.label)).toEqual([
       'Referral invite',
       'Referral reward',
       'Reminder'
@@ -796,11 +778,7 @@ describe('the referral programme’s page', () => {
 
   it('leaves the other automations’ pages without one', async () => {
     const rest = await programme();
-    const data = await automationPageData(
-      { ...REST, id: rest.id },
-      'welcome',
-      'https://customersfly.com'
-    );
+    const data = await automationPageData(rest, 'welcome', 'https://customersfly.com');
     expect(data.referral).toBeNull();
   });
 

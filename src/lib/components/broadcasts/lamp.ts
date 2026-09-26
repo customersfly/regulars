@@ -2,7 +2,6 @@
  * The Lamp vocabulary this section repeats. Written once here rather than
  * re-typed in nine components, so a card in the offer library and a card in
  * the campaign editor cannot drift apart.
- *
  */
 
 /** A surface on the ground. */
@@ -15,13 +14,6 @@ export const SECTION_TEXT = 'max-w-[62ch] text-[15px] leading-relaxed text-muted
 export const CARD_TITLE = 'text-xl font-bold tracking-tight';
 /** The caption under a card title, and under a field. */
 export const HINT = 'text-[13px] leading-snug text-muted-foreground';
-
-/** One chip shape for the section: status, counts, anything pill-shaped. */
-export const CHIP =
-  'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-bold';
-export const CHIP_QUIET = `${CHIP} bg-background text-foreground`;
-/** Charcoal carrying the amber disc: a thing that is running. */
-export const CHIP_LIVE = `${CHIP} bg-foreground text-background`;
 
 /** Charcoal button. Every action that is not the screen's one lit control. */
 export const CHARCOAL_BTN = 'bg-foreground font-bold text-background hover:bg-foreground/90';

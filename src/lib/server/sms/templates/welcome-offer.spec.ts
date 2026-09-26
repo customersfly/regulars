@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { segments, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
+import { LONG_NAME } from '../../../../tests/support/sms-fixtures';
 import { welcomeOfferSms } from './welcome-offer';
 
 const base = {
@@ -34,7 +35,7 @@ describe('welcomeOfferSms', () => {
   it('still fits when the restaurant name is long enough to crowd it out', () => {
     const { body } = welcomeOfferSms({
       ...base,
-      restaurantName: 'The Extraordinarily Long Restaurant Name Company Limited'
+      restaurantName: LONG_NAME
     });
     expect(septets(body)).toBeLessThanOrEqual(SMS_LIMIT);
     expect(body).toContain('BOGOPIZZA');
@@ -57,7 +58,7 @@ describe('welcomeOfferSms', () => {
 
     const long = welcomeOfferSms({
       ...base,
-      restaurantName: 'The Extraordinarily Long Restaurant Name Company Limited'
+      restaurantName: LONG_NAME
     });
     expect(septets(long.body)).toBeLessThanOrEqual(SMS_LIMIT);
   });

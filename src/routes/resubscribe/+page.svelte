@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { signupPath } from '$lib/guest-links';
   import { enhance } from '$app/forms';
   import Seo from '$lib/components/seo.svelte';
   import GuestPage from '$lib/components/guest/guest-page.svelte';
-  import BrandMark from '$lib/components/guest/brand-mark.svelte';
+  import GuestMasthead from '$lib/components/guest/guest-masthead.svelte';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
   import type { ActionData, PageData } from './$types';
@@ -28,16 +29,7 @@
 
 <GuestPage accent={data.status === 'not-found' ? null : data.accent}>
   {#if data.status !== 'not-found'}
-    <header class="flex flex-col items-center gap-5 text-center">
-      <BrandMark
-        name={data.restaurantName}
-        logoKey={data.logoKey}
-        size="xl"
-        tone="filled"
-        framed={false}
-      />
-      <p class="font-display text-[2.375rem] text-balance">{data.restaurantName}</p>
-    </header>
+    <GuestMasthead name={data.restaurantName} logoKey={data.logoKey} />
   {/if}
 
   <section
@@ -78,8 +70,8 @@
              offer is the VIP page's job, so point them back at it rather
              than issuing one from an email link. -->
         <a
-          href="/{data.restaurantSlug}/vip"
-          class="inline-flex min-h-13 items-center justify-center rounded-[0.875rem] border-2 border-primary px-6 text-center text-base font-bold text-primary-ink"
+          href={signupPath(data.restaurantSlug)}
+          class="inline-flex min-h-13 items-center justify-center rounded-xl border-2 border-primary px-6 text-center text-base font-bold text-primary-ink"
         >
           Go to the {data.restaurantName} VIP page
         </a>

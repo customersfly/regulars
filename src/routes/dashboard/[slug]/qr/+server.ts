@@ -1,5 +1,5 @@
 import { requireMembership } from '$lib/server/membership';
-import { qrPng } from '$lib/server/qr-png';
+import { signupQrFile } from '$lib/server/qr-files';
 import type { RequestHandler } from './$types';
 
 /**
@@ -7,14 +7,6 @@ import type { RequestHandler } from './$types';
  * `requireMembership` here is the entire authorization.
  */
 export const GET: RequestHandler = async (event) => {
-  const rest = await requireMembership(event, event.params.slug);
-
-  return new Response(await qrPng(`${event.url.origin}/${rest.slug}/vip`), {
-    headers: {
-      'content-type': 'image/png',
-      'content-disposition': `attachment; filename="${rest.slug}-signup-qr.png"`,
-      // Behind a membership check, so never a shared cache's to keep.
-      'cache-control': 'private, no-store'
-    }
-  });
+  const rest = await requireMembership(event);
+  return signupQrFile(event.url.origin, rest.slug, 'png');
 };

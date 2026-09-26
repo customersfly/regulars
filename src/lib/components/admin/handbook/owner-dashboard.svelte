@@ -1,22 +1,20 @@
 <script lang="ts">
   import Callout from './callout.svelte';
+  import Topic from './topic.svelte';
 </script>
 
 <div class="flex flex-col gap-8">
-  <div class="flex flex-col gap-3">
-    <h4 id="what-they-see" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
-      Results
-    </h4>
+  <Topic id="what-they-see" title="Results">
     <p>
       An owner with one restaurant lands on its results; accounts with several get a
-      <a class="font-medium underline underline-offset-4" href="/dashboard">chooser</a>. Admins open
-      the same dashboard through Owner view. A band above every screen carries the restaurant's
-      mark, its name, a status chip, Switch restaurant and the Results, Campaigns and Settings tabs.
+      <a href="/dashboard">chooser</a>. Admins open the same dashboard through Owner view. A band
+      above every screen carries the restaurant's mark, its name, a status chip, Switch restaurant
+      and the Results, Campaigns and Settings tabs.
     </p>
     <p>
       Tiles show lifetime VIP signups, welcome-offer clicks or in-store redemptions and the use
       rate. Redemption mode determines which actions appear, so a restaurant sees three or four
-      tiles. Each tile shows its change over the selected period. VIP signups is the highlighted
+      tiles. Each count shows its change over the selected period. VIP signups is the highlighted
       tile: it is the number the page is about. Google review figures sit on the New Google reviews
       chart below, which states the total, the starting count and the reading date.
     </p>
@@ -36,13 +34,10 @@
       Google review counts that moved. It is not scoped by the range control, and it is empty on the
       demo restaurant, whose figures are generated rather than counted.
     </p>
-  </div>
+  </Topic>
 
-  <div class="flex flex-col gap-3">
-    <h4 id="the-numbers" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
-      Rates and counts
-    </h4>
-    <ul class="ml-5 flex list-disc flex-col gap-1.5">
+  <Topic id="the-numbers" title="Rates and counts">
+    <ul>
       <li>
         <strong>Click-through rate:</strong> clicked welcome offers divided by issued welcome offers.
       </li>
@@ -65,12 +60,9 @@
       order or staff approval. Review changes are not attributed to campaigns. Revenue and
       review-link clicks are not reported.
     </p>
-  </div>
+  </Topic>
 
-  <div class="flex flex-col gap-3">
-    <h4 id="review-baseline" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
-      Review history
-    </h4>
+  <Topic id="review-baseline" title="Review history">
     <p>
       The scheduled job refreshes Google totals roughly daily for unpaused restaurants with a place
       ID and configured Places access. The first successful reading is the baseline; figures
@@ -81,13 +73,10 @@
       A day without a reading carries the previous level. A lower count is shown as a decrease. A
       range without an opening baseline shows an insufficient-history message; try a shorter range.
     </p>
-  </div>
+  </Topic>
 
-  <div class="flex flex-col gap-3">
-    <h4 id="owner-editable" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
-      Settings
-    </h4>
-    <ul class="ml-5 flex list-disc flex-col gap-1.5">
+  <Topic id="owner-editable" title="Settings">
+    <ul>
       <li>
         <strong>Ordering site:</strong> the fallback destination when a gift has no link of its own. Optional
         for in-store-only restaurants.
@@ -104,12 +93,9 @@
       CustomersFly edits the restaurant name, address, timezone, Google details and redemption mode
       through Manage. The slug cannot change. Gift wording, codes and links belong in Campaigns.
     </p>
-  </div>
+  </Topic>
 
-  <div class="flex flex-col gap-3">
-    <h4 id="owner-campaigns" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
-      Campaigns
-    </h4>
+  <Topic id="owner-campaigns" title="Campaigns">
     <p>
       Owners and admins share the Campaigns page, reached through Owner view. Automation pages show
       results, message previews, gifts and switches. A By offer table appears once multiple gifts
@@ -133,12 +119,15 @@
       the reward, so check the wording with them. The page also counts guests invited, friends
       joined and friends who used their gift.
     </p>
-    <ul class="ml-5 flex list-disc flex-col gap-1.5">
+    <ul>
       <li>
         <strong>Welcome, birthday, referral and welcome review-request texts:</strong> start on (the referral
         programme itself starts off). One switch covers the referral invite and its rewards.
       </li>
-      <li><strong>Reminder texts:</strong> start off, separately on welcome and birthday.</li>
+      <li>
+        <strong>Reminder texts:</strong> start off, separately on welcome, birthday and Refer a friend,
+        whose reminder follows an unused reward.
+      </li>
       <li><strong>One-time campaign texts:</strong> chosen per campaign, initially off.</li>
     </ul>
     <p>
@@ -146,12 +135,9 @@
       future new signups; reminder, review and referral switches can reach guests already within
       their windows on the next hourly pass. A paused restaurant's campaigns do not send.
     </p>
-  </div>
+  </Topic>
 
-  <div class="flex flex-col gap-3">
-    <h4 id="owner-qr" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
-      Downloads and partners
-    </h4>
+  <Topic id="owner-qr" title="Downloads and partners">
     <p>
       The dashboard provides the signup QR as PNG and the table-card PDF when an admin has uploaded
       one. Owners can reprint these files; changes to the card design go through CustomersFly.
@@ -160,5 +146,5 @@
       Active partner codes appear read-only on Campaigns with signups, gift-use counts, QR PNGs and
       uploaded cards. New partnerships and card changes go through CustomersFly.
     </p>
-  </div>
+  </Topic>
 </div>

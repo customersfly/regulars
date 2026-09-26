@@ -29,12 +29,13 @@
     ROW,
     TEXTAREA
   } from './lamp';
-  import type { ActionResult } from '@sveltejs/kit';
+  import { hostOf } from '$lib/utils';
+  import type { SubmitFunction } from '@sveltejs/kit';
   import type { AutomationTemplate } from '$lib/server/automations';
 
   /**
    * The offers one automation sends, in the order a guest is shown them. The
-   * birthday page renders the same list with `plural` false. Offers are
+   * birthday page renders the same list for a set of one. Offers are
    * retired, never deleted: issued gifts point at them and the figures are
    * their history.
    */
@@ -44,7 +45,6 @@
     retired,
     canAdd,
     maxOffers,
-    plural,
     showLink,
     showRedemptions,
     placeholder,
@@ -54,11 +54,9 @@
     offers: AutomationTemplate[];
     /** Retired ones, which the owner can put back if there is room. */
     retired: AutomationTemplate[];
-    /** Whether "Add an offer" is drawn — false at the cap, and for birthdays. */
+    /** Whether the "Another …" button is drawn: false at the cap, and for birthdays. */
     canAdd: boolean;
     maxOffers: number;
-    /** Whether this automation may send more than one offer at all. */
-    plural: boolean;
     /** The restaurant has an online door, so an offer may carry its own link. */
     showLink: boolean;
     /** …and a counter, so the code's caption says the till as well. */
@@ -69,14 +67,8 @@
     label: string;
   } = $props();
 
-  /** The host alone, for a glance at where a link goes. */
-  function host(url: string): string {
-    try {
-      return new URL(url).host;
-    } catch {
-      return url;
-    }
-  }
+  // Whether this automation may send more than one offer at all.
+  let plural = $derived(maxOffers > 1);
 
   // Which offer is open for editing, and which is being retired, by id.
   let editing = $state<string | null>(null);
@@ -93,15 +85,12 @@
    * no longer closes itself, and closing before the server answers would drop
    * a refusal into an alert scrolled off screen.
    */
-  function track(success: string, opts: { closes?: boolean; collapses?: boolean } = {}) {
+  function track(
+    success: string,
+    opts: { closes?: boolean; collapses?: boolean } = {}
+  ): SubmitFunction {
     return () =>
-      async ({
-        result,
-        update
-      }: {
-        result: { type: string };
-        update: (opts?: { reset?: boolean }) => Promise<void>;
-      }) => {
+      async ({ result, update }) => {
         // `reset: false`: resetting would blank the saved text the owner is looking at.
         await update({ reset: false });
         if (result.type !== 'success') return;
@@ -113,15 +102,9 @@
 
   // Closes only on success; the failure branch returns before `update()` so
   // what was typed stays.
-  function trackAdd() {
+  const trackAdd: SubmitFunction = () => {
     addError = null;
-    return async ({
-      result,
-      update
-    }: {
-      result: ActionResult;
-      update: (opts?: { reset?: boolean }) => Promise<void>;
-    }) => {
+    return async ({ result, update }) => {
       if (result.type === 'failure') {
         addError = (result.data?.message as string | undefined) ?? 'Something went wrong.';
         return;
@@ -132,17 +115,18 @@
         toast.success('Offer added. New guests get it from now on.');
       }
     };
-  }
+  };
 </script>
 
 {#snippet fields(offer: AutomationTemplate | null)}
+  {@const key = offer?.id ?? 'new'}
   <Field.FieldGroup>
     <Field.Field>
-      <Field.FieldLabel for="description-{offer?.id ?? 'new'}" class={LABEL}>
+      <Field.FieldLabel for="description-{key}" class={LABEL}>
         What the guest is given
       </Field.FieldLabel>
       <Textarea
-        id="description-{offer?.id ?? 'new'}"
+        id="description-{key}"
         name="description"
         rows={2}
         value={offer?.description ?? ''}
@@ -156,11 +140,9 @@
       </Field.FieldDescription>
     </Field.Field>
     <Field.Field>
-      <Field.FieldLabel for="promoCode-{offer?.id ?? 'new'}" class={LABEL}>
-        Promo code
-      </Field.FieldLabel>
+      <Field.FieldLabel for="promoCode-{key}" class={LABEL}>Promo code</Field.FieldLabel>
       <Input
-        id="promoCode-{offer?.id ?? 'new'}"
+        id="promoCode-{key}"
         name="promoCode"
         value={offer?.promoCode ?? ''}
         maxlength={16}
@@ -176,11 +158,9 @@
     </Field.Field>
     {#if showLink}
       <Field.Field>
-        <Field.FieldLabel for="orderingUrl-{offer?.id ?? 'new'}" class={LABEL}
-          >Link</Field.FieldLabel
-        >
+        <Field.FieldLabel for="orderingUrl-{key}" class={LABEL}>Link</Field.FieldLabel>
         <Input
-          id="orderingUrl-{offer?.id ?? 'new'}"
+          id="orderingUrl-{key}"
           name="orderingUrl"
           type="url"
           value={offer?.orderingUrl ?? ''}
@@ -195,6 +175,24 @@
       </Field.Field>
     {/if}
   </Field.FieldGroup>
+{/snippet}
+
+<!-- The direction is posted, not the position, so a stale page cannot misplace an offer. -->
+{#snippet move(offer: AutomationTemplate, direction: 'up' | 'down', disabled: boolean)}
+  <form method="post" action="?/moveOffer" use:enhance={track('Order saved.')}>
+    <input type="hidden" name="templateId" value={offer.id} />
+    <input type="hidden" name="direction" value={direction} />
+    <Button
+      type="submit"
+      variant="ghost"
+      size="icon"
+      class="text-muted-foreground"
+      {disabled}
+      aria-label="Move {direction}"
+    >
+      {#if direction === 'up'}<ChevronUpIcon />{:else}<ChevronDownIcon />{/if}
+    </Button>
+  </form>
 {/snippet}
 
 <section class="flex flex-col gap-4 {CARD}">
@@ -228,7 +226,7 @@
               <span>No checkout code, link only</span>
             {/if}
             {#if showLink && offer.orderingUrl}
-              <span>Opens {host(offer.orderingUrl)}</span>
+              <span>Opens {hostOf(offer.orderingUrl)}</span>
             {:else if showRedemptions && !showLink}
               <span>Opens the in-store ticket</span>
             {/if}
@@ -237,35 +235,8 @@
 
         <div class="flex shrink-0 items-center gap-1.5">
           {#if plural && offers.length > 1}
-            <!-- The direction is posted, not the position, so a stale page cannot misplace an offer. -->
-            <form method="post" action="?/moveOffer" use:enhance={track('Order saved.')}>
-              <input type="hidden" name="templateId" value={offer.id} />
-              <input type="hidden" name="direction" value="up" />
-              <Button
-                type="submit"
-                variant="ghost"
-                size="icon"
-                class="text-muted-foreground"
-                disabled={index === 0}
-                aria-label="Move up"
-              >
-                <ChevronUpIcon />
-              </Button>
-            </form>
-            <form method="post" action="?/moveOffer" use:enhance={track('Order saved.')}>
-              <input type="hidden" name="templateId" value={offer.id} />
-              <input type="hidden" name="direction" value="down" />
-              <Button
-                type="submit"
-                variant="ghost"
-                size="icon"
-                class="text-muted-foreground"
-                disabled={index === offers.length - 1}
-                aria-label="Move down"
-              >
-                <ChevronDownIcon />
-              </Button>
-            </form>
+            {@render move(offer, 'up', index === 0)}
+            {@render move(offer, 'down', index === offers.length - 1)}
           {/if}
 
           <Button

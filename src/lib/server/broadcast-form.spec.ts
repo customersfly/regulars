@@ -1,66 +1,51 @@
 import { describe, expect, it } from 'vitest';
-import { parseBroadcastForm } from './broadcast-form';
+import { formOf } from '../../tests/support/requests';
+import { PREVIEW_ORIGIN } from '../../tests/support/sms-fixtures';
+import { parseBroadcastForm, parseScheduledFor } from './broadcast-form';
 
 const NY = 'America/New_York';
-
-// Noon in New York on 2026-07-30 (EDT, so 16:00Z).
-const NOON = new Date('2026-07-30T16:00:00Z');
 
 /** The name, promo code and origin are all spent out of an SMS body's budget. */
 function ctx(over: Record<string, unknown> = {}) {
   return {
-    timeZone: NY,
     restaurantName: 'Testaurant',
     templates: [{ id: 't1', promoCode: 'WINGS50' }],
     origin: 'https://customersfly.com',
-    now: NOON,
     ...over
   };
 }
 
-function form(over: Record<string, string> = {}) {
-  const data = new FormData();
-  const values = {
+const form = (over: Record<string, string> = {}) =>
+  formOf({
     name: 'Summer special',
     subject: 'A treat for you',
     body: 'Come by this week.',
     channels: 'email',
     smsBody: '',
     templateId: '',
-    scheduledFor: '',
     ...over
-  };
-  for (const [key, value] of Object.entries(values)) data.set(key, value);
-  return data;
-}
+  });
 
-describe('parseBroadcastForm', () => {
+describe('parseScheduledFor', () => {
   it('reads the send time on the restaurant clock, not the server clock', () => {
-    const { message, parsed } = parseBroadcastForm(
-      form({ scheduledFor: '2026-08-15T18:00' }),
-      ctx()
-    );
+    const { message, scheduledFor } = parseScheduledFor('2026-08-15T18:00', NY);
     expect(message).toBeNull();
-    expect(parsed.scheduledFor?.toISOString()).toBe('2026-08-15T22:00:00.000Z');
+    expect(scheduledFor?.toISOString()).toBe('2026-08-15T22:00:00.000Z');
   });
 
-  it('accepts an afternoon time that would already be past if misread as UTC', () => {
-    // 13:30 in New York is 17:30Z; misread as UTC it would be in the past.
-    const { message, parsed } = parseBroadcastForm(
-      form({ scheduledFor: '2026-07-30T13:30' }),
-      ctx()
-    );
+  it('reads an afternoon time in the restaurant zone, not as UTC', () => {
+    // 13:30 in New York is 17:30Z.
+    const { message, scheduledFor } = parseScheduledFor('2026-07-30T13:30', NY);
     expect(message).toBeNull();
-    expect(parsed.scheduledFor?.toISOString()).toBe('2026-07-30T17:30:00.000Z');
+    expect(scheduledFor?.toISOString()).toBe('2026-07-30T17:30:00.000Z');
   });
 
-  it('rejects a send time that has passed on the restaurant clock', () => {
-    const { message } = parseBroadcastForm(form({ scheduledFor: '2026-07-30T09:00' }), ctx());
-    expect(message).toBe('Please choose a send time in the future.');
+  it('reads a blank field as "send now"', () => {
+    expect(parseScheduledFor('', NY)).toEqual({ scheduledFor: null, message: null });
   });
 
-  it('calls an unparseable send time invalid, not past', () => {
-    const { message } = parseBroadcastForm(form({ scheduledFor: 'tomorrow-ish' }), ctx());
+  it('calls an unparseable send time invalid', () => {
+    const { message } = parseScheduledFor('tomorrow-ish', NY);
     expect(message).toBe('Please enter a valid send time.');
   });
 });
@@ -129,10 +114,9 @@ describe('the channels a broadcast sends on', () => {
     const smsBody = 'x'.repeat(40);
     const fields = { channels: 'both', templateId: 't1', smsBody };
     expect(parseBroadcastForm(form(fields), ctx()).message).toBeNull();
-    expect(
-      parseBroadcastForm(form(fields), ctx({ origin: 'https://pr-142-customersfly-com.pages.dev' }))
-        .message
-    ).toMatch(/characters too long/);
+    expect(parseBroadcastForm(form(fields), ctx({ origin: PREVIEW_ORIGIN })).message).toMatch(
+      /characters too long/
+    );
   });
 
   it('leaves more room when there is no offer to carry', () => {

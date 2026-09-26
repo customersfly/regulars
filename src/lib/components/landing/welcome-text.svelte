@@ -1,13 +1,23 @@
+<script lang="ts" module>
+  import { STOP_NOTICE } from '$lib/sms';
+
+  /**
+   * A sample welcome text, in the order `welcomeOfferSms` assembles one and at
+   * real length (a real-length link), since the template itself is server-only.
+   * The landing page and the pitch deck both quote it.
+   */
+  export const sampleWelcomeSms = (restaurant: string) =>
+    `${restaurant} VIP: Free tiramisu on your next order. Code: TIRAMISU customersfly.com/go/K3xQ8vLm ${STOP_NOTICE}`;
+</script>
+
 <script lang="ts">
   // The welcome text as a guest receives it: a received bubble with who sent it
-  // above and what it proves below. Assembled the way `welcomeOfferSms`
-  // assembles it, at real length: the caption says it fits one text, which is
+  // above and what it proves below. The caption says it fits one text, which is
   // only true at this length. The captions take the parent's ink, so the same
   // group reads on the hero's disc and on a step block.
   let { class: className = '' }: { class?: string } = $props();
 
-  const welcomeSms =
-    'Trattoria Sole VIP: Free tiramisu on your next order. Code: TIRAMISU customersfly.com/go/K3xQ8vLm Reply STOP to opt out';
+  const welcomeSms = sampleWelcomeSms('Trattoria Sole');
 </script>
 
 <div class={['flex w-full max-w-80 flex-col gap-1.5', className]}>

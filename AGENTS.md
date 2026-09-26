@@ -16,8 +16,8 @@ and `.env.example` when affected.
 - No revenue claims. Orders happen on the restaurant's site; we do not see them. Reconcile
   marketing and pitch copy with the handbook.
 - No ambient decoration: blurred colour pools, dot grids, grain, pinging dots, marquees, hover lifts
-  or scroll reveals. Only the pitch deck uses `reveal`. Printed objects (`table-card`,
-  `signup-preview`, `sign-in-art`, deck) keep literal `oklch()` palettes across themes.
+  or scroll reveals. Only the pitch deck uses `reveal`. Printed objects (`signup-preview`,
+  `sign-in-art`, the pitch deck) keep literal `oklch()` palettes across themes.
 - The lamp rule: `--primary` (amber) fills one control or tile per screen and is never a surface
   that text or other controls sit on. Amber as text is `--primary-ink` only, which is measured
   against the ground and the card. A charcoal block may carry one flat amber disc as decoration,
@@ -30,23 +30,25 @@ and `.env.example` when affected.
   are `rounded-xl` (14px), tiles `rounded-3xl` (22px), big blocks `rounded-4xl`. Charcoal blocks use
   `cta-charcoal` for their plain button; `cta-inverse` lights its text and counts as the lamp.
 - CTAs use `Button` variants `cta` (the lamp) / `cta-inverse` (charcoal, lit text), sizes
-  `cta` / `cta-sm`; guest doors use `guest` in the restaurant's ink.
-- Scrolling tab rails use the `rail` action and `rail-fade`. `CONTACT_EMAIL` in `$lib/constants.ts`
-  is the sole address literal.
+  `cta` / `cta-sm`; guest doors use size `guest` in the restaurant's ink, and a second door
+  uses variant `guest-outline`.
+- Scrolling tab rails use the `rail` action and `rail-fade`; the console's are `admin/tab-rail.svelte`.
+  `CONTACT_EMAIL` in `$lib/constants.ts` is the sole address literal.
 
 ## Deployments
 
 Production CI deploys the app (`wrangler.jsonc`) and `customersfly-cron` (`workers/cron/`); each
 pull request gets a Worker Preview `pr-<number>` whose bindings live in the `previews` block. Keep
 `triggers` only in the cron config: the app's entry cannot serve them, and Previews never run
-schedules. The cron README owns schedule and invocation details. A new job must join the heartbeat watch ring (`WATCHES` in `job-health.ts`).
+schedules. The cron README owns schedule and invocation details. A new job must join the heartbeat watch ring (`WATCHES` in `job-health.ts`) and answer through `runCronJob` (`cron.ts`).
 
 ## Architecture
 
 - **Shared modules:** `dashboard/`, `wall-clock.ts`, `sms.ts`, `monogram.ts`, `guest-name.ts`,
-  `redemption.ts`, `redeem-window.ts`, `offer-text.ts` and `guest-links.ts` must not import
-  `$lib/server`.
-  Use their existing helpers for timezone handling, septet counts, greetings and SMS offer text.
+  `redemption.ts`, `redeem-window.ts`, `offer-text.ts`, `guest-links.ts`, `guest-accent.ts`,
+  `slugify.ts` and `format.ts` must not import `$lib/server`.
+  Use their existing helpers for timezone handling, septet counts, greetings, SMS offer text and
+  number formatting.
 - **Sending:** campaign fan-out goes through `fan-out.ts`; callers select runs and audiences.
   Each follow-up stage is one record in `STAGES` (`stages.ts`): the campaigns it follows, its
   window, what it needs, its switch and its message. The job's selection, the age-out count and
@@ -60,15 +62,18 @@ schedules. The cron README owns schedule and invocation details. A new job must 
   action in `retries.ts`.
 - **Messages:** every guest message (the send, the retry, the owner's preview, the demo) is
   composed through `compose` in `messages.ts`, which owns each type's links and both channels;
-  nothing else imports a guest template. Guest links (`offerUrl`, `reviewUrl`, `referralUrl`,
-  `unsubscribeUrl`) are spelled only in `$lib/guest-links`.
-- **Email:** use `email/templates/layout.ts` helpers, no template-local `style=` strings.
+  nothing else imports a guest template. Guest links (`signupUrl`, `offerUrl`, `reviewUrl`,
+  `referralUrl`, `unsubscribeUrl`) are spelled only in `$lib/guest-links`.
+- **Email:** use `email/templates/layout.ts` helpers, no template-local `style=` strings; a guest
+  template builds through `guestEmail`.
   `paragraph` and `detailRows` accept already-escaped markup. Use `logoUrl(origin, restaurant)`
   with the request origin, never `SITE_URL`.
 - **Uploads:** all reads go through `getUpload` in `uploads.ts`. Never read `UPLOADS` directly;
-  `UPLOADS_FALLBACK` must not be named elsewhere in app code.
+  `UPLOADS_FALLBACK` must not be named elsewhere in app code. Swap or clear a stored file with
+  `replaceUpload` / `removeUpload`, which own the store, point, delete order.
 - **QR:** `qrSvg` is for screens, `qrPng` for downloads. Do not share their options or add a
-  raster library. `partnerSignupUrl` is the single partner URL builder.
+  raster library. `signupUrl` and `partnerSignupUrl` are the signup URL builders;
+  `qr-files.ts` builds every QR and card download.
 - **Campaigns:** owners and admins share `/dashboard/[slug]/campaigns`. Route factories in
   `broadcast-routes.ts` and `automation-routes.ts` authorize every action through `resolve`;
   specs exercise that boundary. Offers belong to campaigns through `offer_template.campaign_id`;
@@ -121,6 +126,9 @@ schedules. The cron README owns schedule and invocation details. A new job must 
   Specs using `vi.resetModules()` belong in `src/tests/isolated.ts`.
 - Opt into DB tests with `beforeEach(resetDb)`. Use `resetProviders()`, not `vi.clearAllMocks()`,
   and `setEnv`, not `vi.stubEnv`. PGlite races must be written as explicit interleavings.
+- Build rows, requests, rate-limit states and pacing with the helpers in `src/tests/support/`
+  before writing a per-spec one. A spec that reaches an outside API (Places, the provider
+  adapters) intercepts it with `msw.ts`.
 - `meta.spec.ts` guards architecture; `handbook/sections.spec.ts` checks handbook anchors and links.
 - IMPORTANT: Use the **svelte-code-writer** and **svelte-core-bestpractices** skills for writing Svelte / SvelteKit code and the **shadcn-svelte** skill for UI
   components and design. Do not guess fast-moving APIs.

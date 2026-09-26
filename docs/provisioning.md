@@ -30,8 +30,9 @@ configure a spend alert; the app receives no SMS delivery events.
 The in-app `/admin/handbook` is the detailed operator guide.
 
 1. **Create:** `/admin` → **New restaurant**. Search Google first, then verify the slug, timezone,
-   postal address, review link, reply-to, redemption mode and ordering URL. Use a general ordering
-   page as the fallback; individual gifts can have their own links. The slug is permanent.
+   postal address, review link, reply-to, redemption mode and ordering URL. Both links must be full
+   http(s) addresses. Use a general ordering page as the fallback; individual gifts can have their
+   own links. The slug is permanent.
 2. **Check offers:** enter the first welcome gift and optional POS code. Creation also enables
    birthdays with the welcome wording but no copied code. Confirm both offers with the restaurant;
    subsequent edits are through **Owner view → Campaigns**.

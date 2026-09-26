@@ -1,11 +1,13 @@
 <script lang="ts">
+  import { countOf, formatCount } from '$lib/format';
+  import { signupPath } from '$lib/guest-links';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
+  import Segmented from '$lib/components/dashboard/segmented.svelte';
   import Sparkline from '$lib/components/dashboard/sparkline.svelte';
   import Seo from '$lib/components/seo.svelte';
   import * as Card from '$lib/components/ui/card';
   import * as Empty from '$lib/components/ui/empty';
   import * as InputGroup from '$lib/components/ui/input-group';
-  import * as ToggleGroup from '$lib/components/ui/toggle-group';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CirclePauseIcon from '@lucide/svelte/icons/circle-pause';
   import SearchIcon from '@lucide/svelte/icons/search';
@@ -19,8 +21,6 @@
    * checklist and no second destination per card; those are the console's.
    */
   let { data }: { data: PageData } = $props();
-
-  const num = new Intl.NumberFormat('en-US');
 
   /** The week's signups for one restaurant, summed from the series drawn. */
   const week = (r: { signupDays: readonly number[] }) =>
@@ -41,9 +41,14 @@
   );
   let weekTotal = $derived(weekSeries.reduce((sum, n) => sum + n, 0));
 
+  const SORTS = [
+    { key: 'name', label: 'A–Z' },
+    { key: 'busiest', label: 'Busiest week' }
+  ] as const;
+
   // Filtering and sorting appear together, past the same threshold as the console's filter.
   let query = $state('');
-  let sort = $state<'name' | 'busiest'>('name');
+  let sort = $state<(typeof SORTS)[number]['key']>('name');
   let controls = $derived(data.restaurants.length > 6);
   let needle = $derived(query.trim().toLowerCase());
 
@@ -105,21 +110,7 @@
         />
       </InputGroup.Root>
 
-      <ToggleGroup.Root
-        type="single"
-        variant="outline"
-        value={sort}
-        onValueChange={(value) => {
-          // bits-ui clears a single-select group when the active item is
-          // clicked again; there is no unsorted state to show.
-          if (value) sort = value as 'name' | 'busiest';
-        }}
-        class="gap-1 rounded-xl bg-card p-1 shadow-hard *:h-10 *:rounded-[0.75rem] *:border-0 *:bg-transparent *:px-4 *:font-bold *:data-[state=on]:bg-foreground *:data-[state=on]:text-background"
-        aria-label="Sort restaurants"
-      >
-        <ToggleGroup.Item value="name">A–Z</ToggleGroup.Item>
-        <ToggleGroup.Item value="busiest">Busiest week</ToggleGroup.Item>
-      </ToggleGroup.Root>
+      <Segmented options={SORTS} bind:value={sort} label="Sort restaurants" />
 
       <p class="sr-only" role="status">
         {shown.length} of {data.restaurants.length} restaurants shown
@@ -140,25 +131,25 @@
           {data.restaurants.length} restaurants
           {#if total.paused}
             <span class="font-medium text-destructive">
-              &middot; {num.format(total.paused)} paused
+              &middot; {formatCount(total.paused)} paused
             </span>
           {/if}
         </h2>
       </div>
 
       <div class="border-t border-muted px-6 py-5 sm:border-t-0 sm:border-l">
-        <p class="font-display text-4xl">{num.format(total.vips)}</p>
+        <p class="font-display text-4xl">{formatCount(total.vips)}</p>
         <p class="mt-1.5 text-[0.8125rem] text-muted-foreground">VIPs, all time</p>
       </div>
 
       <div class="border-t border-muted px-6 py-5 sm:border-t-0 sm:border-l">
-        <p class="font-display text-4xl">{num.format(total.clicks)}</p>
+        <p class="font-display text-4xl">{formatCount(total.clicks)}</p>
         <!-- Every offer, not only the welcome, so this reads higher than the Results tile. -->
         <p class="mt-1.5 text-[0.8125rem] text-muted-foreground">link clicks, all offers</p>
       </div>
 
       <div class="flex flex-col gap-1.5 bg-primary px-6 py-5 text-primary-foreground">
-        <p class="font-display text-4xl">{num.format(weekTotal)}</p>
+        <p class="font-display text-4xl">{formatCount(weekTotal)}</p>
         <div class="flex items-end justify-between gap-3">
           <!-- The sparkline is `aria-hidden`, so this line is where the week is stated. -->
           <p class="text-[0.8125rem]">signups in the last 7 days</p>
@@ -220,27 +211,24 @@
                 {#if rest.isDemo}
                   <!-- The demo's dashboard is generated, never counted from rows,
                        so "No signups yet" would be a falsehood here. -->
-                  <div class="rounded-[0.875rem] border-2 border-dashed border-border px-3.5 py-3">
+                  <div class="rounded-xl border-2 border-dashed border-border px-3.5 py-3">
                     <p class="font-medium">Sample data</p>
                     <p class="text-[0.8125rem] text-muted-foreground">
                       The demo's figures are generated, not counted from guests.
                     </p>
                   </div>
                 {:else if rest.vips === 0}
-                  <div class="rounded-[0.875rem] border-2 border-dashed border-border px-3.5 py-3">
+                  <div class="rounded-xl border-2 border-dashed border-border px-3.5 py-3">
                     <p class="font-medium">No signups yet</p>
                     <p class="text-[0.8125rem] text-muted-foreground">
-                      Guests join from <span class="font-mono">/{rest.slug}/vip</span>
+                      Guests join from <span class="font-mono">{signupPath(rest.slug)}</span>
                     </p>
                   </div>
                 {:else}
                   <div class="flex items-end justify-between gap-3">
                     <div class="min-w-0">
                       <!-- The sparkline is `aria-hidden`, so this line is where the week is stated. -->
-                      <p class="font-medium">
-                        {num.format(thisWeek)}
-                        {thisWeek === 1 ? 'signup' : 'signups'} in the last 7 days
-                      </p>
+                      <p class="font-medium">{countOf(thisWeek, 'signup')} in the last 7 days</p>
                       {#if rest.lastSignup}
                         <p class="text-[0.8125rem] text-muted-foreground">
                           last signup {rest.lastSignup}
@@ -260,7 +248,7 @@
                   {#if rest.isDemo}
                     <p class="pt-1 text-base font-bold text-muted-foreground">Sample</p>
                   {:else}
-                    <p class="font-display text-2xl">{num.format(rest.vips)}</p>
+                    <p class="font-display text-2xl">{formatCount(rest.vips)}</p>
                   {/if}
                   <p class="text-[0.8125rem] text-muted-foreground">
                     {rest.vips === 1 && !rest.isDemo ? 'VIP' : 'VIPs'}
@@ -270,7 +258,7 @@
                   {#if rest.isDemo}
                     <p class="pt-1 text-base font-bold text-muted-foreground">Sample</p>
                   {:else}
-                    <p class="font-display text-2xl">{num.format(rest.clicks)}</p>
+                    <p class="font-display text-2xl">{formatCount(rest.clicks)}</p>
                   {/if}
                   <p class="text-[0.8125rem] text-muted-foreground">
                     {rest.clicks === 1 && !rest.isDemo ? 'link click' : 'link clicks'}, all offers

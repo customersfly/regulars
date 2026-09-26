@@ -1,5 +1,5 @@
 import type { EmailMessage } from '../resend';
-import { button, emailShell, escapeHtml, heading, note, paragraph } from './layout';
+import { button, platformShell, escapeHtml, heading, note, paragraph } from './layout';
 import { firstName } from '$lib/guest-name';
 
 export interface OwnerInviteData {
@@ -14,9 +14,7 @@ export interface OwnerInviteData {
 // only someone who can read the owner's inbox can actually get in.
 export function ownerInviteEmail(data: OwnerInviteData): EmailMessage {
   const subject = `Your ${data.restaurantName} dashboard is ready`;
-  const html = emailShell({
-    brandName: 'CustomersFly',
-    platform: true,
+  const html = platformShell({
     preheader: `Sign in to see how the ${data.restaurantName} VIP club is doing`,
     contentHtml: `
 ${heading(`Welcome, ${firstName(data.name)}!`)}

@@ -5,6 +5,7 @@ import {
   referralUrl,
   resubscribeUrl,
   reviewUrl,
+  signupUrl,
   unsubscribeUrl
 } from './guest-links';
 
@@ -12,6 +13,7 @@ describe('guest links', () => {
   const origin = 'https://customersfly.com';
 
   it('spells each link a guest is sent in one place', () => {
+    expect(signupUrl(origin, 'lisas')).toBe('https://customersfly.com/lisas/vip');
     expect(offerPath('tok_1')).toBe('/go/tok_1');
     expect(offerUrl(origin, 'tok_1')).toBe('https://customersfly.com/go/tok_1');
     expect(reviewUrl(origin, 'tok_1')).toBe('https://customersfly.com/review/tok_1');

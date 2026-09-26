@@ -1,17 +1,24 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { APIError } from 'better-auth/api';
+import { logError } from '$lib/server/log';
 import type { Actions, PageServerLoad } from './$types';
 import { apiErrorCode, auth, sendSignInCode, OTP_EXPIRY_SECONDS } from '$lib/server/auth';
 import { db } from '$lib/server/db';
 import { user } from '$lib/server/db/schema';
 import { consumeRateLimit } from '$lib/server/rate-limit';
 import { landingPath, safeRedirect } from '$lib/server/redirect';
-import { EMAIL_RE } from '$lib/server/validation';
+import { EMAIL_RE, formText } from '$lib/server/validation';
 
 // One message for every way a code can be wrong; distinguishing them would make
 // the form an account-existence oracle.
 const BAD_CODE = 'That code is wrong or has expired. Request a new one below.';
+
+/** A refusal names the step the form returns to, and keeps the address typed. */
+const refuse = (status: number, step: 'email' | 'code', email: string, message: string) =>
+  fail(status, { step, email, message });
+
+const emailFrom = (form: FormData) => formText(form, 'email').toLowerCase();
 
 // Read from our own table: the new session cookie only exists on the response.
 async function landingPathFor(email: string): Promise<string> {
@@ -36,15 +43,10 @@ export const load: PageServerLoad = (event) => {
 
 export const actions: Actions = {
   sendOtp: async (event) => {
-    const formData = await event.request.formData();
-    const email = (formData.get('email')?.toString() ?? '').trim().toLowerCase();
+    const email = emailFrom(await event.request.formData());
 
     if (!EMAIL_RE.test(email)) {
-      return fail(400, {
-        step: 'email' as const,
-        email,
-        message: 'Please enter a valid email address.'
-      });
+      return refuse(400, 'email', email, 'Please enter a valid email address.');
     }
 
     // The only way to request a code: the plugin's HTTP endpoints are switched off
@@ -53,19 +55,21 @@ export const actions: Actions = {
     const withinEmail = await consumeRateLimit(`otp:email:${email}`, 5, 3600);
     const withinGlobal = await consumeRateLimit('otp:global', 500, 86_400);
     if (!withinIp || !withinEmail || !withinGlobal) {
-      return fail(429, {
-        step: 'email' as const,
+      return refuse(
+        429,
+        'email',
         email,
-        message: 'Too many sign-in codes requested. Please try again in an hour.'
-      });
+        'Too many sign-in codes requested. Please try again in an hour.'
+      );
     }
 
     if (!(await sendSignInCode(email))) {
-      return fail(500, {
-        step: 'email' as const,
+      return refuse(
+        500,
+        'email',
         email,
-        message: "We couldn't send your code just now. Please try again in a moment."
-      });
+        "We couldn't send your code just now. Please try again in a moment."
+      );
     }
 
     // An unknown email reaches here having sent nothing, and is answered exactly
@@ -75,34 +79,26 @@ export const actions: Actions = {
 
   verifyOtp: async (event) => {
     const formData = await event.request.formData();
-    const email = (formData.get('email')?.toString() ?? '').trim().toLowerCase();
-    const otp = (formData.get('otp')?.toString() ?? '').trim();
-    const target = safeRedirect(formData.get('redirect')?.toString());
+    const email = emailFrom(formData);
+    const otp = formText(formData, 'otp');
+    const target = safeRedirect(formText(formData, 'redirect'));
 
-    if (!email || !otp) {
-      return fail(400, { step: 'code' as const, email, message: BAD_CODE });
-    }
+    if (!email || !otp) return refuse(400, 'code', email, BAD_CODE);
 
     try {
       await auth.api.signInEmailOTP({ body: { email, otp } });
     } catch (e) {
-      const code = apiErrorCode(e);
-      if (code === 'TOO_MANY_ATTEMPTS') {
-        return fail(400, {
-          step: 'email' as const,
+      if (apiErrorCode(e) === 'TOO_MANY_ATTEMPTS') {
+        return refuse(
+          400,
+          'email',
           email,
-          message: 'Too many incorrect codes. Request a new one to try again.'
-        });
+          'Too many incorrect codes. Request a new one to try again.'
+        );
       }
-      if (e instanceof APIError) {
-        return fail(400, { step: 'code' as const, email, message: BAD_CODE });
-      }
-      console.error(`login: verifying sign-in code failed: ${e instanceof Error ? e.message : e}`);
-      return fail(500, {
-        step: 'code' as const,
-        email,
-        message: 'Something went wrong signing you in. Please try again.'
-      });
+      if (e instanceof APIError) return refuse(400, 'code', email, BAD_CODE);
+      logError('login: verifying sign-in code failed', e);
+      return refuse(500, 'code', email, 'Something went wrong signing you in. Please try again.');
     }
 
     redirect(303, target ?? (await landingPathFor(email)));

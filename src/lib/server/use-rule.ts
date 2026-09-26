@@ -1,5 +1,5 @@
-import { isNotNull, or, sql } from 'drizzle-orm';
-import { offer, restaurant } from './db/schema';
+import { and, eq, isNotNull, or, sql } from 'drizzle-orm';
+import { customer, offer, restaurant } from './db/schema';
 import type { Redemption } from '$lib/redemption';
 
 /**
@@ -12,7 +12,7 @@ import type { Redemption } from '$lib/redemption';
  */
 
 /** Whether an offer counts as used at a restaurant whose doors are `mode`, as a `where` fragment over `offer`. */
-export function usedWhere(mode: Redemption) {
+function usedWhere(mode: Redemption) {
   switch (mode) {
     case 'online':
       return isNotNull(offer.clickedAt);
@@ -32,6 +32,17 @@ export function countUsed(mode: Redemption) {
 }
 
 /**
+ * Each guest's welcome offer, as the condition of a LEFT JOIN from `customer`,
+ * for the "used" half of a count. `offer_customer_active_uq` gives a guest at
+ * most one, so the join cannot fan out; with no welcome campaign it finds none.
+ */
+export function welcomeOfferJoin(welcomeCampaignId: string | undefined) {
+  return welcomeCampaignId
+    ? and(eq(offer.customerId, customer.id), eq(offer.campaignId, welcomeCampaignId))
+    : sql`false`;
+}
+
+/**
  * When the offer first counted as used, by each row's own restaurant: for a
  * query spanning restaurants, where no one mode applies. Needs `restaurant`
  * joined. It is what earns a referrer their reward.
@@ -41,4 +52,12 @@ export function qualifiedAt() {
     when 'online' then ${offer.clickedAt}
     when 'in-store' then ${offer.redeemedAt}
     else least(${offer.clickedAt}, ${offer.redeemedAt}) end`;
+}
+
+/**
+ * The share of issued gifts used, the one rate every page reports. Null before
+ * anything is issued, so a page says so rather than "0%" (or "NaN%").
+ */
+export function useRate({ used, issued }: { used: number; issued: number }): number | null {
+  return issued > 0 ? used / issued : null;
 }

@@ -5,6 +5,7 @@ import { restaurant } from '$lib/server/db/schema';
 import { resetDb } from '../../../tests/support/db';
 import { makeRestaurant } from '../../../tests/support/seed';
 import { GET } from './+server';
+import { thrownBy } from '../../../tests/support/thrown';
 
 /**
  * The address guest emails carry for the logo: it serves whatever the logo is
@@ -38,15 +39,6 @@ function eventFor(
     platform,
     request: new Request(`https://test.local/${slug}/logo`, { headers: opts.headers })
   } as unknown as Parameters<typeof GET>[0];
-}
-
-async function thrownBy(fn: () => unknown) {
-  try {
-    await fn();
-    return null;
-  } catch (e) {
-    return e as { status?: number };
-  }
 }
 
 describe('GET /[slug]/logo', () => {

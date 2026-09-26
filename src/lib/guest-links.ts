@@ -2,6 +2,19 @@
 // page's share button builds a referral link on the guest's own origin.
 // Framework-free; this module must never import from `$lib/server`.
 
+/**
+ * `/{slug}/vip`: a restaurant's signup page, which its QR code, its partners'
+ * codes and its guests' referral links all open.
+ */
+export function signupPath(slug: string): string {
+  return `/${slug}/vip`;
+}
+
+/** On the request's origin, never `SITE_URL`: a code made on a preview has to point at it. */
+export function signupUrl(origin: string, slug: string): string {
+  return `${origin}${signupPath(slug)}`;
+}
+
 /** `/go/{token}`: the offer page. The token is the credential to spend the gift. */
 export function offerPath(token: string): string {
   return `/go/${encodeURIComponent(token)}`;
@@ -35,9 +48,11 @@ export function referralUrl(origin: string, code: string): string {
   return `${origin}${referralPath(code)}`;
 }
 
-/** The unsubscribe confirmation every marketing email links to. */
+/** `/unsubscribe`: the confirmation every marketing email links to. */
+export const UNSUBSCRIBE_PATH = '/unsubscribe';
+
 export function unsubscribeUrl(origin: string, token: string): string {
-  return `${origin}/unsubscribe?token=${encodeURIComponent(token)}`;
+  return `${origin}${UNSUBSCRIBE_PATH}?token=${encodeURIComponent(token)}`;
 }
 
 /** The tokenised way back onto the email list. */

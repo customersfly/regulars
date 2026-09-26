@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { csvCell, csvDate, csvLocalDate, csvLocalDateTime, csvResponse } from './csv';
+import { csvCell, csvDate, csvLocalDateTime, csvResponse } from './csv';
 
 describe('csvCell', () => {
   it('quotes every field, not just the ones that need it', () => {
@@ -41,20 +41,6 @@ describe('csvDate', () => {
 
   it('writes an empty cell for null rather than the word null', () => {
     expect(csvDate(null)).toBe('');
-  });
-});
-
-describe('csvLocalDate', () => {
-  it('writes the date the instant falls on in the zone, not the UTC one', () => {
-    // The last millisecond of Aug 15 in New York is already Aug 16 in UTC —
-    // exactly the shape every stored offer expiry has.
-    expect(csvLocalDate(new Date('2026-08-16T03:59:59.999Z'), 'America/New_York')).toBe(
-      '2026-08-15'
-    );
-  });
-
-  it('writes an empty cell for null', () => {
-    expect(csvLocalDate(null, 'America/New_York')).toBe('');
   });
 });
 

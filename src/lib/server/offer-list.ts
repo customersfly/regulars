@@ -12,7 +12,7 @@ import { paged, type PageRequest, type Paged } from './paging';
 
 export type OfferFilter = 'all' | 'clicked' | 'redeemed' | 'unused';
 
-export const OFFER_FILTERS: OfferFilter[] = ['all', 'clicked', 'redeemed', 'unused'];
+const OFFER_FILTERS: OfferFilter[] = ['all', 'clicked', 'redeemed', 'unused'];
 
 /** `unclicked` was the old name for `unused`; a bookmarked URL still works. */
 export function parseFilter(value: string | null): OfferFilter {
@@ -101,7 +101,7 @@ export async function listOffers(
       .where(where)
   ]);
 
-  return paged(rows, Number(totals?.total ?? 0), req);
+  return paged(rows, totals.total, req);
 }
 
 /** Every offer this restaurant has issued, for the CSV. Never the token. Dates in the restaurant's zone. */
@@ -138,17 +138,14 @@ export async function offerCsvRows(restaurantId: string, timezone: string): Prom
 
 /** Headline numbers for the offers page, matching the owner dashboard's shape. */
 export async function offerTotals(restaurantId: string) {
+  // An aggregate with no GROUP BY always returns its one row.
   const [row] = await db
     .select({
       issued: count(),
-      clicked: sql<number>`count(*) filter (where ${offer.clickedAt} is not null)`,
-      redeemed: sql<number>`count(*) filter (where ${offer.redeemedAt} is not null)`
+      clicked: sql<number>`count(*) filter (where ${offer.clickedAt} is not null)::int`,
+      redeemed: sql<number>`count(*) filter (where ${offer.redeemedAt} is not null)::int`
     })
     .from(offer)
     .where(eq(offer.restaurantId, restaurantId));
-  return {
-    issued: Number(row?.issued ?? 0),
-    clicked: Number(row?.clicked ?? 0),
-    redeemed: Number(row?.redeemed ?? 0)
-  };
+  return row;
 }

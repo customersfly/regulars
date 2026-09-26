@@ -4,7 +4,15 @@
   import * as Card from '$lib/components/ui/card';
   import * as Chart from '$lib/components/ui/chart';
   import * as Empty from '$lib/components/ui/empty';
-  import { keyFormat, niceTop, tickKeys, type Bucket, type Grain } from '$lib/dashboard/series';
+  import { formatCount } from '$lib/format';
+  import {
+    dayFormat,
+    formatDay,
+    niceTop,
+    tickKeys,
+    type Bucket,
+    type Grain
+  } from '$lib/dashboard/series';
 
   /**
    * A chart card: a title, the plot, and a table saying the same thing. The
@@ -20,12 +28,6 @@
     /** The series' colour. Must clear 3:1 against the card in both modes. */
     color,
     seriesLabel,
-    /** Renders a value in full, for the tooltip and the table. */
-    format,
-    /** Renders an axis tick — usually the compact form of `format`. */
-    axisFormat = format,
-    /** Floor for the y-axis maximum, so a small series gets whole-number ticks. */
-    minMax = 4,
     footer,
     /** An explicit flag: a quiet month is thirty real zeroes, and only the caller knows whether they mean "nothing yet". */
     empty = buckets.length === 0,
@@ -40,16 +42,13 @@
     grain: Grain;
     color: string;
     seriesLabel: string;
-    format: (value: number) => string;
-    axisFormat?: (value: number) => string;
-    minMax?: number;
     footer?: Snippet;
     empty?: boolean;
     emptyTitle?: string;
     emptyDescription?: string;
   } = $props();
 
-  let labels = $derived(keyFormat(grain));
+  let labels = $derived(dayFormat(grain));
 
   // The band scale keys its domain through `toString()`, so bars take the day
   // string; the area chart keeps the real Date for its time scale.
@@ -57,7 +56,8 @@
 
   let config = $derived({ value: { label: seriesLabel, color } } satisfies Chart.ChartConfig);
 
-  let top = $derived(niceTop(Math.max(...buckets.map((b) => b.value), 0), minMax));
+  // Floored at 4, so a quiet series still gets whole-number ticks.
+  let top = $derived(niceTop(Math.max(...buckets.map((b) => b.value), 0), 4));
 
   // Room below zero only when the data goes there: a review count can fall,
   // and a floor pinned at zero would clip that period out of sight.
@@ -67,7 +67,7 @@
   });
 </script>
 
-<!-- The tooltip's own renderer prints `value.toLocaleString()`; this applies `format` instead. -->
+<!-- The tooltip's own renderer prints `value.toLocaleString()`; this groups it like every other figure. -->
 {#snippet tooltipRow({ value, name }: { value: unknown; name: string })}
   <div class="flex flex-1 items-center justify-between gap-3 leading-none">
     <span class="flex items-center gap-1.5 text-muted-foreground">
@@ -75,7 +75,7 @@
       {name}
     </span>
     <span class="font-mono font-medium text-foreground tabular-nums">
-      {format(Number(value))}
+      {formatCount(Number(value))}
     </span>
   </div>
 {/snippet}
@@ -127,7 +127,7 @@
                   return tickKeys(scale.domain() as string[], Math.abs(to - from));
                 }
               },
-              yAxis: { format: axisFormat, ticks: 4 },
+              yAxis: { format: formatCount, ticks: 4 },
               bars: { strokeWidth: 0 }
             }}
           >
@@ -148,8 +148,8 @@
             grid={{ y: true }}
             rule={false}
             props={{
-              xAxis: { format: (date: Date) => labels.tick(date.toISOString().slice(0, 10)) },
-              yAxis: { format: axisFormat, ticks: 4 },
+              xAxis: { format: (date: Date) => labels.tick(formatDay(date)) },
+              yAxis: { format: formatCount, ticks: 4 },
               // `fillOpacity`, not `fill-opacity`: the hyphenated spelling lands
               // beside LayerChart's camelCase default rather than over it.
               area: { line: { class: 'stroke-2' }, fillOpacity: 0.15 }
@@ -157,7 +157,7 @@
           >
             {#snippet tooltip()}
               <Chart.Tooltip
-                labelFormatter={(date) => labels.full(new Date(date).toISOString().slice(0, 10))}
+                labelFormatter={(date) => labels.full(formatDay(new Date(date)))}
                 formatter={tooltipRow}
               />
             {/snippet}
@@ -167,7 +167,7 @@
 
       <details class="group">
         <summary
-          class="-ml-2.5 inline-flex h-8 w-fit cursor-pointer list-none items-center rounded-[0.625rem] px-2.5 text-sm font-medium text-muted-foreground transition-colors group-open:text-foreground hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          class="-ml-2.5 inline-flex h-8 w-fit cursor-pointer list-none items-center rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition-colors group-open:text-foreground hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
         >
           View as table
         </summary>
@@ -186,7 +186,7 @@
                   <th scope="row" class="py-1 text-start font-normal text-muted-foreground">
                     {labels.full(bucket.start)}
                   </th>
-                  <td class="py-1 text-end">{format(bucket.value)}</td>
+                  <td class="py-1 text-end">{formatCount(bucket.value)}</td>
                 </tr>
               {/each}
             </tbody>
