@@ -87,10 +87,20 @@
     }
     matched = details;
   }
-
-  /** The owner's pages for this restaurant, which is where settings sends the rest. */
-  let ownerBase = $derived(`/dashboard/${values.slug}`);
 </script>
+
+<!-- One of the owner's pages for this restaurant, which is where settings sends the rest. -->
+{#snippet ownerLink(path: string, label: string)}
+  <a
+    href="/dashboard/{values.slug}{path}"
+    target="_blank"
+    rel="noopener"
+    class="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-xs font-bold hover:bg-accent"
+  >
+    {label}
+    <ArrowUpRightIcon class="size-3" />
+  </a>
+{/snippet}
 
 {#if section === 'identity'}
   <!-- The lookup leads the create form and follows the fields on settings, as a re-sync. -->
@@ -222,24 +232,8 @@
         owner does.
       </p>
       <div class="mt-2.5 flex flex-wrap gap-2">
-        <a
-          href="{ownerBase}/campaigns/automations/welcome"
-          target="_blank"
-          rel="noopener"
-          class="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-xs font-bold hover:bg-accent"
-        >
-          Welcome offers
-          <ArrowUpRightIcon class="size-3" />
-        </a>
-        <a
-          href="{ownerBase}/settings"
-          target="_blank"
-          rel="noopener"
-          class="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-xs font-bold hover:bg-accent"
-        >
-          Ordering site, reply-to and logo
-          <ArrowUpRightIcon class="size-3" />
-        </a>
+        {@render ownerLink('/campaigns/automations/welcome', 'Welcome offers')}
+        {@render ownerLink('/settings', 'Ordering site, reply-to and logo')}
       </div>
     </div>
   {:else}
