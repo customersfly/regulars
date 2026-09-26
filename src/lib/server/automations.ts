@@ -367,10 +367,10 @@ async function attempt(restaurantId: string, type: AutomationType, run: () => Pr
 
 /** Restores the seeded (else first) offer of a set with none active. True when it did. */
 async function restoreEmptySet(restaurantId: string, type: AutomationType): Promise<boolean> {
-  if (await findAutomation(restaurantId, type)) return false;
   const row = await automationRow(restaurantId, type);
   if (!row) return false;
   const all = await automationTemplates(row.campaignId, { includeRetired: true });
+  if (all.some((t) => t.retiredAt === null)) return false;
   const pick = all.find((t) => t.id === seedTemplateId(row.campaignId)) ?? all[0];
   if (!pick) return false;
   return (await restoreOffer(restaurantId, type, pick.id)).ok;
