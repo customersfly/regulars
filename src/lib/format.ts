@@ -14,8 +14,13 @@ export const countOf = (n: number, noun: string): string =>
   `${formatCount(n)} ${noun}${n === 1 ? '' : 's'}`;
 
 /** "a", "a and b", "a, b and c". */
-export function listAnd(parts: readonly string[]): string {
+export const listAnd = (parts: readonly string[]): string => listWith(parts, 'and');
+
+/** "a", "a or b", "a, b or c": one of them, where `listAnd` would be every one. */
+export const listOr = (parts: readonly string[]): string => listWith(parts, 'or');
+
+function listWith(parts: readonly string[], conjunction: string): string {
   return parts.length > 1
-    ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
+    ? `${parts.slice(0, -1).join(', ')} ${conjunction} ${parts.at(-1)}`
     : (parts[0] ?? '');
 }
