@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { findPartner } from '$lib/server/partners';
 import { resetDb } from '../../../../../../../tests/support/db';
 import { thrownBy } from '../../../../../../../tests/support/thrown';
-import { fakeBucket, type FakeBucket } from '../../../../../../../tests/support/r2';
+import { fakeBucket, pdfFile, type FakeBucket } from '../../../../../../../tests/support/r2';
 import { formEvent } from '../../../../../../../tests/support/requests';
 import { makePartner, makeRestaurant, makeWelcome } from '../../../../../../../tests/support/seed';
 import { actions, load } from './+page.server';
@@ -22,8 +22,6 @@ const eventFor = (id: string, key: string, opts: { file?: File; bucket?: FakeBuc
     ),
     platform: { env: { UPLOADS: opts.bucket ?? fakeBucket() } }
   }) as unknown as Parameters<typeof load>[0] & Parameters<typeof actions.uploadPdf>[0];
-
-const pdfFile = () => new File(['%PDF-1.7\nfake body'], 'card.pdf', { type: 'application/pdf' });
 
 type Loaded = {
   signupUrl: string;

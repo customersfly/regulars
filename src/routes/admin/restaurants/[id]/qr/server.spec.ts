@@ -4,7 +4,7 @@ import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
 import { resetDb } from '../../../../../tests/support/db';
 import { thrownBy } from '../../../../../tests/support/thrown';
-import { fakeBucket, type FakeBucket } from '../../../../../tests/support/r2';
+import { fakeBucket, PDF_TEXT, pdfFile, type FakeBucket } from '../../../../../tests/support/r2';
 import { formEvent } from '../../../../../tests/support/requests';
 import { makeRestaurant, makeWelcome } from '../../../../../tests/support/seed';
 import { actions, load } from './+page.server';
@@ -22,10 +22,6 @@ function eventFor(id: string, opts: { file?: File; bucket?: FakeBucket | null } 
     ),
     platform
   } as unknown as Parameters<typeof load>[0] & Parameters<typeof actions.uploadPdf>[0];
-}
-
-function pdfFile(): File {
-  return new File(['%PDF-1.7\nfake body'], 'card.pdf', { type: 'application/pdf' });
 }
 
 /** The load's result, in the shape the page consumes (the house cast). */
@@ -93,7 +89,7 @@ describe('uploadPdf', () => {
     expect(row.qrPdfUploadedAt).toBeInstanceOf(Date);
     const stored = bucket.store.get(row.qrPdfKey!);
     expect(stored?.contentType).toBe('application/pdf');
-    expect(new TextDecoder().decode(stored?.bytes)).toBe('%PDF-1.7\nfake body');
+    expect(new TextDecoder().decode(stored?.bytes)).toBe(PDF_TEXT);
     expect((await loadData(eventFor(rest.id, { bucket }))).pdf.uploaded).toBe(true);
   });
 
