@@ -142,8 +142,9 @@ describe('stampClick', () => {
     const theirs = await twoGiftOffer();
 
     expect(await stampClick(mine.id, theirs.items[0].id)).toBe(false);
-    expect(await clickedAt(mine.id)).toBeNull();
-    expect((await stampsOf(mine.id)).chosenItemId).toBeNull();
+    const untouched = { clickedAt: null, redeemedAt: null, chosenItemId: null };
+    expect(await stampsOf(mine.id)).toEqual(untouched);
+    expect(await stampsOf(theirs.id)).toEqual(untouched);
   });
 });
 

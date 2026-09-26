@@ -1,7 +1,11 @@
 import { sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../../tests/support/db';
-import { exhaustRateLimit, rateLimitCount } from '../../../tests/support/rate-limit';
+import {
+  clearRateLimit,
+  exhaustRateLimit,
+  rateLimitCount
+} from '../../../tests/support/rate-limit';
 import { consumeSendSmsBudget, consumeSignupSmsBudget, refundSendSmsBudget } from './limits';
 
 // The caps are asserted through behaviour, not exported numbers: what matters
@@ -94,15 +98,13 @@ describe('consumeSignupSmsBudget', () => {
     await exhaust('sms:phone:+15551234567', () =>
       consumeSignupSmsBudget('+15551234567', '203.0.113.9', 'rest-1')
     );
-    const db = await testDb();
-    await db.execute(sql`delete from rate_limit where key in ('sms:rest:rest-1', 'sms:global')`);
+    await clearRateLimit('sms:rest:rest-1');
+    await clearRateLimit('sms:global');
 
     expect(await consumeSignupSmsBudget('+15551234567', '203.0.113.9', 'rest-1')).toBe('abuse');
 
-    const after = await db.execute<{ key: string }>(
-      sql`select key from rate_limit where key in ('sms:rest:rest-1', 'sms:global')`
-    );
-    expect(after.rows).toEqual([]);
+    expect(await rateLimitCount('sms:rest:rest-1')).toBeNull();
+    expect(await rateLimitCount('sms:global')).toBeNull();
   });
 
   it('shares the daily ceilings with the scheduled sends, and names the refusal', async () => {

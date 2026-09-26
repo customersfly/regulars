@@ -1,6 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../tests/support/db';
+import { findRow, resetDb, testDb } from '../../tests/support/db';
 import { unpaced } from '../../tests/support/pacing';
 import { emailSpy, resetProviders, sentTo } from '../../tests/support/providers';
 import {
@@ -43,11 +43,7 @@ async function sending(count: number, opts: { offerDrop?: boolean } = {}) {
   return { rest, broadcast, run, customers, template };
 }
 
-async function statusOf(campaignId: string) {
-  const db = await testDb();
-  const [row] = await db.select().from(campaign).where(eq(campaign.id, campaignId));
-  return row;
-}
+const statusOf = (campaignId: string) => findRow(campaign, campaignId);
 
 describe('runDueBroadcasts', () => {
   beforeEach(async () => {
