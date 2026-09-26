@@ -19,6 +19,7 @@ import type { Channel } from './ledger';
 import { compose } from './messages';
 import { emailEligible, isPaused, reachableOn, sendsEmail, sendsSms, smsEligible } from './sending';
 import { consumeRateLimit } from './rate-limit';
+import { isForeignKeyViolation } from './validation';
 
 /**
  * Broadcast campaigns: a composed message fanned out to a restaurant's VIP list.
@@ -386,8 +387,8 @@ export async function createTemplate(
 
 /**
  * Deletes a library template nothing has used. The RESTRICT foreign keys do the
- * enforcing; this turns the violation into a false. `campaign_id is null` is
- * load-bearing: an automation's offers are retired, never deleted.
+ * enforcing; this turns the violation, and only that, into a false. `campaign_id
+ * is null` is load-bearing: an automation's offers are retired, never deleted.
  */
 export async function deleteTemplate(restaurantId: string, templateId: string): Promise<boolean> {
   try {
@@ -402,8 +403,9 @@ export async function deleteTemplate(restaurantId: string, templateId: string): 
       )
       .returning({ id: offerTemplate.id });
     return deleted.length > 0;
-  } catch {
-    return false;
+  } catch (e) {
+    if (isForeignKeyViolation(e)) return false;
+    throw e;
   }
 }
 

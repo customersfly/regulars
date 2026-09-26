@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   EMAIL_RE,
   formText,
+  isForeignKeyViolation,
   isReservedSlug,
   isValidTimeZone,
   partnerKeyProblem,
@@ -102,6 +103,24 @@ describe('isValidTimeZone', () => {
     // different question from what an admin may choose.)
     expect(isValidTimeZone('UTC')).toBe(false);
     expect(isValidTimeZone('Etc/UTC')).toBe(false);
+  });
+});
+
+describe('isForeignKeyViolation', () => {
+  it('knows a 23503 or a RESTRICT 23001 by its code, inside `cause` or not, or by its message', () => {
+    expect(isForeignKeyViolation({ code: '23503' })).toBe(true);
+    expect(isForeignKeyViolation({ code: '23001' })).toBe(true);
+    expect(isForeignKeyViolation(new Error('delete failed', { cause: { code: '23503' } }))).toBe(
+      true
+    );
+    expect(
+      isForeignKeyViolation(new Error('update or delete violates foreign key constraint "x"'))
+    ).toBe(true);
+  });
+
+  it('is false for any other failure', () => {
+    expect(isForeignKeyViolation(new Error('connection reset'))).toBe(false);
+    expect(isForeignKeyViolation({ code: '23505' })).toBe(false);
   });
 });
 

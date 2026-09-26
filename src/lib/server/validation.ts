@@ -126,7 +126,7 @@ export function isValidTimeZone(timeZone: string): boolean {
  * driver didn't say which), or null when the error isn't a unique violation.
  */
 export function uniqueViolationConstraint(e: unknown): string | null {
-  for (const c of [e, (e as { cause?: unknown })?.cause]) {
+  for (const c of withCause(e)) {
     const err = c as { code?: string; constraint?: string } | undefined;
     if (err?.code === '23505') return err.constraint ?? '';
     if (/duplicate key/i.test(String(c))) {
@@ -135,3 +135,17 @@ export function uniqueViolationConstraint(e: unknown): string | null {
   }
   return null;
 }
+
+/**
+ * Whether an error is a delete or update refused by a foreign key: 23503, or
+ * 23001 when the key is `ON DELETE RESTRICT`.
+ */
+export function isForeignKeyViolation(e: unknown): boolean {
+  return withCause(e).some((c) => {
+    const code = (c as { code?: string } | undefined)?.code;
+    return code === '23503' || code === '23001' || /foreign key constraint/i.test(String(c));
+  });
+}
+
+/** The error and the driver error Drizzle may have wrapped it around. */
+const withCause = (e: unknown): unknown[] => [e, (e as { cause?: unknown })?.cause];
