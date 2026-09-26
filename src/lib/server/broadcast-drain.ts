@@ -1,9 +1,5 @@
 import { and, asc, eq, isNull, lt } from 'drizzle-orm';
-import {
-  BROADCAST_PER_MINUTE,
-  BROADCAST_PER_MINUTE_BOTH,
-  BROADCAST_PER_MINUTE_TEXT_ONLY
-} from '$lib/constants';
+import { broadcastPerMinute } from '$lib/constants';
 import {
   audienceWhere,
   campaignsNeedingDrain,
@@ -14,7 +10,7 @@ import {
   repairCrashedCancels
 } from './broadcasts';
 import { db } from './db';
-import { fanOutRun, recipientColumns } from './fan-out';
+import { emptyFanOut, fanOutRun, recipientColumns, type FanOutResult } from './fan-out';
 import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
 import { sendsEmail, sendsSms } from './sending';
 
@@ -23,68 +19,24 @@ import { sendsEmail, sendsSms } from './sending';
 // run lifecycle is described in docs/decisions.md, "A broadcast is a campaign_run".
 
 /**
- * Recipients per run, per tick. Bounded by `DRAIN_DEADLINE_MS`, not by
- * subrequests: a Resend round trip is ~264ms, so 100 spends ~26s of 45.
- * Raising it only takes seconds from the second run of the tick.
- */
-export const BATCH = BROADCAST_PER_MINUTE;
-
-/** The ceiling for a run that texts as well as mails: two provider calls a recipient. */
-export const BATCH_BOTH_CHANNELS = BROADCAST_PER_MINUTE_BOTH;
-
-/**
- * For a run that only texts. Equal to `BATCH` by shape (one call a recipient),
- * but no Twilio per-request latency has been measured here; `sendSms` logs its
- * duration so this can be settled from production.
- */
-export const BATCH_SMS_ONLY = BROADCAST_PER_MINUTE_TEXT_ONLY;
-
-/** The batch size a run's channel mix allows. */
-function batchFor(channels: string): number {
-  if (sendsSms(channels)) return sendsEmail(channels) ? BATCH_BOTH_CHANNELS : BATCH_SMS_ONLY;
-  return BATCH;
-}
-
-/**
- * Minimum spacing between send starts: a ceiling of 8/s, under Resend's 10
- * requests/second per team. Insurance for the day the provider is fast.
- */
-export const GAP_MS = 125;
-
-/**
  * Runs drained per tick, oldest first. Two so a second restaurant's broadcast
  * starts now rather than after the first finishes; they share one deadline.
  */
-export const MAX_RUNS_PER_TICK = 2;
+const MAX_RUNS_PER_TICK = 2;
 
 /**
  * Wall-clock stop, inside Cloudflare's ~100s edge timeout and the one-minute
  * cron interval. On a slow day the batch shortens and resumes next tick rather
  * than being cut off mid-send with claims dangling.
  */
-export const DRAIN_DEADLINE_MS = 45_000;
+const DRAIN_DEADLINE_MS = 45_000;
 
 /** A claim older than this was abandoned by a Worker that died mid-send. */
 export const STALE_PENDING_MINUTES = 15;
 
-export interface DrainSummary {
+export interface DrainSummary extends FanOutResult {
   campaignId: string;
   runId: string;
-  due: number;
-  sent: number;
-  failed: number;
-  sentSms: number;
-  failedSms: number;
-  /** The day's SMS budget ran out mid-run; the texts resume tomorrow. */
-  smsBudgetExhausted: boolean;
-  /** Twilio throttled the run's texts; they resume next tick. */
-  smsRateLimited: boolean;
-  errors: number;
-  /** Resend declined on our limits; the batch stopped and will resume. */
-  rateLimited: boolean;
-  /** Paused or cancelled mid-batch, so the rest of it was abandoned. */
-  stopped: boolean;
-  finished: boolean;
 }
 
 export interface BroadcastTickSummary {
@@ -182,26 +134,12 @@ async function drainRun(
   origin: string,
   deadline: number
 ): Promise<DrainSummary> {
-  const empty: DrainSummary = {
-    campaignId: work.campaignId,
-    runId: work.runId,
-    due: 0,
-    sent: 0,
-    failed: 0,
-    sentSms: 0,
-    failedSms: 0,
-    smsBudgetExhausted: false,
-    smsRateLimited: false,
-    errors: 0,
-    rateLimited: false,
-    stopped: false,
-    finished: false
-  };
-
+  const ids = { campaignId: work.campaignId, runId: work.runId };
   const ctx = await loadContext(work.campaignId);
-  if (!ctx) return empty;
   // A pause or cancel since the batch query at the top of the tick means stop.
-  if (!(await stillSending(work.campaignId, work.runId))) return empty;
+  if (!ctx || !(await stillSending(work.campaignId, work.runId))) {
+    return { ...ids, ...emptyFanOut() };
+  }
 
   const channels = ctx.c.channels;
 
@@ -242,9 +180,12 @@ async function drainRun(
       stillRunning: () => stillSending(work.campaignId, work.runId)
     },
     {
-      limit: batchFor(channels),
+      // Bounded by `DRAIN_DEADLINE_MS`, not by subrequests: a Resend round trip
+      // is ~264ms, so 100 spends ~26s of 45, and raising it only takes seconds
+      // from the second run of the tick. The text-only figure rests on no
+      // measured Twilio latency; `sendSms` logs its duration to settle it.
+      limit: broadcastPerMinute(channels),
       deadline,
-      gapMs: GAP_MS,
       stopCheckEvery: STOP_CHECK_EVERY
     }
   );
@@ -257,7 +198,7 @@ async function drainRun(
       .where(and(eq(campaign.id, work.campaignId), eq(campaign.status, 'sending')));
   }
 
-  return { campaignId: work.campaignId, runId: work.runId, ...result };
+  return { ...ids, ...result };
 }
 
 /**

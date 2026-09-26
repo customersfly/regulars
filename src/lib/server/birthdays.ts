@@ -18,9 +18,6 @@ import { todayInZone } from './time';
 /** Local hour at which a restaurant's birthdays go out. Not midnight: a greeting at 00:05 reads as a machine. */
 export const BIRTHDAY_SEND_HOUR = 9;
 
-/** Minimum spacing between send starts: 8/s, under Resend's 10 rps. */
-const GAP_MS = 125;
-
 /**
  * Guests mailed per tick, across every restaurant. The subrequest sum is in
  * `api/cron/birthdays/+server.ts`; raise this without redoing it there and
@@ -251,7 +248,7 @@ export async function runBirthdays(
           restaurantId: work.restaurant.id,
           label: 'birthdays',
           due: (limit) => dueBirthdayGuests(scope, limit),
-          // A value, not a callback, so `email` receives a real `IssuedOffer`.
+          // A value, not a callback, so `message` receives a real `IssuedOffer`.
           offer: {
             templateId: work.templateId,
             description: work.description,
@@ -271,7 +268,7 @@ export async function runBirthdays(
         },
         // The limit is recipients and the budget is units; convert before the
         // engine runs, since it is charged only afterward.
-        { limit: Math.floor(budget / perRecipient), deadline, gapMs: GAP_MS }
+        { limit: Math.floor(budget / perRecipient), deadline }
       );
 
       summary.sent += result.sent;

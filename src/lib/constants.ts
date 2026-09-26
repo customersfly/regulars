@@ -16,7 +16,7 @@ export const COMPANY_ADDRESS = 'CustomersFly, 38 Poplar Street, Belmont, MA 0247
  * Recipients one broadcast reaches per minute, the drain's batch size. Here
  * rather than in `broadcast-drain.ts` because the composer quotes it and cannot
  * import the database. One per channel mix: a recipient on both channels takes
- * two provider calls. The arithmetic is on `BATCH` in broadcast-drain.ts.
+ * two provider calls. The arithmetic is at the drain's `limit` in broadcast-drain.ts.
  */
 export const BROADCAST_PER_MINUTE = 100;
 export const BROADCAST_PER_MINUTE_BOTH = 45;
