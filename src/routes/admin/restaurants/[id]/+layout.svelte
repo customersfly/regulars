@@ -5,10 +5,8 @@
   import { OUTLINE_BUTTON } from '$lib/components/admin/styles';
   import Chip from '$lib/components/admin/chip.svelte';
   import MarkTile from '$lib/components/admin/mark-tile.svelte';
+  import RestaurantSwitcher from '$lib/components/restaurant-switcher.svelte';
   import { Button } from '$lib/components/ui/button';
-  import * as Command from '$lib/components/ui/command';
-  import * as Popover from '$lib/components/ui/popover';
-  import CheckIcon from '@lucide/svelte/icons/check';
   import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
   import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
   import { cn } from '$lib/utils';
@@ -22,7 +20,6 @@
 
   let base = $derived(`/admin/restaurants/${data.restaurant.id}`);
   let paused = $derived(data.restaurant.pausedAt !== null);
-  let switcherOpen = $state(false);
 
   let sections = $derived([
     { href: base, label: 'Overview', count: 0 },
@@ -36,12 +33,6 @@
   function isCurrent(href: string): boolean {
     const path = page.url.pathname;
     return href === base ? path === base : path.startsWith(href);
-  }
-
-  /** The same section under another restaurant; anything deeper names a record and is dropped. */
-  function switchTo(id: string): string {
-    const rest = page.url.pathname.slice(base.length).split('/').filter(Boolean);
-    return `/admin/restaurants/${id}${rest[0] ? `/${rest[0]}` : ''}`;
   }
 </script>
 
@@ -105,46 +96,24 @@
       </Button>
 
       {#if data.restaurants.length > 1}
-        <Popover.Root bind:open={switcherOpen}>
-          <Popover.Trigger>
-            <!-- A disclosure button, not a combobox: bits-ui points `aria-controls` at a dialog. -->
-            {#snippet child({ props })}
-              <Button
-                {...props}
-                variant="outline"
-                size="cta-sm"
-                class={OUTLINE_BUTTON}
-                aria-label="Switch restaurant, currently {data.restaurant.name}"
-              >
-                Switch restaurant
-                <ChevronsUpDownIcon data-icon="inline-end" class="text-muted-foreground" />
-              </Button>
-            {/snippet}
-          </Popover.Trigger>
-          <Popover.Content class="w-72 p-0" align="end">
-            <Command.Root>
-              <Command.Input placeholder="Search restaurants…" />
-              <Command.List>
-                <Command.Empty>No restaurant found.</Command.Empty>
-                <Command.Group value="restaurants">
-                  {#each data.restaurants as rest (rest.id)}
-                    <!-- Keyed on the slug, which is unique; two restaurants can share a name. -->
-                    <Command.LinkItem
-                      value={rest.slug}
-                      keywords={[rest.name]}
-                      href={switchTo(rest.id)}
-                      onSelect={() => (switcherOpen = false)}
-                      aria-current={rest.id === data.restaurant.id ? 'true' : undefined}
-                    >
-                      <CheckIcon class={cn(rest.id !== data.restaurant.id && 'text-transparent')} />
-                      <span class="truncate">{rest.name}</span>
-                    </Command.LinkItem>
-                  {/each}
-                </Command.Group>
-              </Command.List>
-            </Command.Root>
-          </Popover.Content>
-        </Popover.Root>
+        <RestaurantSwitcher
+          restaurants={data.restaurants}
+          current={data.restaurant}
+          baseOf={(rest) => `/admin/restaurants/${rest.id}`}
+        >
+          {#snippet trigger(props)}
+            <Button
+              {...props}
+              variant="outline"
+              size="cta-sm"
+              class={OUTLINE_BUTTON}
+              aria-label="Switch restaurant, currently {data.restaurant.name}"
+            >
+              Switch restaurant
+              <ChevronsUpDownIcon data-icon="inline-end" class="text-muted-foreground" />
+            </Button>
+          {/snippet}
+        </RestaurantSwitcher>
       {/if}
     </div>
   </div>

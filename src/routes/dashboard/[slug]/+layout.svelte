@@ -2,10 +2,8 @@
   import { page } from '$app/state';
   import { rail } from '$lib/actions/rail';
   import { Button } from '$lib/components/ui/button';
-  import * as Command from '$lib/components/ui/command';
-  import * as Popover from '$lib/components/ui/popover';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
-  import CheckIcon from '@lucide/svelte/icons/check';
+  import RestaurantSwitcher from '$lib/components/restaurant-switcher.svelte';
   import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
   import CirclePauseIcon from '@lucide/svelte/icons/circle-pause';
   import { cn } from '$lib/utils';
@@ -25,21 +23,9 @@
     ...(data.admin ? [{ href: `/admin/restaurants/${data.restaurant.id}`, label: 'Admin' }] : [])
   ]);
 
-  let switcherOpen = $state(false);
-
   function isCurrent(href: string): boolean {
     const path = page.url.pathname;
     return href === base ? path === base : path.startsWith(href);
-  }
-
-  /**
-   * The same section under a different restaurant. Not the whole path:
-   * anything deeper names a record the other restaurant does not own.
-   */
-  function switchTo(slug: string): string {
-    const rest = page.url.pathname.slice(base.length).split('/').filter(Boolean);
-    const section = rest[0] ? `/${rest[0]}` : '';
-    return `/dashboard/${slug}${section}`;
   }
 </script>
 
@@ -81,48 +67,24 @@
     </div>
 
     {#if data.restaurants.length}
-      <Popover.Root bind:open={switcherOpen}>
-        <Popover.Trigger>
-          <!-- A plain disclosure button, not a combobox: `Popover.Trigger`
-               points `aria-controls` at a dialog, not a listbox. bits-ui
-               supplies the aria attributes; do not re-declare them. -->
-          {#snippet child({ props })}
-            <Button
-              {...props}
-              variant="outline"
-              size="cta-sm"
-              class="border-2 font-bold max-sm:ml-auto"
-              aria-label="Switch restaurant, currently {data.restaurant.name}"
-            >
-              <ChevronDownIcon data-icon="inline-start" class="text-muted-foreground" />
-              Switch restaurant
-            </Button>
-          {/snippet}
-        </Popover.Trigger>
-        <Popover.Content class="min-w-72 p-0" align="end">
-          <Command.Root>
-            <Command.Input placeholder="Search restaurants…" />
-            <Command.List>
-              <Command.Empty>No restaurant found.</Command.Empty>
-              <Command.Group value="restaurants">
-                {#each data.restaurants as rest (rest.id)}
-                  <!-- Keyed on the slug, which is unique; two restaurants can share a name. -->
-                  <Command.LinkItem
-                    value={rest.slug}
-                    keywords={[rest.name]}
-                    href={switchTo(rest.slug)}
-                    onSelect={() => (switcherOpen = false)}
-                    aria-current={rest.id === data.restaurant.id ? 'true' : undefined}
-                  >
-                    <CheckIcon class={cn(rest.id !== data.restaurant.id && 'text-transparent')} />
-                    <span class="truncate">{rest.name}</span>
-                  </Command.LinkItem>
-                {/each}
-              </Command.Group>
-            </Command.List>
-          </Command.Root>
-        </Popover.Content>
-      </Popover.Root>
+      <RestaurantSwitcher
+        restaurants={data.restaurants}
+        current={data.restaurant}
+        baseOf={(rest) => `/dashboard/${rest.slug}`}
+      >
+        {#snippet trigger(props)}
+          <Button
+            {...props}
+            variant="outline"
+            size="cta-sm"
+            class="border-2 font-bold max-sm:ml-auto"
+            aria-label="Switch restaurant, currently {data.restaurant.name}"
+          >
+            <ChevronDownIcon data-icon="inline-start" class="text-muted-foreground" />
+            Switch restaurant
+          </Button>
+        {/snippet}
+      </RestaurantSwitcher>
     {/if}
   </div>
 
