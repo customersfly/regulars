@@ -71,12 +71,13 @@ export async function listPageData(rest: {
 }) {
   const restaurantId = rest.id;
   const mode = modeOf(rest.redemption);
-  const [broadcasts, allTemplates, recipients, automations] = await Promise.all([
+  const [broadcasts, allTemplates, recipients, automations, allPartners] = await Promise.all([
     listBroadcasts(restaurantId),
     listTemplates(restaurantId),
     // The whole opted-in list; the editor counts per broadcast instead.
     countRecipients(restaurantId),
-    automationCampaigns(restaurantId)
+    automationCampaigns(restaurantId),
+    listPartners(restaurantId)
   ]);
 
   // `automationTotals`, not `automationStats`: the fuller call fetches a daily
@@ -93,7 +94,7 @@ export async function listPageData(rest: {
   );
 
   // Live partner codes only; retired ones are the admin's to see.
-  const partners = (await listPartners(restaurantId)).filter((p) => p.retiredAt === null);
+  const partners = allPartners.filter((p) => p.retiredAt === null);
   const partnerCounts = partners.length
     ? await sourceCounts(
         restaurantId,
