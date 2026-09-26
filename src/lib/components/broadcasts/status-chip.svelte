@@ -4,7 +4,6 @@
 
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { CHIP } from './lamp';
 
   /**
    * The section's one status pill. `live` is charcoal carrying the amber disc,
@@ -25,7 +24,13 @@
   };
 </script>
 
-<span class={[CHIP, TONES[tone], className]}>
+<span
+  class={[
+    'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-bold',
+    TONES[tone],
+    className
+  ]}
+>
   {#if tone === 'live'}
     <span class="size-[7px] rounded-full bg-primary"></span>
   {/if}
