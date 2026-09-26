@@ -7,6 +7,7 @@ import { deliver, recordLedger, signupBudget, type LegOutcome } from './delivery
 import { purgeDemoData } from './demo';
 import { sendEmail } from './email/resend';
 import { confirmResubscribeEmail } from './email/templates/confirm-resubscribe';
+import { logError } from './log';
 import { logoUrl } from './logos';
 import { compose } from './messages';
 import {
@@ -343,7 +344,7 @@ async function confirmResubscribe(rest: Restaurant, guest: Guest, origin: string
     })
   );
   if (!confirmation.ok) {
-    console.error(
+    logError(
       `enrollment: resubscribe confirmation failed for customer ${guest.id}`,
       confirmation.error
     );
@@ -564,7 +565,7 @@ async function safely(send: () => Promise<LegOutcome>): Promise<LegOutcome | nul
   try {
     return await send();
   } catch (e) {
-    console.error('enrollment: welcome send failed', e);
+    logError('enrollment: welcome send failed', e);
     return null;
   }
 }

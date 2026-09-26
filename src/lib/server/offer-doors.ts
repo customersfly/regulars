@@ -2,6 +2,7 @@ import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { firstActiveOfferText } from './automations';
 import { db } from './db';
 import { customer, offer, offerItem, restaurant } from './db/schema';
+import { logError } from './log';
 import { chosenOf, giftsToShow, offerItemsJson, parseItems } from './offer-items';
 import { consumeRateLimit } from './rate-limit';
 import { rewardsEarned } from './referral-rewards';
@@ -252,7 +253,7 @@ export async function stampClick(offerId: string, itemId: string): Promise<boole
       .returning({ id: offer.id });
     return updated.length > 0;
   } catch (e) {
-    console.error('offer click stamp failed', e);
+    logError('offer-doors: click stamp failed', e);
     return true;
   }
 }
