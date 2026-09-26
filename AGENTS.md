@@ -45,8 +45,8 @@ schedules. The cron README owns schedule and invocation details. A new job must 
 ## Architecture
 
 - **Shared modules:** `dashboard/`, `wall-clock.ts`, `sms.ts`, `monogram.ts`, `guest-name.ts`,
-  `redemption.ts`, `redeem-window.ts`, `offer-text.ts` and `guest-links.ts` must not import
-  `$lib/server`.
+  `redemption.ts`, `redeem-window.ts`, `offer-text.ts`, `guest-links.ts`, `guest-accent.ts` and
+  `slugify.ts` must not import `$lib/server`.
   Use their existing helpers for timezone handling, septet counts, greetings and SMS offer text.
 - **Sending:** campaign fan-out goes through `fan-out.ts`; callers select runs and audiences.
   Each follow-up stage is one record in `STAGES` (`stages.ts`): the campaigns it follows, its
