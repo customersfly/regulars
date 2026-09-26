@@ -24,17 +24,6 @@ export interface IssuedOffer {
   promoCode: string | null;
 }
 
-/** A fan-out issues an offer carrying exactly one gift; the plural case is the welcome's alone. */
-const singleItem = (planned: PlannedOffer): PlannedItem[] => [
-  {
-    templateId: planned.templateId,
-    position: 0,
-    description: planned.description,
-    promoCode: planned.promoCode,
-    orderingUrl: planned.orderingUrl
-  }
-];
-
 /**
  * A recipient with its eligibility columns, so the engine can re-check a row
  * that went stale between the select and the send.
@@ -188,7 +177,8 @@ async function ensureOffer(
   },
   planned: PlannedOffer
 ): Promise<IssuedOffer> {
-  const items = singleItem(planned);
+  // Exactly one gift: an offer with a choice of several is the welcome's alone.
+  const items: PlannedItem[] = [{ ...planned, position: 0 }];
 
   const result = await issueOrAdopt(args, items, async () => {
     // The full unique index guarantees at most one row per (customer, send),
