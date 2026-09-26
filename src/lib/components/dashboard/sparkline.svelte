@@ -27,8 +27,8 @@
   let bottom = $derived(Math.min(...values, 0));
   let span = $derived(top - bottom || 1);
 
-  let y = $derived((v: number) => H - ((v - bottom) / span) * H);
-  let x = $derived((i: number) => (values.length < 2 ? 0 : (i / (values.length - 1)) * W));
+  const y = (v: number) => H - ((v - bottom) / span) * H;
+  const x = (i: number) => (values.length < 2 ? 0 : (i / (values.length - 1)) * W);
 
   // Every bar gets a hairline even at zero, so quiet days do not read as missing data.
   let barWidth = $derived(values.length ? Math.max(W / values.length - 0.6, 0.6) : 0);

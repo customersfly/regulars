@@ -1,8 +1,8 @@
 <script lang="ts">
   import { countOf, formatCount, formatPercent } from '$lib/format';
-  import * as ToggleGroup from '$lib/components/ui/toggle-group';
   import * as Card from '$lib/components/ui/card';
   import ActivityCard from './activity-card.svelte';
+  import Segmented from './segmented.svelte';
   import StatTile from './stat-tile.svelte';
   import TrendCard from './trend-card.svelte';
   import {
@@ -136,23 +136,8 @@
 <div class="mt-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
   <h2 class="font-display text-5xl sm:text-6xl">Results</h2>
 
-  <!-- The segmented pill: a card with one charcoal item, never the lamp. The
-       lamp on this screen belongs to the signups tile. -->
-  <ToggleGroup.Root
-    type="single"
-    variant="outline"
-    value={rangeKey}
-    onValueChange={(value) => {
-      // bits-ui clears a single-select group when the active item is clicked again.
-      if (value) rangeKey = value as RangeKey;
-    }}
-    class="gap-1 rounded-xl bg-card p-1 shadow-hard *:h-10 *:rounded-[0.75rem] *:border-0 *:bg-transparent *:px-4 *:font-bold *:data-[state=on]:bg-foreground *:data-[state=on]:text-background"
-    aria-label="Time range"
-  >
-    {#each RANGES as option (option.key)}
-      <ToggleGroup.Item value={option.key}>{option.label}</ToggleGroup.Item>
-    {/each}
-  </ToggleGroup.Root>
+  <!-- The lamp on this screen belongs to the signups tile, not the range. -->
+  <Segmented options={RANGES} bind:value={rangeKey} label="Time range" />
 </div>
 
 <p class="mt-3 max-w-prose text-sm text-muted-foreground">

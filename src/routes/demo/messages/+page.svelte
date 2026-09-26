@@ -2,6 +2,7 @@
   import Seo from '$lib/components/seo.svelte';
   import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
   import MailFrame from '$lib/components/demo/mail-frame.svelte';
+  import EmailPreview from '$lib/components/messages/email-preview.svelte';
   import SmsPreview from '$lib/components/messages/sms-preview.svelte';
   import { cn } from '$lib/utils';
   import { Button } from '$lib/components/ui/button';
@@ -116,12 +117,11 @@
             {/if}
             <div class={i > 0 && !openedEmail[stage.id] ? 'max-sm:hidden' : undefined}>
               <MailFrame from={data.restaurantName} subject={stage.email.subject}>
-                <iframe
-                  title="Email preview: {stage.email.subject}"
-                  srcdoc={stage.email.html}
-                  sandbox=""
-                  class="h-80 w-full bg-white sm:h-130"
-                ></iframe>
+                <EmailPreview
+                  subject={stage.email.subject}
+                  html={stage.email.html}
+                  class="h-80 sm:h-130"
+                />
               </MailFrame>
             </div>
           </div>

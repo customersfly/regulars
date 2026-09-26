@@ -26,8 +26,9 @@ const contrast = (x: string, y: string) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
-const CREAM = 'oklch(0.9818 0.0089 78)';
-const MUTED = 'oklch(0.9451 0.0129 76)';
+// The guest paper's `--background` and `--muted`, as `guest-page.svelte` pins them.
+const CREAM = 'oklch(0.985 0.012 85)';
+const MUTED = 'oklch(0.94 0.01 80)';
 
 describe('the guest accents', () => {
   it.each(GUEST_ACCENTS.map((a) => [a.key, a] as const))(

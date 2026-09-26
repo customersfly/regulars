@@ -57,7 +57,6 @@
       --input: oklch(0.88 0.01 80);
     }
   </style>
-  <!-- eslint-disable-next-line svelte/no-at-html-tags -->
   {@html inkStyle}
 </svelte:head>
 

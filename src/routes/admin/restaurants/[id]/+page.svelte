@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatCount, formatPercent } from '$lib/format';
+  import { monogramLetter } from '$lib/monogram';
   import { untrack } from 'svelte';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
@@ -279,10 +280,10 @@
           {#each data.owners as owner (owner.id)}
             <li class="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
               <span
-                class="flex size-9 shrink-0 items-center justify-center rounded-full bg-background font-display text-sm uppercase"
+                class="flex size-9 shrink-0 items-center justify-center rounded-full bg-background font-display text-sm"
                 aria-hidden="true"
               >
-                {(owner.name || owner.email).trim().charAt(0)}
+                {monogramLetter(owner.name || owner.email)}
               </span>
               <div class="min-w-0 flex-1">
                 {#if owner.name}

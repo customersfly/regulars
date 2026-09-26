@@ -18,10 +18,6 @@
     /** `campaign.channels` verbatim: 'email' | 'sms' | 'both'. */
     channels: string;
     issued: number;
-    /** How many of those offers had their ordering link clicked. */
-    clicked: number;
-    /** How many were redeemed in store. */
-    redeemed: number;
     /** How many were used through the restaurant's doors, each counted once. */
     used: number;
     /** `used / issued`, null before anything has been issued. */
