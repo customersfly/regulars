@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb } from '../../tests/support/db';
 import { emailSpy, resetProviders } from '../../tests/support/providers';
 import { formEvent } from '../../tests/support/requests';
+import { CONTACT_EMAIL } from '$lib/constants';
 import type { EmailMessage } from '$lib/server/email/resend';
 import { actions } from './+page.server';
 
@@ -93,7 +94,7 @@ describe('the contact form', () => {
 
     const result = await post();
     expect(result).toMatchObject({ status: 502 });
-    expect((result as { data: { error: string } }).data.error).toContain('will@customersfly.com');
+    expect((result as { data: { error: string } }).data.error).toContain(CONTACT_EMAIL);
   });
 
   it('caps how many messages one address can send in an hour', async () => {

@@ -28,6 +28,8 @@ function bucketWith(...keys: string[]) {
 
 type Fake = ReturnType<typeof bucketWith>;
 
+const asBucket = (bucket: ReturnType<typeof fakeBucket>) => bucket as unknown as R2Bucket;
+
 /** The shape the routes pass: `platform.env`, with the fallback only sometimes bound. */
 function envOf(uploads: Fake, fallback?: Fake) {
   return { UPLOADS: uploads, UPLOADS_FALLBACK: fallback } as unknown as {
@@ -137,7 +139,6 @@ describe('replaceUpload', () => {
     contentType: 'application/pdf',
     body: new TextEncoder().encode('%PDF-').buffer
   };
-  const asBucket = (bucket: ReturnType<typeof fakeBucket>) => bucket as unknown as R2Bucket;
 
   it('stores, points, then deletes the old object, in that order', async () => {
     const bucket = fakeBucket();
@@ -174,8 +175,6 @@ describe('replaceUpload', () => {
 });
 
 describe('removeUpload', () => {
-  const asBucket = (bucket: ReturnType<typeof fakeBucket>) => bucket as unknown as R2Bucket;
-
   it('clears the row before deleting the object', async () => {
     const bucket = fakeBucket();
     const clear = async () => {

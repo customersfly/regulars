@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb } from '../../tests/support/db';
 import { makeCustomer, makePartner, makeRestaurant, makeWelcome } from '../../tests/support/seed';
+import { DIRECT_SOURCE } from '$lib/constants';
 import type { DayPoint } from '$lib/dashboard/series';
 import { dashboardStats } from './dashboard-stats';
 
@@ -29,7 +30,7 @@ describe('dashboardStats sources', () => {
 
     const stats = await dashboardStats(rest);
 
-    expect(stats.sources.map((s) => s.name)).toEqual(['Table card / direct', 'Main Street Barber']);
+    expect(stats.sources.map((s) => s.name)).toEqual([DIRECT_SOURCE, 'Main Street Barber']);
     expect(stats.sources.map((s) => total(s.signups))).toEqual([2, 1]);
     expect(stats.sources.reduce((sum, s) => sum + total(s.signups), 0)).toBe(stats.signups);
   });

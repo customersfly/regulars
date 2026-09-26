@@ -9,7 +9,7 @@ import * as schema from '$lib/server/db/schema';
  * from the same `drizzle/` folder production uses. See docs/decisions.md,
  * "Tests run on PGlite".
  */
-export type TestDb = PgliteDatabase<typeof schema>;
+type TestDb = PgliteDatabase<typeof schema>;
 
 // A global symbol, not module scope: `vi.resetModules()` in the adapter specs
 // would tear a module-scoped cache out from under the shared workers.

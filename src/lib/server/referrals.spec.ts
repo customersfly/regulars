@@ -12,6 +12,7 @@ import {
 import { campaign } from './db/schema';
 import { upsertAutomation, findAutomation } from './automations';
 import { signupSources, sourceCounts } from './partners';
+import { DIRECT_SOURCE } from '$lib/constants';
 import { referralPath, referralUrl } from '$lib/guest-links';
 import {
   REFERRAL_SOURCE,
@@ -169,7 +170,7 @@ describe('referral figures', () => {
       welcomeCampaignId: welcome.id
     });
     expect(sources.map((s) => [s.id, s.name])).toEqual([
-      [null, 'Table card / direct'],
+      [null, DIRECT_SOURCE],
       [REFERRAL_SOURCE_ID, REFERRAL_SOURCE]
     ]);
   });
