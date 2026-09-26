@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatCount } from '$lib/format';
   import { redeemsInStore, type Redemption } from '$lib/redemption';
   import { untrack } from 'svelte';
   import { enhance } from '$app/forms';
@@ -158,8 +159,6 @@
       .filter(Boolean)
       .join(' ')
   );
-
-  const num = new Intl.NumberFormat('en-US');
 
   // Convenience only; the server rejects a past time regardless.
   let nowLocal = $derived(dateTimeLocalInZone(new Date(), timezone));
@@ -431,12 +430,12 @@
           <p class="mt-1 {HINT}">
             {#if broadcast.status === 'sent'}
               <span class="font-bold text-foreground tabular-nums">
-                {num.format(broadcast.progress.sent)}
+                {formatCount(broadcast.progress.sent)}
                 guest{broadcast.progress.sent === 1 ? '' : 's'}
               </span> reached
             {:else}
               <span class="font-bold text-foreground tabular-nums">
-                {num.format(recipients)} guest{recipients === 1 ? '' : 's'}
+                {formatCount(recipients)} guest{recipients === 1 ? '' : 's'}
               </span> on your list right now
             {/if}
           </p>
@@ -477,7 +476,7 @@
             <AlertDialog.Content class={DIALOG}>
               <AlertDialog.Header class={DIALOG_HEAD}>
                 <AlertDialog.Title class={DIALOG_TITLE}>
-                  Send to {num.format(recipients)} guest{recipients === 1 ? '' : 's'}?
+                  Send to {formatCount(recipients)} guest{recipients === 1 ? '' : 's'}?
                 </AlertDialog.Title>
                 <AlertDialog.Description class={DIALOG_TEXT}>
                   This cannot be undone once it starts. You can stop it partway, but anyone already
@@ -524,7 +523,7 @@
                 <AlertDialog.Title class={DIALOG_TITLE}>Stop this campaign?</AlertDialog.Title>
                 <AlertDialog.Description class={DIALOG_TEXT}>
                   Nobody else will be reached. The
-                  {num.format(broadcast.progress.sent)} already sent cannot be recalled.
+                  {formatCount(broadcast.progress.sent)} already sent cannot be recalled.
                 </AlertDialog.Description>
               </AlertDialog.Header>
               <AlertDialog.Footer class={DIALOG_FOOT}>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatCount, formatPercent } from '$lib/format';
   import * as Card from '$lib/components/ui/card';
   import Sparkline from './sparkline.svelte';
   import type { Delta } from '$lib/dashboard/series';
@@ -44,17 +45,14 @@
     empty?: string;
   } = $props();
 
-  const count = new Intl.NumberFormat('en-US');
-  const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
-
   // The comparison in words, never as a second signed number that could clash with the first.
   let compared = $derived(
     !delta || delta.ratio === null
       ? ''
       : delta.ratio > 0
-        ? `up ${percent.format(delta.ratio)}`
+        ? `up ${formatPercent(delta.ratio)}`
         : delta.ratio < 0
-          ? `down ${percent.format(-delta.ratio)}`
+          ? `down ${formatPercent(-delta.ratio)}`
           : 'level'
   );
 
@@ -106,7 +104,7 @@
         ]}
       >
         <span class={rising && !lit ? 'font-medium text-primary-ink' : rising ? 'font-medium' : ''}>
-          {count.format(delta.value)} this period{#if compared}&nbsp;· {compared}{/if}
+          {formatCount(delta.value)} this period{#if compared}&nbsp;· {compared}{/if}
         </span>
         vs {previousLabel}
       </p>

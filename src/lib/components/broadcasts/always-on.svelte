@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatCount, formatPercent } from '$lib/format';
   import { USE_WORDING, type Redemption } from '$lib/redemption';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CakeIcon from '@lucide/svelte/icons/cake';
@@ -47,9 +48,6 @@
   } = $props();
 
   let counted = $derived(USE_WORDING[redemption].counted);
-
-  const num = new Intl.NumberFormat('en-US');
-  const pct = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
 
   const CARDS = [
     {
@@ -149,10 +147,10 @@
             {#if card.a.rate === null}
               <span class="text-lg font-bold text-muted-foreground">Nothing sent yet</span>
             {:else}
-              <span class="font-display text-4xl">{pct.format(card.a.rate)}</span>
+              <span class="font-display text-4xl">{formatPercent(card.a.rate)}</span>
             {/if}
             <span class="text-[13px] text-muted-foreground tabular-nums">
-              {num.format(card.a.used)} of {num.format(card.a.issued)}
+              {formatCount(card.a.used)} of {formatCount(card.a.issued)}
               {counted}
             </span>
           </div>

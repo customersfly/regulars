@@ -35,6 +35,7 @@ import { parseOfferLink, parsePromoCode, formText } from './validation';
 // Who each switch would text comes from the stage records the job selects by;
 // the page must not compute its own.
 import { countOwedTexts, stageFollows } from './stages';
+import { formatCount } from '$lib/format';
 
 /**
  * The load function and actions behind one automation's own page,
@@ -53,8 +54,6 @@ type Resolve = (event: RequestEvent) => Promise<Restaurant>;
 
 /** Why an action or the page finds nothing to act on. */
 const notSetUp = (type: AutomationType) => `This restaurant has no ${type} offer set up yet.`;
-
-const NUM = new Intl.NumberFormat('en-US');
 
 /** The type in the URL, or a 404. Validated rather than cast: the segment reaches a `campaign.type` comparison. */
 export function automationTypeFrom(value: string | undefined): AutomationType {
@@ -134,7 +133,7 @@ async function ownMessageAudience(
     if (waiting === 0) {
       return `Nobody is currently inside the invite window, so nothing goes out immediately. ${after}`;
     }
-    return `${NUM.format(waiting)} guest${waiting === 1 ? ' is' : 's are'} already inside the invite window and would be texted on the next hourly run, not just guests from here on. ${after}`;
+    return `${formatCount(waiting)} guest${waiting === 1 ? ' is' : 's are'} already inside the invite window and would be texted on the next hourly run, not just guests from here on. ${after}`;
   }
 
   if (type === 'birthday') {
@@ -151,7 +150,7 @@ async function ownMessageAudience(
         )
       );
     const n = Number(row?.n ?? 0);
-    return `${NUM.format(n)} guest${n === 1 ? ' has' : 's have'} a birthday on file and agreed to texts. Each gets one text a year, on the day.`;
+    return `${formatCount(n)} guest${n === 1 ? ' has' : 's have'} a birthday on file and agreed to texts. Each gets one text a year, on the day.`;
   }
 
   // Driven by new signups, so the bound is the recent joining rate, not the list.
@@ -167,7 +166,7 @@ async function ownMessageAudience(
       )
     );
   const n = Number(row?.n ?? 0);
-  return `Guests already on your list are not texted by this. It goes out as people join. ${NUM.format(n)} joined in the last 30 days and agreed to texts, so that is roughly the month ahead.`;
+  return `Guests already on your list are not texted by this. It goes out as people join. ${formatCount(n)} joined in the last 30 days and agreed to texts, so that is roughly the month ahead.`;
 }
 
 /**
@@ -180,7 +179,7 @@ async function reminderAudience(restaurantId: string, campaignId: string): Promi
   if (waiting === 0) {
     return 'Nobody is currently inside the reminder window, so nothing goes out immediately. Guests reaching it from now on will be texted as well as emailed.';
   }
-  return `${NUM.format(waiting)} guest${waiting === 1 ? ' is' : 's are'} already inside the reminder window and would be texted on the next hourly run, not just guests from here on. Everyone reaching it afterwards is texted too.`;
+  return `${formatCount(waiting)} guest${waiting === 1 ? ' is' : 's are'} already inside the reminder window and would be texted on the next hourly run, not just guests from here on. Everyone reaching it afterwards is texted too.`;
 }
 
 /**
@@ -202,7 +201,7 @@ async function reviewAudience(
   if (waiting === 0) {
     return 'Nobody is currently owed a review text, so nothing goes out immediately. From here on, the text follows a day or two after a guest uses their gift, online or in store.';
   }
-  return `${NUM.format(waiting)} guest${waiting === 1 ? ' has' : 's have'} used their gift in the review window without a review text and would be texted on the next hourly run. From here on, the text follows a day or two after a guest uses it, online or in store.`;
+  return `${formatCount(waiting)} guest${waiting === 1 ? ' has' : 's have'} used their gift in the review window without a review text and would be texted on the next hourly run. From here on, the text follows a day or two after a guest uses it, online or in store.`;
 }
 
 export async function automationPageData(rest: Restaurant, type: AutomationType, origin: string) {

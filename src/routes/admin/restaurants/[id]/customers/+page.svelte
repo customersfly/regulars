@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatCount } from '$lib/format';
   import Chip from '$lib/components/admin/chip.svelte';
   import GuestSearch from '$lib/components/admin/guest-search.svelte';
   import Pager from '$lib/components/admin/pager.svelte';
@@ -29,7 +30,6 @@
     );
   }
 
-  const number = new Intl.NumberFormat('en-US');
   let base = $derived(`/admin/restaurants/${data.restaurant.id}/customers`);
 </script>
 
@@ -62,10 +62,10 @@
 <SectionHeading title="Customers">
   {#snippet description()}
     {#if data.query}
-      {number.format(data.customers.total)}
+      {formatCount(data.customers.total)}
       {data.customers.total === 1 ? 'guest matches' : 'guests match'} “{data.query}”.
     {:else}
-      {number.format(data.customers.total)}
+      {formatCount(data.customers.total)}
       {data.customers.total === 1 ? 'guest has' : 'guests have'} joined the VIP list, newest first.
     {/if}
   {/snippet}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatCount, formatPercent } from '$lib/format';
   import { Button } from '$lib/components/ui/button';
   import QrCodeIcon from '@lucide/svelte/icons/qr-code';
   import { CARD, OUTLINE_BTN, ROW, SECTION_TEXT, SECTION_TITLE } from './lamp';
@@ -14,9 +15,6 @@
   }
 
   let { partners, slug }: { partners: PartnerCode[]; slug: string } = $props();
-
-  const num = new Intl.NumberFormat('en-US');
-  const pct = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
 </script>
 
 <section class="flex flex-col gap-4">
@@ -34,10 +32,10 @@
         <div class="min-w-40 flex-1">
           <p class="text-[15px] font-bold">{partner.name}</p>
           <p class="mt-0.5 text-[13px] leading-snug text-muted-foreground tabular-nums">
-            {num.format(partner.signups)}
-            {partner.signups === 1 ? 'signup' : 'signups'} · {num.format(partner.used)} used their gift
+            {formatCount(partner.signups)}
+            {partner.signups === 1 ? 'signup' : 'signups'} · {formatCount(partner.used)} used their gift
             {#if partner.signups > 0}
-              ({pct.format(partner.used / partner.signups)})
+              ({formatPercent(partner.used / partner.signups)})
             {/if}
           </p>
         </div>

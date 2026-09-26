@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatCount, formatPercent } from '$lib/format';
   import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
   import { Button } from '$lib/components/ui/button';
@@ -110,9 +111,6 @@
     referral = null,
     form
   }: Props = $props();
-
-  const num = new Intl.NumberFormat('en-US');
-  const pct = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
 
   let emails = $derived(sendsEmail(channels));
   let texts = $derived(sendsSms(channels));
@@ -376,19 +374,19 @@
     <div class="grid gap-4 sm:grid-cols-3">
       <StatTile
         label="Guests invited"
-        value={num.format(referral.stats.invited)}
+        value={formatCount(referral.stats.invited)}
         sub="Sent their personal link"
         color="var(--chart-4)"
       />
       <StatTile
         label="Friends joined"
-        value={num.format(referral.stats.joined)}
+        value={formatCount(referral.stats.joined)}
         sub="New guests who came through a link"
         color="var(--chart-2)"
       />
       <StatTile
         label="Friends who used their gift"
-        value={num.format(referral.stats.qualified)}
+        value={formatCount(referral.stats.qualified)}
         sub="Each one earns the guest who invited them a reward, up to the limit"
         color="var(--chart-5)"
       />
@@ -398,13 +396,13 @@
   <div class={['grid gap-4', tileCount === 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3']}>
     <StatTile
       label={referral ? 'Rewards sent' : 'Offers sent'}
-      value={num.format(stats.issued)}
+      value={formatCount(stats.issued)}
       color="var(--chart-4)"
     />
     {#if showClicks}
       <StatTile
         label="Link clicks"
-        value={num.format(stats.clicked)}
+        value={formatCount(stats.clicked)}
         sub="Counted once per offer, however often a guest comes back to it"
         spark={clickSpark}
         color="var(--chart-2)"
@@ -413,7 +411,7 @@
     {#if showRedemptions}
       <StatTile
         label="In-store redemptions"
-        value={num.format(stats.redeemed)}
+        value={formatCount(stats.redeemed)}
         sub="Guests who showed their gift to staff"
         spark={redemptionSpark}
         color="var(--chart-5)"
@@ -423,11 +421,11 @@
          chart-1 is the lamp itself, and the lamp belongs to the switches. -->
     <StatTile
       label={wording.rateLabel}
-      value={stats.rate === null ? '' : pct.format(stats.rate)}
+      value={stats.rate === null ? '' : formatPercent(stats.rate)}
       empty={stats.rate === null ? 'No rate yet' : undefined}
       sub={stats.issued === 0
         ? 'Nothing sent yet'
-        : `${num.format(stats.used)} of ${num.format(stats.issued)} offers ${wording.counted}`}
+        : `${formatCount(stats.used)} of ${formatCount(stats.issued)} offers ${wording.counted}`}
       meter={stats.rate}
       color="var(--chart-3)"
     />
@@ -447,7 +445,7 @@
         grain={range.grain}
         color="var(--chart-2)"
         seriesLabel="Clicks"
-        format={(v) => num.format(v)}
+        format={formatCount}
         empty={stats.clicked === 0}
         emptyTitle="No link clicks yet"
         emptyDescription="They appear here as guests use the online door of their gift."
@@ -462,7 +460,7 @@
         grain={range.grain}
         color="var(--chart-5)"
         seriesLabel="Redemptions"
-        format={(v) => num.format(v)}
+        format={formatCount}
         empty={stats.redeemed === 0}
         emptyTitle="No in-store redemptions yet"
         emptyDescription="They appear here as guests tap “Redeem in store” in front of your staff."

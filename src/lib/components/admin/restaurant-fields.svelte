@@ -8,6 +8,7 @@
 </script>
 
 <script lang="ts">
+  import { formatCount } from '$lib/format';
   import { untrack } from 'svelte';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import { Input } from '$lib/components/ui/input';
@@ -86,8 +87,6 @@
     matched = details;
   }
 
-  const reviewCount = new Intl.NumberFormat('en-US');
-
   /** The owner's pages for this restaurant, which is where settings sends the rest. */
   let ownerBase = $derived(`/dashboard/${values.slug}`);
 </script>
@@ -109,7 +108,7 @@
       <p>Matched <span class="font-bold">{matched.name}</span>, {matched.address}</p>
       {#if matched.rating !== null && matched.userRatingCount !== null}
         <p class="text-muted-foreground">
-          {matched.rating} stars from {reviewCount.format(matched.userRatingCount)} Google reviews today
+          {matched.rating} stars from {formatCount(matched.userRatingCount)} Google reviews today
         </p>
       {/if}
     </div>

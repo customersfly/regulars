@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatCount } from '$lib/format';
   import { untrack } from 'svelte';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
@@ -106,8 +107,6 @@
   let invited = $derived(form && 'invited' in form ? form : null);
   let inviteMessage = $derived(form && 'inviteMessage' in form ? form.inviteMessage : null);
 
-  const number = new Intl.NumberFormat('en-US');
-
   // Where each setup gap is repaired: the owner-owned ones open the owner's
   // Settings in a new tab, the rest are sections of this page.
   let setupTargets = $derived<Partial<Record<SetupCheckKey, { href: string; external?: boolean }>>>(
@@ -133,7 +132,7 @@
     {
       href: `${base}/customers`,
       label: 'On the VIP list',
-      value: number.format(data.activity.guests),
+      value: formatCount(data.activity.guests),
       detail: isDemo
         ? 'demo visitors this week, purged after 7 days'
         : data.activity.guests === 1
@@ -145,7 +144,7 @@
       href: `${base}/offers`,
       // "All campaigns": the owner's Results counts welcome offers alone.
       label: 'Ordering links, all campaigns',
-      value: `${number.format(data.activity.clicked)}/${number.format(data.activity.issued)}`,
+      value: `${formatCount(data.activity.clicked)}/${formatCount(data.activity.issued)}`,
       detail: data.activity.issued
         ? `${Math.round((data.activity.clicked / data.activity.issued) * 100)}% of every offer clicked`
         : isDemo
@@ -156,7 +155,7 @@
     {
       href: `${base}/sends`,
       label: 'Failed sends',
-      value: number.format(data.failedSends),
+      value: formatCount(data.failedSends),
       detail: data.failedSends ? 'never reached their guest' : 'everything was delivered',
       alarm: data.failedSends > 0
     }

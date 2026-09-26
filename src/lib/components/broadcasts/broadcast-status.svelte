@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatCount } from '$lib/format';
   import { broadcastPerMinute } from '$lib/constants';
   import StatusChip, { type ChipTone } from './status-chip.svelte';
   import type { BroadcastSummary } from '$lib/server/broadcasts';
@@ -13,8 +14,6 @@
     /** The "you can close this page" pace paragraph; editor-page copy, not for a list row. */
     pace?: boolean;
   } = $props();
-
-  const num = new Intl.NumberFormat('en-US');
 
   const LABELS: Record<string, { text: string; tone: ChipTone }> = {
     draft: { text: 'Draft', tone: 'quiet' },
@@ -46,17 +45,17 @@
   {#if showCounts && broadcast.run}
     <span class="text-[13px] text-muted-foreground tabular-nums">
       <!-- Recipients reached, not messages sent: a both-channel broadcast writes two rows per guest. -->
-      {num.format(broadcast.progress.sent)} reached
+      {formatCount(broadcast.progress.sent)} reached
       {#if total > 0 && broadcast.status === 'sending'}
-        of {num.format(total)}
+        of {formatCount(total)}
       {/if}
       {#if broadcast.progress.smsSent > 0}
-        · {num.format(broadcast.progress.smsSent)} texted
+        · {formatCount(broadcast.progress.smsSent)} texted
       {/if}
     </span>
     {#if broadcast.progress.failed > 0}
       <StatusChip tone="alert">
-        {num.format(broadcast.progress.failed)} couldn't be delivered
+        {formatCount(broadcast.progress.failed)} couldn't be delivered
       </StatusChip>
     {/if}
   {/if}
@@ -65,7 +64,7 @@
 {#if pace && broadcast.status === 'sending'}
   <p class="mt-2 text-[13px] leading-snug text-muted-foreground">
     Sending continues on its own. You can close this page. Roughly
-    {num.format(perMinute)} guests a minute.
+    {formatCount(perMinute)} guests a minute.
     {#if total > done}
       About {minutesLeft} minute{minutesLeft === 1 ? '' : 's'} left.
     {/if}

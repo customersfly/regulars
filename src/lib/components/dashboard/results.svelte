@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatCount, formatPercent } from '$lib/format';
   import * as ToggleGroup from '$lib/components/ui/toggle-group';
   import * as Card from '$lib/components/ui/card';
   import ActivityCard from './activity-card.svelte';
@@ -37,9 +38,6 @@
   let buckets = $derived(buildBuckets(stats.today, range));
   const total = (series: readonly Bucket[]) => series.reduce((sum, b) => sum + b.value, 0);
 
-  const num = new Intl.NumberFormat('en-US');
-  const count = (n: number) => num.format(n);
-  const pct = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
   // Pinned to the restaurant's zone: unpinned, an instant renders in the reader's zone.
   let day = $derived(
     zonedDateFormat(stats.timezone, { month: 'short', day: 'numeric', year: 'numeric' })
@@ -99,7 +97,7 @@
           buckets: [],
           emptyTitle: `No new reviews in the last ${range.days} days`,
           emptyDescription: stats.reviews
-            ? `You're holding at ${num.format(stats.reviews.current)}. A review request follows a day or two after a guest ${engagement}.`
+            ? `You're holding at ${formatCount(stats.reviews.current)}. A review request follows a day or two after a guest ${engagement}.`
             : ''
         };
       default:
@@ -161,10 +159,10 @@
 <div class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
   <StatTile
     label="VIP signups"
-    value={num.format(stats.signups)}
+    value={formatCount(stats.signups)}
     delta={signupDelta}
     previousLabel={range.previousLabel}
-    sub="{num.format(stats.signupsThisWeek)} joined in the last 7 days"
+    sub="{formatCount(stats.signupsThisWeek)} joined in the last 7 days"
     spark={signupSpark}
     color="var(--chart-2)"
     lit
@@ -172,7 +170,7 @@
   {#if showClicks}
     <StatTile
       label="Welcome offer clicks"
-      value={num.format(stats.clicked)}
+      value={formatCount(stats.clicked)}
       delta={clickDelta}
       previousLabel={range.previousLabel}
       sub="Welcome-offer guests who opened their ordering link"
@@ -183,7 +181,7 @@
   {#if showRedemptions}
     <StatTile
       label="In-store redemptions"
-      value={num.format(stats.redeemed)}
+      value={formatCount(stats.redeemed)}
       delta={redemptionDelta}
       previousLabel={range.previousLabel}
       sub="Welcome-offer guests who showed their gift to staff"
@@ -193,11 +191,11 @@
   {/if}
   <StatTile
     label={wording.rateLabel}
-    value={stats.rate === null ? '' : pct.format(stats.rate)}
+    value={stats.rate === null ? '' : formatPercent(stats.rate)}
     empty={stats.rate === null ? 'No rate yet' : undefined}
     sub={stats.rate === null
       ? 'No welcome offers sent yet'
-      : `${num.format(stats.used)} of ${num.format(stats.issued)} welcome offers ${wording.counted}`}
+      : `${formatCount(stats.used)} of ${formatCount(stats.issued)} welcome offers ${wording.counted}`}
     meter={stats.rate}
     color="var(--chart-4)"
   />
@@ -207,14 +205,14 @@
 <div class="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
   <TrendCard
     title="Signups by day"
-    description="Last {range.label} · {num.format(signupsInRange)}
-    {signupsInRange === 1 ? 'signup' : 'signups'} · {num.format(busiestDay)} on the busiest day"
+    description="Last {range.label} · {formatCount(signupsInRange)}
+    {signupsInRange === 1 ? 'signup' : 'signups'} · {formatCount(busiestDay)} on the busiest day"
     form="bar"
     buckets={signupBuckets}
     grain={range.grain}
     color="var(--chart-2)"
     seriesLabel="Signups"
-    format={count}
+    format={formatCount}
     empty={stats.signups === 0}
     emptyTitle="No signups yet"
     emptyDescription="Guests appear here as soon as the first one scans your table card."
@@ -232,14 +230,14 @@
     grain={range.grain}
     color="var(--chart-3)"
     seriesLabel="New reviews"
-    format={count}
+    format={formatCount}
     emptyTitle={reviewChart.emptyTitle}
     emptyDescription={reviewChart.emptyDescription}
   >
     {#snippet footer()}
       {#if stats.reviews}
         <p class="text-xs text-muted-foreground">
-          {num.format(stats.reviews.current)} total &middot; started at {num.format(
+          {formatCount(stats.reviews.current)} total &middot; started at {formatCount(
             stats.reviews.start
           )}{#if stats.reviews.rating !== null}&nbsp;&middot; {stats.reviews.rating} average{/if}
           &middot; as of {day.format(new Date(stats.reviews.updatedAt))}
@@ -281,13 +279,13 @@
                     </span>
                   {/if}
                 </th>
-                <td class="px-3 py-2.5 text-end tabular-nums">{num.format(row.signups)}</td>
-                <td class="px-3 py-2.5 text-end tabular-nums">{num.format(row.used)}</td>
+                <td class="px-3 py-2.5 text-end tabular-nums">{formatCount(row.signups)}</td>
+                <td class="px-3 py-2.5 text-end tabular-nums">{formatCount(row.used)}</td>
                 <td class="py-2.5 pl-3 text-end tabular-nums">
                   {#if row.rate === null}
                     <span class="text-muted-foreground">Not yet</span>
                   {:else}
-                    {pct.format(row.rate)}
+                    {formatPercent(row.rate)}
                   {/if}
                 </td>
               </tr>
@@ -315,7 +313,7 @@
         grain={range.grain}
         color="var(--chart-1)"
         seriesLabel="Clicks"
-        format={count}
+        format={formatCount}
         empty={stats.clicked === 0}
         emptyTitle="No link clicks yet"
         emptyDescription="Clicks appear here as soon as a VIP uses the ordering link in their welcome message."
@@ -331,7 +329,7 @@
         grain={range.grain}
         color="var(--chart-5)"
         seriesLabel="Redemptions"
-        format={count}
+        format={formatCount}
         empty={stats.redeemed === 0}
         emptyTitle="No in-store redemptions yet"
         emptyDescription="Redemptions appear here as soon as a VIP shows their welcome gift to staff."

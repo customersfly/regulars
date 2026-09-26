@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatCount } from '$lib/format';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
@@ -25,7 +26,6 @@
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
   const base = $derived(`/admin/restaurants/${data.restaurant.id}/qr`);
-  const num = new Intl.NumberFormat('en-US');
 
   let addOpen = $state(false);
   let adding = $state(false);
@@ -214,15 +214,15 @@
       {:else}
         <p class="text-sm text-muted-foreground">
           <span class="font-bold text-foreground">Table card / direct</span>:
-          {num.format(data.direct.signups)}
-          {data.direct.signups === 1 ? 'signup' : 'signups'}, {num.format(data.direct.used)} used their
+          {formatCount(data.direct.signups)}
+          {data.direct.signups === 1 ? 'signup' : 'signups'}, {formatCount(data.direct.used)} used their
           gift.
         </p>
         {#if data.referred}
           <p class="text-sm text-muted-foreground">
             <span class="font-bold text-foreground">Referrals</span>:
-            {num.format(data.referred.signups)}
-            {data.referred.signups === 1 ? 'signup' : 'signups'}, {num.format(data.referred.used)} used
+            {formatCount(data.referred.signups)}
+            {data.referred.signups === 1 ? 'signup' : 'signups'}, {formatCount(data.referred.used)} used
             their gift.
           </p>
         {/if}
@@ -262,9 +262,9 @@
                 </div>
 
                 <p class="text-sm tabular-nums">
-                  <span class="font-bold">{num.format(partner.signups)}</span>
+                  <span class="font-bold">{formatCount(partner.signups)}</span>
                   {partner.signups === 1 ? 'signup' : 'signups'} ·
-                  <span class="font-bold">{num.format(partner.used)}</span> used their gift
+                  <span class="font-bold">{formatCount(partner.used)}</span> used their gift
                 </p>
 
                 <div class="mt-1 flex flex-wrap items-center gap-2">

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatCount } from '$lib/format';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import Sparkline from '$lib/components/dashboard/sparkline.svelte';
   import Seo from '$lib/components/seo.svelte';
@@ -19,8 +20,6 @@
    * checklist and no second destination per card; those are the console's.
    */
   let { data }: { data: PageData } = $props();
-
-  const num = new Intl.NumberFormat('en-US');
 
   /** The week's signups for one restaurant, summed from the series drawn. */
   const week = (r: { signupDays: readonly number[] }) =>
@@ -140,25 +139,25 @@
           {data.restaurants.length} restaurants
           {#if total.paused}
             <span class="font-medium text-destructive">
-              &middot; {num.format(total.paused)} paused
+              &middot; {formatCount(total.paused)} paused
             </span>
           {/if}
         </h2>
       </div>
 
       <div class="border-t border-muted px-6 py-5 sm:border-t-0 sm:border-l">
-        <p class="font-display text-4xl">{num.format(total.vips)}</p>
+        <p class="font-display text-4xl">{formatCount(total.vips)}</p>
         <p class="mt-1.5 text-[0.8125rem] text-muted-foreground">VIPs, all time</p>
       </div>
 
       <div class="border-t border-muted px-6 py-5 sm:border-t-0 sm:border-l">
-        <p class="font-display text-4xl">{num.format(total.clicks)}</p>
+        <p class="font-display text-4xl">{formatCount(total.clicks)}</p>
         <!-- Every offer, not only the welcome, so this reads higher than the Results tile. -->
         <p class="mt-1.5 text-[0.8125rem] text-muted-foreground">link clicks, all offers</p>
       </div>
 
       <div class="flex flex-col gap-1.5 bg-primary px-6 py-5 text-primary-foreground">
-        <p class="font-display text-4xl">{num.format(weekTotal)}</p>
+        <p class="font-display text-4xl">{formatCount(weekTotal)}</p>
         <div class="flex items-end justify-between gap-3">
           <!-- The sparkline is `aria-hidden`, so this line is where the week is stated. -->
           <p class="text-[0.8125rem]">signups in the last 7 days</p>
@@ -238,7 +237,7 @@
                     <div class="min-w-0">
                       <!-- The sparkline is `aria-hidden`, so this line is where the week is stated. -->
                       <p class="font-medium">
-                        {num.format(thisWeek)}
+                        {formatCount(thisWeek)}
                         {thisWeek === 1 ? 'signup' : 'signups'} in the last 7 days
                       </p>
                       {#if rest.lastSignup}
@@ -260,7 +259,7 @@
                   {#if rest.isDemo}
                     <p class="pt-1 text-base font-bold text-muted-foreground">Sample</p>
                   {:else}
-                    <p class="font-display text-2xl">{num.format(rest.vips)}</p>
+                    <p class="font-display text-2xl">{formatCount(rest.vips)}</p>
                   {/if}
                   <p class="text-[0.8125rem] text-muted-foreground">
                     {rest.vips === 1 && !rest.isDemo ? 'VIP' : 'VIPs'}
@@ -270,7 +269,7 @@
                   {#if rest.isDemo}
                     <p class="pt-1 text-base font-bold text-muted-foreground">Sample</p>
                   {:else}
-                    <p class="font-display text-2xl">{num.format(rest.clicks)}</p>
+                    <p class="font-display text-2xl">{formatCount(rest.clicks)}</p>
                   {/if}
                   <p class="text-[0.8125rem] text-muted-foreground">
                     {rest.clicks === 1 && !rest.isDemo ? 'link click' : 'link clicks'}, all offers

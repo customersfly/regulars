@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatCount } from '$lib/format';
   import Seo from '$lib/components/seo.svelte';
   import CardRecipe from '$lib/components/admin/card-recipe.svelte';
   import Chip from '$lib/components/admin/chip.svelte';
@@ -11,15 +12,14 @@
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
   const base = $derived(`/admin/restaurants/${data.restaurant.id}/qr/partners/${data.partner.key}`);
-  const num = new Intl.NumberFormat('en-US');
 </script>
 
 <Seo title="{data.partner.name} partner code" description="A partner's QR code and card." noindex />
 
 <SectionHeading title={data.partner.name}>
   {#snippet description()}
-    Partner code · {num.format(data.partner.signups)}
-    {data.partner.signups === 1 ? 'signup' : 'signups'}, {num.format(data.partner.used)} used their gift{data
+    Partner code · {formatCount(data.partner.signups)}
+    {data.partner.signups === 1 ? 'signup' : 'signups'}, {formatCount(data.partner.used)} used their gift{data
       .partner.retired
       ? ' · retired, still credited'
       : ''}.

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatCount } from '$lib/format';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
   import Pager from '$lib/components/admin/pager.svelte';
@@ -60,8 +61,6 @@
     'send-failed': 'Failed again'
   };
 
-  const number = new Intl.NumberFormat('en-US');
-
   function track(id: string): SubmitFunction {
     return () => {
       submitting = id;
@@ -79,7 +78,7 @@
 {#if data.sends.total}
   <SectionHeading title="Failed sends">
     {#snippet description()}
-      {number.format(data.sends.total)}
+      {formatCount(data.sends.total)}
       {data.sends.total === 1 ? 'message' : 'messages'} did not reach their guest. Retrying sends the
       same message again on the same record. Nothing is duplicated.
     {/snippet}
