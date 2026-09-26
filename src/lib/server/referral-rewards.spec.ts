@@ -318,6 +318,17 @@ describe('referral rewards', () => {
     expect(body).toContain('Reply STOP to opt out');
   });
 
+  it('prices a reward on the channels the referrer can receive', async () => {
+    // A quarter of 8 is 2: the claim and the email. The text the referrer never
+    // consented to must not make the reward look unaffordable.
+    const scope = await programme({ referral: { channels: 'both' } });
+    await friendOf(scope);
+
+    const { rewards } = await runSequence(ORIGIN, NOW, { budgetUnits: 8 });
+
+    expect(rewards).toMatchObject({ issued: 1, sent: 1, sentSms: 0, stopped: false });
+  });
+
   it('records a STOP it learns of as skipped, not failed', async () => {
     const scope = await programme({ referral: { channels: 'sms' } });
     const db = await testDb();

@@ -14,7 +14,14 @@ import { firstActiveOfferId } from './automations';
 import { fanOutRun, recipientColumns } from './fan-out';
 import type { Channel } from './ledger';
 import { programmeRewardCap, REFERRAL_DEFAULTS } from './referrals';
-import { referralCampaign, referralJoin, sendsEmail, sendsSms } from './sending';
+import {
+  emailEligibleRow,
+  referralCampaign,
+  referralJoin,
+  sendsEmail,
+  sendsSms,
+  smsEligibleRow
+} from './sending';
 import { GAP_MS, owedThisPass, UNIT, type Pass, type StageLimit } from './pass';
 import { qualifiedAt } from './use-rule';
 import { logError } from './log';
@@ -248,8 +255,11 @@ export async function runReferralRewards(
     for (const row of fresh) {
       tried.add(rewardRunKey(row.referrer.id, row.friendId));
 
-      const mails = sendsEmail(row.channels) && pass.mails();
-      const texts = sendsSms(row.channels) && pass.texts(row.restaurant.id);
+      // The channels this referrer can be sent on now, as the engine will
+      // re-check them, so the price and `due` below agree with what it sends.
+      const mails = sendsEmail(row.channels) && pass.mails() && emailEligibleRow(row.referrer);
+      const texts =
+        sendsSms(row.channels) && pass.texts(row.restaurant.id) && smsEligibleRow(row.referrer);
       // The run claim, then a leg per channel at the sequence's own prices.
       // Reachable on no channel this pass (the restaurant's texts ran out a
       // row ago): nothing to send, so no run to claim. A later pass pays it.
