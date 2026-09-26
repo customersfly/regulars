@@ -1,4 +1,5 @@
 import { and, count, desc, eq, exists, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import type { PgSelect } from 'drizzle-orm/pg-core';
 import { RESENDABLE_CAMPAIGN, RESENDABLE_RUN, broadcastStopped } from './broadcasts';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offer, restaurant } from './db/schema';
@@ -107,6 +108,50 @@ const supersededSql = sibling(
 /** The delivered half of `supersededSql`, for the wording alone. */
 const siblingSentSql = sibling(sql`sib."status" = 'sent'`);
 
+/**
+ * The columns `blockingReason` reads. The list and the retry both select them,
+ * so the button and the send ask the same question of the same row.
+ */
+const blockingColumns = {
+  id: message.id,
+  channel: message.channel,
+  kind: message.kind,
+  runId: message.runId,
+  superseded: supersededSql,
+  siblingSent: siblingSentSql,
+  customerId: customer.id,
+  name: customer.name,
+  email: customer.email,
+  phone: customer.phone,
+  emailOptedOutAt: customer.emailOptedOutAt,
+  smsConsentAt: customer.smsConsentAt,
+  smsOptedOutAt: customer.smsOptedOutAt,
+  campaignType: campaign.type,
+  campaignTemplateId: campaign.templateId,
+  campaignStatus: campaign.status,
+  runStatus: campaignRun.status,
+  offerId: offer.id,
+  offerClickedAt: offer.clickedAt,
+  offerRedeemedAt: offer.redeemedAt,
+  pausedAt: restaurant.pausedAt,
+  googleReviewUrl: restaurant.googleReviewUrl,
+  rewardText: rewardTextSql
+};
+
+/** The joins `blockingColumns` needs, on a select from `message`. */
+function withRetryJoins<T extends PgSelect>(query: T) {
+  return (
+    query
+      .innerJoin(customer, eq(message.customerId, customer.id))
+      .innerJoin(campaign, eq(message.campaignId, campaign.id))
+      .innerJoin(restaurant, eq(message.restaurantId, restaurant.id))
+      .leftJoin(offer, eq(message.offerId, offer.id))
+      // Left: welcome, reminder and review sends carry no run. A run does not
+      // mean "broadcast" either; the birthday job carries one too.
+      .leftJoin(campaignRun, eq(message.runId, campaignRun.id))
+  );
+}
+
 /** One restaurant's failed sends, newest first. `skipped` rows are deliberate non-sends and stay out. */
 export async function listFailedSends(
   restaurantId: string,
@@ -115,46 +160,20 @@ export async function listFailedSends(
   const where = and(eq(message.restaurantId, restaurantId), eq(message.status, 'failed'));
 
   const [rows, [totals]] = await Promise.all([
-    db
-      .select({
-        id: message.id,
-        channel: message.channel,
-        kind: message.kind,
-        recipient: message.recipient,
-        error: message.error,
-        attempts: message.attempts,
-        createdAt: message.createdAt,
-        sentAt: message.sentAt,
-        runId: message.runId,
-        superseded: supersededSql,
-        siblingSent: siblingSentSql,
-        customerId: customer.id,
-        name: customer.name,
-        email: customer.email,
-        phone: customer.phone,
-        emailOptedOutAt: customer.emailOptedOutAt,
-        smsConsentAt: customer.smsConsentAt,
-        smsOptedOutAt: customer.smsOptedOutAt,
-        campaignName: campaign.name,
-        campaignType: campaign.type,
-        campaignTemplateId: campaign.templateId,
-        campaignStatus: campaign.status,
-        runStatus: campaignRun.status,
-        offerId: offer.id,
-        offerClickedAt: offer.clickedAt,
-        offerRedeemedAt: offer.redeemedAt,
-        pausedAt: restaurant.pausedAt,
-        googleReviewUrl: restaurant.googleReviewUrl,
-        rewardText: rewardTextSql
-      })
-      .from(message)
-      .innerJoin(customer, eq(message.customerId, customer.id))
-      .innerJoin(campaign, eq(message.campaignId, campaign.id))
-      .innerJoin(restaurant, eq(message.restaurantId, restaurant.id))
-      .leftJoin(offer, eq(message.offerId, offer.id))
-      // Left: welcome, reminder and review sends carry no run. A run does not
-      // mean "broadcast" either; the birthday job carries one too.
-      .leftJoin(campaignRun, eq(message.runId, campaignRun.id))
+    withRetryJoins(
+      db
+        .select({
+          ...blockingColumns,
+          recipient: message.recipient,
+          error: message.error,
+          attempts: message.attempts,
+          createdAt: message.createdAt,
+          sentAt: message.sentAt,
+          campaignName: campaign.name
+        })
+        .from(message)
+        .$dynamic()
+    )
       .where(where)
       .orderBy(desc(message.createdAt))
       .limit(req.perPage)
@@ -287,60 +306,35 @@ export async function retryMessage(
   messageId: string,
   origin: string
 ): Promise<RetryResult> {
-  const [row] = await db
-    .select({
-      id: message.id,
-      status: message.status,
-      attempts: message.attempts,
-      channel: message.channel,
-      kind: message.kind,
-      runId: message.runId,
-      offerId: message.offerId,
-      campaignId: message.campaignId,
-      superseded: supersededSql,
-      siblingSent: siblingSentSql,
-      customerId: customer.id,
-      name: customer.name,
-      email: customer.email,
-      phone: customer.phone,
-      unsubscribeToken: customer.unsubscribeToken,
-      referralCode: customer.referralCode,
-      emailOptedOutAt: customer.emailOptedOutAt,
-      smsConsentAt: customer.smsConsentAt,
-      smsOptedOutAt: customer.smsOptedOutAt,
-      rewardText: rewardTextSql,
-      rewardCap: campaign.rewardCap,
-      friendName: rewardFriendName(),
-      campaignType: campaign.type,
-      campaignSubject: campaign.subject,
-      campaignBody: campaign.body,
-      campaignSmsBody: campaign.smsBody,
-      campaignTemplateId: campaign.templateId,
-      campaignStatus: campaign.status,
-      runStatus: campaignRun.status,
-      offerItems: offerItemsJson(),
-      offerChosenItemId: offer.chosenItemId,
-      offerToken: offer.token,
-      offerClickedAt: offer.clickedAt,
-      offerRedeemedAt: offer.redeemedAt,
-      restaurantName: restaurant.name,
-      slug: restaurant.slug,
-      timezone: restaurant.timezone,
-      contactEmail: restaurant.contactEmail,
-      googleReviewUrl: restaurant.googleReviewUrl,
-      address: restaurant.address,
-      logoKey: restaurant.logoKey,
-      accent: restaurant.accent,
-      redemption: restaurant.redemption,
-      pausedAt: restaurant.pausedAt,
-      isDemo: restaurant.isDemo
-    })
-    .from(message)
-    .innerJoin(customer, eq(message.customerId, customer.id))
-    .innerJoin(campaign, eq(message.campaignId, campaign.id))
-    .innerJoin(restaurant, eq(message.restaurantId, restaurant.id))
-    .leftJoin(offer, eq(message.offerId, offer.id))
-    .leftJoin(campaignRun, eq(message.runId, campaignRun.id))
+  const [row] = await withRetryJoins(
+    db
+      .select({
+        ...blockingColumns,
+        status: message.status,
+        attempts: message.attempts,
+        campaignId: message.campaignId,
+        unsubscribeToken: customer.unsubscribeToken,
+        referralCode: customer.referralCode,
+        rewardCap: campaign.rewardCap,
+        friendName: rewardFriendName(),
+        campaignSubject: campaign.subject,
+        campaignBody: campaign.body,
+        campaignSmsBody: campaign.smsBody,
+        offerItems: offerItemsJson(),
+        offerChosenItemId: offer.chosenItemId,
+        offerToken: offer.token,
+        restaurantName: restaurant.name,
+        slug: restaurant.slug,
+        contactEmail: restaurant.contactEmail,
+        address: restaurant.address,
+        logoKey: restaurant.logoKey,
+        accent: restaurant.accent,
+        redemption: restaurant.redemption,
+        isDemo: restaurant.isDemo
+      })
+      .from(message)
+      .$dynamic()
+  )
     // Scoped in the query, so a message id from another restaurant's page matches nothing.
     .where(and(eq(message.id, messageId), eq(message.restaurantId, restaurantId)))
     .limit(1);
