@@ -10,7 +10,12 @@ import {
   type MessageRecord
 } from './ledger';
 import { cacheSmsOptOut } from './sending';
-import { consumeSendSmsBudget, consumeSignupSmsBudget, refundSendSmsBudget } from './sms/limits';
+import {
+  consumeSendSmsBudget,
+  consumeSignupSmsBudget,
+  refundSendSmsBudget,
+  type SmsRefusal
+} from './sms/limits';
 import { toE164 } from './sms/phone';
 import { SMS_ERROR_OPTED_OUT, sendSms, type SmsMessage } from './sms/twilio';
 
@@ -161,13 +166,6 @@ export function recordLedger(record: Omit<MessageRecord, 'recipient' | 'status'>
   };
 }
 
-/** Why the SMS spend turned a text down. */
-export type SmsRefusal =
-  /** The day's spend is gone: a real guest is owed a text. */
-  | 'exhausted'
-  /** The signup form's per-phone or per-IP cap: someone is hammering it. */
-  | 'abuse';
-
 /**
  * The tokens one text spends. Taken before the claim, so a refusal leaves no
  * row behind; given back by `deliver` on every exit that did not bill a call.
@@ -192,11 +190,7 @@ export function signupBudget(
   opts: { demo?: boolean } = {}
 ): SmsBudget {
   return {
-    async take(to) {
-      const verdict = await consumeSignupSmsBudget(to, clientAddress, restaurantId, opts);
-      if (verdict.ok) return true;
-      return verdict.reason === 'budget' ? 'exhausted' : 'abuse';
-    },
+    take: (to) => consumeSignupSmsBudget(to, clientAddress, restaurantId, opts),
     refund: () => refundSendSmsBudget(restaurantId)
   };
 }
