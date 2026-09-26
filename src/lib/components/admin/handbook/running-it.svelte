@@ -109,7 +109,7 @@
     </ul>
     <p>
       The limit is ten campaigns per restaurant per day. Pacing targets about 100 guests per minute
-      on one channel or 50 on both, subject to available budget and provider response times.
+      on one channel or 45 on both, subject to available budget and provider response times.
     </p>
   </Topic>
 
