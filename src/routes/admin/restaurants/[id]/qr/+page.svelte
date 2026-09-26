@@ -32,13 +32,10 @@
   let addOpen = $state(false);
   let adding = $state(false);
 
-  // The key follows the name until an admin edits it themselves.
+  // The key follows the name until an admin types one themselves.
   let name = $state('');
-  let key = $state('');
-  let keyTouched = $state(false);
-  $effect(() => {
-    if (!keyTouched) key = slugify(name);
-  });
+  let typedKey = $state<string | null>(null);
+  let key = $derived(typedKey ?? slugify(name));
 
   let partnerMessage = $derived(form && 'partnerMessage' in form ? form.partnerMessage : null);
 
@@ -51,8 +48,7 @@
         addOpen = false;
         toast.success(`${result.data?.partnerAdded ?? 'The partner'} has its own code now.`);
         name = '';
-        key = '';
-        keyTouched = false;
+        typedKey = null;
       }
       await update({ reset: false });
     };
@@ -173,8 +169,7 @@
                   <Input
                     id="partner-key"
                     name="key"
-                    bind:value={key}
-                    oninput={() => (keyTouched = true)}
+                    bind:value={() => key, (typed) => (typedKey = typed)}
                     placeholder="main-street-barber"
                     required
                   />

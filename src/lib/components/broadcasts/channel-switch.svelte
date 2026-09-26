@@ -41,18 +41,6 @@
   // A second tap before the row comes back would post the opposite action.
   let busy = $state(false);
 
-  // `Switch` is uncontrolled (bits-ui moves the thumb on click), so a binding
-  // whose setter drops the write keeps it where the server put it; cancelling
-  // the dialog would otherwise leave it reading "on".
-  const held = {
-    get current() {
-      return on;
-    },
-    set current(_next: boolean) {
-      /* the server decides */
-    }
-  };
-
   // `closes` dismisses the dialog itself: an `AlertDialog.Action` given
   // `type="submit"` no longer closes on click.
   function announce(message: string, closes = false): SubmitFunction {
@@ -77,8 +65,11 @@
   </div>
 
   <form bind:this={offForm} method="post" {action} use:enhance={announce(`${label} switched off.`)}>
+    <!-- `Switch` is uncontrolled (bits-ui moves the thumb on click), so the
+         binding's setter drops the write and the thumb stays where the server
+         put it; cancelling the dialog would otherwise leave it reading "on". -->
     <Switch
-      bind:checked={() => held.current, (v) => (held.current = v)}
+      bind:checked={() => on, () => {}}
       aria-label={label}
       disabled={busy}
       class={SWITCH}

@@ -38,8 +38,8 @@
     { label: 'Settings', icon: SlidersHorizontalIcon, here: false }
   ];
 
-  let ownRow = 'flex items-center gap-3.5 border-t border-border py-3 first:border-t-0';
-  let tile = 'flex size-10 shrink-0 items-center justify-center rounded-xl';
+  const ownRow = 'flex items-center gap-3.5 border-t border-border py-3 first:border-t-0';
+  const tile = 'flex size-10 shrink-0 items-center justify-center rounded-xl';
 </script>
 
 {#snippet thatsYou()}

@@ -22,7 +22,7 @@
     retentionDays: number;
   } = $props();
 
-  let total = DEMO_STEPS.length;
+  const total = DEMO_STEPS.length;
 </script>
 
 <div
