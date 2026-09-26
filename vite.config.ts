@@ -3,12 +3,21 @@ import tailwindcss from '@tailwindcss/vite';
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
 
-// The specs that call `vi.resetModules()` run in the `isolated` project with
-// vitest's default per-file isolation — see the `server` project's comment and
-// src/tests/isolated.ts. A meta.spec guard holds the list to reality.
-// The explicit .ts extension is what Vite's native config loader needs —
+// The explicit .ts extension is what Vite's native config loader needs:
 // Node resolves this import itself there, and extensionless specifiers fail.
-import { ISOLATED_SPECS as ISOLATED, TEST_FILE_GLOB } from './src/tests/isolated.ts';
+import { ISOLATED_SPECS, TEST_FILE_GLOB } from './src/tests/isolated.ts';
+
+/** What both test projects share. */
+const NODE_THREADS = {
+  environment: 'node',
+  // Threads, not the default forks: cheaper to start per worker.
+  pool: 'threads',
+  // The database mock is lazy, so a pure unit test never starts Postgres, and
+  // the one-time migration runs inside whichever `beforeEach` first touches it.
+  // The default 10s was close, and a new migration tipped the first spec in a
+  // worker into failing at random. Raise this, not the test.
+  hookTimeout: 30_000
+} as const;
 
 export default defineConfig({
   plugins: [
@@ -37,48 +46,29 @@ export default defineConfig({
         extends: './vite.config.ts',
         test: {
           name: 'server',
-          environment: 'node',
-          // Threads, not the default forks, and no per-file isolation: the
-          // suite's cost is dominated by re-importing the server module graph
-          // per spec file (~3x the time spent in the tests themselves), and
-          // sharing one module registry per worker pays for that graph once.
-          // Two things make the sharing safe. First, no spec here mocks a
-          // module differently from the rest of the suite: the
-          // `$env/dynamic/private` mock lives in tests/support/setup.ts
-          // precisely because a per-spec factory put a different `env` behind
-          // cached modules and leaked it into whichever file ran next
-          // (tests/support/env.ts tells the story). Second, no spec here calls
-          // `vi.resetModules()` — in a shared registry that strands *real*
-          // provider modules in the cache for every later file, which is how a
-          // flow spec once dialed the actual Twilio API. Specs that need
-          // either belong in the `isolated` project below.
-          pool: 'threads',
+          ...NODE_THREADS,
+          // One module registry per worker, not per file: re-importing the
+          // server graph for every spec cost ~3x the tests themselves. Safe only
+          // while no spec here mocks a suite-shared module or resets modules
+          // (docs/decisions.md, "The server vitest project shares one module
+          // registry"); a spec that must goes in the `isolated` project.
           isolate: false,
           // setup.ts loads .env.test and swaps the database and environment;
-          // server-mocks.ts holds this project's one-instance module mocks —
-          // the comment there explains why specs must not register their own.
+          // server-mocks.ts holds this project's one-instance provider mocks.
           setupFiles: ['./src/tests/support/setup.ts', './src/tests/support/server-mocks.ts'],
-          // The database mock is lazy on purpose, so a pure unit test never
-          // starts Postgres — which means the one-time cost of migrating the
-          // whole `drizzle/` folder is paid inside whichever `beforeEach`
-          // happens to touch the database first. That is not per-test work and
-          // should not be measured against a per-test budget: the default 10s
-          // was already close, and adding a migration tipped it into failing
-          // the first spec in a worker at random. Raise this, not the test.
-          hookTimeout: 30_000,
           include: [TEST_FILE_GLOB],
-          exclude: ['src/**/*.svelte.{test,spec}.{js,ts}', ...ISOLATED]
+          exclude: ISOLATED_SPECS
         }
       },
       {
         extends: './vite.config.ts',
+        // The specs that call `vi.resetModules()`, with vitest's default
+        // per-file isolation and the real provider adapters (src/tests/isolated.ts).
         test: {
           name: 'isolated',
-          environment: 'node',
-          pool: 'threads',
+          ...NODE_THREADS,
           setupFiles: ['./src/tests/support/setup.ts'],
-          hookTimeout: 30_000,
-          include: ISOLATED
+          include: ISOLATED_SPECS
         }
       }
     ]
