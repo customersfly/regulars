@@ -52,3 +52,26 @@ export const DEMO_STEPS: DemoStep[] = [
 ];
 
 export type DemoStepNumber = 1 | 2 | 3 | 4;
+
+/** How far a visitor has come: nothing yet, an offer of their own, or that offer used. */
+export type DemoProgress = 'none' | 'offer' | 'used';
+
+/**
+ * The visitor's progress from their demo offer. Either door counts as used:
+ * the demo restaurant has both, and the walkthrough asks for whichever the
+ * visitor prefers.
+ */
+export function demoProgress(
+  visitor: { clickedAt: Date | null; redeemedAt: Date | null } | null
+): DemoProgress {
+  if (!visitor) return 'none';
+  return visitor.clickedAt || visitor.redeemedAt ? 'used' : 'offer';
+}
+
+/**
+ * Steps finished at each point. Only the offer's existence and its use are
+ * recorded, so four beats collapse onto three positions; `used` settles the
+ * first three and the fourth never settles, since nothing marks the dashboard
+ * as read.
+ */
+export const STEPS_DONE: Record<DemoProgress, number> = { none: 0, offer: 1, used: 3 };

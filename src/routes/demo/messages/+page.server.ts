@@ -5,6 +5,7 @@ import { compose, type Message } from '$lib/server/messages';
 import { segments, sendsSms } from '$lib/sms';
 import { firstName } from '$lib/guest-name';
 import { findAutomation } from '$lib/server/automations';
+import { demoProgress } from '$lib/components/demo/steps';
 import type { PageServerLoad } from './$types';
 
 /**
@@ -92,8 +93,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     name: firstName(guest.name),
     sample: !visitor,
     restaurantName: rest.name,
-    // Either door counts as used.
-    clicked: Boolean(visitor?.clickedAt || visitor?.redeemedAt),
+    clicked: demoProgress(visitor) === 'used',
     hasOffer: Boolean(visitor),
     offerToken: visitor?.token ?? null,
     demoSlug: DEMO_SLUG,

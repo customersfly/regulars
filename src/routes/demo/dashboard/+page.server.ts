@@ -6,6 +6,7 @@ import {
   purgeDemoData
 } from '$lib/server/demo';
 import { dashboardStats } from '$lib/server/dashboard-stats';
+import { demoProgress } from '$lib/components/demo/steps';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ cookies }) => {
@@ -28,6 +29,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
     // built from rather than being written out again.
     demoSlug: DEMO_SLUG,
     stats,
-    visitor
+    visitor,
+    progress: demoProgress(visitor)
   };
 };

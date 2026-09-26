@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEMO_STEPS } from './steps';
+import { DEMO_STEPS, STEPS_DONE, demoProgress } from './steps';
 
 /**
  * The walkthrough's arrangement, pinned.
@@ -32,5 +32,20 @@ describe('DEMO_STEPS', () => {
       expect(step.copy).not.toBe('');
       expect(step.takes).not.toBe('');
     }
+  });
+});
+
+describe('demoProgress', () => {
+  const at = new Date();
+
+  it('counts either door as the offer used', () => {
+    expect(demoProgress(null)).toBe('none');
+    expect(demoProgress({ clickedAt: null, redeemedAt: null })).toBe('offer');
+    expect(demoProgress({ clickedAt: at, redeemedAt: null })).toBe('used');
+    expect(demoProgress({ clickedAt: null, redeemedAt: at })).toBe('used');
+  });
+
+  it('never settles the owner step, which nothing marks as read', () => {
+    expect(STEPS_DONE.used).toBe(DEMO_STEPS.length - 1);
   });
 });

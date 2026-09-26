@@ -1,6 +1,7 @@
 <script lang="ts">
   import Seo from '$lib/components/seo.svelte';
   import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
+  import { STEPS_DONE } from '$lib/components/demo/steps';
   import { rail } from '$lib/actions/rail';
   import Results from '$lib/components/dashboard/results.svelte';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
@@ -40,15 +41,41 @@
   let tile = 'flex size-10 shrink-0 items-center justify-center rounded-xl';
 </script>
 
+{#snippet thatsYou()}
+  <span class="ms-1 rounded-full bg-foreground px-2 py-0.5 text-xs text-background">
+    That's you
+  </span>
+{/snippet}
+
+<!-- A door the visitor used, which is what the review request would follow. -->
+{#snippet ownUse(Icon: typeof StoreIcon, text: string)}
+  <li class={ownRow}>
+    <span class={cn(tile, 'bg-foreground text-background')}>
+      <Icon class="size-5" />
+    </span>
+    <div class="min-w-0 flex-1">
+      <p class="text-[15px] font-medium">
+        {text}
+        {@render thatsYou()}
+      </p>
+      <a
+        href="/demo/messages"
+        class="mt-0.5 flex items-center gap-1 text-[13px] text-muted-foreground underline-offset-2 hover:underline"
+      >
+        <ClockIcon class="size-3" />
+        Review request would follow in a day or two
+      </a>
+    </div>
+    <span class="shrink-0 text-xs whitespace-nowrap text-muted-foreground">just now</span>
+  </li>
+{/snippet}
+
 <Seo
   title="Owner dashboard · demo"
   description="The read-only results dashboard a restaurant owner sees, seeded with sample data."
 />
 
-<DemoStepper
-  step={4}
-  done={data.visitor?.clickedAt || data.visitor?.redeemedAt ? 3 : data.visitor ? 1 : 0}
-/>
+<DemoStepper step={4} done={STEPS_DONE[data.progress]} />
 
 <!-- The owner dashboard's band, rebuilt from `dashboard/[slug]/+layout.svelte`
      rather than linked to. No "Live" chip: these numbers are generated. -->
@@ -126,50 +153,10 @@
     <ul class="flex flex-col">
       {#if data.visitor}
         {#if data.visitor.redeemedAt}
-          <li class={ownRow}>
-            <span class={cn(tile, 'bg-foreground text-background')}>
-              <StoreIcon class="size-5" />
-            </span>
-            <div class="min-w-0 flex-1">
-              <p class="text-[15px] font-medium">
-                {data.visitor.name} redeemed their gift in store
-                <span class="ms-1 rounded-full bg-foreground px-2 py-0.5 text-xs text-background">
-                  That's you
-                </span>
-              </p>
-              <a
-                href="/demo/messages"
-                class="mt-0.5 flex items-center gap-1 text-[13px] text-muted-foreground underline-offset-2 hover:underline"
-              >
-                <ClockIcon class="size-3" />
-                Review request would follow in a day or two
-              </a>
-            </div>
-            <span class="shrink-0 text-xs whitespace-nowrap text-muted-foreground">just now</span>
-          </li>
+          {@render ownUse(StoreIcon, `${data.visitor.name} redeemed their gift in store`)}
         {/if}
         {#if data.visitor.clickedAt}
-          <li class={ownRow}>
-            <span class={cn(tile, 'bg-foreground text-background')}>
-              <MousePointerClickIcon class="size-5" />
-            </span>
-            <div class="min-w-0 flex-1">
-              <p class="text-[15px] font-medium">
-                {data.visitor.name} used their ordering link
-                <span class="ms-1 rounded-full bg-foreground px-2 py-0.5 text-xs text-background">
-                  That's you
-                </span>
-              </p>
-              <a
-                href="/demo/messages"
-                class="mt-0.5 flex items-center gap-1 text-[13px] text-muted-foreground underline-offset-2 hover:underline"
-              >
-                <ClockIcon class="size-3" />
-                Review request would follow in a day or two
-              </a>
-            </div>
-            <span class="shrink-0 text-xs whitespace-nowrap text-muted-foreground">just now</span>
-          </li>
+          {@render ownUse(MousePointerClickIcon, `${data.visitor.name} used their ordering link`)}
         {/if}
         <li class={ownRow}>
           <span class={cn(tile, 'bg-foreground text-background')}>
@@ -177,9 +164,7 @@
           </span>
           <p class="min-w-0 flex-1 text-[15px] font-medium">
             New VIP signup: {data.visitor.name}
-            <span class="ms-1 rounded-full bg-foreground px-2 py-0.5 text-xs text-background">
-              That's you
-            </span>
+            {@render thatsYou()}
           </p>
           <span class="shrink-0 text-xs whitespace-nowrap text-muted-foreground">just now</span>
         </li>
