@@ -6,18 +6,17 @@ import { DEMO_STEPS, STEPS_DONE, demoProgress } from './steps';
  *
  * Three surfaces read this array positionally and none of them type-checks the
  * reading: `DemoStepNumber` is a literal union of 1–4, the rail draws one chip
- * per entry and takes its progress as `step / length`, and the hub splits the
- * list by act and gives the owner act a **fixed** step offset of 3. Add a
- * fourth guest step and the owner card silently becomes step 4 twice over,
- * with the rail one chip wider than the type allows.
+ * per entry, and the hub pairs each step with the icon, link and call to action
+ * at the same index of its own four-entry arrays. Add a step and the hub's
+ * last card has no link, with the rail one chip wider than the type allows.
  */
 describe('DEMO_STEPS', () => {
-  it('is four steps, three guest then one owner', () => {
-    expect(DEMO_STEPS.map((s) => s.act)).toEqual(['guest', 'guest', 'guest', 'owner']);
+  it('is four steps', () => {
+    expect(DEMO_STEPS).toHaveLength(4);
   });
 
   it('has a unique label per step', () => {
-    // The rail and the pass both key their chips by label.
+    // The rail and the hub both key their entries by label.
     expect(new Set(DEMO_STEPS.map((s) => s.label)).size).toBe(DEMO_STEPS.length);
   });
 
@@ -25,10 +24,9 @@ describe('DEMO_STEPS', () => {
     for (const { label } of DEMO_STEPS) expect(label.length).toBeLessThanOrEqual(12);
   });
 
-  it('gives every step copy, a role and a duration', () => {
+  it('gives every step copy and a duration', () => {
     for (const step of DEMO_STEPS) {
       expect(step.title).not.toBe('');
-      expect(step.role).not.toBe('');
       expect(step.copy).not.toBe('');
       expect(step.takes).not.toBe('');
     }
