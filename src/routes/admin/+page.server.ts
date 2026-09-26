@@ -11,6 +11,9 @@ import type { PageServerLoad } from './$types';
 /** How long without a signup before the list stops muting the date. */
 const QUIET_SECONDS = 30 * 24 * 3_600;
 
+/** How far back the health strip counts guests who aged out of the sequence unsent. */
+const AGED_OUT_BAND_MS = 24 * 3_600_000;
+
 /** Logs a failed age-out count and reports it as unknown, never as zero. */
 const agedOutUnknown = (kind: string) => (e: unknown) => {
   console.error(`admin: could not count ${kind} age-out: ${e instanceof Error ? e.message : e}`);
@@ -21,14 +24,13 @@ export const load: PageServerLoad = async ({ url }) => {
   // `checkJobHealth` here is the last alert trigger, the only one that fires
   // when every schedule has stopped. Non-throwing, so it can never 500 this
   // page. New queries go before the trailing undestructured entries, never after.
+  const now = new Date();
   const [
     restaurants,
-    members,
+    owners,
     activity,
     failed,
-    agedOutReminders,
-    agedOutReviews,
-    agedOutInvites,
+    [reminders, reviewRequests, referralInvites],
     jobs
   ] = await Promise.all([
     db
@@ -52,13 +54,10 @@ export const load: PageServerLoad = async ({ url }) => {
       .orderBy(asc(restaurant.name)),
     // Only whether each restaurant has an owner is wanted here, so no identities are read.
     db
-      .select({
-        role: user.role,
-        restaurantId: restaurantMember.restaurantId
-      })
+      .selectDistinct({ restaurantId: restaurantMember.restaurantId })
       .from(restaurantMember)
       .innerJoin(user, eq(user.id, restaurantMember.userId))
-      .orderBy(asc(user.email)),
+      .where(eq(user.role, 'owner')),
     restaurantActivity(),
     // One grouped count for the whole list, not a query per restaurant.
     failedSendCounts(),
@@ -66,27 +65,23 @@ export const load: PageServerLoad = async ({ url }) => {
     // Caught rather than allowed to reject: this is much the heaviest query
     // here, and a timeout on it would 500 the page that is the last
     // trigger of the dead-man's switch. `null` is unknown, not zero.
-    countAgedOut('reminder', new Date(), 24 * 3_600_000).catch(agedOutUnknown('reminder')),
-    countAgedOut('review-request', new Date(), 24 * 3_600_000).catch(
-      agedOutUnknown('review-request')
-    ),
-    countAgedOut('referral-invite', new Date(), 24 * 3_600_000).catch(
-      agedOutUnknown('referral-invite')
+    Promise.all(
+      (['reminder', 'review-request', 'referral-invite'] as const).map((kind) =>
+        countAgedOut(kind, now, AGED_OUT_BAND_MS).catch(agedOutUnknown(kind))
+      )
     ),
     jobHealth(),
     // Driven by JOBS rather than named here, so a job added to the ring is checked too.
     ...(Object.keys(JOBS) as JobName[]).map((job) => checkJobHealth(job, url.origin))
   ]);
 
+  const owned = new Set(owners.map((o) => o.restaurantId));
+
   return {
     jobs,
-    agedOut: {
-      reminders: agedOutReminders,
-      reviewRequests: agedOutReviews,
-      referralInvites: agedOutInvites
-    },
+    agedOut: { reminders, reviewRequests, referralInvites },
     restaurants: restaurants.map((r) => {
-      const hasOwner = members.some((m) => m.restaurantId === r.id && m.role === 'owner');
+      const hasOwner = owned.has(r.id);
       const seen = activity.get(r.id) ?? EMPTY_ACTIVITY;
       return {
         ...r,
