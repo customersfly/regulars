@@ -1,11 +1,19 @@
 import type { OfferLike } from '$lib/offer-text';
 import { redeemsInStore, redeemsOnline, modeOf } from '$lib/redemption';
-import type { GuestLetterhead } from './layout';
+import {
+  button,
+  emailInk,
+  offerTicket,
+  offerTickets,
+  paragraph,
+  type GuestLetterhead
+} from './layout';
 
 /**
- * How the offer-bearing templates word an offer's doors: the button, the
- * sentence over it and the plain-text lines. One place, so the welcome, the
- * reminder, the birthday, the reward and a broadcast offer cannot drift.
+ * How the offer-bearing templates present an offer and word its doors: the
+ * tickets, the button, the sentence over it and the plain-text lines. One
+ * place, so the welcome, the reminder, the birthday, the reward and a
+ * broadcast offer cannot drift.
  */
 
 /**
@@ -21,14 +29,14 @@ export interface OfferSetEmailData extends GuestLetterhead {
 }
 
 /**
- * What the offer button says and what the sentence over it asks, shared by
- * every offer-bearing template. `thing` is the template's word for the offer;
- * `count` is how many gifts the link carries, and only its plurality matters.
+ * What the offer button says and what the sentence over it asks. `thing` is
+ * the template's word for the offer; `count` is how many gifts the link
+ * carries, and only its plurality matters.
  */
-export function offerCta(
+function offerCta(
   redemption: string | undefined,
   promoCode: string | null,
-  thing = 'gift',
+  thing: string,
   count = 1
 ): { lead: string; button: string; textLabel: string; codeLabel: string } {
   const mode = modeOf(redemption);
@@ -85,25 +93,57 @@ export function offerCta(
   };
 }
 
-/** `offerCta` for a set of gifts: any gift's code asks for the code wording. */
-export function offerSetCta(data: OfferSetEmailData): ReturnType<typeof offerCta> {
+/** An offer block in both bodies of an email. */
+export interface OfferBlock {
+  html: string;
+  text: string;
+}
+
+/**
+ * One gift, for the templates that carry exactly one (the birthday, the reward,
+ * a broadcast's offer drop): its ticket, the sentence over the button and the
+ * button, and in text the gift, its code line and the link. `thing` is the
+ * template's word for the offer.
+ */
+export function offerBlock(
+  offer: {
+    description: string;
+    promoCode: string | null;
+    offerUrl: string;
+    redemption?: string;
+    accent?: string | null;
+  },
+  thing: string
+): OfferBlock {
+  const cta = offerCta(offer.redemption, offer.promoCode, thing);
+  const ink = emailInk(offer.accent);
+  const codeLine = offer.promoCode ? `${cta.codeLabel}: ${offer.promoCode}\n` : '';
+  return {
+    html: `${offerTicket({ description: offer.description, promoCode: offer.promoCode }, ink)}
+${paragraph(cta.lead, { muted: true })}
+${button(offer.offerUrl, cta.button, ink)}`,
+    text: `${offer.description}
+
+${codeLine}${cta.textLabel}: ${offer.offerUrl}`
+  };
+}
+
+/**
+ * A set of gifts behind one tracked link, for the welcome and the reminder: a
+ * ticket each, then the one button; in text a line per gift with its own code,
+ * then the link. Any gift's code asks for the code wording.
+ */
+export function offerSetBlock(data: OfferSetEmailData): OfferBlock {
   const anyCode = data.offers.find((o) => o.promoCode)?.promoCode ?? null;
-  return offerCta(data.redemption, anyCode, 'gift', data.offers.length);
-}
-
-/** The plain-text offer block the single-gift templates share: code line (if any) + link. */
-export function offerTextLines(
-  data: { promoCode: string | null; offerUrl: string; redemption?: string },
-  thing = 'gift'
-): string {
-  const cta = offerCta(data.redemption, data.promoCode, thing);
-  return `${data.promoCode ? `${cta.codeLabel}: ${data.promoCode}\n` : ''}${cta.textLabel}: ${data.offerUrl}`;
-}
-
-/** The plain-text block for a set: a line per gift with its own code, then the one link. */
-export function offerSetTextLines(data: OfferSetEmailData): string {
+  const cta = offerCta(data.redemption, anyCode, 'gift', data.offers.length);
+  const ink = emailInk(data.accent);
   const lines = data.offers
     .map((offer) => `- ${offer.description}${offer.promoCode ? ` (code ${offer.promoCode})` : ''}`)
     .join('\n');
-  return `${lines}\n\n${offerSetCta(data).textLabel}: ${data.offerUrl}`;
+  return {
+    html: `${offerTickets(data.offers, ink)}
+${paragraph(cta.lead, { muted: true })}
+${button(data.offerUrl, cta.button, ink)}`,
+    text: `${lines}\n\n${cta.textLabel}: ${data.offerUrl}`
+  };
 }

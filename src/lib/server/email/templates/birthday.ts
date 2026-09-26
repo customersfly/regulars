@@ -1,16 +1,7 @@
 import type { EmailMessage } from '../resend';
 import { firstName } from '$lib/guest-name';
-import {
-  button,
-  emailInk,
-  escapeHtml,
-  guestEmail,
-  heading,
-  offerTicket,
-  paragraph,
-  type GuestLetterhead
-} from './layout';
-import { offerCta, offerTextLines } from './offer-copy';
+import { escapeHtml, guestEmail, heading, paragraph, type GuestLetterhead } from './layout';
+import { offerBlock } from './offer-copy';
 
 export interface BirthdayEmailData extends GuestLetterhead {
   offerDescription: string;
@@ -23,23 +14,18 @@ export interface BirthdayEmailData extends GuestLetterhead {
 
 /** The birthday offer. Never says how old anyone is: signup collects no year. */
 export function birthdayEmail(data: BirthdayEmailData): EmailMessage {
-  const cta = offerCta(data.redemption, data.promoCode, 'treat');
-  const ink = emailInk(data.accent);
+  const offer = offerBlock({ ...data, description: data.offerDescription }, 'treat');
   return guestEmail(data, {
     subject: `Happy birthday from ${data.restaurantName}`,
     preheader: `A birthday treat from ${data.restaurantName}`,
     contentHtml: `
 ${heading(`Happy birthday, ${firstName(data.name)}!`)}
 ${paragraph(`Everyone at ${escapeHtml(data.restaurantName)} hopes you have a wonderful day. Here is something from us to mark it.`)}
-${offerTicket({ description: data.offerDescription, promoCode: data.promoCode }, ink)}
-${paragraph(cta.lead, { muted: true })}
-${button(data.offerUrl, cta.button, ink)}`,
+${offer.html}`,
     text: `Happy birthday, ${firstName(data.name)}!
 
 Everyone at ${data.restaurantName} hopes you have a wonderful day. Here is something from us to mark it.
 
-${data.offerDescription}
-
-${offerTextLines(data, 'treat')}`
+${offer.text}`
   });
 }

@@ -1,16 +1,7 @@
 import type { EmailMessage } from '../resend';
 import { firstName } from '$lib/guest-name';
-import {
-  button,
-  emailInk,
-  escapeHtml,
-  guestEmail,
-  heading,
-  offerTicket,
-  paragraph,
-  type GuestLetterhead
-} from './layout';
-import { offerCta, offerTextLines } from './offer-copy';
+import { escapeHtml, guestEmail, heading, paragraph, type GuestLetterhead } from './layout';
+import { offerBlock } from './offer-copy';
 
 export interface BroadcastOffer {
   description: string;
@@ -49,31 +40,18 @@ function paragraphs(body: string): string {
  * same message without them.
  */
 export function broadcastEmail(data: BroadcastEmailData): EmailMessage {
-  const { offer } = data;
-  const ink = emailInk(data.accent);
-  let offerHtml = '';
-  let offerText = '';
-  if (offer) {
-    const cta = offerCta(offer.redemption, offer.promoCode, 'offer');
-    offerHtml = `
-${offerTicket({ description: offer.description, promoCode: offer.promoCode }, ink)}
-${paragraph(cta.lead, { muted: true })}
-${button(offer.url, cta.button, ink)}`;
-    offerText = `
-
-${offer.description}
-
-${offerTextLines({ promoCode: offer.promoCode, offerUrl: offer.url, redemption: offer.redemption }, 'offer')}`;
-  }
+  const offer = data.offer
+    ? offerBlock({ ...data.offer, offerUrl: data.offer.url, accent: data.accent }, 'offer')
+    : null;
 
   return guestEmail(data, {
     subject: data.subject,
     preheader: data.subject,
     contentHtml: `
 ${heading(`Hi ${firstName(data.name)},`)}
-${paragraphs(data.body)}${offerHtml}`,
+${paragraphs(data.body)}${offer ? `\n${offer.html}` : ''}`,
     text: `Hi ${firstName(data.name)},
 
-${data.body.trim()}${offerText}`
+${data.body.trim()}${offer ? `\n\n${offer.text}` : ''}`
   });
 }

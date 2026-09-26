@@ -1,14 +1,6 @@
 import type { EmailMessage } from '../resend';
-import {
-  button,
-  emailInk,
-  escapeHtml,
-  guestEmail,
-  heading,
-  offerTickets,
-  paragraph
-} from './layout';
-import { offerSetCta, offerSetTextLines, type OfferSetEmailData } from './offer-copy';
+import { escapeHtml, guestEmail, heading, paragraph } from './layout';
+import { offerSetBlock, type OfferSetEmailData } from './offer-copy';
 import { firstName } from '$lib/guest-name';
 import { joinOffers } from '$lib/offer-text';
 
@@ -18,8 +10,7 @@ import { joinOffers } from '$lib/offer-text';
 // guest who has picked one is engaged and never reminded.
 export function reminderEmail(data: OfferSetEmailData): EmailMessage {
   const many = data.offers.length > 1;
-  const cta = offerSetCta(data);
-  const ink = emailInk(data.accent);
+  const offers = offerSetBlock(data);
   return guestEmail(data, {
     subject: many
       ? `Your ${data.restaurantName} gift is still waiting: pick one`
@@ -28,13 +19,11 @@ export function reminderEmail(data: OfferSetEmailData): EmailMessage {
     contentHtml: `
 ${heading(`Still saving ${many ? 'one' : 'it'} for you, ${firstName(data.name)}`)}
 ${paragraph(many ? `Just a friendly reminder: you haven't picked your gift from ${escapeHtml(data.restaurantName)} yet:` : `Just a friendly reminder: your gift from ${escapeHtml(data.restaurantName)} hasn't been used yet:`)}
-${offerTickets(data.offers, ink)}
-${paragraph(cta.lead, { muted: true })}
-${button(data.offerUrl, cta.button, ink)}`,
+${offers.html}`,
     text: `Still saving ${many ? 'one' : 'it'} for you, ${firstName(data.name)}.
 
 ${many ? `You haven't picked your gift from ${data.restaurantName} yet:` : `Your gift from ${data.restaurantName} hasn't been used yet:`}
 
-${offerSetTextLines(data)}`
+${offers.text}`
   });
 }

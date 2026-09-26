@@ -1,16 +1,7 @@
 import type { EmailMessage } from '../resend';
 import { firstName } from '$lib/guest-name';
-import {
-  button,
-  emailInk,
-  escapeHtml,
-  guestEmail,
-  heading,
-  offerTicket,
-  paragraph,
-  type GuestLetterhead
-} from './layout';
-import { offerCta, offerTextLines } from './offer-copy';
+import { escapeHtml, guestEmail, heading, paragraph, type GuestLetterhead } from './layout';
+import { offerBlock } from './offer-copy';
 
 export interface ReferralRewardData extends GuestLetterhead {
   /** The friend whose visit earned this, as they typed their name. Empty reads as "A friend". */
@@ -25,8 +16,7 @@ export interface ReferralRewardData extends GuestLetterhead {
 
 /** The referral reward: sent when a friend the guest invited uses their welcome gift. */
 export function referralRewardEmail(data: ReferralRewardData): EmailMessage {
-  const cta = offerCta(data.redemption, data.promoCode, 'reward');
-  const ink = emailInk(data.accent);
+  const offer = offerBlock({ ...data, description: data.offerDescription }, 'reward');
   const friend = firstName(data.friendName) || 'A friend you invited';
   return guestEmail(data, {
     subject: `Your thank-you from ${data.restaurantName}`,
@@ -34,15 +24,11 @@ export function referralRewardEmail(data: ReferralRewardData): EmailMessage {
     contentHtml: `
 ${heading(`Thank you, ${firstName(data.name)}!`)}
 ${paragraph(`${escapeHtml(friend)} joined the ${escapeHtml(data.restaurantName)} VIP list with your link and used their welcome gift. Here is something from us to say thanks.`)}
-${offerTicket({ description: data.offerDescription, promoCode: data.promoCode }, ink)}
-${paragraph(cta.lead, { muted: true })}
-${button(data.offerUrl, cta.button, ink)}`,
+${offer.html}`,
     text: `Thank you, ${firstName(data.name)}!
 
 ${friend} joined the ${data.restaurantName} VIP list with your link and used their welcome gift. Here is something from us to say thanks.
 
-${data.offerDescription}
-
-${offerTextLines(data, 'reward')}`
+${offer.text}`
   });
 }
