@@ -41,11 +41,12 @@
   );
   let weekTotal = $derived(weekSeries.reduce((sum, n) => sum + n, 0));
 
-  // Filtering and sorting appear together, past the same threshold as the console's filter.
   const SORTS = [
     { key: 'name', label: 'A–Z' },
     { key: 'busiest', label: 'Busiest week' }
   ] as const;
+
+  // Filtering and sorting appear together, past the same threshold as the console's filter.
   let query = $state('');
   let sort = $state<(typeof SORTS)[number]['key']>('name');
   let controls = $derived(data.restaurants.length > 6);
