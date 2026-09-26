@@ -182,13 +182,13 @@ export function plannedItemsFor(offers: AutomationTemplate[]): PlannedItem[] {
  */
 const seedTemplateId = (campaignId: string, n = 1) => `${campaignId}-offer-${n}`;
 
-/** What an automation's first offer says, for code that provisions it. */
-export interface SeedOffer {
-  name?: string;
+/**
+ * What an offer says. For `promoCode` and `orderingUrl`, undefined leaves the
+ * column alone on an update (drizzle's `set` skips undefined) and null clears it.
+ */
+export interface OfferValues {
   description: string;
-  /** Undefined leaves the column alone, null clears it. */
   promoCode?: string | null;
-  /** The same three-way contract as `promoCode`. */
   orderingUrl?: string | null;
 }
 
@@ -201,7 +201,11 @@ export interface SeedOffer {
 export async function upsertAutomation(
   restaurantId: string,
   type: AutomationType,
-  values: SeedOffer & { channels?: string; statusOnCreate?: 'active' | 'draft' }
+  values: OfferValues & {
+    name?: string;
+    channels?: string;
+    statusOnCreate?: 'active' | 'draft';
+  }
 ): Promise<void> {
   const policy = AUTOMATION_POLICY[type];
   const name = values.name ?? policy.name;
@@ -209,8 +213,8 @@ export async function upsertAutomation(
   const templateValues = {
     name,
     description: values.description,
-    ...(values.promoCode === undefined ? {} : { promoCode: values.promoCode }),
-    ...(values.orderingUrl === undefined ? {} : { orderingUrl: values.orderingUrl })
+    promoCode: values.promoCode,
+    orderingUrl: values.orderingUrl
   };
 
   const existing = await automationRow(restaurantId, type);
@@ -272,7 +276,7 @@ export async function upsertSeedOffer(
   restaurantId: string,
   type: AutomationType,
   n: number,
-  values: SeedOffer & { name: string }
+  values: OfferValues & { name: string }
 ): Promise<void> {
   const row = await automationRow(restaurantId, type);
   if (!row) throw new Error(`automations: there is no ${type} campaign to add an offer to`);
@@ -413,13 +417,6 @@ async function renumber(campaignId: string, ids: string[]): Promise<void> {
 const nextPosition = (all: AutomationTemplate[]) =>
   all.reduce((max, t) => Math.max(max, t.position + 1), 0);
 
-/** The values an offer carries; see `SeedOffer` for the three-way contract. */
-export interface OfferValues {
-  description: string;
-  promoCode?: string | null;
-  orderingUrl?: string | null;
-}
-
 /** Adds an offer to an automation's set, up to its policy's size. */
 export async function addOffer(
   restaurantId: string,
@@ -462,8 +459,8 @@ export async function saveOffer(
     .update(offerTemplate)
     .set({
       description: values.description,
-      ...(values.promoCode === undefined ? {} : { promoCode: values.promoCode }),
-      ...(values.orderingUrl === undefined ? {} : { orderingUrl: values.orderingUrl })
+      promoCode: values.promoCode,
+      orderingUrl: values.orderingUrl
     })
     .where(and(eq(offerTemplate.id, templateId), ownedBy(restaurantId, row.campaignId)))
     .returning({ id: offerTemplate.id });
