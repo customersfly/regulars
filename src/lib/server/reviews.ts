@@ -3,6 +3,7 @@ import { db } from './db';
 import { restaurant, reviewCountEntry } from './db/schema';
 import { isPlacesConfigured, placeReviewStats } from './places';
 import { consumeRateLimit } from './rate-limit';
+import { logError } from './log';
 
 /**
  * Google review counts, refreshed from the stored place ID. Readings are
@@ -112,11 +113,11 @@ export async function refreshReviewCounts(): Promise<ReviewRefreshSummary> {
       } catch (e) {
         // One restaurant's bad place ID must not cost the others their reading.
         summary.errors++;
-        console.error(`reviews: ${row.id} failed: ${e instanceof Error ? e.message : e}`);
+        logError(`reviews: ${row.id} failed`, e);
       }
     }
   } catch (e) {
-    console.error(`reviews: refresh failed: ${e instanceof Error ? e.message : e}`);
+    logError('reviews: refresh failed', e);
   }
 
   return summary;

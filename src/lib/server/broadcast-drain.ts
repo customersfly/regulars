@@ -13,6 +13,7 @@ import { db } from './db';
 import { emptyFanOut, fanOutRun, recipientColumns, type FanOutResult } from './fan-out';
 import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
 import { sendsEmail, sendsSms } from './sending';
+import { logError } from './log';
 
 // Draining broadcast runs, a batch a minute. The claim (`message.runId`) is
 // what makes a tick safe to run twice at once and to resume after a crash. The
@@ -270,13 +271,11 @@ export async function runDueBroadcasts(
           )
         );
       } catch (e) {
-        console.error(
-          `broadcast: run for ${item.campaignId} failed: ${e instanceof Error ? e.message : e}`
-        );
+        logError(`broadcast: run for ${item.campaignId} failed`, e);
       }
     }
   } catch (e) {
-    console.error(`broadcast: tick failed: ${e instanceof Error ? e.message : e}`);
+    logError('broadcast: tick failed', e);
   }
 
   return summary;

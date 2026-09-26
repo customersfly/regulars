@@ -10,6 +10,7 @@ import { emailEligibleRow, smsEligibleRow } from './sending';
 import { toE164 } from './sms/phone';
 import { isSmsConfigured } from './sms/twilio';
 import { uniqueViolationConstraint } from './validation';
+import { logError } from './log';
 
 /**
  * One run's worth of sending, for any campaign that fans out. Each caller
@@ -382,9 +383,7 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
       }
     } catch (e) {
       result.errors++;
-      console.error(
-        `${spec.label}: ${spec.runId}/${row.id} failed: ${e instanceof Error ? e.message : e}`
-      );
+      logError(`${spec.label}: ${spec.runId}/${row.id} failed`, e);
     } finally {
       // Tokens taken for a text that never got its leg: an email throttle or a throw before it.
       if (smsBudget) await smsBudget.refund();

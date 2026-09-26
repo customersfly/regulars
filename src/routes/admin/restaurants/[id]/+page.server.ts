@@ -13,6 +13,7 @@ import { parseRestaurantSettings } from '$lib/server/restaurant-form';
 import { redeemsOnline } from '$lib/redemption';
 import { SETUP_CHECKS, setupGaps } from '$lib/server/setup-state';
 import { EMAIL_RE, formText } from '$lib/server/validation';
+import { logError } from '$lib/server/log';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -74,7 +75,7 @@ export const actions: Actions = {
     try {
       await db.update(restaurant).set(form.parsed).where(eq(restaurant.id, row.id));
     } catch (e) {
-      console.error(`admin: saving restaurant failed: ${e instanceof Error ? e.message : e}`);
+      logError('admin: saving restaurant failed', e);
       return fail(500, { message: "Couldn't save those changes." });
     }
 
@@ -146,9 +147,7 @@ export const actions: Actions = {
               'That account was just created by someone else. Invite again to add this restaurant.'
           });
         }
-        console.error(
-          `admin: creating owner failed: ${apiErrorCode(e) ?? (e instanceof Error ? e.message : e)}`
-        );
+        logError('admin: creating owner failed', apiErrorCode(e) ?? e);
         return fail(500, {
           inviteMessage: "Couldn't create that owner account. Please try again."
         });
@@ -164,7 +163,7 @@ export const actions: Actions = {
           target: [restaurantMember.userId, restaurantMember.restaurantId]
         });
     } catch (e) {
-      console.error(`admin: linking owner failed: ${e instanceof Error ? e.message : e}`);
+      logError('admin: linking owner failed', e);
       return fail(500, { inviteMessage: "Couldn't link that owner to the restaurant." });
     }
 

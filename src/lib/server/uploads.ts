@@ -5,6 +5,7 @@ import type {
   R2Object,
   R2ObjectBody
 } from '@cloudflare/workers-types';
+import { logError } from './log';
 
 /**
  * Every read of an uploaded object goes through here; writes are handed the
@@ -71,7 +72,7 @@ export async function deleteUpload(bucket: R2Bucket, key: string | null): Promis
   try {
     await bucket.delete(key);
   } catch (e) {
-    console.error(`uploads: could not delete ${key}: ${e instanceof Error ? e.message : e}`);
+    logError(`uploads: could not delete ${key}`, e);
   }
 }
 
@@ -90,15 +91,13 @@ export async function replaceUpload(
   try {
     await putUpload(bucket, upload);
   } catch (e) {
-    console.error(`uploads: storing ${upload.key} failed: ${e instanceof Error ? e.message : e}`);
+    logError(`uploads: storing ${upload.key} failed`, e);
     return 'store';
   }
   try {
     await point();
   } catch (e) {
-    console.error(
-      `uploads: pointing at ${upload.key} failed: ${e instanceof Error ? e.message : e}`
-    );
+    logError(`uploads: pointing at ${upload.key} failed`, e);
     await deleteUpload(bucket, upload.key);
     return 'point';
   }
@@ -119,7 +118,7 @@ export async function removeUpload(
   try {
     await clear();
   } catch (e) {
-    console.error(`uploads: unlinking ${key} failed: ${e instanceof Error ? e.message : e}`);
+    logError(`uploads: unlinking ${key} failed`, e);
     return false;
   }
   if (bucket) await deleteUpload(bucket, key);

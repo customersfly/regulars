@@ -9,6 +9,7 @@ import { removeUpload, replaceUpload } from '$lib/server/uploads';
 import { EMAIL_RE, isHttpUrl, formText } from '$lib/server/validation';
 import { redeemsOnline, modeOf } from '$lib/redemption';
 import { DEFAULT_GUEST_ACCENT, GUEST_ACCENTS, parseGuestAccent } from '$lib/guest-accent';
+import { logError } from '$lib/server/log';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
@@ -59,7 +60,7 @@ export const actions: Actions = {
         .set({ orderingUrl: orderingUrl || null })
         .where(eq(restaurant.id, rest.id));
     } catch (e) {
-      console.error(`settings: saving ordering site failed: ${e instanceof Error ? e.message : e}`);
+      logError('settings: saving ordering site failed', e);
       return fail(500, { orderingMessage: "Couldn't save that link just now." });
     }
     return { orderingSaved: true as const };
@@ -83,7 +84,7 @@ export const actions: Actions = {
         .set({ contactEmail: contactEmail || null })
         .where(eq(restaurant.id, rest.id));
     } catch (e) {
-      console.error(`settings: saving contact email failed: ${e instanceof Error ? e.message : e}`);
+      logError('settings: saving contact email failed', e);
       return fail(500, { contactMessage: "Couldn't save that address just now." });
     }
     return { contactSaved: true as const, cleared: contactEmail === '' };
@@ -104,7 +105,7 @@ export const actions: Actions = {
         .set({ accent: accent === DEFAULT_GUEST_ACCENT ? null : accent })
         .where(eq(restaurant.id, rest.id));
     } catch (e) {
-      console.error(`settings: saving accent failed: ${e instanceof Error ? e.message : e}`);
+      logError('settings: saving accent failed', e);
       return fail(500, { accentMessage: "Couldn't save that just now." });
     }
     return { accentSaved: true as const };

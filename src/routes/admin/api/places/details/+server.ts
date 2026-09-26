@@ -1,5 +1,6 @@
 import { error, json } from '@sveltejs/kit';
 import { isPlacesConfigured, placeDetails, placesLookupAllowed } from '$lib/server/places';
+import { logError } from '$lib/server/log';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ request, getClientAddress }) => {
@@ -17,7 +18,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
   try {
     return json(await placeDetails(placeId, sessionToken));
   } catch (e) {
-    console.error(`places: details failed: ${e instanceof Error ? e.message : e}`);
+    logError('places: details failed', e);
     error(502, 'Could not load that place right now.');
   }
 };

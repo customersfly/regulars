@@ -8,6 +8,7 @@ import { isPlacesConfigured } from '$lib/server/places';
 import { parseRestaurantForm } from '$lib/server/restaurant-form';
 import { deleteUpload, putUpload } from '$lib/server/uploads';
 import { uniqueViolationConstraint } from '$lib/server/validation';
+import { logError } from '$lib/server/log';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = () => ({
@@ -33,7 +34,7 @@ export const actions: Actions = {
       try {
         await putUpload(bucket, newLogo);
       } catch (e) {
-        console.error(`admin: uploading logo failed: ${e instanceof Error ? e.message : e}`);
+        logError('admin: uploading logo failed', e);
         return fail(500, { message: "Couldn't upload that logo." });
       }
     }
@@ -56,7 +57,7 @@ export const actions: Actions = {
           message: 'That signup URL is already taken. Choose another.'
         });
       }
-      console.error(`admin: creating restaurant failed: ${e instanceof Error ? e.message : e}`);
+      logError('admin: creating restaurant failed', e);
       return fail(500, { message: "Couldn't create that restaurant." });
     }
 
@@ -68,7 +69,7 @@ export const actions: Actions = {
     } catch (e) {
       // A restaurant without a welcome offer 500s its signup page. No
       // transactions here, so undo the parts that did land.
-      console.error(`admin: creating automations failed: ${e instanceof Error ? e.message : e}`);
+      logError('admin: creating automations failed', e);
       await db.delete(restaurant).where(eq(restaurant.id, created.id));
       if (newLogo && bucket) await deleteUpload(bucket, newLogo.key);
       return fail(500, { message: "Couldn't create that restaurant." });

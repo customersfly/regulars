@@ -10,6 +10,7 @@ import { getRequestEvent } from '$app/server';
 import { db } from '$lib/server/db';
 import { sendEmail } from '$lib/server/email/resend';
 import { signInOtpEmail } from '$lib/server/email/templates/sign-in-otp';
+import { logError } from './log';
 
 // Exported so the plugin, the email and the login page's countdown all state
 // the same number; the page must never write "10" of its own.
@@ -106,7 +107,7 @@ export async function sendSignInCode(email: string): Promise<boolean> {
   try {
     await auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } });
   } catch (e) {
-    console.error(`auth: sending sign-in code failed: ${e instanceof Error ? e.message : e}`);
+    logError('auth: sending sign-in code failed', e);
     return false;
   }
   return !takeOtpEmailFailure();

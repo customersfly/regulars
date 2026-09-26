@@ -8,6 +8,7 @@ import { agedOutEmail } from './email/templates/aged-out';
 import { jobHealthEmail } from './email/templates/job-health';
 import { consumeRateLimit } from './rate-limit';
 import { formatAge } from './time';
+import { logError } from './log';
 
 /**
  * A dead-man's switch for the scheduled jobs: a run that never happens leaves no
@@ -217,8 +218,6 @@ export async function alertAgedOut(
     if (!sent.ok) console.error(`job-health: age-out mail failed: ${sent.error}`);
   } catch (e) {
     // Never throws: an alert must not turn a run that already delivered mail into a 500.
-    console.error(
-      `job-health: could not raise the age-out alert: ${e instanceof Error ? e.message : e}`
-    );
+    logError('job-health: could not raise the age-out alert', e);
   }
 }

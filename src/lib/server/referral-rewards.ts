@@ -17,6 +17,7 @@ import { REFERRAL_DEFAULTS } from './referrals';
 import { referralCampaign, referralJoin, sendsEmail, sendsSms } from './sending';
 import { GAP_MS, owedThisPass, UNIT, type Pass, type StageLimit } from './pass';
 import { qualifiedAt } from './use-rule';
+import { logError } from './log';
 
 /**
  * Referral rewards: when a friend uses their welcome gift, the guest who
@@ -335,9 +336,7 @@ export async function runReferralRewards(
       } catch (e) {
         summary.errors++;
         pass.charge(UNIT.claim);
-        console.error(
-          `referral-reward: ${row.referrer.id}/${row.friendId} failed: ${e instanceof Error ? e.message : e}`
-        );
+        logError(`referral-reward: ${row.referrer.id}/${row.friendId} failed`, e);
       }
     }
 

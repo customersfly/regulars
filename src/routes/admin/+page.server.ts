@@ -6,6 +6,7 @@ import { failedSendCounts } from '$lib/server/retries';
 import { countAgedOut } from '$lib/server/stages';
 import { EMPTY_ACTIVITY, restaurantActivity, setupGaps } from '$lib/server/setup-state';
 import { formatAge } from '$lib/server/time';
+import { logError } from '$lib/server/log';
 import type { PageServerLoad } from './$types';
 
 /** How long without a signup before the list stops muting the date. */
@@ -16,7 +17,7 @@ const AGED_OUT_BAND_MS = 24 * 3_600_000;
 
 /** Logs a failed age-out count and reports it as unknown, never as zero. */
 const agedOutUnknown = (kind: string) => (e: unknown) => {
-  console.error(`admin: could not count ${kind} age-out: ${e instanceof Error ? e.message : e}`);
+  logError(`admin: could not count ${kind} age-out`, e);
   return null;
 };
 

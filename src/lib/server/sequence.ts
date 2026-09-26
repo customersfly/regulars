@@ -18,6 +18,7 @@ import {
   STAGES,
   type StageRow
 } from './stages';
+import { logError } from './log';
 
 /**
  * The hourly run of the message sequence: the referral rewards, then each
@@ -173,7 +174,7 @@ async function attempt(summary: RunSummary, run: () => Promise<number>): Promise
     return await run();
   } catch (e) {
     summary.errors++;
-    console.error(`sequence: row failed: ${e instanceof Error ? e.message : e}`);
+    logError('sequence: row failed', e);
     return 1;
   }
 }
@@ -349,7 +350,7 @@ export async function runSequence(
       await run();
     } catch (e) {
       errors.errors++;
-      console.error(`sequence: ${name} stage failed: ${e instanceof Error ? e.message : e}`);
+      logError(`sequence: ${name} stage failed`, e);
     }
   };
 
@@ -368,9 +369,7 @@ export async function runSequence(
       summary.agedOut = await countAgedOut(kind, now);
     } catch (e) {
       summary.agedOut = null;
-      console.error(
-        `sequence: could not count ${kind} age-out: ${e instanceof Error ? e.message : e}`
-      );
+      logError(`sequence: could not count ${kind} age-out`, e);
     }
     // `warn`, not `error`: nothing failed; the design is too small for the load.
     if (summary.agedOut) {

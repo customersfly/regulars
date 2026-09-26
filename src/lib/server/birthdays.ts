@@ -8,6 +8,7 @@ import { campaign, campaignRun, customer, message, offerTemplate, restaurant } f
 import { emailEligible, reachableOn, sendsEmail, sendsSms, smsEligible } from './sending';
 import { isSmsConfigured } from './sms/twilio';
 import { todayInZone } from './time';
+import { logError } from './log';
 
 /**
  * The birthday automation. Evaluated per restaurant in that restaurant's own
@@ -185,7 +186,7 @@ export async function runBirthdays(
   try {
     live = await activeBirthdayCampaigns();
   } catch (e) {
-    console.error(`birthdays: could not list campaigns: ${e instanceof Error ? e.message : e}`);
+    logError('birthdays: could not list campaigns', e);
     summary.errors++;
     return summary;
   }
@@ -277,9 +278,7 @@ export async function runBirthdays(
       if (result.stopped || budget <= 0) summary.stopped = true;
     } catch (e) {
       summary.errors++;
-      console.error(
-        `birthdays: restaurant ${work.restaurant.id} failed: ${e instanceof Error ? e.message : e}`
-      );
+      logError(`birthdays: restaurant ${work.restaurant.id} failed`, e);
     }
   }
 

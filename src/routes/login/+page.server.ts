@@ -1,6 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { APIError } from 'better-auth/api';
+import { logError } from '$lib/server/log';
 import type { Actions, PageServerLoad } from './$types';
 import { apiErrorCode, auth, sendSignInCode, OTP_EXPIRY_SECONDS } from '$lib/server/auth';
 import { db } from '$lib/server/db';
@@ -96,7 +97,7 @@ export const actions: Actions = {
         );
       }
       if (e instanceof APIError) return refuse(400, 'code', email, BAD_CODE);
-      console.error(`login: verifying sign-in code failed: ${e instanceof Error ? e.message : e}`);
+      logError('login: verifying sign-in code failed', e);
       return refuse(500, 'code', email, 'Something went wrong signing you in. Please try again.');
     }
 

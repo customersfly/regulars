@@ -3,6 +3,7 @@ import { db } from './db';
 import { campaign, offerTemplate } from './db/schema';
 import type { PlannedItem } from './offer-items';
 import { REFERRAL_DEFAULTS } from './referrals';
+import { logError } from './log';
 
 /**
  * The automations a restaurant permanently owns, one campaign row each, and the
@@ -359,9 +360,7 @@ async function attempt(restaurantId: string, type: AutomationType, run: () => Pr
   try {
     await run();
   } catch (e) {
-    console.error(
-      `automations: ${type} for ${restaurantId} failed: ${e instanceof Error ? e.message : e}`
-    );
+    logError(`automations: ${type} for ${restaurantId} failed`, e);
   }
 }
 
