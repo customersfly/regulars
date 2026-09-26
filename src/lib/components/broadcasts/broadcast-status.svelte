@@ -15,7 +15,8 @@
     pace?: boolean;
   } = $props();
 
-  const LABELS: Record<string, { text: string; tone: ChipTone }> = {
+  // Keyed by the closed union like the list's icons; the fallback below is for the cast column.
+  const LABELS: Record<BroadcastSummary['status'], { text: string; tone: ChipTone }> = {
     draft: { text: 'Draft', tone: 'quiet' },
     scheduled: { text: 'Scheduled', tone: 'quiet' },
     sending: { text: 'Sending', tone: 'live' },
