@@ -31,7 +31,7 @@ import { logError } from './log';
  * See docs/decisions.md, "A referral reward is a run of one".
  */
 
-/** Rows per pass, like the sequence's own page. */
+/** Rows per page, like the sequence stages' own (`SEQUENCE_PAGE`). */
 const REWARD_PAGE = 15;
 
 /**
@@ -42,7 +42,7 @@ const REWARD_PAGE = 15;
 const REWARD_LOOKBACK_DAYS = 30;
 
 export interface RewardSummary {
-  /** Rewards selected as owed, summed over passes. */
+  /** Rewards selected as owed, summed over pages. */
   due: number;
   /** Rewards whose run this tick created, as opposed to adopted. */
   issued: number;
