@@ -251,7 +251,7 @@ const stageColumns = (stage: StageRecord) => ({
  * `failed` row is a claim and keeps its offer off every page by design: that
  * guest belongs to the admin retry worklist.
  */
-export async function dueFor(kind: ScheduledKind, now: Date, pass: Pass, limit = SEQUENCE_PAGE) {
+export async function dueFor(kind: ScheduledKind, now: Date, pass: Pass) {
   const stage = STAGES[kind];
   const { from, to } = stage.window(now);
   const rows = await withStageJoins(db.select(stageColumns(stage)).from(offer).$dynamic())
@@ -264,7 +264,7 @@ export async function dueFor(kind: ScheduledKind, now: Date, pass: Pass, limit =
       )
     )
     .orderBy(asc(stage.clock()))
-    .limit(limit);
+    .limit(SEQUENCE_PAGE);
   return rows.map((row) => ({ ...row, items: parseItems(row.items) }));
 }
 

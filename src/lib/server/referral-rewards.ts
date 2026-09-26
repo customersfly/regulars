@@ -112,7 +112,7 @@ function noRowOn(channel: Channel) {
  * send, or a text that waited on the day's budget). A referrer reachable on no
  * channel is not selected, so they spend no slot.
  */
-export async function dueRewards(now: Date, pass: Pass, limit = REWARD_PAGE) {
+export async function dueRewards(now: Date, pass: Pass) {
   const lookback = new Date(now.getTime() - REWARD_LOOKBACK_DAYS * 86_400_000);
   return (
     db
@@ -160,7 +160,7 @@ export async function dueRewards(now: Date, pass: Pass, limit = REWARD_PAGE) {
         )
       )
       .orderBy(asc(qualifiedAt()), asc(friend.id))
-      .limit(limit)
+      .limit(REWARD_PAGE)
   );
 }
 
