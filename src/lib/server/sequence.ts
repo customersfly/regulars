@@ -31,14 +31,14 @@ import {
  * is written out in `api/cron/messages/+server.ts`; raise this without
  * redoing it there and the ceiling stops meaning anything.
  */
-export const SEQUENCE_DEADLINE_MS = 60_000;
+const SEQUENCE_DEADLINE_MS = 60_000;
 
 /**
  * What one run may spend (`UNIT`). Sized to bite just before the clock: 168
  * units is 56 both-channel guests, 56 paced pairs of legs in
  * `SEQUENCE_DEADLINE_MS`.
  */
-export const SEQUENCE_BUDGET = 168;
+const SEQUENCE_BUDGET = 168;
 
 /**
  * The order the run works in, and what each part must leave the ones behind

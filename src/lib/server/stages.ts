@@ -54,7 +54,7 @@ export const SEQUENCE_PAGE = 15;
  * midnight. Held, not dropped: the window is a day deep and the night twelve
  * hours, so the guest is picked up by the first pass of the next morning.
  */
-export const INVITE_HOURS = { from: 9, to: 21 } as const;
+const INVITE_HOURS = { from: 9, to: 21 } as const;
 
 /** The instant `ms` before `now`. */
 const ago = (now: Date, ms: number) => new Date(now.getTime() - ms);

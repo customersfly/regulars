@@ -16,16 +16,16 @@ import { todayInZone } from './time';
  */
 
 /** Local hour at which a restaurant's birthdays go out. Not midnight: a greeting at 00:05 reads as a machine. */
-export const BIRTHDAY_SEND_HOUR = 9;
+const BIRTHDAY_SEND_HOUR = 9;
 
 /**
  * What one tick may spend across every restaurant: a guest costs one, two if
  * the campaign texts. A run that truncates resumes next tick.
  */
-export const BIRTHDAY_BATCH = 200;
+const BIRTHDAY_BATCH = 200;
 
 /** Wall-clock stop, with headroom under the cron Worker's fetch limit. A run resumes, so stopping early is cheap. */
-export const BIRTHDAY_DEADLINE_MS = 60_000;
+const BIRTHDAY_DEADLINE_MS = 60_000;
 
 export interface BirthdaySummary {
   /** Restaurants whose local clock made them due this tick. */

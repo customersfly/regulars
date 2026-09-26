@@ -31,14 +31,14 @@ import { qualifiedAt } from './use-rule';
  */
 
 /** Rows per pass, like the sequence's own page. */
-export const REWARD_PAGE = 15;
+const REWARD_PAGE = 15;
 
 /**
  * How far back a friend's visit may lie and still pay out. Wide, unlike the
  * sequence's windows: the reward is a promise already made, so a restaurant
  * paused or switched off for a fortnight catches up when it comes back.
  */
-export const REWARD_LOOKBACK_DAYS = 30;
+const REWARD_LOOKBACK_DAYS = 30;
 
 export interface RewardSummary {
   /** Rewards selected as owed, summed over passes. */
