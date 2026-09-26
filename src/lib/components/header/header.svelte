@@ -13,6 +13,7 @@
   import LogOutIcon from '@lucide/svelte/icons/log-out';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import Logo from '$lib/assets/logo.svelte';
+  import { spyOn } from '$lib/actions/scroll-spy';
   import { LANDING_SECTIONS } from '$lib/components/landing/sections';
   import AccountAvatar from './account-avatar.svelte';
   import MobileMenu from './mobile-menu.svelte';
@@ -36,26 +37,17 @@
   let user = $derived(page.data.user);
   let links = $derived(accountLinks(user?.role));
 
-  // Scroll-spy over the landing sections: the margins leave a thin band across
-  // the middle of the viewport, so at most one section is ever intersecting.
+  // Scroll-spy over the landing sections, on a thin band across the middle of the viewport.
   $effect(() => {
     if (app || page.url.pathname !== '/') {
       activeSection = '';
       return;
     }
-    const sections = LANDING_SECTIONS.map(({ id }) => document.getElementById(id)).filter(
-      (el): el is HTMLElement => el !== null
+    return spyOn(
+      LANDING_SECTIONS.map(({ id }) => id),
+      '-45% 0px -50% 0px',
+      (id) => (activeSection = id)
     );
-    if (!sections.length) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) if (entry.isIntersecting) activeSection = entry.target.id;
-      },
-      { rootMargin: '-45% 0px -50% 0px' }
-    );
-    for (const section of sections) observer.observe(section);
-    return () => observer.disconnect();
   });
 
   async function signOut() {

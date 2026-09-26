@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { spyOn } from '$lib/actions/scroll-spy';
 
   /**
    * The shape both legal pages are set in: the title and the section list held
@@ -24,23 +25,14 @@
   let seen = $state('');
   let current = $derived(seen || (sections[0]?.id ?? ''));
 
-  // A thin band a fifth of the way down, so at most one section is ever
-  // intersecting and the list never flickers between two.
-  $effect(() => {
-    const nodes = sections
-      .map(({ id }) => document.getElementById(id))
-      .filter((el): el is HTMLElement => el !== null);
-    if (!nodes.length) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) if (entry.isIntersecting) seen = entry.target.id;
-      },
-      { rootMargin: '-20% 0px -70% 0px' }
-    );
-    for (const section of nodes) observer.observe(section);
-    return () => observer.disconnect();
-  });
+  // A thin band a fifth of the way down.
+  $effect(() =>
+    spyOn(
+      sections.map(({ id }) => id),
+      '-20% 0px -70% 0px',
+      (id) => (seen = id)
+    )
+  );
 </script>
 
 <article
