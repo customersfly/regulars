@@ -23,7 +23,7 @@
   --primary-foreground: oklch(0.24 0.012 60);
   /* Amber as text on the light surfaces: 4.82:1 on the background, 5.50:1 on
      a card. The lamp itself is 1.3:1 on either and is never used as text here.
-     Mirrored in guest-page.svelte, error.html and the email PALETTE. */
+     Transcribed as the email PALETTE's `amberInk`. */
   --primary-ink: oklch(0.52 0.13 68);
   --secondary: oklch(0.905 0.012 80);
   --secondary-foreground: oklch(0.32 0.012 60);

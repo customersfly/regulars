@@ -18,8 +18,9 @@ function getObserver() {
 }
 
 /**
- * Fades an element in the first time it scrolls into view.
- * Pair with the `reveal` utility class; pass a delay in ms to stagger siblings.
+ * Fades an element in the first time it scrolls into view, through the
+ * `reveal` utility in layout.css, which it applies itself. Pass a delay in ms
+ * to stagger siblings.
  */
 export const reveal: Action<HTMLElement, number | undefined> = (node, delay = 0) => {
   node.classList.add('reveal', 'js-reveal');

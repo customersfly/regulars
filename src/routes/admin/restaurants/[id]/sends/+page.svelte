@@ -49,7 +49,7 @@
     'referral-invite': 'Referral invite'
   };
 
-  // Why the button is greyed out, short enough for a tooltip.
+  // Why a row cannot be retried, said in the button's place.
   const BLOCKED_LABELS: Record<RetryFailure, string> = {
     'not-failed': 'No longer failed',
     'already-retrying': 'Retrying now',
