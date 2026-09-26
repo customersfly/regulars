@@ -11,8 +11,10 @@ import { isForeignKeyViolation } from './validation';
 /**
  * Broadcast campaigns: a composed message fanned out to a restaurant's VIP list.
  *
- * Every function here takes `restaurantId` first and scopes its own lookups by
- * it; a function that takes only a campaign id is one route bug away from a leak.
+ * Every function a route reaches takes `restaurantId` first and scopes its own
+ * lookups by it; a function that takes only a campaign id is one route bug away
+ * from a leak. `ensureRun` is the exception, called only once a scoped caller
+ * (`startBroadcast`, the drain) has found the campaign.
  * See docs/decisions.md, "A broadcast is a campaign_run".
  */
 

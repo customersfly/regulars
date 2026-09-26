@@ -244,7 +244,7 @@ describe('an automation’s offer set', () => {
     );
 
     expect(await setOf(rest.id)).toEqual(['A free starter', 'A free dessert']);
-    // The first offer stays the one the admin form edits.
+    // Added at the end, so the set's first offer (the flattened `description`) is unchanged.
     expect((await findAutomation(rest.id, 'welcome'))?.description).toBe('A free starter');
   });
 
