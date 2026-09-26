@@ -117,20 +117,21 @@ export function buildBuckets(today: string, range: Range): Bucket[] {
 }
 
 /** Days to values, for the lookups below. Later entries win on a duplicate day. */
-export function toDayMap(points: readonly DayPoint[]): Map<string, number> {
+function toDayMap(points: readonly DayPoint[]): Map<string, number> {
   return new Map(points.map((p) => [p.day, p.value]));
+}
+
+/** A flow's total from `from` to `to`, both inclusive; an absent day is a zero. */
+function sumDays(days: Map<string, number>, from: string, to: string): number {
+  let sum = 0;
+  for (let day = from; day <= to; day = addDays(day, 1)) sum += days.get(day) ?? 0;
+  return sum;
 }
 
 /** Buckets a flow (something added up per day, like signups); an absent day is a zero. */
 export function bucketSum(points: readonly DayPoint[], buckets: Bucket[]): Bucket[] {
   const days = toDayMap(points);
-  return buckets.map((bucket) => {
-    let value = 0;
-    for (let day = bucket.start; day <= bucket.end; day = addDays(day, 1)) {
-      value += days.get(day) ?? 0;
-    }
-    return { ...bucket, value };
-  });
+  return buckets.map((bucket) => ({ ...bucket, value: sumDays(days, bucket.start, bucket.end) }));
 }
 
 /**
@@ -164,14 +165,12 @@ export interface Delta {
 /** A flow's movement: this window's total, compared with the same-length window before. */
 export function flowDelta(points: readonly DayPoint[], today: string, range: Range): Delta {
   const days = toDayMap(points);
-  const total = (from: string, to: string) => {
-    let sum = 0;
-    for (let day = from; day <= to; day = addDays(day, 1)) sum += days.get(day) ?? 0;
-    return sum;
-  };
-
-  const current = total(addDays(today, -(range.days - 1)), today);
-  const previous = total(addDays(today, -(range.days * 2 - 1)), addDays(today, -range.days));
+  const current = sumDays(days, addDays(today, -(range.days - 1)), today);
+  const previous = sumDays(
+    days,
+    addDays(today, -(range.days * 2 - 1)),
+    addDays(today, -range.days)
+  );
   return { value: current, ratio: previous > 0 ? (current - previous) / previous : null };
 }
 
@@ -231,7 +230,10 @@ export function levelDelta(
   };
 }
 
-/** Axis and tooltip labels for a bucket. Pinned to UTC because a bucket's `date` is UTC midnight. */
+/**
+ * Axis and tooltip labels for a bucket, by its `start` day. Formatted at UTC
+ * midnight in UTC, so a viewer west of Greenwich still reads the same day.
+ */
 export function dayFormat(grain: Grain) {
   const short = new Intl.DateTimeFormat('en-US', {
     month: 'short',
@@ -245,20 +247,11 @@ export function dayFormat(grain: Grain) {
     timeZone: 'UTC'
   });
   return {
-    tick: (date: Date) => short.format(date),
-    full: (date: Date) => (grain === 'week' ? `Week of ${long.format(date)}` : long.format(date))
-  };
-}
-
-/**
- * The same labels keyed by a bucket's `start` day: the bar chart's band scale
- * keys its domain by `toString()`, so it is fed day strings, not `Date`s.
- */
-export function keyFormat(grain: Grain) {
-  const fmt = dayFormat(grain);
-  return {
-    tick: (day: string) => fmt.tick(parseDay(day)),
-    full: (day: string) => fmt.full(parseDay(day))
+    tick: (day: string) => short.format(parseDay(day)),
+    full: (day: string) => {
+      const label = long.format(parseDay(day));
+      return grain === 'week' ? `Week of ${label}` : label;
+    }
   };
 }
 

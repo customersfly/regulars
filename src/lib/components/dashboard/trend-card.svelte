@@ -4,7 +4,14 @@
   import * as Card from '$lib/components/ui/card';
   import * as Chart from '$lib/components/ui/chart';
   import * as Empty from '$lib/components/ui/empty';
-  import { keyFormat, niceTop, tickKeys, type Bucket, type Grain } from '$lib/dashboard/series';
+  import {
+    dayFormat,
+    formatDay,
+    niceTop,
+    tickKeys,
+    type Bucket,
+    type Grain
+  } from '$lib/dashboard/series';
 
   /**
    * A chart card: a title, the plot, and a table saying the same thing. The
@@ -20,12 +27,8 @@
     /** The series' colour. Must clear 3:1 against the card in both modes. */
     color,
     seriesLabel,
-    /** Renders a value in full, for the tooltip and the table. */
+    /** Renders a value, for the axis, the tooltip and the table. */
     format,
-    /** Renders an axis tick — usually the compact form of `format`. */
-    axisFormat = format,
-    /** Floor for the y-axis maximum, so a small series gets whole-number ticks. */
-    minMax = 4,
     footer,
     /** An explicit flag: a quiet month is thirty real zeroes, and only the caller knows whether they mean "nothing yet". */
     empty = buckets.length === 0,
@@ -41,15 +44,13 @@
     color: string;
     seriesLabel: string;
     format: (value: number) => string;
-    axisFormat?: (value: number) => string;
-    minMax?: number;
     footer?: Snippet;
     empty?: boolean;
     emptyTitle?: string;
     emptyDescription?: string;
   } = $props();
 
-  let labels = $derived(keyFormat(grain));
+  let labels = $derived(dayFormat(grain));
 
   // The band scale keys its domain through `toString()`, so bars take the day
   // string; the area chart keeps the real Date for its time scale.
@@ -57,7 +58,8 @@
 
   let config = $derived({ value: { label: seriesLabel, color } } satisfies Chart.ChartConfig);
 
-  let top = $derived(niceTop(Math.max(...buckets.map((b) => b.value), 0), minMax));
+  // Floored at 4, so a quiet series still gets whole-number ticks.
+  let top = $derived(niceTop(Math.max(...buckets.map((b) => b.value), 0), 4));
 
   // Room below zero only when the data goes there: a review count can fall,
   // and a floor pinned at zero would clip that period out of sight.
@@ -127,7 +129,7 @@
                   return tickKeys(scale.domain() as string[], Math.abs(to - from));
                 }
               },
-              yAxis: { format: axisFormat, ticks: 4 },
+              yAxis: { format, ticks: 4 },
               bars: { strokeWidth: 0 }
             }}
           >
@@ -148,8 +150,8 @@
             grid={{ y: true }}
             rule={false}
             props={{
-              xAxis: { format: (date: Date) => labels.tick(date.toISOString().slice(0, 10)) },
-              yAxis: { format: axisFormat, ticks: 4 },
+              xAxis: { format: (date: Date) => labels.tick(formatDay(date)) },
+              yAxis: { format, ticks: 4 },
               // `fillOpacity`, not `fill-opacity`: the hyphenated spelling lands
               // beside LayerChart's camelCase default rather than over it.
               area: { line: { class: 'stroke-2' }, fillOpacity: 0.15 }
@@ -157,7 +159,7 @@
           >
             {#snippet tooltip()}
               <Chart.Tooltip
-                labelFormatter={(date) => labels.full(new Date(date).toISOString().slice(0, 10))}
+                labelFormatter={(date) => labels.full(formatDay(new Date(date)))}
                 formatter={tooltipRow}
               />
             {/snippet}

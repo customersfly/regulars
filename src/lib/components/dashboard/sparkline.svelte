@@ -9,13 +9,11 @@
     /** Bars for a flow — separate days that are added up. Line for a level. */
     form = 'bar',
     /** Must clear 3:1 against the card, like every other series colour. */
-    color = 'var(--chart-1)',
-    class: className = ''
+    color = 'var(--chart-1)'
   }: {
     values: readonly number[];
     form?: 'bar' | 'line';
     color?: string;
-    class?: string;
   } = $props();
 
   // A fixed box stretched with `preserveAspectRatio="none"`, which is why bars
@@ -48,7 +46,7 @@
   <svg
     viewBox="0 0 {W} {H}"
     preserveAspectRatio="none"
-    class="h-8 w-full {className}"
+    class="h-8 w-full"
     aria-hidden="true"
     focusable="false"
   >

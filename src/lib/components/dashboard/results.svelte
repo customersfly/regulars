@@ -11,6 +11,7 @@
     flowDelta,
     rangeFor,
     RANGES,
+    type Bucket,
     type RangeKey
   } from '$lib/dashboard/series';
   import { reviewChartState } from '$lib/dashboard/review-chart';
@@ -34,8 +35,10 @@
   let rangeKey = $state<RangeKey>(DEFAULT_RANGE);
   let range = $derived(rangeFor(rangeKey));
   let buckets = $derived(buildBuckets(stats.today, range));
+  const total = (series: readonly Bucket[]) => series.reduce((sum, b) => sum + b.value, 0);
 
   const num = new Intl.NumberFormat('en-US');
+  const count = (n: number) => num.format(n);
   const pct = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
   // Pinned to the restaurant's zone: unpinned, an instant renders in the reader's zone.
   let day = $derived(
@@ -65,7 +68,7 @@
 
   // Stated in words beside the chart's title, because the plot is `aria-hidden`
   // furniture until the table under it is opened.
-  let signupsInRange = $derived(signupBuckets.reduce((sum, b) => sum + b.value, 0));
+  let signupsInRange = $derived(total(signupBuckets));
   let busiestDay = $derived(Math.max(...signupBuckets.map((b) => b.value), 0));
 
   // New reviews accumulated across the window, not the running total; `reviewChartState` decides.
@@ -113,8 +116,8 @@
   // Summed with the same buckets as the signups tile. "Used" is by the day the guest joined.
   let sourceRows = $derived(
     stats.sources.map((source) => {
-      const signups = bucketSum(source.signups, buckets).reduce((sum, b) => sum + b.value, 0);
-      const used = bucketSum(source.used, buckets).reduce((sum, b) => sum + b.value, 0);
+      const signups = total(bucketSum(source.signups, buckets));
+      const used = total(bucketSum(source.used, buckets));
       return {
         key: source.id ?? 'direct',
         name: source.name,
@@ -160,9 +163,7 @@
     label="VIP signups"
     value={num.format(stats.signups)}
     delta={signupDelta}
-    deltaKind="total"
     previousLabel={range.previousLabel}
-    deltaFormat={(n) => num.format(n)}
     sub="{num.format(stats.signupsThisWeek)} joined in the last 7 days"
     spark={signupSpark}
     color="var(--chart-2)"
@@ -173,9 +174,7 @@
       label="Welcome offer clicks"
       value={num.format(stats.clicked)}
       delta={clickDelta}
-      deltaKind="total"
       previousLabel={range.previousLabel}
-      deltaFormat={(n) => num.format(n)}
       sub="Welcome-offer guests who opened their ordering link"
       spark={clickSpark}
       color="var(--chart-1)"
@@ -186,9 +185,7 @@
       label="In-store redemptions"
       value={num.format(stats.redeemed)}
       delta={redemptionDelta}
-      deltaKind="total"
       previousLabel={range.previousLabel}
-      deltaFormat={(n) => num.format(n)}
       sub="Welcome-offer guests who showed their gift to staff"
       spark={redemptionSpark}
       color="var(--chart-5)"
@@ -217,7 +214,7 @@
     grain={range.grain}
     color="var(--chart-2)"
     seriesLabel="Signups"
-    format={(v) => num.format(v)}
+    format={count}
     empty={stats.signups === 0}
     emptyTitle="No signups yet"
     emptyDescription="Guests appear here as soon as the first one scans your table card."
@@ -235,7 +232,7 @@
     grain={range.grain}
     color="var(--chart-3)"
     seriesLabel="New reviews"
-    format={(v) => num.format(v)}
+    format={count}
     emptyTitle={reviewChart.emptyTitle}
     emptyDescription={reviewChart.emptyDescription}
   >
@@ -318,7 +315,7 @@
         grain={range.grain}
         color="var(--chart-1)"
         seriesLabel="Clicks"
-        format={(v) => num.format(v)}
+        format={count}
         empty={stats.clicked === 0}
         emptyTitle="No link clicks yet"
         emptyDescription="Clicks appear here as soon as a VIP uses the ordering link in their welcome message."
@@ -334,7 +331,7 @@
         grain={range.grain}
         color="var(--chart-5)"
         seriesLabel="Redemptions"
-        format={(v) => num.format(v)}
+        format={count}
         empty={stats.redeemed === 0}
         emptyTitle="No in-store redemptions yet"
         emptyDescription="Redemptions appear here as soon as a VIP shows their welcome gift to staff."

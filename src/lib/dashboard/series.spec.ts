@@ -7,7 +7,6 @@ import {
   dayFormat,
   flowDelta,
   HISTORY_DAYS,
-  keyFormat,
   levelAt,
   levelDelta,
   niceTop,
@@ -224,13 +223,13 @@ describe('levelDelta', () => {
 describe('dayFormat', () => {
   it('formats a bucket in UTC, so a viewer west of Greenwich sees the same day', () => {
     const [bucket] = buildBuckets(TODAY, rangeFor('7d')).slice(-1);
-    expect(dayFormat('day').tick(bucket.date)).toBe('Jul 29');
-    expect(dayFormat('day').full(bucket.date)).toBe('Wed, Jul 29');
+    expect(dayFormat('day').tick(bucket.start)).toBe('Jul 29');
+    expect(dayFormat('day').full(bucket.start)).toBe('Wed, Jul 29');
   });
 
   it('names a weekly bucket by the week it opens, so the grouping is explicit', () => {
     const buckets = buildBuckets(TODAY, quarter);
-    expect(dayFormat('week').full(buckets.at(-1)!.date)).toBe('Week of Jul 27');
+    expect(dayFormat('week').full(buckets.at(-1)!.start)).toBe('Week of Jul 27');
   });
 });
 
@@ -361,12 +360,5 @@ describe('tickKeys', () => {
 
   it('handles an empty domain', () => {
     expect(tickKeys([], 400)).toEqual([]);
-  });
-});
-
-describe('keyFormat', () => {
-  it('labels a bucket from its start day, for the bar chart’s band scale', () => {
-    expect(keyFormat('day').tick('2026-07-29')).toBe('Jul 29');
-    expect(keyFormat('week').full('2026-07-27')).toBe('Week of Jul 27');
   });
 });

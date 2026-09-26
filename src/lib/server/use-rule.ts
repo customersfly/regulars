@@ -12,7 +12,7 @@ import type { Redemption } from '$lib/redemption';
  */
 
 /** Whether an offer counts as used at a restaurant whose doors are `mode`, as a `where` fragment over `offer`. */
-export function usedWhere(mode: Redemption) {
+function usedWhere(mode: Redemption) {
   switch (mode) {
     case 'online':
       return isNotNull(offer.clickedAt);

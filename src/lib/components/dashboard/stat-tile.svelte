@@ -14,13 +14,10 @@
   let {
     label,
     value,
+    /** A flow's total across the selected window, against the window before. */
     delta = null,
-    /** `total` for a flow's window count, `change` for a level's net movement. */
-    deltaKind = 'change',
     /** Names the comparison window, e.g. "previous 30 days". */
     previousLabel,
-    /** Renders the delta's magnitude — currency for money, plain counts otherwise. */
-    deltaFormat = (n: number) => String(n),
     sub,
     /** The selected window, one value per bucket, for the sparkline. Omitted where a tile has no series. */
     spark,
@@ -37,9 +34,7 @@
     label: string;
     value: string;
     delta?: Delta | null;
-    deltaKind?: 'total' | 'change';
     previousLabel?: string;
-    deltaFormat?: (n: number) => string;
     sub?: string;
     spark?: readonly number[];
     sparkForm?: 'bar' | 'line';
@@ -49,17 +44,8 @@
     empty?: string;
   } = $props();
 
+  const count = new Intl.NumberFormat('en-US');
   const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
-
-  // A level (reviews) reports signed net change; a flow (signups, clicks)
-  // reports the window's total, which is never signed. A true minus sign, not a hyphen.
-  let signed = $derived(
-    !delta
-      ? ''
-      : deltaKind === 'total'
-        ? `${deltaFormat(delta.value)} this period`
-        : `${delta.value > 0 ? '+' : delta.value < 0 ? '−' : ''}${deltaFormat(Math.abs(delta.value))}`
-  );
 
   // The comparison in words, never as a second signed number that could clash with the first.
   let compared = $derived(
@@ -73,12 +59,8 @@
   );
 
   // A rise gets the accent ink; a fall is muted, not red, since a quiet week is
-  // not an error. A flow's total is never negative, so for one of those
-  // "rising" is the comparison with the window before.
-  let rising = $derived(
-    delta !== null &&
-      (deltaKind === 'total' ? delta.ratio !== null && delta.ratio > 0 : delta.value > 0)
-  );
+  // not an error. The total is never negative, so "rising" is the comparison.
+  let rising = $derived(delta?.ratio != null && delta.ratio > 0);
 
   // On the lit tile every drawing is charcoal: the ramp is measured against the card, not the lamp.
   let ink = $derived(lit ? 'var(--primary-foreground)' : color);
@@ -124,7 +106,7 @@
         ]}
       >
         <span class={rising && !lit ? 'font-medium text-primary-ink' : rising ? 'font-medium' : ''}>
-          {signed}{#if compared}&nbsp;· {compared}{/if}
+          {count.format(delta.value)} this period{#if compared}&nbsp;· {compared}{/if}
         </span>
         vs {previousLabel}
       </p>
