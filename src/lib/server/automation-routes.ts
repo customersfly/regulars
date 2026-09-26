@@ -371,7 +371,7 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
      */
     moveOffer: async (event) => {
       const { rest, kind, formData, templateId } = await offerEdit(event);
-      const direction = formData.get('direction')?.toString();
+      const direction = formText(formData, 'direction');
       if (direction !== 'up' && direction !== 'down') {
         return fail(400, { message: 'That is not a direction.' });
       }
