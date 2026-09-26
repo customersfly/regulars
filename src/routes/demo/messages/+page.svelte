@@ -8,6 +8,7 @@
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import MailIcon from '@lucide/svelte/icons/mail';
   import { offerPath } from '$lib/guest-links';
+  import { STEPS_DONE } from '$lib/components/demo/steps';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -19,7 +20,7 @@
   // button is the third beat, not the dashboard, which was the old page's
   // only exit and skipped a step.
   let next = $derived(
-    data.clicked
+    data.progress === 'used'
       ? { href: '/demo/dashboard', label: 'See the owner dashboard' }
       : data.offerToken
         ? { href: offerPath(data.offerToken), label: 'Pick your gift' }
@@ -32,7 +33,7 @@
   description="Preview the welcome text and the follow-up emails CustomersFly sends automatically."
 />
 
-<DemoStepper step={2} done={data.hasOffer ? 1 : 0} />
+<DemoStepper step={2} done={STEPS_DONE[data.progress]} />
 
 <div class="mx-auto w-full max-w-6xl px-6 py-10 sm:py-14">
   <h1 class="font-display text-[clamp(2.25rem,5.5vw,4rem)] leading-[0.9] text-balance">

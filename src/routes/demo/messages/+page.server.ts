@@ -93,8 +93,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     name: firstName(guest.name),
     sample: !visitor,
     restaurantName: rest.name,
-    clicked: demoProgress(visitor) === 'used',
-    hasOffer: Boolean(visitor),
+    progress: demoProgress(visitor),
     offerToken: visitor?.token ?? null,
     demoSlug: DEMO_SLUG,
     stages
