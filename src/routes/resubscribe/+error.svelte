@@ -2,4 +2,6 @@
   import GuestError from '$lib/components/guest/guest-error.svelte';
 </script>
 
-<GuestError notFoundHint="Open the link in the email from the restaurant again." />
+<GuestError
+  notFoundHint="It may be incomplete. Some mail apps cut long links short. Open the link in the email again."
+/>

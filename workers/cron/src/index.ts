@@ -6,12 +6,8 @@
  */
 
 interface Env {
-  /** Absolute URL of the app's hourly sequence endpoint. */
-  CRON_TARGET_URL: string;
-  /** Absolute URL of the app's broadcast drain endpoint. */
-  CRON_BROADCAST_URL: string;
-  /** Absolute URL of the app's birthday endpoint. */
-  CRON_BIRTHDAYS_URL: string;
+  /** The app's origin, e.g. `https://customersfly.com`; each job is a path under it. */
+  CRON_APP_URL: string;
   /** Shared API key, set with `wrangler secret put` on both Workers. */
   CRON_SECRET: string;
 }
@@ -21,16 +17,16 @@ const SEQUENCE_HOURLY = '7 * * * *';
 const BIRTHDAYS_HOURLY = '37 * * * *';
 const EVERY_MINUTE = '* * * * *';
 
-async function post(url: string, secret: string, label: string): Promise<void> {
-  if (!url || !secret) {
-    console.error(`cron: ${label} URL or CRON_SECRET is not set, skipping`);
+async function post(env: Env, path: string, label: string): Promise<void> {
+  if (!env.CRON_APP_URL || !env.CRON_SECRET) {
+    console.error(`cron: CRON_APP_URL or CRON_SECRET is not set, skipping ${label}`);
     return;
   }
   try {
-    const res = await fetch(url, {
+    const res = await fetch(new URL(path, env.CRON_APP_URL), {
       method: 'POST',
       headers: {
-        authorization: `Bearer ${secret}`,
+        authorization: `Bearer ${env.CRON_SECRET}`,
         // JSON on purpose: SvelteKit's CSRF check 403s a form-encoded post.
         'content-type': 'application/json'
       },
@@ -51,13 +47,13 @@ export default {
     switch (controller.cron) {
       case SEQUENCE_HOURLY:
         // waitUntil keeps the invocation alive for the whole paced request.
-        ctx.waitUntil(post(env.CRON_TARGET_URL, env.CRON_SECRET, 'sequence'));
+        ctx.waitUntil(post(env, '/api/cron/messages', 'sequence'));
         break;
       case BIRTHDAYS_HOURLY:
-        ctx.waitUntil(post(env.CRON_BIRTHDAYS_URL, env.CRON_SECRET, 'birthdays'));
+        ctx.waitUntil(post(env, '/api/cron/birthdays', 'birthdays'));
         break;
       case EVERY_MINUTE:
-        ctx.waitUntil(post(env.CRON_BROADCAST_URL, env.CRON_SECRET, 'broadcasts'));
+        ctx.waitUntil(post(env, '/api/cron/broadcasts', 'broadcasts'));
         break;
       default:
         console.error(`cron: no job registered for schedule "${controller.cron}", doing nothing`);

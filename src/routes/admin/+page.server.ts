@@ -1,10 +1,10 @@
 import { asc, eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { restaurant, restaurantMember, user } from '$lib/server/db/schema';
-import { JOBS, type JobName, checkJobHealth, jobHealth } from '$lib/server/job-health';
+import { JOBS, type JobName, checkJobHealth, jobHealth } from '$lib/server/jobs';
 import { failedSendCounts } from '$lib/server/retries';
 import { countAgedOut } from '$lib/server/stages';
-import { EMPTY_ACTIVITY, restaurantActivity } from '$lib/server/restaurant-activity';
+import { EMPTY_ACTIVITY, restaurantActivity } from '$lib/server/dashboard';
 import { setupGaps } from '$lib/server/setup-state';
 import { logError } from '$lib/server/log';
 import { DAY_MS } from '$lib/wall-clock';

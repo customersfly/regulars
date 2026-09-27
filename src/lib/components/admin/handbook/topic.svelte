@@ -12,6 +12,6 @@
 </script>
 
 <div class="flex flex-col gap-3">
-  <h4 {id} data-handbook-anchor class={TOPIC_HEADING}>{title}</h4>
+  <h3 {id} data-handbook-anchor class={TOPIC_HEADING}>{title}</h3>
   {@render children()}
 </div>

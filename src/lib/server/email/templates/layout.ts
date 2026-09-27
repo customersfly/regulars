@@ -81,7 +81,10 @@ const FONT_SANS = "'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-
 const FONT_DISPLAY = FONT_SANS;
 const FONT_MONO = 'ui-monospace,Menlo,Consolas,monospace';
 
-/** The small tracked-caps label beside a promo code and over a sign-in code or a quote. */
+/**
+ * The small tracked-caps label beside a promo code and over a sign-in code or a
+ * quote. An email is a printed object (a voucher), where tracked caps belong.
+ */
 const CAPS_LABEL = `font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${PALETTE.muted};`;
 
 export function escapeHtml(value: string): string {
@@ -128,39 +131,43 @@ export function button(href: string, label: string, ink: EmailInk = LAMP): strin
  * The offer as a voucher: an outlined ticket on the card, never a filled block,
  * so a list of gifts reads as paper tickets rather than a wall of colour. The
  * restaurant's ink is the small tab that names the gift; the tear line and the
- * stub under it carry the promo code when there is one. No expiry line:
- * validity lives in the offer text. `place` numbers a ticket in a set.
+ * stub under it carry the promo code, beside `codeLabel` (what the code is for
+ * at this restaurant's doors). No expiry line: validity lives in the offer
+ * text. `place` numbers a ticket in a set.
  */
 export function offerTicket(
-  opts: { description: string; promoCode?: string | null },
+  gift: { description: string; promoCode: string | null },
   ink: EmailInk,
+  codeLabel: string,
   place?: { number: number; total: number }
 ): string {
-  const { description, promoCode } = opts;
   const tab = place && place.total > 1 ? `Gift ${place.number} of ${place.total}` : 'Your gift';
-  const stub = promoCode
+  const stub = gift.promoCode
     ? `
 <tr><td style="border-top:2px dashed ${PALETTE.ink};padding:12px 18px 14px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-<td valign="middle" style="${CAPS_LABEL}">Use code at checkout</td>
-<td valign="middle" align="right" style="font-family:${FONT_MONO};font-size:22px;font-weight:700;line-height:1.2;letter-spacing:0.1em;word-break:break-all;color:${PALETTE.ink};">${escapeHtml(promoCode)}</td>
+<td valign="middle" style="${CAPS_LABEL}">${escapeHtml(codeLabel)}</td>
+<td valign="middle" align="right" style="font-family:${FONT_MONO};font-size:22px;font-weight:700;line-height:1.2;letter-spacing:0.1em;word-break:break-all;color:${PALETTE.ink};">${escapeHtml(gift.promoCode)}</td>
 </tr></table>
 </td></tr>`
     : '';
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;border-collapse:separate;border:2px solid ${PALETTE.ink};border-radius:16px;"><tr>
 <td style="padding:16px 18px 18px;">
 <span style="display:inline-block;padding:4px 10px;border-radius:9999px;background:${ink.fill};font-family:${FONT_SANS};font-size:12px;font-weight:700;line-height:1.3;color:${ink.onFill};">${tab}</span>
-<div style="font-family:${FONT_SANS};font-size:19px;font-weight:800;line-height:1.25;letter-spacing:-0.01em;color:${PALETTE.ink};margin:10px 0 0;">${escapeHtml(description)}</div>
+<div style="font-family:${FONT_SANS};font-size:19px;font-weight:800;line-height:1.25;letter-spacing:-0.01em;color:${PALETTE.ink};margin:10px 0 0;">${escapeHtml(gift.description)}</div>
 </td></tr>${stub}</table>`;
 }
 
 /** A guest's gifts, one numbered ticket each, as the offer page draws them. */
 export function offerTickets(
-  offers: Array<{ description: string; promoCode?: string | null }>,
-  ink: EmailInk
+  gifts: Array<{ description: string; promoCode: string | null }>,
+  ink: EmailInk,
+  codeLabel: string
 ): string {
-  return offers
-    .map((offer, index) => offerTicket(offer, ink, { number: index + 1, total: offers.length }))
+  return gifts
+    .map((gift, index) =>
+      offerTicket(gift, ink, codeLabel, { number: index + 1, total: gifts.length })
+    )
     .join('\n');
 }
 

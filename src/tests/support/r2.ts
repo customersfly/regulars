@@ -6,25 +6,25 @@
  * spec proves the replace order is store-new → point-row → delete-old.
  */
 export function fakeBucket() {
-  const store = new Map<string, { bytes: Uint8Array; contentType?: string }>();
+  const store = new Map<string, { bytes: Uint8Array<ArrayBuffer>; contentType?: string }>();
   const calls: string[] = [];
   return {
     store,
     calls,
     async put(
       key: string,
-      value: ArrayBuffer | Uint8Array,
+      value: ArrayBuffer | Blob,
       opts?: { httpMetadata?: { contentType?: string } }
     ) {
       calls.push(`put:${key}`);
-      const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
+      const bytes = new Uint8Array(value instanceof Blob ? await value.arrayBuffer() : value);
       store.set(key, { bytes, contentType: opts?.httpMetadata?.contentType });
     },
     async get(key: string) {
       const object = store.get(key);
       if (!object) return null;
       return {
-        body: object.bytes,
+        body: new Blob([object.bytes]).stream(),
         httpMetadata: { contentType: object.contentType },
         httpEtag: `"${key}"`
       };

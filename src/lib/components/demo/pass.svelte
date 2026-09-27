@@ -11,22 +11,19 @@
   let {
     name,
     done,
-    primary,
-    retentionDays
+    primary
   }: {
     /** The visitor's own first name once they have signed up, else null. */
     name: string | null;
     done: number;
     primary: { href: string; label: string };
-    /** How long demo data lives, stated where the visitor hands theirs over. */
-    retentionDays: number;
   } = $props();
 
   const total = DEMO_STEPS.length;
 </script>
 
 <div
-  class="relative flex flex-col gap-5 overflow-hidden rounded-[2rem] bg-foreground p-6 text-background sm:p-8"
+  class="relative flex flex-col gap-5 overflow-hidden rounded-4xl bg-foreground p-6 text-background sm:p-8"
 >
   <div
     class="absolute -top-12 -right-12 size-36 rounded-full bg-primary sm:-top-16 sm:-right-16 sm:size-52"
@@ -54,9 +51,4 @@
     {primary.label}
     <ArrowRightIcon />
   </Button>
-
-  <p class="relative text-[13px] leading-relaxed text-background/75">
-    The email and the text are really sent. Everything you enter is deleted after {retentionDays}
-    days.
-  </p>
 </div>

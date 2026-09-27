@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { makeCustomer, makeOffer, makeRestaurant, makeWelcome } from '../../tests/support/seed';
 import { customer, demoLead, offer, rateLimit, restaurant } from './db/schema';
-import { DEMO_OFFER_DAYS, DEMO_SLUG, demoVisitor, purgeDemoData } from './demo';
+import { DEMO_RETENTION_DAYS, DEMO_SLUG, demoVisitor, purgeDemoData } from './demo';
 
 /** A demo restaurant with a welcome campaign, as the walkthrough leaves it. */
 async function demoRestaurant() {
@@ -23,11 +23,11 @@ async function backdate(customerId: string, days: number) {
 describe('purgeDemoData', () => {
   beforeEach(resetDb);
 
-  it('deletes demo guests once their offer can no longer be live', async () => {
+  it('deletes demo guests past the retention window', async () => {
     const { rest, campaign } = await demoRestaurant();
     const old = await makeCustomer(rest.id);
     await makeOffer({ restaurantId: rest.id, customerId: old.id, campaignId: campaign.id });
-    await backdate(old.id, DEMO_OFFER_DAYS + 2);
+    await backdate(old.id, DEMO_RETENTION_DAYS + 1);
 
     await purgeDemoData();
 
@@ -37,10 +37,10 @@ describe('purgeDemoData', () => {
     expect(await db.select().from(offer)).toHaveLength(0);
   });
 
-  it('keeps a demo guest whose offer might still be live', async () => {
+  it('keeps a demo guest inside the retention window', async () => {
     const { rest } = await demoRestaurant();
     const recent = await makeCustomer(rest.id);
-    await backdate(recent.id, DEMO_OFFER_DAYS - 1);
+    await backdate(recent.id, DEMO_RETENTION_DAYS - 1);
 
     await purgeDemoData();
 
@@ -152,7 +152,7 @@ describe('ensureDemoRestaurant', () => {
     const welcome = await findAutomation(rest.id, 'welcome');
     // Both channels: the demo really does text the offer it emails.
     expect(welcome?.channels).toBe('both');
-    expect(welcome?.description).toContain('tiramisù');
+    expect(welcome?.offers[0].description).toContain('tiramisù');
   });
 
   it('is called on every demo request and must not multiply anything', async () => {

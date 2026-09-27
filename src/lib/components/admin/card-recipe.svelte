@@ -2,22 +2,25 @@
   import type { Snippet } from 'svelte';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
-  import Notice from '$lib/components/admin/notice.svelte';
-  import { INK_BUTTON, OUTLINE_BUTTON } from '$lib/components/admin/styles';
+  import { toast } from 'svelte-sonner';
   import CopyButton from '$lib/components/copy-button.svelte';
-  import { Button } from '$lib/components/ui/button';
-  import { Spinner } from '$lib/components/ui/spinner';
+  import * as Alert from '$lib/components/ui/alert';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
+  import { Button } from '$lib/components/ui/button';
+  import * as Card from '$lib/components/ui/card';
+  import { Spinner } from '$lib/components/ui/spinner';
   import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
+  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import DownloadIcon from '@lucide/svelte/icons/download';
   import FileTextIcon from '@lucide/svelte/icons/file-text';
   import UploadIcon from '@lucide/svelte/icons/upload';
   import { zonedDateFormat } from '$lib/wall-clock';
 
   /**
-   * A printable card and the recipe for making one, shared by the table card and
-   * every partner code's window card. The page owns the `?/uploadPdf` and
-   * `?/removePdf` actions; this owns the steps, the stored-file row and pending state.
+   * A printable card and the recipe for making one, for the table card and
+   * every partner's window card. The page owns the `?/uploadPdf` and
+   * `?/removePdf` actions; this owns the steps, the stored-file row and says
+   * how the actions went.
    */
   let {
     title,
@@ -32,7 +35,7 @@
   }: {
     title: string;
     description: Snippet;
-    /** What the stored file is called on its row: "Table card", "Window card". */
+    /** What the stored file is called: "Table card", "Window card". */
     fileLabel: string;
     /** Null when there is no welcome offer to put on a card. */
     prompt: string | null;
@@ -45,8 +48,7 @@
     timezone: string;
   } = $props();
 
-  let uploading = $state(false);
-  let removing = $state(false);
+  let busy = $state<'upload' | 'remove' | null>(null);
   let removeOpen = $state(false);
   let promptOpen = $state(false);
 
@@ -54,7 +56,7 @@
   let fileInput: HTMLInputElement | null = $state(null);
   let fileName: string | null = $state(null);
 
-  // `null` means "nobody has decided", which is what lets a fresh upload collapse the steps.
+  // `null` means nobody has decided, which is what lets a fresh upload fold the steps away.
   let stepsOpen: boolean | null = $state(null);
   let showSteps = $derived(stepsOpen ?? !pdf.uploaded);
 
@@ -63,33 +65,35 @@
     zonedDateFormat(timezone, { month: 'short', day: 'numeric', year: 'numeric' })
   );
 
-  // Closes the remove dialog itself: an `AlertDialog.Action` given `type="submit"` no longer does.
   function track(which: 'upload' | 'remove'): SubmitFunction {
     return () => {
-      if (which === 'upload') uploading = true;
-      else {
-        removing = true;
-        removeOpen = false;
-      }
+      busy = which;
+      removeOpen = false;
       return async ({ result, update }) => {
-        uploading = false;
-        removing = false;
-        if (result.type === 'success') fileName = null;
-        await update({ reset: result.type === 'success' });
+        busy = null;
+        await update();
+        if (result.type === 'success') {
+          fileName = null;
+          stepsOpen = null;
+          toast.success(which === 'upload' ? 'Card uploaded.' : 'Card removed.');
+        } else if (result.type === 'failure') {
+          toast.error(result.data?.pdfMessage ?? 'That did not work.');
+        }
       };
     };
   }
 </script>
 
 <!-- One numbered step; the connector line belongs to the step above, so the last one trails none. -->
-{#snippet step(n: number, last: boolean, stepTitle: string, hint: string, action: Snippet)}
-  <li class="relative flex gap-4 {last ? '' : 'pb-6'}">
+{#snippet step(n: number, last: boolean, stepTitle: string, hint: string, body: Snippet)}
+  <li class={['relative flex gap-4', !last && 'pb-6']}>
     {#if !last}
       <span class="absolute top-9 bottom-1 left-4 -ml-px w-px bg-background" aria-hidden="true"
       ></span>
     {/if}
     <span
       class="relative grid size-8 shrink-0 place-items-center rounded-full bg-foreground font-display text-sm text-background tabular-nums"
+      aria-hidden="true"
     >
       {n}
     </span>
@@ -98,12 +102,12 @@
         <p class="text-sm font-bold">{stepTitle}</p>
         <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">{hint}</p>
       </div>
-      {@render action()}
+      {@render body()}
     </div>
   </li>
 {/snippet}
 
-<section class="rounded-3xl bg-card p-6 shadow-hard">
+<Card.Root class="gap-0 p-6">
   <h2 class="text-xl font-bold">{title}</h2>
   <p class="mt-1.5 max-w-prose text-[13px] leading-relaxed text-muted-foreground">
     {@render description()}
@@ -123,56 +127,33 @@
           </p>
         </div>
         <div class="flex items-center gap-2">
-          <Button href={pdfHref} download variant="ghost" size="cta-sm" class={INK_BUTTON}>
-            <DownloadIcon />
+          <Button href={pdfHref} download variant="cta-charcoal" size="cta-sm">
+            <DownloadIcon data-icon="inline-start" />
             Download PDF
           </Button>
-          <!-- The form lives inside the dialog content: it is portalled, so a button in there
-               is in no form that wraps the dialog. -->
-          <AlertDialog.Root bind:open={removeOpen}>
-            <AlertDialog.Trigger>
-              {#snippet child({ props })}
-                <Button
-                  {...props}
-                  variant="ghost"
-                  size="cta-sm"
-                  class="font-bold"
-                  disabled={uploading || removing}
-                >
-                  {#if removing}<Spinner />{/if}
-                  Remove
-                </Button>
-              {/snippet}
-            </AlertDialog.Trigger>
-            <AlertDialog.Content>
-              <AlertDialog.Header>
-                <AlertDialog.Title>Remove the PDF?</AlertDialog.Title>
-                <AlertDialog.Description>
-                  The file is deleted and there is no undo. Getting it back means uploading it
-                  again, or designing a new one. The QR code and its downloads are not affected.
-                </AlertDialog.Description>
-              </AlertDialog.Header>
-              <AlertDialog.Footer>
-                <AlertDialog.Cancel>Keep it</AlertDialog.Cancel>
-                <form method="post" action="?/removePdf" use:enhance={track('remove')}>
-                  <AlertDialog.Action type="submit" variant="destructive">
-                    Remove PDF
-                  </AlertDialog.Action>
-                </form>
-              </AlertDialog.Footer>
-            </AlertDialog.Content>
-          </AlertDialog.Root>
+          <Button
+            variant="ghost"
+            size="cta-sm"
+            class="font-bold"
+            disabled={busy !== null}
+            onclick={() => (removeOpen = true)}
+          >
+            {#if busy === 'remove'}<Spinner data-icon="inline-start" />{/if}
+            Remove
+          </Button>
         </div>
       </div>
     {/if}
 
     {#if prompt === null}
-      <!-- The signup page 500s without a welcome campaign; say why, offer nothing to copy. -->
-      <Notice tone="alert">
-        This restaurant has no welcome offer, so there is nothing to put on a card, and its signup
-        page won't work until that's fixed. Save the offer on the restaurant page, then come back
-        here.
-      </Notice>
+      <!-- The signup page fails without a welcome offer, so there is nothing to print. -->
+      <Alert.Root variant="destructive">
+        <CircleAlertIcon />
+        <Alert.Description>
+          This restaurant has no welcome offer, so there is nothing to put on a card, and its signup
+          page won't work until that's fixed.
+        </Alert.Description>
+      </Alert.Root>
     {:else}
       {#if pdf.uploaded}
         <button
@@ -181,41 +162,36 @@
           aria-expanded={showSteps}
           class="flex w-fit items-center gap-1.5 border-t border-background pt-5 text-sm font-bold text-muted-foreground hover:text-foreground"
         >
-          <ChevronDownIcon class="size-4 transition-transform {showSteps ? '' : '-rotate-90'}" />
+          <ChevronDownIcon
+            class={['size-4 transition-transform', !showSteps && '-rotate-90']}
+            aria-hidden="true"
+          />
           Design a new card
         </button>
       {/if}
 
       {#if showSteps}
         <ol class="flex flex-col">
-          {#snippet downloadStep()}
-            <div class="flex flex-wrap gap-2">
-              <Button
-                href={svgHref}
-                download
-                variant="outline"
-                size="cta-sm"
-                class={OUTLINE_BUTTON}
-              >
-                <DownloadIcon />
-                QR code SVG
-              </Button>
-            </div>
+          {#snippet download()}
+            <Button href={svgHref} download variant="cta-outline" size="cta-sm" class="self-start">
+              <DownloadIcon data-icon="inline-start" />
+              QR code SVG
+            </Button>
           {/snippet}
           {@render step(
             1,
             false,
             'Download the QR code',
             'The agent places this exact file on the card. It must not redraw or recolour it.',
-            downloadStep
+            download
           )}
 
-          {#snippet promptStep()}
+          {#snippet copy()}
             <div class="overflow-hidden rounded-xl bg-background">
               <div class="flex items-center justify-between gap-2 px-3 py-2">
                 <span class="text-xs font-bold text-muted-foreground">Prompt</span>
                 <CopyButton
-                  value={prompt}
+                  value={prompt ?? ''}
                   what="prompt"
                   variant="ghost"
                   size="sm"
@@ -242,10 +218,10 @@
             false,
             'Copy the prompt',
             'It names the offer, the address and the QR rules, and leaves the design to the agent.',
-            promptStep
+            copy
           )}
 
-          {#snippet handOffStep()}
+          {#snippet handOff()}
             <p class="text-xs text-muted-foreground">
               Attach the SVG, paste the prompt, and ask for a print-ready PDF.
             </p>
@@ -255,10 +231,10 @@
             false,
             'Give both to an AI agent',
             'Claude, ChatGPT, or whatever you use. It returns the finished card.',
-            handOffStep
+            handOff
           )}
 
-          {#snippet uploadStep()}
+          {#snippet upload()}
             <form
               method="post"
               action="?/uploadPdf"
@@ -278,24 +254,17 @@
               />
               <Button
                 type="button"
-                variant="outline"
+                variant="cta-outline"
                 size="cta-sm"
-                class={OUTLINE_BUTTON}
                 onclick={() => fileInput?.click()}
               >
-                <UploadIcon />
+                <UploadIcon data-icon="inline-start" />
                 Choose PDF
               </Button>
               {#if fileName}
                 <span class="max-w-56 truncate text-sm">{fileName}</span>
-                <Button
-                  type="submit"
-                  variant="ghost"
-                  size="cta-sm"
-                  class={INK_BUTTON}
-                  disabled={uploading || removing}
-                >
-                  {#if uploading}<Spinner />{/if}
+                <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={busy !== null}>
+                  {#if busy === 'upload'}<Spinner data-icon="inline-start" />{/if}
                   {pdf.uploaded ? 'Replace card' : 'Upload card'}
                 </Button>
               {:else}
@@ -310,10 +279,29 @@
             true,
             'Upload the finished PDF',
             'Stored here, so anyone can reprint it later.',
-            uploadStep
+            upload
           )}
         </ol>
       {/if}
     {/if}
   </div>
-</section>
+</Card.Root>
+
+<!-- Outside the card: the dialog is portalled, and its form holds its own submit button. -->
+<AlertDialog.Root bind:open={removeOpen}>
+  <AlertDialog.Content>
+    <AlertDialog.Header>
+      <AlertDialog.Title>Remove the {fileLabel.toLowerCase()}?</AlertDialog.Title>
+      <AlertDialog.Description>
+        The file is deleted and there is no undo. Getting it back means uploading it again, or
+        designing a new one. The QR code and its downloads are not affected.
+      </AlertDialog.Description>
+    </AlertDialog.Header>
+    <AlertDialog.Footer>
+      <AlertDialog.Cancel>Keep it</AlertDialog.Cancel>
+      <form method="post" action="?/removePdf" use:enhance={track('remove')}>
+        <AlertDialog.Action type="submit" variant="destructive">Remove</AlertDialog.Action>
+      </form>
+    </AlertDialog.Footer>
+  </AlertDialog.Content>
+</AlertDialog.Root>

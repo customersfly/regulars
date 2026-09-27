@@ -92,38 +92,6 @@ describe('sendSms', () => {
     expect((await sendSms('+12125550100', message)).ok).toBe(false);
   });
 
-  it('times every call that was made, including the ones that failed', async () => {
-    // Logging only successes would censor exactly the slow tail worth measuring.
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    const timings = () => log.mock.calls.map(String).filter((l) => l.includes('took'));
-
-    server.use(
-      http.post(TWILIO_SEND_URL, () => HttpResponse.json({ sid: 'SM1', status: 'queued' }))
-    );
-    await (await freshTwilio()).sendSms('+12125550100', message);
-    expect(timings()).toHaveLength(1);
-
-    server.use(
-      http.post(TWILIO_SEND_URL, () => HttpResponse.json({ code: 21610 }, { status: 400 }))
-    );
-    await (await freshTwilio()).sendSms('+12125550100', message);
-    expect(timings()).toHaveLength(2);
-
-    server.use(http.post(TWILIO_SEND_URL, () => HttpResponse.error()));
-    await (await freshTwilio()).sendSms('+12125550100', message);
-    expect(timings()).toHaveLength(3);
-
-    log.mockRestore();
-  });
-
-  it('does not time a call it never made', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    configure({ TWILIO_ACCOUNT_SID: '' });
-    await (await freshTwilio()).sendSms('+12125550100', message);
-    expect(log.mock.calls.map(String).filter((l) => l.includes('took'))).toEqual([]);
-    log.mockRestore();
-  });
-
   it('authenticates with the API key, not the account sid', async () => {
     // The account sid goes in the URL; the key pair goes in the header.
     const seen = captureSend(() => HttpResponse.json({ sid: 'SM1', status: 'queued' }));

@@ -90,7 +90,7 @@
     </p>
   </div>
 
-  <Pass name={data.name} {done} {primary} retentionDays={data.retentionDays} />
+  <Pass name={data.name} {done} {primary} />
 </section>
 
 <section class="mx-auto w-full max-w-6xl px-6 pb-12 sm:pb-16">

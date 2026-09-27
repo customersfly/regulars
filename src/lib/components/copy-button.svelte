@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { Button, type ButtonSize, type ButtonVariant } from '$lib/components/ui/button';
   import CheckIcon from '@lucide/svelte/icons/check';
   import CopyIcon from '@lucide/svelte/icons/copy';
@@ -6,7 +7,7 @@
 
   /**
    * Copies one value and says so for two seconds. `navigator.clipboard`
-   * refuses in an unfocused or untrusted document, so the failure is said aloud.
+   * refuses in an unfocused or untrusted document, so a failure is said aloud.
    */
   let {
     value,
@@ -24,6 +25,8 @@
   } = $props();
 
   let copied = $state(false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  onDestroy(() => clearTimeout(timer));
 
   async function copy() {
     try {
@@ -33,17 +36,18 @@
       return;
     }
     copied = true;
-    setTimeout(() => (copied = false), 2000);
+    clearTimeout(timer);
+    timer = setTimeout(() => (copied = false), 2000);
     toast.success(`${what[0].toUpperCase()}${what.slice(1)} copied.`);
   }
 </script>
 
 <Button {variant} {size} class={className} onclick={copy}>
   {#if copied}
-    <CheckIcon />
+    <CheckIcon data-icon="inline-start" />
     Copied
   {:else}
-    <CopyIcon />
-    Copy
+    <CopyIcon data-icon="inline-start" />
+    Copy<span class="sr-only"> {what}</span>
   {/if}
 </Button>

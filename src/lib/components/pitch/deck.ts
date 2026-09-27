@@ -4,8 +4,8 @@ import type { Prospect } from './prospects';
  * The deck's slide metadata, kept apart from the components so the suite can
  * pin the order without importing a `.svelte` file; `slides.ts` attaches them.
  */
-export interface DeckSlide {
-  id: string;
+export interface DeckSlide<Id extends string = string> {
+  id: Id;
   /** The dot's label; `pitch-controls` keys its list by this, so it must be unique. */
   label: string;
   /** Extra classes for the slide's <section>. */
@@ -33,7 +33,6 @@ export const DECK = [
   { id: 'guest', label: 'What your guests see', class: CARD },
   { id: 'owner', label: 'What you see' },
   { id: 'placements', label: 'Where the codes go', class: CARD },
-  { id: 'roi', label: 'What it earns' },
   { id: 'done-for-you', label: 'Done for you', class: CARD },
   { id: 'demo', label: 'Try it live' },
   { id: 'pieces', label: 'The pieces' },
@@ -43,6 +42,6 @@ export const DECK = [
 export type SlideId = (typeof DECK)[number]['id'];
 
 /** The slides a given deck shows, in order. */
-export function deckFor(prospect: Prospect | null): DeckSlide[] {
+export function deckFor(prospect: Prospect | null): DeckSlide<SlideId>[] {
   return DECK.filter((s) => !('when' in s) || s.when(prospect));
 }

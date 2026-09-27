@@ -82,6 +82,7 @@
 {/if}
 
 <style>
+  /* The printed stub's soft edge: a hairline and a small drop, as card stock casts. */
   .stub-edge {
     filter: drop-shadow(0 0 0.6px color-mix(in oklab, var(--foreground) 45%, transparent))
       drop-shadow(0 1px 1.5px oklch(0.3 0.03 50 / 0.12));

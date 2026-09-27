@@ -3,12 +3,10 @@ import { formOf } from '../../tests/support/requests';
 import {
   EMAIL_RE,
   formText,
-  isForeignKeyViolation,
   isReservedSlug,
   isValidTimeZone,
   partnerKeyProblem,
-  slugProblem,
-  uniqueViolationConstraint
+  slugProblem
 } from './validation';
 
 describe('formText', () => {
@@ -102,57 +100,5 @@ describe('isValidTimeZone', () => {
     // different question from what an admin may choose.)
     expect(isValidTimeZone('UTC')).toBe(false);
     expect(isValidTimeZone('Etc/UTC')).toBe(false);
-  });
-});
-
-describe('isForeignKeyViolation', () => {
-  it('knows a 23503 or a RESTRICT 23001 by its code, inside `cause` or not, or by its message', () => {
-    expect(isForeignKeyViolation({ code: '23503' })).toBe(true);
-    expect(isForeignKeyViolation({ code: '23001' })).toBe(true);
-    expect(isForeignKeyViolation(new Error('delete failed', { cause: { code: '23503' } }))).toBe(
-      true
-    );
-    expect(
-      isForeignKeyViolation(new Error('update or delete violates foreign key constraint "x"'))
-    ).toBe(true);
-  });
-
-  it('is false for any other failure', () => {
-    expect(isForeignKeyViolation(new Error('connection reset'))).toBe(false);
-    expect(isForeignKeyViolation({ code: '23505' })).toBe(false);
-  });
-});
-
-describe('uniqueViolationConstraint', () => {
-  it('names the constraint from a driver error', () => {
-    expect(
-      uniqueViolationConstraint({ code: '23505', constraint: 'offer_customer_active_uq' })
-    ).toBe('offer_customer_active_uq');
-  });
-
-  it('looks inside `cause`, which is where the neon driver puts it', () => {
-    const wrapped = new Error('insert failed', {
-      cause: { code: '23505', constraint: 'offer_code_unique' }
-    });
-    expect(uniqueViolationConstraint(wrapped)).toBe('offer_code_unique');
-  });
-
-  it('falls back to the message text when the driver names no constraint', () => {
-    const e = new Error('duplicate key value violates unique constraint "message_claim_uq"');
-    expect(uniqueViolationConstraint(e)).toBe('message_claim_uq');
-  });
-
-  it('returns an empty string — not null — for a unique violation it cannot name', () => {
-    // The distinction is load-bearing: callers test `!== null` to mean "this
-    // was a duplicate", and '' still has to satisfy that.
-    expect(uniqueViolationConstraint({ code: '23505' })).toBe('');
-    expect(uniqueViolationConstraint(new Error('duplicate key value'))).toBe('');
-  });
-
-  it('returns null for anything that is not a unique violation', () => {
-    expect(uniqueViolationConstraint(new Error('connection reset'))).toBeNull();
-    expect(uniqueViolationConstraint({ code: '23503' })).toBeNull();
-    expect(uniqueViolationConstraint(undefined)).toBeNull();
-    expect(uniqueViolationConstraint(null)).toBeNull();
   });
 });

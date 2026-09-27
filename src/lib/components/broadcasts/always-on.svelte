@@ -1,49 +1,27 @@
 <script lang="ts">
   import { formatCount, formatPercent } from '$lib/format';
   import { USE_WORDING, type Redemption } from '$lib/redemption';
+  import { sendsEmail, sendsSms } from '$lib/sms';
+  import { Badge, type BadgeVariant } from '$lib/components/ui/badge';
+  import * as Card from '$lib/components/ui/card';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CakeIcon from '@lucide/svelte/icons/cake';
   import SparklesIcon from '@lucide/svelte/icons/sparkles';
   import UserPlusIcon from '@lucide/svelte/icons/user-plus';
-  import { sendsEmail, sendsSms } from '$lib/sms';
-  import { SECTION_TEXT, SECTION_TITLE } from './lamp';
-  import StatusChip, { type ChipTone } from './status-chip.svelte';
+  import type { AutomationCard } from '$lib/server/campaign-stats';
 
-  interface Automation {
-    /** The first offer in the set. */
-    description: string;
-    /** How many offers a guest of this automation picks from. */
-    offerCount: number;
-    status: string;
-    /** `campaign.channels` verbatim: 'email' | 'sms' | 'both'. */
-    channels: string;
-    issued: number;
-    /** How many were used through the restaurant's doors, each counted once. */
-    used: number;
-    /** `used / issued`, null before anything has been issued. */
-    rate: number | null;
-  }
-
-  // All optional: a restaurant provisioned before an automation existed has
-  // no row for it until the admin form's self-heal runs.
   let {
-    welcome,
-    birthday,
-    referral,
+    automations,
     basePath,
     paused,
     redemption
   }: {
-    welcome: Automation | undefined;
-    birthday: Automation | undefined;
-    referral: Automation | undefined;
+    /** Only those that can issue; a restaurant missing one is repaired by the admin save. */
+    automations: AutomationCard[];
     basePath: string;
     paused: boolean;
-    /** The restaurant's doors; decide the caption under the rate. */
     redemption: Redemption;
   } = $props();
-
-  let counted = $derived(USE_WORDING[redemption].counted);
 
   const CARDS = [
     {
@@ -67,42 +45,40 @@
     }
   ] as const;
 
-  // A card states, a page edits.
   let cards = $derived(
     CARDS.flatMap((card) => {
-      const a = { welcome, birthday, referral }[card.type];
+      const a = automations.find((x) => x.type === card.type);
       return a ? [{ ...card, a }] : [];
     })
   );
+
+  // Paused outranks active: nothing is sent while the restaurant is paused.
+  function stateOf(status: string): { label: string; tone: BadgeVariant } {
+    if (status !== 'active') return { label: 'Off', tone: 'off' };
+    return paused ? { label: 'Paused', tone: 'alert' } : { label: 'Active', tone: 'ink' };
+  }
 
   function channelLabel(channels: string): string {
     if (sendsEmail(channels) && sendsSms(channels)) return 'Email and text';
     return sendsSms(channels) ? 'Text only' : 'Email only';
   }
-
-  // Paused outranks active: `canEmail` and `canSms` refuse while paused.
-  function state(status: string): { label: string; tone: ChipTone } {
-    if (paused && status === 'active') return { label: 'Paused', tone: 'alert' };
-    return status === 'active' ? { label: 'Active', tone: 'live' } : { label: 'Off', tone: 'off' };
-  }
 </script>
 
 <section class="flex flex-col gap-4">
   <div>
-    <h2 class={SECTION_TITLE}>Always on</h2>
-    <p class="mt-2 {SECTION_TEXT}">
+    <h2 class="font-display text-3xl">Always on</h2>
+    <p class="mt-2 max-w-[62ch] text-[15px] leading-relaxed text-muted-foreground">
       Runs by itself, with nobody pressing send. Guests receive these when they do something, not
       when you do.
     </p>
   </div>
 
-  <div class="grid gap-4 sm:grid-cols-2">
-    {#each cards as card (card.type)}
-      {@const status = state(card.a.status)}
-      {@const Icon = card.icon}
-      <!-- The link is stretched over the card rather than wrapping it, so its accessible name is the title alone. -->
-      <div
-        class="group relative flex flex-col gap-3.5 rounded-3xl bg-card p-5 ring-0 shadow-hard has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50"
+  <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    {#each cards as { type, title, when, icon: Icon, a } (type)}
+      {@const status = stateOf(a.status)}
+      <!-- The link is stretched over the card, so its accessible name is the title alone. -->
+      <Card.Root
+        class="group relative gap-3.5 p-5 has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50"
       >
         <div class="flex items-start gap-3">
           <span
@@ -115,16 +91,14 @@
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-2">
               <a
-                href="{basePath}/automations/{card.type}"
+                href="{basePath}/automations/{type}"
                 class="text-[22px] font-bold tracking-tight outline-none after:absolute after:inset-0"
               >
-                {card.title}
+                {title}
               </a>
-              <StatusChip tone={status.tone} class="shrink-0 whitespace-nowrap">
-                {status.label}
-              </StatusChip>
+              <Badge variant={status.tone} lit={status.tone === 'ink'}>{status.label}</Badge>
             </div>
-            <p class="mt-1 text-[13px] leading-snug text-muted-foreground">{card.when}</p>
+            <p class="mt-1 text-[13px] leading-snug text-muted-foreground">{when}</p>
           </div>
 
           <ArrowRightIcon
@@ -134,20 +108,20 @@
         </div>
 
         <p class="line-clamp-2 text-sm leading-snug">
-          {card.a.description}{card.a.offerCount > 1 ? ` + ${card.a.offerCount - 1} more` : ''}
+          {a.description}{a.offerCount > 1 ? ` + ${a.offerCount - 1} more` : ''}
         </p>
 
         <!-- Said in words, not "0%", before anything has been sent. -->
         <div class="mt-auto flex flex-col gap-3.5">
-          <div class="flex items-end gap-3">
-            {#if card.a.rate === null}
+          <div class="flex flex-wrap items-end gap-x-3 gap-y-1">
+            {#if a.rate === null}
               <span class="text-lg font-bold text-muted-foreground">Nothing sent yet</span>
             {:else}
-              <span class="font-display text-4xl">{formatPercent(card.a.rate)}</span>
+              <span class="font-display text-4xl">{formatPercent(a.rate)}</span>
             {/if}
             <span class="text-[13px] text-muted-foreground tabular-nums">
-              {formatCount(card.a.used)} of {formatCount(card.a.issued)}
-              {counted}
+              {formatCount(a.used)} of {formatCount(a.issued)}
+              {USE_WORDING[redemption].counted}
             </span>
           </div>
 
@@ -155,13 +129,13 @@
           <div class="h-2 overflow-hidden rounded-full bg-background" aria-hidden="true">
             <div
               class="h-full rounded-full bg-foreground transition-[width] duration-500"
-              style="width: {(card.a.rate ?? 0) * 100}%"
+              style:width="{(a.rate ?? 0) * 100}%"
             ></div>
           </div>
 
-          <p class="text-[13px] text-muted-foreground">{channelLabel(card.a.channels)}</p>
+          <p class="text-[13px] text-muted-foreground">{channelLabel(a.channels)}</p>
         </div>
-      </div>
+      </Card.Root>
     {/each}
   </div>
 </section>

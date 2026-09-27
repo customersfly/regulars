@@ -1,47 +1,42 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { flushSync } from 'svelte';
   import { enhance } from '$app/forms';
+  import { toast } from 'svelte-sonner';
   import { rail } from '$lib/actions/rail';
   import Seo from '$lib/components/seo.svelte';
   import RestaurantFields, {
     type RestaurantSectionId
   } from '$lib/components/admin/restaurant-fields.svelte';
   import SignupPreview from '$lib/components/admin/signup-preview.svelte';
-  import Notice from '$lib/components/admin/notice.svelte';
-  import { INK_BUTTON } from '$lib/components/admin/styles';
+  import * as Alert from '$lib/components/ui/alert';
   import { Button } from '$lib/components/ui/button';
+  import * as Card from '$lib/components/ui/card';
   import { Spinner } from '$lib/components/ui/spinner';
   import * as Field from '$lib/components/ui/field';
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CheckIcon from '@lucide/svelte/icons/check';
+  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import { signupPath } from '$lib/guest-links';
   import { modeOf, redeemsOnline } from '$lib/redemption';
-  import { cn } from '$lib/utils';
   import type { ActionData, PageData } from './$types';
 
   /**
-   * Onboarding a restaurant as three steps. Still one `<form>`, and every step
-   * stays mounted: a file input's selection does not survive leaving the
-   * document, and one POST carries the logo with everything else. Navigation
-   * is `type="button"` because a `required` field in a hidden step fails
-   * validation with nothing focusable to complain about.
+   * Onboarding a restaurant in three steps of one form. Every step stays
+   * mounted and is only `hidden`: a file input's selection does not survive
+   * unmounting, and one POST carries the logo with everything else.
    */
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
-  interface Step {
-    id: string;
+  // The four field groups, gathered into three steps. Derived only because the
+  // first blurb reads `data`.
+  let steps: readonly {
     label: string;
     title: string;
     blurb: string;
     sections: RestaurantSectionId[];
-  }
-
-  // The four field groups, gathered into three steps. Derived only because the
-  // first blurb reads `data`.
-  let steps: readonly Step[] = $derived([
+  }[] = $derived([
     {
-      id: 'restaurant',
       label: 'Restaurant',
       title: 'Which restaurant is this?',
       blurb: data.placesEnabled
@@ -50,7 +45,6 @@
       sections: ['identity']
     },
     {
-      id: 'offer',
       label: 'Welcome offer',
       title: 'What does a new VIP get?',
       blurb:
@@ -58,7 +52,6 @@
       sections: ['offer']
     },
     {
-      id: 'finish',
       label: 'Brand & contact',
       title: 'Logo, replies and reviews',
       blurb:
@@ -69,12 +62,10 @@
 
   let step = $state(0);
   let submitting = $state(false);
-  /** The field the last Continue or Create stopped on, in words. */
-  let problem = $state<string | null>(null);
-  let formEl = $state<HTMLFormElement | null>(null);
   let logoFile = $state<File | null>(null);
+  let fieldsets: HTMLFieldSetElement[] = $state([]);
 
-  // A failed submit re-renders without resetting, so nothing needs echoing back.
+  // A refused submit re-renders without resetting, so nothing is echoed back.
   let values = $state({
     name: '',
     slug: '',
@@ -89,109 +80,70 @@
     address: ''
   });
 
-  // Whether a step has everything the server will insist on. Read from the
-  // bound values, not the DOM, so the Google lookup's fills count too.
+  // Whether a step has what the server insists on, from the bound values so
+  // the Google lookup's fills count too. The last step is all optional.
   let done = $derived([
     Boolean(values.name.trim() && values.slug.trim() && values.timezone.trim()),
-    // The ordering site is required only while the link has an online door.
     Boolean(
       (!redeemsOnline(modeOf(values.redemption)) || values.orderingUrl.trim()) &&
       values.offerDescription.trim()
     ),
-    // The last step is entirely optional, so it is never outstanding.
     true
   ]);
 
-  /** The step a given field lives in, for jumping to a validation failure. */
-  function stepOf(field: Element): number {
-    const panel = field.closest<HTMLElement>('[data-step]');
-    return panel ? Number(panel.dataset.step) : 0;
+  /**
+   * The browser fires `invalid` on each failing field, in document order,
+   * before it reports the first. Stepping back to that field's step,
+   * synchronously, lets the browser focus it and show its message. Only ever
+   * back: Continue checks the current step, and Create sits on the last.
+   */
+  function openInvalidStep(event: Event) {
+    const index = fieldsets.findIndex((fieldset) => fieldset.contains(event.target as Node));
+    if (index >= 0 && index < step) flushSync(() => (step = index));
   }
 
-  /** Opens the step holding the first invalid field and reports it. True when it found one. */
-  async function reportFirstInvalid(scope: ParentNode): Promise<boolean> {
-    formEl?.querySelectorAll('[aria-invalid="true"][data-wizard-invalid]').forEach((el) => {
-      el.removeAttribute('aria-invalid');
-      el.removeAttribute('data-wizard-invalid');
-    });
-    const invalid = scope.querySelector<HTMLInputElement>(':invalid');
-    if (!invalid) {
-      problem = null;
-      return false;
-    }
-    step = stepOf(invalid);
-    // A hidden field cannot be focused or annotated until its step is shown.
-    await tick();
-    // Said on the page as well as in the browser's bubble, which disappears on the next keystroke.
-    const label = invalid.id
-      ? formEl?.querySelector(`label[for="${CSS.escape(invalid.id)}"]`)?.textContent?.trim()
-      : null;
-    invalid.setAttribute('aria-invalid', 'true');
-    invalid.setAttribute('data-wizard-invalid', '');
-    problem = `${label ? `${label}: ` : ''}${invalid.validationMessage}`;
-    invalid.reportValidity();
-    return true;
-  }
-
-  async function next() {
-    const panel = formEl?.querySelector(`[data-step="${step}"]`);
-    if (panel && (await reportFirstInvalid(panel))) return;
-    step = Math.min(step + 1, steps.length - 1);
-  }
-
-  async function create() {
-    if (!formEl) return;
-    if (await reportFirstInvalid(formEl)) return;
-    formEl.requestSubmit();
+  // A fieldset is barred from validation itself, so its fields are asked in order.
+  function next() {
+    const fields = [...fieldsets[step].elements] as HTMLInputElement[];
+    if (fields.every((field) => field.reportValidity())) step += 1;
   }
 </script>
 
 <Seo title="New restaurant" description="Provision a restaurant account." noindex />
 
-<div class="mb-6 flex flex-col gap-5">
-  <a
-    href="/admin"
-    class="flex items-center gap-1.5 self-start text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-  >
-    <ArrowLeftIcon class="size-4" aria-hidden="true" />
-    All restaurants
-  </a>
-
-  <div class="min-w-0">
-    <h1 class="font-display text-4xl sm:text-5xl">Onboard a restaurant</h1>
-    <p class="mt-2.5 max-w-prose text-[15px] leading-relaxed text-muted-foreground">
-      Three steps, one save. Nothing is created until the last one, and everything except the signup
-      URL can be changed afterwards.
-    </p>
-  </div>
+<div class="mb-6 min-w-0">
+  <h1 class="font-display text-4xl sm:text-5xl">Onboard a restaurant</h1>
+  <p class="mt-2.5 max-w-prose text-[15px] leading-relaxed text-muted-foreground">
+    Three steps, one save. Nothing is created until the last one, and everything except the signup
+    URL can be changed afterwards.
+  </p>
 </div>
 
 <!-- Three pills: the current one charcoal, a finished one marked with the lamp.
-     Jumping from here, or Back, deliberately does not validate; Continue and Create do. -->
-<nav use:rail aria-label="Onboarding steps" class="-mx-4 mb-6 overflow-x-auto rail-fade px-4 py-1">
+     Jumping between steps does not validate; Continue and Create do. -->
+<nav use:rail aria-label="Steps" class="-mx-4 mb-6 rail-fade overflow-x-auto px-4 py-1">
   <ol class="flex min-w-max items-center gap-2">
-    {#each steps as s, i (s.id)}
-      {@const current = i === step}
+    {#each steps as s, i (s.label)}
       {@const complete = done[i] && i < step}
       <li class="flex items-center gap-2">
         <button
           type="button"
           onclick={() => (step = i)}
-          aria-current={current ? 'step' : undefined}
-          class={cn(
-            'flex items-center gap-2 rounded-full py-2 pr-4 pl-2',
-            current ? 'bg-foreground text-background' : 'bg-card shadow-hard'
-          )}
+          aria-current={i === step ? 'step' : undefined}
+          class={[
+            'flex items-center gap-2 rounded-full py-2 pr-4 pl-2 text-sm font-bold whitespace-nowrap',
+            i === step ? 'bg-foreground text-background' : 'bg-card shadow-hard'
+          ]}
         >
           <span
-            class={cn(
-              'flex size-[26px] shrink-0 items-center justify-center rounded-full font-display text-[13px] tabular-nums',
-              current
+            class={[
+              'flex size-6.5 shrink-0 items-center justify-center rounded-full font-display text-[13px] tabular-nums',
+              i === step
                 ? 'bg-card text-foreground'
                 : complete
                   ? 'bg-primary text-primary-foreground'
-                  : 'bg-background text-foreground'
-            )}
+                  : 'bg-background'
+            ]}
           >
             {#if complete}
               <CheckIcon class="size-3.5" aria-hidden="true" />
@@ -200,7 +152,7 @@
               {i + 1}
             {/if}
           </span>
-          <span class="text-sm font-bold whitespace-nowrap">{s.label}</span>
+          {s.label}
         </button>
         {#if i < steps.length - 1}
           <span class="h-0.5 w-6 shrink-0 bg-border" aria-hidden="true"></span>
@@ -211,7 +163,7 @@
 </nav>
 
 <div class="grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start">
-  <section class="rounded-3xl bg-card p-6 shadow-hard">
+  <Card.Root class="gap-0 p-6">
     <h2 class="text-2xl font-bold">{steps[step].title}</h2>
     <p class="mt-1.5 max-w-prose text-[13px] leading-relaxed text-muted-foreground">
       {steps[step].blurb}
@@ -220,42 +172,42 @@
       <form
         method="post"
         enctype="multipart/form-data"
-        bind:this={formEl}
+        oninvalidcapture={openInvalidStep}
         use:enhance={() => {
           submitting = true;
-          return async ({ update }) => {
+          return async ({ result, update }) => {
             submitting = false;
             await update({ reset: false });
+            if (result.type === 'redirect') {
+              toast.success('Restaurant created. Invite the owner, then get the table card made.');
+            }
           };
         }}
       >
-        {#each steps as s, i (s.id)}
-          <!-- Hidden, never unmounted: unmounting would drop the picked logo. -->
-          <Field.FieldGroup data-step={i} class={i === step ? undefined : 'hidden'}>
-            {#each s.sections as section (section)}
-              <RestaurantFields
-                bind:values
-                {section}
-                timezones={data.timezones}
-                placesEnabled={data.placesEnabled}
-                logoAccept={data.logoAccept}
-                onlogo={(file) => (logoFile = file)}
-              />
-            {/each}
-          </Field.FieldGroup>
+        {#each steps as s, i (s.label)}
+          <fieldset bind:this={fieldsets[i]} hidden={i !== step}>
+            <Field.FieldGroup>
+              {#each s.sections as section (section)}
+                <RestaurantFields
+                  bind:values
+                  {section}
+                  timezones={data.timezones}
+                  placesEnabled={data.placesEnabled}
+                  logoAccept={data.logoAccept}
+                  onlogo={(file) => (logoFile = file)}
+                />
+              {/each}
+            </Field.FieldGroup>
+          </fieldset>
         {/each}
 
-        {#if problem}
-          <div aria-live="polite">
-            <Notice class="mt-6" tone="alert">{problem}</Notice>
-          </div>
-        {/if}
-
         {#if form?.message}
-          <Notice class="mt-6" tone="alert">{form.message}</Notice>
+          <Alert.Root variant="destructive" class="mt-6">
+            <CircleAlertIcon />
+            <Alert.Description>{form.message}</Alert.Description>
+          </Alert.Root>
         {/if}
 
-        <!-- Both `type="button"`: the browser refuses silently over a `required` field in a hidden step. -->
         <div
           class="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-background pt-6"
         >
@@ -267,26 +219,26 @@
             disabled={step === 0}
             class="font-bold text-muted-foreground"
           >
-            <ArrowLeftIcon />
+            <ArrowLeftIcon data-icon="inline-start" />
             Back
           </Button>
 
           <!-- The lamp waits for the last step: Continue is charcoal, Create is lit. -->
           {#if step < steps.length - 1}
-            <Button type="button" variant="ghost" size="cta-sm" class={INK_BUTTON} onclick={next}>
+            <Button type="button" variant="cta-charcoal" size="cta-sm" onclick={next}>
               Continue
               <ArrowRightIcon data-icon="inline-end" />
             </Button>
           {:else}
-            <Button type="button" variant="cta" size="cta" onclick={create} disabled={submitting}>
-              {#if submitting}<Spinner />{/if}
+            <Button type="submit" variant="cta" size="cta" disabled={submitting}>
+              {#if submitting}<Spinner data-icon="inline-start" />{/if}
               Create restaurant
             </Button>
           {/if}
         </div>
       </form>
     </div>
-  </section>
+  </Card.Root>
 
   <aside class="flex flex-col gap-4 lg:sticky lg:top-6">
     <SignupPreview

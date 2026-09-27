@@ -3,11 +3,15 @@ import GaugeIcon from '@lucide/svelte/icons/gauge';
 import LayoutDashboardIcon from '@lucide/svelte/icons/layout-dashboard';
 import RouteIcon from '@lucide/svelte/icons/route';
 import type { Component } from 'svelte';
+import HowItWorks from './how-it-works.svelte';
+import Onboarding from './onboarding.svelte';
+import OwnerDashboard from './owner-dashboard.svelte';
+import RunningIt from './running-it.svelte';
 
 /**
- * The handbook's rail and section headings, read by the page and by
- * `sections.spec.ts`. Topic headings are written in the section components, so
- * they can drift from this list; the spec is what catches that.
+ * The handbook's sections, their rail and their bodies, read by the page and
+ * by `sections.spec.ts`. Topic headings are written in the bodies, so they can
+ * drift from this list; the spec is what catches that.
  */
 export interface HandbookTopic {
   /** The heading's `id`, its `#hash`, and the rail row's target. */
@@ -21,6 +25,7 @@ export interface HandbookSection {
   title: string;
   blurb: string;
   icon: Component;
+  body: Component;
   topics: readonly HandbookTopic[];
 }
 
@@ -31,6 +36,7 @@ export const HANDBOOK_SECTIONS: readonly HandbookSection[] = [
     title: 'How the product works',
     blurb: 'Signup, gifts, messaging, measurement and access.',
     icon: RouteIcon,
+    body: HowItWorks,
     topics: [
       { id: 'the-loop', label: 'The loop' },
       { id: 'what-we-measure', label: 'What we measure' },
@@ -45,6 +51,7 @@ export const HANDBOOK_SECTIONS: readonly HandbookSection[] = [
     title: 'Onboarding a restaurant',
     blurb: 'Create, invite, print and hand over. Verify the setup before the first guest.',
     icon: ClipboardListIcon,
+    body: Onboarding,
     topics: [
       { id: 'before-you-start', label: 'Before the first step' },
       { id: 'create', label: '1 · Create it' },
@@ -60,6 +67,7 @@ export const HANDBOOK_SECTIONS: readonly HandbookSection[] = [
     title: 'What the owner sees',
     blurb: 'Results, settings, campaigns and downloads.',
     icon: LayoutDashboardIcon,
+    body: OwnerDashboard,
     topics: [
       { id: 'what-they-see', label: 'What they land on' },
       { id: 'the-numbers', label: 'Rates and counts' },
@@ -75,6 +83,7 @@ export const HANDBOOK_SECTIONS: readonly HandbookSection[] = [
     title: 'Running it day to day',
     blurb: 'Job health, failed sends, consent, campaigns and records.',
     icon: GaugeIcon,
+    body: RunningIt,
     topics: [
       { id: 'daily-check', label: 'The daily check' },
       { id: 'failed-sends', label: 'Failed sends' },

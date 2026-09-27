@@ -1,17 +1,18 @@
 import { and, asc, eq, isNull, sql, type SQLWrapper } from 'drizzle-orm';
+import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { segments } from '$lib/sms';
 import { db } from './db';
 import { campaign, offerTemplate } from './db/schema';
+import { compose, type Message, type Recipient, type Sender } from './messages';
 import type { PlannedItem } from './offer-items';
 import { REFERRAL_DEFAULTS } from './referrals';
-import { logError } from './log';
+import { formText, parseOfferLink, parsePromoCode } from './validation';
 
 /**
  * The automations a restaurant permanently owns, one campaign row each, and the
- * set of offers each one issues. Everything is addressed by restaurant and
- * type, never by a campaign id from a form, so a writer cannot reach another
- * restaurant's set. Each type needs its own partial unique index on
- * `campaign (restaurant_id) where type = '…'`: that is the arbiter
- * `upsertAutomation`'s ON CONFLICT infers, and without it the upsert throws 42P10.
+ * set of offers each one issues. Every writer is addressed by restaurant and
+ * type, never by a campaign id from a form, so it cannot reach another
+ * restaurant's set.
  */
 export const AUTOMATION_TYPES = ['welcome', 'birthday', 'referral'] as const;
 
@@ -20,15 +21,13 @@ export type AutomationType = (typeof AUTOMATION_TYPES)[number];
 export interface AutomationPolicy {
   /** The campaign's name when it is created. */
   name: string;
-  /** The state a campaign is born in. `upsertAutomation` never rewrites it. */
+  /** The state a campaign is born in with its restaurant; one filled in later is born off. */
   statusOnCreate: 'active' | 'draft';
   /** How many active offers the set may hold. A single-offer automation issues its first. */
   maxOffers: number;
-  /** Whether the owner may switch it off. */
   canSwitchOff: boolean;
 }
 
-/** Each automation type's rules, in one place. */
 export const AUTOMATION_POLICY: Record<AutomationType, AutomationPolicy> = {
   // Switched off, a welcome would take signups and silently give nothing back.
   welcome: { name: 'Welcome offer', statusOnCreate: 'active', maxOffers: 5, canSwitchOff: false },
@@ -38,53 +37,46 @@ export const AUTOMATION_POLICY: Record<AutomationType, AutomationPolicy> = {
   referral: { name: 'Refer a friend', statusOnCreate: 'draft', maxOffers: 1, canSwitchOff: true }
 };
 
-/** One offer in an automation's set, as the owner's page and the issuer read it. */
+/** One offer in an automation's set. */
 export interface AutomationTemplate {
   id: string;
   position: number;
   /** Admin-facing label, never shown to guests. */
   name: string;
   description: string;
-  /** Optional literal code the guest uses at the restaurant's ordering site. */
   promoCode: string | null;
   /** This offer's own online destination; null means the restaurant's ordering page. */
   orderingUrl: string | null;
-  /** Set once the owner retired it: no longer issued, and its figures kept. */
   retiredAt: Date | null;
 }
 
-/** An automation's campaign row, whatever state its offer set is in. */
 export interface AutomationRow {
   campaignId: string;
   channels: string;
-  /**
-   * The reminder and review-request stages' channels. Selected for every type
-   * although only some types send each stage (each stage's `follows` in stages.ts).
-   */
+  /** The follow-up stages' channels, selected for every type (stages.ts decides which send). */
   reminderChannels: string;
   reviewChannels: string;
-  /** 'active' while it is sending; an automation the owner switched off is 'draft'. */
+  /** 'active' while it is sending; switched off is 'draft'. */
   status: string;
-  /** Referral only: how many rewards one guest may earn. Null reads as the default. */
+  /** Referral only. Null reads as the default. */
   rewardCap: number | null;
 }
 
-/** An automation that can issue: its row and the offers it sends. */
+/** An automation that can issue: its row and its active offers, in order. Never empty. */
 export interface AutomationCampaign extends AutomationRow {
-  /** Every offer this automation currently issues, in the guest's order. Never empty. */
   offers: AutomationTemplate[];
-  /** The first offer in the set, flattened. Derived from `offers[0]`, never stored. */
-  templateId: string;
-  description: string;
-  promoCode: string | null;
-  orderingUrl: string | null;
 }
 
 /**
- * One automation's offers, in the order they are issued and shown. Position is
- * not unique per campaign (a reorder needs the intermediate state), so
- * `created_at` breaks ties. Retired offers come last when asked for at all.
+ * The order of a set, the one definition: active first, then position, then
+ * age. Position is not unique per campaign (a swap passes through a tie).
  */
+const setOrder = (t: { retiredAt: AnyPgColumn; position: AnyPgColumn; createdAt: AnyPgColumn }) => [
+  sql`${t.retiredAt} is not null`,
+  asc(t.position),
+  asc(t.createdAt)
+];
+
 export async function automationTemplates(
   campaignId: string,
   opts: { includeRetired?: boolean } = {}
@@ -106,17 +98,10 @@ export async function automationTemplates(
         opts.includeRetired ? undefined : isNull(offerTemplate.retiredAt)
       )
     )
-    .orderBy(
-      sql`${offerTemplate.retiredAt} is not null`,
-      asc(offerTemplate.position),
-      asc(offerTemplate.createdAt)
-    );
+    .orderBy(...setOrder(offerTemplate));
 }
 
-/**
- * A restaurant's campaign of one automation type, whatever offers it has,
- * including none active. For the actions that edit or repair it.
- */
+/** A restaurant's campaign of one type, whatever state its offer set is in. */
 export async function automationRow(
   restaurantId: string,
   type: AutomationType
@@ -137,10 +122,9 @@ export async function automationRow(
 }
 
 /**
- * A restaurant's automation of one type, if it can issue. A campaign whose
- * every offer is retired reads as absent: the signup page turns that into "not
- * set up yet" rather than minting an empty offer, and `repairAutomations`
- * brings it back.
+ * A restaurant's automation of one type, if it can issue. One whose every offer
+ * is retired reads as absent: the signup page says "not set up yet" rather than
+ * minting an empty offer, and `ensureAutomations` brings a welcome back.
  */
 export async function findAutomation(
   restaurantId: string,
@@ -148,27 +132,15 @@ export async function findAutomation(
 ): Promise<AutomationCampaign | undefined> {
   const row = await automationRow(restaurantId, type);
   if (!row) return undefined;
-
   const offers = await automationTemplates(row.campaignId);
-  const first = offers[0];
-  if (!first) return undefined;
-
-  return {
-    ...row,
-    offers,
-    templateId: first.id,
-    description: first.description,
-    promoCode: first.promoCode,
-    orderingUrl: first.orderingUrl
-  };
+  return offers.length > 0 ? { ...row, offers } : undefined;
 }
 
 /** Every gift a guest signing up now would be handed, in order. */
 export function plannedItemsFor(offers: AutomationTemplate[]): PlannedItem[] {
   return offers.map((o, index) => ({
     templateId: o.id,
-    // The rank in the set as it stands, not the stored `position`, which is
-    // rewritten on every reorder and retire.
+    // The rank as the set stands; the stored position has gaps after a retire.
     position: index,
     description: o.description,
     promoCode: o.promoCode,
@@ -177,16 +149,8 @@ export function plannedItemsFor(offers: AutomationTemplate[]): PlannedItem[] {
 }
 
 /**
- * The id of an automation's first offer, derived from its campaign. A derived
- * key is what makes `upsertAutomation` race-free without a transaction
- * (neon-http has none): two concurrent inserts hit the same primary key and
- * one updates. Only seeded offers carry a derived id; offers added later get uuids.
- */
-const seedTemplateId = (campaignId: string, n = 1) => `${campaignId}-offer-${n}`;
-
-/**
  * What an offer says. For `promoCode` and `orderingUrl`, undefined leaves the
- * column alone on an update (drizzle's `set` skips undefined) and null clears it.
+ * column alone on an update (drizzle's `set` skips it) and null clears it.
  */
 export interface OfferValues {
   description: string;
@@ -195,191 +159,158 @@ export interface OfferValues {
 }
 
 /**
- * Creates one of a restaurant's automations, or updates the first offer of the
- * one it has. For provisioning, repair and the demo's code-defined config; the
- * owner's own edits go through the offer-set writers below. It never writes
- * `status` on an existing row, and `channels` only when asked.
+ * An offer's fields from a posted form. No Link field at all means "leave it":
+ * a restaurant without an online door is never shown one. Empty means "back to
+ * the ordering site".
  */
-export async function upsertAutomation(
+export function offerFromForm(formData: FormData): { values: OfferValues } | { message: string } {
+  const description = formText(formData, 'description');
+  const promo = parsePromoCode(formText(formData, 'promoCode'));
+  const link = formData.has('orderingUrl')
+    ? parseOfferLink(formText(formData, 'orderingUrl'))
+    : { url: undefined, message: null };
+  if (!description) return { message: 'Please describe the offer.' };
+  if (promo.message) return { message: promo.message };
+  if (link.message) return { message: link.message };
+  return { values: { description, promoCode: promo.code, orderingUrl: link.url } };
+}
+
+/**
+ * The id of a seeded offer, derived from its campaign so code-defined offers
+ * (the demo's) are rewritten in place on every deploy. Offers added later get uuids.
+ */
+const seedOfferId = (campaignId: string, n = 1) => `${campaignId}-offer-${n}`;
+
+/**
+ * Creates whichever automations a restaurant lacks, and brings back a welcome
+ * whose every offer was retired (the residual race in `retireOffer`). Never
+ * touches what exists: an owner's wording and switches are theirs.
+ *
+ * With the welcome's text it is creating the restaurant, and each automation
+ * starts in its policy's state; the birthday opens on the welcome's words
+ * without its code. Without, it is the admin settings save filling gaps, and
+ * whatever it fills in starts switched off: switching on is the owner's click.
+ */
+export async function ensureAutomations(
+  restaurantId: string,
+  welcome?: { description: string; promoCode: string | null }
+): Promise<void> {
+  const creating = welcome !== undefined;
+  const status = (type: AutomationType) =>
+    creating ? AUTOMATION_POLICY[type].statusOnCreate : 'draft';
+
+  if (welcome) {
+    await createAutomation(restaurantId, 'welcome', status('welcome'), welcome);
+  } else {
+    await restoreRetiredWelcome(restaurantId);
+    welcome = (await findAutomation(restaurantId, 'welcome'))?.offers[0];
+  }
+  if (welcome) {
+    await createAutomation(restaurantId, 'birthday', status('birthday'), {
+      description: welcome.description
+    });
+  }
+  await createAutomation(restaurantId, 'referral', status('referral'), {
+    description: REFERRAL_DEFAULTS.description
+  });
+}
+
+/**
+ * One automation and its first offer, in one statement, or nothing when the
+ * restaurant has one. The conflict is targetless: each type's partial unique
+ * index refuses a second row, and then `created` is empty and so is the insert.
+ */
+async function createAutomation(
   restaurantId: string,
   type: AutomationType,
-  values: OfferValues & {
-    channels?: string;
-    statusOnCreate?: 'active' | 'draft';
-  }
+  status: 'active' | 'draft',
+  offer: { description: string; promoCode?: string | null }
+) {
+  const { name } = AUTOMATION_POLICY[type];
+  const campaignId = crypto.randomUUID();
+  const created = db
+    .$with('created')
+    .as(
+      db
+        .insert(campaign)
+        .values({ id: campaignId, restaurantId, type, name, channels: 'both', status })
+        .onConflictDoNothing()
+        .returning({ id: campaign.id })
+    );
+  await db
+    .with(created)
+    .insert(offerTemplate)
+    .select(
+      // Drizzle wants every column, in the table's order.
+      db
+        .select({
+          id: sql<string>`${seedOfferId(campaignId)}`.as('id'),
+          restaurantId: sql<string>`${restaurantId}`.as('restaurant_id'),
+          campaignId: created.id,
+          position: sql<number>`0`.as('position'),
+          retiredAt: sql<Date | null>`null`.as('retired_at'),
+          name: sql<string>`${name}`.as('name'),
+          description: sql<string>`${offer.description}`.as('description'),
+          promoCode: sql<string | null>`${offer.promoCode ?? null}`.as('promo_code'),
+          orderingUrl: sql<string | null>`null`.as('ordering_url'),
+          createdAt: sql<Date>`now()`.as('created_at')
+        })
+        .from(created)
+    );
+}
+
+async function restoreRetiredWelcome(restaurantId: string) {
+  const row = await automationRow(restaurantId, 'welcome');
+  if (!row) return;
+  const all = await automationTemplates(row.campaignId, { includeRetired: true });
+  if (all.length === 0 || all.some((t) => t.retiredAt === null)) return;
+  const pick = all.find((t) => t.id === seedOfferId(row.campaignId)) ?? all[0];
+  await restoreOffer(restaurantId, 'welcome', pick.id);
+  console.warn(`automations: restored a welcome offer for ${restaurantId}, which had none active`);
+}
+
+/**
+ * Writes code-defined offers over the start of an automation's set, under
+ * derived ids, so a reworded deploy reaches the rows it wrote before. For the
+ * demo restaurant, whose copy lives in code. Call it after `ensureAutomations`.
+ */
+export async function writeSeedOffers(
+  restaurantId: string,
+  type: AutomationType,
+  offers: OfferValues[]
 ): Promise<void> {
-  const policy = AUTOMATION_POLICY[type];
-  const { name } = policy;
-
-  const templateValues = {
-    name,
-    description: values.description,
-    promoCode: values.promoCode,
-    orderingUrl: values.orderingUrl
-  };
-
-  const existing = await automationRow(restaurantId, type);
-  let campaignId = existing?.campaignId;
-
-  if (!campaignId) {
-    const created = await db
-      .insert(campaign)
-      .values({
-        restaurantId,
-        type,
-        name,
-        channels: values.channels ?? 'both',
-        status: values.statusOnCreate ?? policy.statusOnCreate
-      })
-      // `where` is the arbiter predicate: it must match the partial unique
-      // index's own or Postgres cannot tell which index to infer.
-      .onConflictDoNothing({ target: [campaign.restaurantId], where: sql`type = ${type}` })
-      .returning({ id: campaign.id });
-    campaignId = created[0]?.id ?? (await automationRow(restaurantId, type))?.campaignId;
-    if (!campaignId) throw new Error(`automations: could not create the ${type} campaign`);
-  } else if (values.channels && values.channels !== existing?.channels) {
-    await db.update(campaign).set({ channels: values.channels }).where(eq(campaign.id, campaignId));
-  }
-
-  // Only the set's first offer is written; the rest of the set stays untouched.
-  const [first] = await automationTemplates(campaignId);
-  if (first) {
-    await db.update(offerTemplate).set(templateValues).where(eq(offerTemplate.id, first.id));
-    return;
-  }
-
-  // `retiredAt` and `position` are written on the conflict path too, so a
-  // campaign whose whole set was retired comes back able to send.
+  const row = await automationRow(restaurantId, type);
+  if (!row) throw new Error(`automations: there is no ${type} campaign to seed`);
+  const { name } = AUTOMATION_POLICY[type];
   await db
     .insert(offerTemplate)
-    .values({
-      id: seedTemplateId(campaignId),
-      restaurantId,
-      campaignId,
-      position: 0,
-      name,
-      description: values.description,
-      promoCode: values.promoCode ?? null,
-      orderingUrl: values.orderingUrl ?? null
-    })
+    .values(
+      offers.map((o, i) => ({
+        id: seedOfferId(row.campaignId, i + 1),
+        restaurantId,
+        campaignId: row.campaignId,
+        position: i,
+        name: i === 0 ? name : `${name} ${i + 1}`,
+        description: o.description,
+        promoCode: o.promoCode ?? null,
+        orderingUrl: o.orderingUrl ?? null
+      }))
+    )
     .onConflictDoUpdate({
       target: offerTemplate.id,
-      set: { ...templateValues, position: 0, retiredAt: null }
+      set: {
+        description: sql`excluded.description`,
+        promoCode: sql`excluded.promo_code`,
+        orderingUrl: sql`excluded.ordering_url`,
+        position: sql`excluded.position`,
+        retiredAt: null
+      }
     });
 }
 
 /**
- * Makes sure an automation carries a code-defined offer at position `n - 1`,
- * under a derived id like its first. For configuration that lives in code and
- * ships a set (the demo restaurant). Call it after `upsertAutomation`.
- */
-export async function upsertSeedOffer(
-  restaurantId: string,
-  type: AutomationType,
-  n: number,
-  values: OfferValues & { name: string }
-): Promise<void> {
-  const row = await automationRow(restaurantId, type);
-  if (!row) throw new Error(`automations: there is no ${type} campaign to add an offer to`);
-  const set = {
-    name: values.name,
-    description: values.description,
-    promoCode: values.promoCode ?? null,
-    orderingUrl: values.orderingUrl ?? null,
-    position: n - 1,
-    retiredAt: null
-  };
-  await db
-    .insert(offerTemplate)
-    .values({
-      id: seedTemplateId(row.campaignId, n),
-      restaurantId,
-      campaignId: row.campaignId,
-      ...set
-    })
-    .onConflictDoUpdate({ target: offerTemplate.id, set });
-}
-
-/**
- * Every automation a new restaurant starts with. The welcome is the one that
- * matters, and a failure there throws: a restaurant without one 500s its
- * signup page. The birthday opens on the welcome's text without its promo
- * code; the referral programme is born off with its default reward. Either of
- * those failing is logged and left to `repairAutomations`.
- */
-export async function provisionAutomations(
-  restaurantId: string,
-  welcome: { description: string; promoCode: string | null }
-): Promise<void> {
-  await upsertAutomation(restaurantId, 'welcome', welcome);
-  await attempt(restaurantId, 'birthday', () =>
-    upsertAutomation(restaurantId, 'birthday', { description: welcome.description })
-  );
-  await attempt(restaurantId, 'referral', () =>
-    upsertAutomation(restaurantId, 'referral', { description: REFERRAL_DEFAULTS.description })
-  );
-}
-
-/**
- * Puts back what a restaurant should have and does not: a welcome whose every
- * offer was retired (the residual race in `retireOffer`), a birthday campaign
- * for a restaurant provisioned before it existed or whose creation failed, and
- * the referral programme the same way. Never touches what exists: an owner's
- * wording is theirs, and a programme with its reward retired is their doing. A
- * repaired birthday is created switched off, since switching it on is the
- * owner's own click. Run on every admin settings save; never throws.
- */
-export async function repairAutomations(restaurantId: string): Promise<void> {
-  await attempt(restaurantId, 'welcome', async () => {
-    if (await restoreEmptySet(restaurantId, 'welcome')) {
-      console.warn(
-        `automations: restored a welcome offer for ${restaurantId}, which had none active`
-      );
-    }
-  });
-  await attempt(restaurantId, 'birthday', async () => {
-    const welcome = await findAutomation(restaurantId, 'welcome');
-    if (welcome && !(await automationRow(restaurantId, 'birthday'))) {
-      await upsertAutomation(restaurantId, 'birthday', {
-        description: welcome.description,
-        statusOnCreate: 'draft'
-      });
-    }
-  });
-  await attempt(restaurantId, 'referral', async () => {
-    if (!(await automationRow(restaurantId, 'referral'))) {
-      await upsertAutomation(restaurantId, 'referral', {
-        description: REFERRAL_DEFAULTS.description
-      });
-    }
-  });
-}
-
-/** Runs one automation's provisioning or repair, logging instead of throwing. */
-async function attempt(restaurantId: string, type: AutomationType, run: () => Promise<void>) {
-  try {
-    await run();
-  } catch (e) {
-    logError(`automations: ${type} for ${restaurantId} failed`, e);
-  }
-}
-
-/** Restores the seeded (else first) offer of a set with none active. True when it did. */
-async function restoreEmptySet(restaurantId: string, type: AutomationType): Promise<boolean> {
-  const row = await automationRow(restaurantId, type);
-  if (!row) return false;
-  const all = await automationTemplates(row.campaignId, { includeRetired: true });
-  if (all.some((t) => t.retiredAt === null)) return false;
-  const pick = all.find((t) => t.id === seedTemplateId(row.campaignId)) ?? all[0];
-  if (!pick) return false;
-  return (await restoreOffer(restaurantId, type, pick.id)).ok;
-}
-
-/**
- * Why an edit to an automation's offer set was refused. `no-campaign`: the
- * restaurant has no such automation. `missing`: no such offer in its set.
- * `cap`: the set is full (a single-offer automation is always full).
- * `last`: it would leave the automation nothing to issue.
+ * Why an edit to an offer set was refused. `cap`: the set is full (a
+ * single-offer automation always is). `last`: it would leave nothing to issue.
  */
 export type OfferSetFailure = 'no-campaign' | 'missing' | 'cap' | 'last';
 
@@ -395,11 +326,7 @@ function ownedBy(restaurantId: string, campaignId: string) {
   );
 }
 
-/**
- * Rewrites an active set's positions to 0..n-1 in one statement, so no guest
- * is issued a half-written order. There is deliberately no unique index on
- * `(campaign_id, position)`.
- */
+/** Rewrites an active set's positions to 0..n-1 in one statement, so no guest sees half an order. */
 async function renumber(campaignId: string, ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const cases = sql.join(
@@ -412,15 +339,13 @@ async function renumber(campaignId: string, ids: string[]): Promise<void> {
   `);
 }
 
-/** Whether a set holding `active` offers has room for one more under its policy. */
 export const hasRoom = (type: AutomationType, active: number) =>
   active < AUTOMATION_POLICY[type].maxOffers;
 
-/** The next position past every offer in the set, retired included, so a restore cannot collide. */
+/** Past every offer in the set, retired included, so a restore cannot collide. */
 const nextPosition = (all: AutomationTemplate[]) =>
   all.reduce((max, t) => Math.max(max, t.position + 1), 0);
 
-/** Adds an offer to an automation's set, up to its policy's size. */
 export async function addOffer(
   restaurantId: string,
   type: AutomationType,
@@ -445,11 +370,7 @@ export async function addOffer(
   return { ok: true };
 }
 
-/**
- * Edits one offer in a set. A counter restaurant's form carries no Link field
- * and must not wipe one, hence the three-way contract. Issued offers are
- * untouched: an `offer_item` snapshots its text.
- */
+/** Edits one offer. Issued offers are untouched: an `offer_item` snapshots its text. */
 export async function saveOffer(
   restaurantId: string,
   type: AutomationType,
@@ -470,10 +391,7 @@ export async function saveOffer(
   return updated.length > 0 ? { ok: true } : refused('missing');
 }
 
-/**
- * Moves one active offer up or down its set. An offer already at the end is a
- * success that writes nothing (a stale page, not an error).
- */
+/** Moves one active offer up or down. Already at the end is a success that writes nothing. */
 export async function moveOffer(
   restaurantId: string,
   type: AutomationType,
@@ -497,9 +415,7 @@ export async function moveOffer(
 
 /**
  * Retires one offer: it stops going out and keeps its figures. Never a delete
- * (`offer_item.template_id` is RESTRICT and the per-offer figures group by it).
- * The last active offer is refused: an automation that can issue nothing is a
- * signup page that 500s.
+ * (`offer_item.template_id` is RESTRICT). The last active offer is refused.
  */
 export async function retireOffer(
   restaurantId: string,
@@ -513,9 +429,9 @@ export async function retireOffer(
   if (!active.some((t) => t.id === templateId)) return refused('missing');
   if (active.length <= 1) return refused('last');
 
-  // The count is inside the statement: neon-http has no transactions, and two
-  // read-then-write retires could each stamp one and leave none. The residual
-  // window is repaired by `repairAutomations`.
+  // The count is inside the statement (no transactions on neon-http), so two
+  // retires cannot each leave the other the last. `ensureAutomations` repairs
+  // what slips through.
   const retired = await db.execute<{ id: string }>(sql`
     update ${offerTemplate} set "retired_at" = now()
     where "id" = ${templateId}
@@ -546,8 +462,6 @@ export async function restoreOffer(
   const row = await automationRow(restaurantId, type);
   if (!row) return refused('no-campaign');
   const all = await automationTemplates(row.campaignId, { includeRetired: true });
-  // Room first: a full set refuses whatever is named, and a single-offer
-  // automation is always full.
   if (!hasRoom(type, all.filter((t) => t.retiredAt === null).length)) return refused('cap');
   const target = all.find((t) => t.id === templateId);
   if (!target || target.retiredAt === null) return refused('missing');
@@ -563,10 +477,7 @@ export async function restoreOffer(
 export type SwitchResult =
   { ok: true; active: boolean } | { ok: false; reason: 'no-campaign' | 'always-on' };
 
-/**
- * Turns an automation on or off. The new state is derived from the stored row,
- * never posted, so a stale page cannot flip it the wrong way.
- */
+/** Turns an automation on or off, from the stored state so a stale page cannot flip it wrongly. */
 export async function switchAutomation(
   restaurantId: string,
   type: AutomationType
@@ -585,11 +496,7 @@ export type TextSwitch = 'channels' | 'reminderChannels' | 'reviewChannels';
 export type TextSwitchResult =
   { ok: true; texts: boolean } | { ok: false; reason: 'no-campaign' | 'text-only' };
 
-/**
- * Flips one of an automation's texts on or off, by moving the named column
- * between 'email' and 'both'. Never creates a row: provisioning does, and
- * repair heals.
- */
+/** Flips one of an automation's texts by moving the column between 'email' and 'both'. */
 export async function switchTexts(
   restaurantId: string,
   type: AutomationType,
@@ -598,9 +505,8 @@ export async function switchTexts(
   const row = await automationRow(restaurantId, type);
   if (!row) return { ok: false, reason: 'no-campaign' };
 
-  // From 'sms' (text-only, which no UI writes) turning texts off would leave no
-  // channel at all, so the flip is refused, and out loud: an unchanged value
-  // reads as success to the caller.
+  // From 'sms' (which no UI writes) turning texts off would leave no channel,
+  // so it is refused out loud rather than read back as a success.
   const current = row[column];
   if (current === 'sms') return { ok: false, reason: 'text-only' };
 
@@ -612,18 +518,21 @@ export async function switchTexts(
   return { ok: true, texts: next === 'both' };
 }
 
+const first = alias(offerTemplate, 'first_offer');
+
 /**
- * The first active offer of a campaign's set, as a correlated subquery: what a
- * single-offer automation (a birthday, the referral reward) issues, in the
- * order the owner's page lists them. `campaignId` is any SQL naming the
- * campaign. Inside a raw subquery drizzle renders a plain column unqualified,
- * where it would resolve against the offer table; pass an aliased column or a
- * literal such as sql`"message"."campaign_id"`.
+ * A column of a campaign's first active offer, as a correlated subquery: what a
+ * single-offer automation (a birthday, the referral reward) issues. Pass the
+ * outer campaign id qualified, e.g. `campaign.id` or sql`"message"."campaign_id"`.
  */
 function firstActive(campaignId: SQLWrapper, column: 'id' | 'description') {
-  return sql<string | null>`(select t.${sql.raw(`"${column}"`)} from ${offerTemplate} t
-    where t."campaign_id" = ${campaignId} and t."retired_at" is null
-    order by t."position", t."created_at" limit 1)`;
+  const query = db
+    .select({ value: first[column] })
+    .from(first)
+    .where(and(eq(first.campaignId, campaignId), isNull(first.retiredAt)))
+    .orderBy(...setOrder(first))
+    .limit(1);
+  return sql<string | null>`(${query})`;
 }
 
 export const firstActiveOfferId = (campaignId: SQLWrapper) => firstActive(campaignId, 'id');
@@ -631,3 +540,29 @@ export const firstActiveOfferId = (campaignId: SQLWrapper) => firstActive(campai
 /** The referral programme's reward as it reads today, for instance. */
 export const firstActiveOfferText = (campaignId: SQLWrapper) =>
   firstActive(campaignId, 'description');
+
+/** One message as a guest would receive it, composed exactly as the send composes it. */
+export interface PreviewMessage {
+  email: { subject: string; html: string };
+  /** Null when this message's channel is email only. */
+  sms: { body: string; segments: number } | null;
+}
+
+/** The stand-in guest of every preview. Named, because some messages greet by name. */
+export const SAMPLE_GUEST: Recipient = { name: 'Sofia', unsubscribeToken: 'sample' };
+
+export function previewMessage(
+  message: Message,
+  from: Sender,
+  to: Recipient,
+  origin: string,
+  texts: boolean
+): PreviewMessage {
+  const composed = compose(message, from, to, origin);
+  const { subject, html } = composed.email();
+  const sms = texts ? composed.sms() : null;
+  return {
+    email: { subject, html },
+    sms: sms ? { body: sms.body, segments: segments(sms.body) } : null
+  };
+}

@@ -64,12 +64,7 @@
   let ink = $derived(lit ? 'var(--primary-foreground)' : color);
 </script>
 
-<Card.Root
-  class={[
-    'h-full gap-3 ring-0 shadow-hard',
-    lit && 'bg-primary text-primary-foreground shadow-none'
-  ]}
->
+<Card.Root class={['h-full gap-3', lit && 'bg-primary text-primary-foreground shadow-none']}>
   <Card.Header class="flex items-center gap-2">
     {#if !lit}
       <span

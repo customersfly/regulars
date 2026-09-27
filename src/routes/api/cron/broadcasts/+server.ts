@@ -1,5 +1,5 @@
 import { runDueBroadcasts } from '$lib/server/broadcast-drain';
-import { runCronJob } from '$lib/server/cron';
+import { runCronJob } from '$lib/server/jobs';
 import type { RequestHandler } from './$types';
 
 /**

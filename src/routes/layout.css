@@ -3,9 +3,10 @@
 @import 'shadcn-svelte/tailwind.css';
 @import '@fontsource-variable/rubik';
 
-/* Not inside the guest paper: pinning tokens does not stop Tailwind's `dark:`
-   utilities. `html.guest-paper` covers the dialog portalled outside `.guest-page`. */
-@custom-variant dark (&:is(.dark *):not(.guest-page *, .guest-paper *));
+/* Not inside a pinned-light subtree (the guest paper, the pitch deck's `.light`): pinning
+   tokens does not stop Tailwind's `dark:` utilities. `html.guest-paper` covers the dialog
+   portalled outside `.guest-page`. */
+@custom-variant dark (&:is(.dark *):not(.guest-page *, .guest-paper *, .light *));
 
 /* `.light` re-declares the light palette inside a dark tree (the pitch deck) by
    widening this selector rather than copying the values. */
@@ -158,17 +159,18 @@
 @utility shadow-hard {
   box-shadow: 0 2px 0 var(--border);
 
-  .dark & {
+  @variant dark {
     box-shadow: none;
   }
 }
 
 /* The fading edge of a tab rail, driven by the `rail` action's `data-fade-start` /
    `data-fade-end`. The mask fades everything the element paints, so the scroller
-   itself should carry no background or border. */
+   itself should carry no background or border. The fade is the scroll cue, so no scrollbar. */
 @utility rail-fade {
   --rail-fade-start: #000;
   --rail-fade-end: #000;
+  scrollbar-width: none;
   mask-image: linear-gradient(
     to right,
     var(--rail-fade-start),

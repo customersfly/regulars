@@ -83,9 +83,8 @@ export function weekStart(day: string): string {
 
 /**
  * The longest range plus an equal window behind it for the comparison. A
- * provider must supply `HISTORY_DAYS + 1` days, `today - HISTORY_DAYS` inclusive:
- * `levelDelta` reads the previous window's opening level on that day, and a
- * series one day short quietly reports no percentage.
+ * provider supplies `HISTORY_DAYS + 1` days, `today - HISTORY_DAYS` inclusive,
+ * so a level also has its reading from before the longest comparison opened.
  */
 export const HISTORY_DAYS = Math.max(...RANGES.map((r) => r.days)) * 2;
 
@@ -175,17 +174,13 @@ export function flowDelta(points: readonly DayPoint[], today: string, range: Ran
   return { value: current, ratio: previous > 0 ? (current - previous) / previous : null };
 }
 
-/**
- * The last reading at or before `day`, falling back to `baseline`. The walk is
- * bounded by the oldest day in the data, not a caller-supplied floor: a floor
- * at `today - HISTORY_DAYS` leaves the previous window's lookup no room to walk.
- */
+/** The last reading at or before `day`, falling back to `baseline`; the walk stops at the oldest reading. */
 export function levelAt(
-  points: readonly DayPoint[] | Map<string, number>,
+  points: readonly DayPoint[],
   day: string,
   baseline: number | null = null
 ): number | null {
-  const days = points instanceof Map ? points : toDayMap(points);
+  const days = toDayMap(points);
   let oldest: string | undefined;
   for (const key of days.keys()) if (oldest === undefined || key < oldest) oldest = key;
   if (oldest === undefined) return baseline;
@@ -197,37 +192,9 @@ export function levelAt(
   return baseline;
 }
 
-/**
- * The day before a range's first day. A level gained "in the last 30 days" is
- * measured from the reading before they began; the review chart opens there.
- */
+/** The day before a range's first day: a level gained in the window is measured from here. */
 export function windowOpenedOn(today: string, range: Range): string {
   return addDays(today, -range.days);
-}
-
-/**
- * A level's movement: the reading now minus the reading when the window opened.
- * `null` when either end is unknown.
- */
-export function levelDelta(
-  points: readonly DayPoint[],
-  today: string,
-  range: Range,
-  baseline: number | null = null
-): Delta | null {
-  const days = toDayMap(points);
-
-  const current = levelAt(days, today, baseline);
-  const start = levelAt(days, windowOpenedOn(today, range), baseline);
-  if (current === null || start === null) return null;
-
-  // The oldest day any of this reaches: why a provider owes `HISTORY_DAYS + 1` days.
-  const previous = levelAt(days, addDays(today, -(range.days * 2)), baseline);
-  const before = previous === null ? null : start - previous;
-  return {
-    value: current - start,
-    ratio: before !== null && before > 0 ? (current - start - before) / before : null
-  };
 }
 
 /**

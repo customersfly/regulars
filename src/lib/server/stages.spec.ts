@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb } from '../../tests/support/db';
 import { makeMessage, makeWelcomedOffer } from '../../tests/support/seed';
-import { freshPass } from './pass';
 import { countOwedTexts, dueFor } from './stages';
 
 /**
@@ -11,6 +10,7 @@ import { countOwedTexts, dueFor } from './stages';
  */
 
 const NOW = new Date('2026-07-22T12:00:00Z');
+const EVERY = { email: true, sms: true };
 const DAYS = 86_400_000;
 
 /** A guest four and a half days past an unused offer, on a restaurant with a review link. */
@@ -43,7 +43,7 @@ describe('what a text switch says it would reach', () => {
     const reminder = await reminderOwed();
     const review = await reviewOwed();
 
-    expect(await dueFor('reminder', NOW, freshPass())).toHaveLength(1);
+    expect(await dueFor('reminder', NOW, EVERY)).toHaveLength(1);
     expect(
       await countOwedTexts(
         'reminder',
@@ -52,7 +52,7 @@ describe('what a text switch says it would reach', () => {
       )
     ).toBe(1);
 
-    expect(await dueFor('review-request', NOW, freshPass())).toHaveLength(1);
+    expect(await dueFor('review-request', NOW, EVERY)).toHaveLength(1);
     expect(
       await countOwedTexts(
         'review-request',
@@ -83,8 +83,8 @@ describe('what a text switch says it would reach', () => {
         )
       ).toBe(0);
     }
-    expect(await dueFor('reminder', NOW, freshPass())).toHaveLength(0);
-    expect(await dueFor('review-request', NOW, freshPass())).toHaveLength(0);
+    expect(await dueFor('reminder', NOW, EVERY)).toHaveLength(0);
+    expect(await dueFor('review-request', NOW, EVERY)).toHaveLength(0);
   });
 
   it('counts no review text where there is no review link to send', async () => {

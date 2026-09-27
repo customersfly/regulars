@@ -1,8 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { customerCsvRows, listCustomers } from '$lib/server/customers';
-import { listOffers, offerCsvRows } from '$lib/server/offer-list';
+import { customerCsvRows, listCustomers, listOffers, offerCsvRows } from '$lib/server/admin-lists';
 import { isReservedSlug } from '$lib/server/validation';
 
 import { ISOLATED_SPECS, TEST_FILE } from './isolated';
@@ -127,23 +126,26 @@ describe('the shared framework-free modules', () => {
 });
 
 describe('sending', () => {
-  it('reaches Twilio and settles the ledger only through deliver', () => {
+  it('writes message rows and reaches Twilio only through delivery.ts', () => {
     // What a provider's answer means is decided once, in `delivery.ts`; a
-    // caller that texts or settles a row itself is a fifth copy waiting to
-    // drift. Email is not in the list: operational mail (sign-in codes,
-    // alerts) is sent directly and never ledgered.
+    // caller that texts or writes a send's row itself is a copy waiting to
+    // drift. Beyond it, only the stale-claim sweep and Resend's webhook touch
+    // rows the ledger wrote. Email is not guarded: operational mail (sign-in
+    // codes, alerts) is sent directly and never ledgered.
     const owners = new Set([
       'src/lib/server/delivery.ts',
-      'src/lib/server/ledger.ts',
-      'src/lib/server/sms/twilio.ts'
+      'src/lib/server/sms/twilio.ts',
+      'src/lib/server/broadcast-drain.ts',
+      'src/routes/api/resend/+server.ts'
     ]);
-    const writes =
-      /\b(sendSms|claimScheduledMessage|claimRunMessage|settleMessage|releaseClaim|recordMessage)\s*\(/;
-    const offenders = sourceFiles('src')
+    const writes = /\bsendSms\s*\(|\.(insert|update|delete)\(\s*message\s*\)/;
+    const offenders = [...sourceFiles('src/lib'), ...sourceFiles('src/routes')]
       .filter((file) => !owners.has(file))
       .filter((file) => writes.test(codeOf(file)));
 
     expect(offenders).toEqual([]);
+    // The guard passes by finding nothing, so prove it can still find something.
+    expect(writes.test(codeOf('src/lib/server/delivery.ts'))).toBe(true);
   });
 });
 
@@ -152,14 +154,16 @@ describe('guest messages', () => {
     // `messages.ts` owns every guest message's links and both channels, for the
     // send, the retry, the preview and the demo alike. A caller that renders a
     // template itself is a second rendering path waiting to drift. The broadcast
-    // composer may ask its text template for the room left in a segment.
+    // composer may ask its text template for the room left in a segment, and
+    // signup sends the resubscribe confirmation, which is no campaign message.
     const guestTemplate =
-      /import\s*\{([^}]*)\}\s*from\s*'[^']*(?:sms\/templates\/[\w-]+|email\/templates\/(?:welcome-offer|reminder|birthday|broadcast|review-request|referral-invite|referral-reward))'/g;
+      /import\s*\{([^}]*)\}\s*from\s*'[^']*(?:sms\/templates|email\/templates\/guest)'/g;
+    const allowed = new Set(['smsBodyBudget', 'confirmResubscribeEmail']);
     const offenders = sourceFiles('src')
-      .filter((file) => file !== 'src/lib/server/messages.ts' && !file.includes('/templates/'))
+      .filter((file) => file !== 'src/lib/server/messages.ts')
       .filter((file) =>
-        [...codeOf(file).matchAll(guestTemplate)].some(
-          ([, names]) => names.trim() !== 'smsBodyBudget'
+        [...codeOf(file).matchAll(guestTemplate)].some(([, names]) =>
+          names.split(',').some((name) => name.trim() && !allowed.has(name.trim()))
         )
       );
 
@@ -224,6 +228,21 @@ describe('the preview uploads fallback', () => {
     expect(parseJsonc(readFileSync('wrangler.jsonc', 'utf8'))).toMatchObject({
       name: 'customersfly'
     });
+  });
+});
+
+describe('restaurant routes', () => {
+  it('read their restaurant through restaurantOf, so a missing one always 404s', () => {
+    // `authorize` lets a GET for a missing restaurant through so the load's 404
+    // renders inside the app; a load or endpoint that skipped `restaurantOf`
+    // would then run with no restaurant, and no authorization, at all.
+    const roots = ['src/routes/admin/restaurants/[id]', 'src/routes/dashboard/[slug]'];
+    const serverFile = /[\\/]\+(page\.server|layout\.server|server)\.ts$/;
+    const files = roots.flatMap((root) => sourceFiles(root)).filter((f) => serverFile.test(f));
+    const offenders = files.filter((file) => !/\brestaurantOf\(/.test(codeOf(file)));
+
+    expect(files.length).toBeGreaterThan(10);
+    expect(offenders).toEqual([]);
   });
 });
 

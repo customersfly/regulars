@@ -274,6 +274,13 @@
       "when": 1790191049893,
       "tag": "0038_account_provider_key",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1790489186468,
+      "tag": "0039_settle_crashed_broadcasts",
+      "breakpoints": true
     }
   ]
 }

@@ -88,7 +88,7 @@ reminders. Demo restaurants receive no scheduled follow-ups or birthdays. Sequen
 their windows are skipped; missed birthdays are not carried into the next day.
 
 Email uses the restaurant's name, logo (or monogram), reply-to address and postal address
-(CustomersFly's address as fallback). Gift emails show the available gifts. Each marketing email
+(CustomersFly's address as fallback). Gift emails show the available gifts, each code labelled for the restaurant's doors (checkout, staff, or either). Each marketing email
 has an unsubscribe link and `List-Unsubscribe`, without one-click `List-Unsubscribe-Post`.
 `/unsubscribe` and `/resubscribe` show confirmation on GET and change email consent on POST. Like
 the other guest pages, they stay chrome-free when they fail.
@@ -120,7 +120,8 @@ the ordinary reminder; rewards are followed by no review request or invite.
 Campaign sends use the message ledger; operational emails (login codes, invites, internal alerts,
 contact messages and resubscribe confirmations) do not. Scheduled sends claim before calling the
 provider. Welcome sends are recorded afterwards. Resend's signed JSON webhook updates delivery,
-click, bounce and complaint state. There is no SMS webhook; `sent` means Twilio accepted the request.
+click, bounce and complaint state; a complaint also opts the guest out of email. There is no SMS
+webhook; `sent` means Twilio accepted the request.
 A Twilio opt-out response updates the customer's cache: welcome writes no message row, while a
 scheduled claim is settled as skipped.
 

@@ -10,8 +10,8 @@
   let {
     ref = $bindable(null),
     class: className,
-    variant = 'default',
-    size = 'default',
+    variant = 'cta-charcoal',
+    size = 'cta-sm',
     ...restProps
   }: AlertDialogPrimitive.ActionProps & {
     variant?: ButtonVariant;
@@ -22,6 +22,6 @@
 <AlertDialogPrimitive.Action
   bind:ref
   data-slot="alert-dialog-action"
-  class={cn(buttonVariants({ variant, size }), 'cn-alert-dialog-action', className)}
+  class={cn(buttonVariants({ variant, size }), 'cn-alert-dialog-action font-bold', className)}
   {...restProps}
 />

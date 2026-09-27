@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { findRow, resetDb, testDb } from '../../tests/support/db';
+import { resetProviders, sentTo } from '../../tests/support/providers';
+import { clearRateLimit, exhaustRateLimit } from '../../tests/support/rate-limit';
 import {
   daysFromNow,
   makeBroadcast,
@@ -11,18 +13,29 @@ import {
   makeTemplate,
   makeWelcome
 } from '../../tests/support/seed';
+import { runDueBroadcasts } from './broadcast-drain';
 import {
   cancelBroadcast,
   countRecipients,
   deleteBroadcast,
   deleteTemplate,
   ensureRun,
+  getBroadcast,
+  listBroadcasts,
   saveBroadcast,
+  sendTestBroadcast,
   SENDS_PER_DAY,
   startBroadcast
 } from './broadcasts';
 import { campaign, campaignRun, offer } from './db/schema';
 import { consumeRateLimit } from './rate-limit';
+
+const ORIGIN = 'https://test.local';
+
+/** A guest who ticked the box for texts. */
+function consented(over: Record<string, unknown> = {}) {
+  return { smsConsentAt: new Date(), ...over };
+}
 
 describe('countRecipients', () => {
   beforeEach(resetDb);
@@ -56,6 +69,41 @@ describe('countRecipients', () => {
     await makeOffer({ restaurantId: rest.id, customerId: holder.id, campaignId: welcome.id });
 
     expect(await countRecipients(rest.id)).toBe(2);
+  });
+
+  it('counts a guest once however many channels reach them', async () => {
+    // The denominator is recipients, not messages.
+    const rest = await makeRestaurant();
+    await makeCustomer(rest.id, consented());
+    await makeCustomer(rest.id, consented());
+
+    expect(await countRecipients(rest.id, { channels: 'both' })).toBe(2);
+  });
+
+  it('counts nobody who is unreachable on every channel the send uses', async () => {
+    const rest = await makeRestaurant();
+    await makeCustomer(rest.id, { emailOptedOutAt: new Date() });
+
+    expect(await countRecipients(rest.id, { channels: 'email' })).toBe(0);
+    expect(await countRecipients(rest.id, { channels: 'both' })).toBe(0);
+    expect(await countRecipients(rest.id, { channels: 'sms' })).toBe(0);
+  });
+
+  it('counts an email-unsubscribed guest for a send that texts', async () => {
+    const rest = await makeRestaurant();
+    await makeCustomer(rest.id, consented({ emailOptedOutAt: new Date() }));
+
+    expect(await countRecipients(rest.id, { channels: 'email' })).toBe(0);
+    expect(await countRecipients(rest.id, { channels: 'both' })).toBe(1);
+  });
+
+  it('counts a consented guest whose STOP we have cached as unreachable by text', async () => {
+    const rest = await makeRestaurant();
+    await makeCustomer(rest.id, consented({ smsOptedOutAt: new Date() }));
+
+    expect(await countRecipients(rest.id, { channels: 'sms' })).toBe(0);
+    // Still reachable by email, which is a separate opt-out.
+    expect(await countRecipients(rest.id, { channels: 'both' })).toBe(1);
   });
 });
 
@@ -411,5 +459,77 @@ describe('cancelBroadcast', () => {
       scheduledFor: daysFromNow(1)
     });
     expect(await cancelBroadcast(rest.id, scheduled.id)).toBe(true);
+  });
+});
+
+describe('progress on a both-channel run', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  it('keeps counting recipients whose texts are still owed after every email went', async () => {
+    // `worked` hits the planned total once the emails land; `remaining` is
+    // counted by the drain's own due rule.
+    const rest = await makeRestaurant();
+    const broadcast = await makeBroadcast(rest.id, {
+      status: 'sending',
+      channels: 'both',
+      smsBody: 'Half price wings tonight.'
+    });
+    for (let i = 0; i < 2; i++) await makeCustomer(rest.id, consented());
+    await makeRun(broadcast.id, { plannedRecipients: 2 });
+    await exhaustRateLimit('sms:global');
+
+    await runDueBroadcasts(ORIGIN);
+
+    const before = await getBroadcast(rest.id, broadcast.id);
+    expect(before?.progress.worked).toBe(2);
+    expect(before?.run?.plannedRecipients).toBe(2);
+    expect(before?.progress.remaining).toBe(2);
+    // The campaigns list must say the same thing.
+    const [listed] = await listBroadcasts(rest.id);
+    expect(listed.progress.remaining).toBe(2);
+
+    await clearRateLimit('sms:global');
+    await runDueBroadcasts(ORIGIN);
+
+    const after = await getBroadcast(rest.id, broadcast.id);
+    expect(after?.status).toBe('sent');
+    expect(after?.progress.remaining).toBeNull();
+  });
+});
+
+describe('the test send', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  it('refuses a text-only broadcast — there is no email to test', async () => {
+    // The editor hides the card; a crafted post must get the same answer.
+    const rest = await makeRestaurant();
+    const broadcast = await makeBroadcast(rest.id, {
+      channels: 'sms',
+      smsBody: 'Tonight only.',
+      subject: '',
+      body: ''
+    });
+
+    expect(await sendTestBroadcast(rest.id, broadcast.id, 'owner@example.test', ORIGIN)).toBe(
+      false
+    );
+    expect(await sentTo()).toEqual([]);
+  });
+
+  it('still tests the email half of a both-channel broadcast', async () => {
+    const rest = await makeRestaurant();
+    const broadcast = await makeBroadcast(rest.id, {
+      channels: 'both',
+      smsBody: 'Tonight only.'
+    });
+
+    expect(await sendTestBroadcast(rest.id, broadcast.id, 'owner@example.test', ORIGIN)).toBe(true);
+    expect(await sentTo()).toEqual(['owner@example.test']);
   });
 });

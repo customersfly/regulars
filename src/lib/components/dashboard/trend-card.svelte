@@ -4,6 +4,7 @@
   import * as Card from '$lib/components/ui/card';
   import * as Chart from '$lib/components/ui/chart';
   import * as Empty from '$lib/components/ui/empty';
+  import * as Table from '$lib/components/ui/table';
   import { formatCount } from '$lib/format';
   import {
     dayFormat,
@@ -80,7 +81,7 @@
   </div>
 {/snippet}
 
-<Card.Root class="h-full gap-3 ring-0 shadow-hard">
+<Card.Root class="h-full gap-3">
   <!-- Title and caption share a baseline on a wide card and stack on a narrow
        one; the plot below carries the series colour, so nothing here repeats it. -->
   <Card.Header
@@ -167,30 +168,37 @@
 
       <details class="group">
         <summary
-          class="-ml-2.5 inline-flex h-8 w-fit cursor-pointer list-none items-center rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition-colors group-open:text-foreground hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          class="-ml-2.5 inline-flex h-8 w-fit cursor-pointer list-none items-center rounded-xl px-2.5 text-sm font-medium text-muted-foreground transition-colors group-open:text-foreground hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
         >
           View as table
         </summary>
-        <div class="mt-2 max-h-48 overflow-y-auto">
-          <table class="w-full text-xs tabular-nums">
-            <caption class="sr-only">{title}, {seriesLabel} by period</caption>
-            <thead class="sticky top-0 bg-card text-muted-foreground">
-              <tr class="border-b-2 border-muted">
-                <th scope="col" class="py-1 text-start font-bold">Period</th>
-                <th scope="col" class="py-1 text-end font-bold">{seriesLabel}</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-muted">
+        <!-- The header sticks while the rows scroll, so it needs the card's own fill;
+             the table's own container is the scroller, or the header has nothing to stick to. -->
+        <div class="mt-2 *:data-[slot=table-container]:max-h-48">
+          <Table.Root class="text-xs tabular-nums">
+            <Table.Caption class="sr-only">{title}, {seriesLabel} by period</Table.Caption>
+            <Table.Header class="sticky top-0 bg-card [&_tr]:border-muted">
+              <Table.Row>
+                <Table.Head class="px-0 py-1">Period</Table.Head>
+                <Table.Head class="px-0 py-1 text-end">{seriesLabel}</Table.Head>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
               {#each buckets as bucket (bucket.start)}
-                <tr>
-                  <th scope="row" class="py-1 text-start font-normal text-muted-foreground">
+                <Table.Row class="border-muted hover:bg-transparent">
+                  <Table.Head
+                    scope="row"
+                    class="px-0 py-1 font-normal whitespace-normal text-muted-foreground"
+                  >
                     {labels.full(bucket.start)}
-                  </th>
-                  <td class="py-1 text-end">{formatCount(bucket.value)}</td>
-                </tr>
+                  </Table.Head>
+                  <Table.Cell class="px-0 py-1 text-end align-middle"
+                    >{formatCount(bucket.value)}</Table.Cell
+                  >
+                </Table.Row>
               {/each}
-            </tbody>
-          </table>
+            </Table.Body>
+          </Table.Root>
         </div>
       </details>
     {/if}

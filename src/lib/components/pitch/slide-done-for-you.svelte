@@ -3,6 +3,7 @@
   import CheckIcon from '@lucide/svelte/icons/check';
   import MailIcon from '@lucide/svelte/icons/mail';
   import MessageSquareIcon from '@lucide/svelte/icons/message-square';
+  import { Badge } from '$lib/components/ui/badge';
   import SlideShell from './slide-shell.svelte';
   import type { SlideProps } from './slides';
 
@@ -99,16 +100,16 @@
               <p class="truncate text-sm font-bold">{row.who}</p>
               <p class="text-xs text-muted-foreground">{row.kind}</p>
             </div>
-            <span
+            <Badge
+              variant={row.status === 'failed' ? 'alert' : 'off'}
+              size="sm"
               class={[
-                'rounded-full px-2 py-0.5 text-[0.65rem] font-bold',
-                row.status === 'failed'
-                  ? 'bg-destructive/12 text-destructive'
-                  : 'bg-card text-muted-foreground'
+                'px-2 py-0.5 text-[0.65rem] font-bold',
+                row.status === 'failed' ? 'bg-destructive/12' : 'bg-card'
               ]}
             >
               {row.status}
-            </span>
+            </Badge>
           </li>
         {/each}
       </ol>

@@ -20,10 +20,14 @@ Use the **svelte-code-writer** and **svelte-core-bestpractices** skills for writ
 - No ambient decoration: blurred colour pools, dot grids, grain, pinging dots, marquees, hover lifts
   or scroll reveals. Only the pitch deck uses `reveal`. Printed objects (`signup-preview`,
   `sign-in-art`, the pitch deck) keep literal `oklch()` palettes across themes.
-- The lamp rule: `--primary` (amber) fills one control or tile per screen and is never a surface
-  that text or other controls sit on. Amber as text is `--primary-ink` only, which is measured
-  against the ground and the card. A charcoal block may carry one flat amber disc as decoration,
-  never under text. The mark takes `currentColor`: the lamp on charcoal, the ink on light grounds.
+- Amber is the brand's light. A screen has one main amber call to action; amber accents (discs
+  on charcoal blocks, status dots, the current step, progress bars, a lit tile, the 404's disc) are
+  part of the character and stay. Text on amber is the charcoal foreground; amber as text is
+  `--primary-ink` only. The site header and phone menu show the wordmark as a charcoal pill (the
+  favicon's charcoal, the plane in the lamp, cream type) in both modes. Elsewhere the mark takes
+  `currentColor`: the lamp on charcoal, the ink on light grounds.
+- Simplify UI, not design: cut controls and information that repeat or serve no one, but keep the
+  look, decoration, icons and tone. Compare with the current screen before restyling one.
 - One family, two ends: `font-display` is Rubik 800 with tight tracking for section titles and
   figures; body and card titles are Rubik 400 to 700. No serif anywhere. Tracked caps are only for
   printed objects and table heads, never a kicker above a heading.
@@ -31,92 +35,67 @@ Use the **svelte-code-writer** and **svelte-core-bestpractices** skills for writ
   No other shadows except a dialog's. Radius comes from `--radius` (10px base): controls and fields
   are `rounded-xl` (14px), tiles `rounded-3xl` (22px), big blocks `rounded-4xl`. Charcoal blocks use
   `cta-charcoal` for their plain button; `cta-inverse` lights its text and counts as the lamp.
-- CTAs use `Button` variants `cta` (the lamp) / `cta-inverse` (charcoal, lit text), sizes
-  `cta` / `cta-sm`; guest doors use size `guest` in the restaurant's ink, and a second door
-  uses variant `guest-outline`.
-- Scrolling tab rails use the `rail` action and `rail-fade`; the console's are `admin/tab-rail.svelte`.
-  `CONTACT_EMAIL` in `$lib/constants.ts` is the sole address literal.
+- Build from the shared components, which carry the house style; pass layout classes only.
+  `Button` variants: `cta` (the lamp), `cta-inverse` (charcoal, lit text), `cta-charcoal`,
+  `cta-outline`; sizes `cta` / `cta-sm`. Guest doors use size `guest` in the restaurant's ink,
+  with `guest-outline` for a second door and `guest-inverse` / `guest-inverse-outline` on a filled
+  ticket. `Badge` is the one status chip. `Card`, `Dialog`, `AlertDialog`, `Alert`, `Empty`,
+  `Table` and `Switch size="lg"` need no styling classes.
+- Section rails are `tab-rail.svelte` (the `rail` action and `rail-fade`).
+  `CONTACT_EMAIL` in `$lib/constants.ts` is the only email literal. The site shows the town, "Belmont, Massachusetts", never the street address (`COMPANY_ADDRESS` is for email footers).
 
 ## Deployments
 
 Production CI deploys the app (`wrangler.jsonc`) and `customersfly-cron` (`workers/cron/`); each
 pull request gets a Worker Preview `pr-<number>` whose bindings live in the `previews` block. Keep
-`triggers` only in the cron config: the app's entry cannot serve them, and Previews never run
-schedules. The cron README owns schedule and invocation details. A new job must join the heartbeat watch ring (`WATCHES` in `job-health.ts`) and answer through `runCronJob` (`cron.ts`).
+`triggers` only in the cron config. The cron README owns schedules. A new job joins the watch ring
+(`WATCHES`) and answers through `runCronJob`, both in `jobs.ts`.
 
 ## Architecture
 
-- **Shared modules:** `dashboard/`, `wall-clock.ts`, `sms.ts`, `monogram.ts`, `guest-name.ts`,
-  `redemption.ts`, `redeem-window.ts`, `offer-text.ts`, `guest-links.ts`, `guest-accent.ts`,
-  `slugify.ts` and `format.ts` must not import `$lib/server`.
-  Use their existing helpers for timezone handling, septet counts, greetings, SMS offer text and
-  number formatting.
-- **Sending:** campaign fan-out goes through `fan-out.ts`; callers select runs and audiences.
-  Each follow-up stage is one record in `STAGES` (`stages.ts`): the campaigns it follows, its
-  window, what it needs, its switch and its message. The job's selection, the age-out count and
-  the text-switch confirmations are all derived from it; never write a stage's predicate
-  elsewhere. The invite's and the review request's windows must not overlap, and the invite
-  alone is held to `INVITE_HOURS`. The hourly run and the rewards spend one `Pass` (`pass.ts`).
-  Referral rewards are runs of one through the same engine (`referral-rewards.ts`).
-  Every campaign send is a leg through `deliver` (`delivery.ts`); callers pick the ledger
-  adapter (claim first, retry compare-and-set, record after) and never call a provider or
-  settle a `message` row themselves. The ledger lives in `ledger.ts`. Failed rows require admin
-  action in `retries.ts`.
-- **Messages:** every guest message (the send, the retry, the owner's preview, the demo) is
-  composed through `compose` in `messages.ts`, which owns each type's links and both channels;
-  nothing else imports a guest template. Guest links (`signupUrl`, `offerUrl`, `reviewUrl`,
-  `referralUrl`, `unsubscribeUrl`) are spelled only in `$lib/guest-links`.
-- **Email:** use `email/templates/layout.ts` helpers, no template-local `style=` strings; a guest
-  template builds through `guestEmail`.
-  `paragraph` and `detailRows` accept already-escaped markup. Use `logoUrl(origin, restaurant)`
-  with the request origin, never `SITE_URL`.
-- **Uploads:** all reads go through `getUpload` in `uploads.ts`. Never read `UPLOADS` directly;
-  `UPLOADS_FALLBACK` must not be named elsewhere in app code. Swap or clear a stored file with
-  `replaceUpload` / `removeUpload`, which own the store, point, delete order.
-- **QR:** `qrSvg` is for screens, `qrPng` for downloads. Do not share their options or add a
-  raster library. `signupUrl` and `partnerSignupUrl` are the signup URL builders;
-  `qr-files.ts` builds every QR and card download.
-- **Campaigns:** owners and admins share `/dashboard/[slug]/campaigns`. Route factories in
-  `broadcast-routes.ts` and `automation-routes.ts` authorize every action through `resolve`;
-  specs exercise that boundary. Offers belong to campaigns through `offer_template.campaign_id`;
-  the writers in `automations.ts` take a restaurant and a type, never a campaign id, and each
-  type's rules (set size, switching off, start state) are `AUTOMATION_POLICY`. Retire offers,
-  never delete them.
-  Text-switch confirmations must name the audience they actually reach, including guests
-  already in follow-up windows.
-- **Signup:** `/[slug]/vip` parses the form and answers; `enrollment.ts` owns matching, what a
-  resubmission may change, attribution (`attributionFor`: a friend's link beats a partner
-  code), the welcome offer and its send. The demo's differences are `signupPolicy`, never an
-  `isDemo` branch in the flow.
-- **Offer page:** `/go/{token}` is the HTTP of `offer-doors.ts`, which owns what opening a link
-  does and each door's outcome. Hosted doors are POSTs. The online form has no `use:enhance`
-  because its redirect leaves the origin. Anchor server-provided `redeemedAgoMs` to the device
-  clock through `$lib/redeem-window`. Render gifts through `giftsToShow`; only `stampClick` and
-  `redeemOffer` write `chosen_item_id`, in the same conditional update as engagement.
-- **Guest routes:** `/[slug]/vip`, `/go`, `/review`, `/r`, `/unsubscribe`, `/resubscribe` stay chrome-free,
-  including errors (`guest/guest-error.svelte`). `restaurant.accent` is a `$lib/guest-accent` key,
-  never a free colour.
-- **Dashboards:** owner and demo use `results.svelte` and `DashboardStats` from `dashboardStats`;
-  the demo's are its counted figures with `withDemoBaseline` laid over. What counts as used
-  is `use-rule.ts` (SQL) and `USE_WORDING` (words); parse a redemption column with `modeOf`
-  and ask doors with `redeemsOnline` / `redeemsInStore`, never by comparing strings. History providers owe
-  `HISTORY_DAYS + 1` days. Charts use shadcn-svelte `chart` over `layerchart`; read
-  [decisions](docs/decisions.md#offers-and-presentation) before changing `--chart-*`.
-  `sparkline.svelte` is `aria-hidden`, so its tile must state the figure in text.
-- **Landing:** preserve `how-it-works`, `results`, `included` section IDs used by navigation.
-  `/contact` sends email only and no automatic reply.
-- **Admin:** restaurant cards expose Manage, Owner view and Guest signup. The restaurant band is
-  second-level navigation; child pages have no back link or repeated restaurant name. The
-  handbook has no load. After creation, admin settings edit provisioning facts only; owner
-  fields are edited through Owner view.
-- **Restaurant form:** one form with `hidden` steps, never `{#if}` (preserve file inputs).
-  Back/Continue/Create are `type="button"`: find the first `:invalid` field, open its step,
-  `await tick()`, then `reportValidity()`.
-- **Dialogs:** submit buttons belong to a form inside portalled `AlertDialog.Content`.
-  Close a submitting `Action` from the `enhance` callback. Switch markup never branches on state.
-- **Seed:** development only, plain Node with erasable TypeScript. Replacing `bella-vista-kitchen`
-  requires its `seed-fixture` marker with no override; a database holding other restaurants is
-  refused unless `SEED_FORCE=1`.
+[docs/architecture.md](docs/architecture.md) maps the modules; these are the rules that keep it true.
+
+- **Access:** every `/admin` and `/dashboard` request passes `authorize` in the hook, keyed on
+  `event.route.id`. Read the route's restaurant with `restaurantOf(event)`; never look it up from
+  the URL or trust an id from a form.
+- **Shared modules** in `src/lib` (not `server/`) run in the browser and never import
+  `$lib/server`. Use their helpers for time zones, septet counts, greetings, SMS offer text,
+  number formatting and guest links (`signupUrl`, `offerUrl`, `reviewUrl`, `referralUrl`,
+  `unsubscribeUrl` are spelled only in `$lib/guest-links`).
+- **Sending:** every guest message is composed through `compose` in `messages.ts` and every send
+  is a leg through `deliver` in `delivery.ts`, which alone writes `message` rows and calls the
+  providers. Claim before the provider call; release only on a definite throttle; failed rows wait
+  for an admin retry. A follow-up stage is one record in `STAGES`: its selection, age-out count
+  and text-switch confirmation all derive from it. The invite and the review request windows
+  must not overlap.
+- **Email:** build guest mail through `guestEmail` with the `email/templates/layout.ts` helpers,
+  no template-local `style=`. `paragraph` and `detailRows` take escaped markup. Logos load from
+  `logoUrl(origin, restaurant)` on the request origin.
+- **Offers:** retire, never delete. The guest's first use writes `chosen_item_id` and the door's
+  stamp in one conditional update. Doors are POSTs; the online door is a native form because its
+  redirect leaves the origin. Anchor server-provided `redeemedAgoMs` through `$lib/redeem-window`.
+- **Signup:** `enrollment.ts` owns matching, resubmission, attribution (a friend's link beats a
+  partner code, written on insert only) and the welcome. The demo's differences are
+  `signupPolicy`, never an `isDemo` branch.
+- **Uploads:** read through `getUpload`; swap or clear with `replaceUpload` / `removeUpload`.
+  `UPLOADS_FALLBACK` is named only in `uploads.ts` and `app.d.ts`. `qrSvg` for screens, `qrPng`
+  for downloads, no raster library.
+- **Guest routes** (`/[slug]/vip`, `/go`, `/review`, `/r`, `/unsubscribe`, `/resubscribe`) stay
+  chrome-free, errors included (`guest/guest-error.svelte`). `restaurant.accent` is a
+  `$lib/guest-accent` key, never a free colour.
+- **Dashboards:** owner and demo share `results.svelte`; "used" is `use-rule.ts` in SQL and
+  `USE_WORDING` in words, parsed with `redeemsOnline` / `redeemsInStore`. Charts use the shadcn
+  `chart` over layerchart; read decisions before changing `--chart-*`. `sparkline.svelte` is
+  `aria-hidden`, so its tile states the figure in text.
+- **Admin:** restaurant cards expose Manage, Owner view and Guest signup; after creation, admin
+  settings edit provisioning facts only and owner fields go through Owner view. The new-restaurant
+  form is one form with a `hidden` fieldset per step (file inputs survive): Continue calls the
+  step's `reportValidity()`, Create is a real submit, and `oninvalidcapture` steps back to the
+  first invalid field with `flushSync`.
+- **Landing:** keep the `how-it-works`, `results` and `included` section ids. `/contact` sends
+  email only, with no automatic reply.
+- **Seed:** development only, plain Node. Replacing `bella-vista-kitchen` requires its
+  `seed-fixture` marker; a database with other restaurants is refused unless `SEED_FORCE=1`.
 
 ## Tests
 
@@ -129,7 +108,9 @@ schedules. The cron README owns schedule and invocation details. A new job must 
 - Opt into DB tests with `beforeEach(resetDb)`. Use `resetProviders()`, not `vi.clearAllMocks()`,
   and `setEnv`, not `vi.stubEnv`. PGlite races must be written as explicit interleavings.
 - Build rows, requests, rate-limit states and pacing with the helpers in `src/tests/support/`
-  before writing a per-spec one. A spec that reaches an outside API (Places, the provider
+  before writing a per-spec one. Route specs build events with `routeEvent`, which authorizes
+  them exactly as the hook does. Test behaviour at the route, action, job or rendered-message
+  level rather than private helpers. A spec that reaches an outside API (Places, the provider
   adapters) intercepts it with `msw.ts`.
 - `meta.spec.ts` guards architecture; `handbook/sections.spec.ts` checks handbook anchors and links.
 

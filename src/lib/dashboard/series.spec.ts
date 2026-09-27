@@ -8,7 +8,6 @@ import {
   flowDelta,
   HISTORY_DAYS,
   levelAt,
-  levelDelta,
   niceTop,
   rangeFor,
   tickKeys,
@@ -188,38 +187,6 @@ describe('flowDelta', () => {
   });
 });
 
-describe('levelDelta', () => {
-  it('measures net new as now minus the window opening, not a sum of readings', () => {
-    const points = [
-      { day: addDays(TODAY, -7), value: 100 },
-      { day: addDays(TODAY, -3), value: 104 },
-      { day: TODAY, value: 109 }
-    ];
-    expect(levelDelta(points, TODAY, day, null)!.value).toBe(9);
-  });
-
-  it('walks back to the baseline when the window opened without a reading', () => {
-    expect(levelDelta([{ day: TODAY, value: 95 }], TODAY, day, 87)!.value).toBe(8);
-  });
-
-  it('is null with a single reading and no baseline — that is a start, not a trend', () => {
-    expect(levelDelta([{ day: TODAY, value: 114 }], TODAY, day, null)).toBeNull();
-  });
-
-  it('is null with no readings at all', () => {
-    expect(levelDelta([], TODAY, day, null)).toBeNull();
-  });
-
-  it('compares net new against the previous window when both are known', () => {
-    const points = [
-      { day: addDays(TODAY, -14), value: 80 },
-      { day: addDays(TODAY, -7), value: 90 },
-      { day: TODAY, value: 105 }
-    ];
-    expect(levelDelta(points, TODAY, day, null)!.ratio).toBeCloseTo(0.5);
-  });
-});
-
 describe('dayFormat', () => {
   it('formats a bucket in UTC, so a viewer west of Greenwich sees the same day', () => {
     const [bucket] = buildBuckets(TODAY, rangeFor('7d')).slice(-1);
@@ -265,39 +232,6 @@ describe('levelAt and windowOpenedOn', () => {
     // The chart's first bucket is today-29; the level it grew from is today-30.
     expect(windowOpenedOn(TODAY, month)).toBe('2026-06-29');
     expect(buildBuckets(TODAY, month)[0].start).toBe('2026-06-30');
-  });
-
-  it('measures the tile delta from the same day the chart opens from', () => {
-    const readings = [
-      { day: windowOpenedOn(TODAY, day), value: 100 },
-      { day: TODAY, value: 108 }
-    ];
-    const delta = levelDelta(readings, TODAY, day, null)!;
-    const opening = levelAt(readings, windowOpenedOn(TODAY, day))!;
-    const current = levelAt(readings, TODAY)!;
-    expect(delta.value).toBe(current - opening);
-  });
-
-  it('still reports a ratio when the previous window opened on a gap', () => {
-    const readings = [
-      { day: addDays(TODAY, -16), value: 80 },
-      // Nothing on today-14, the day the previous 7-day window opens.
-      { day: addDays(TODAY, -7), value: 90 },
-      { day: TODAY, value: 105 }
-    ];
-    expect(levelDelta(readings, TODAY, day, null)!.ratio).toBeCloseTo(0.5);
-  });
-
-  it('needs one more day than HISTORY_DAYS to compare the longest range', () => {
-    const quarter = rangeFor('90d');
-    const short = Array.from({ length: HISTORY_DAYS }, (_, i) => ({
-      day: addDays(TODAY, -(HISTORY_DAYS - 1 - i)),
-      value: 50 + i
-    }));
-    expect(levelDelta(short, TODAY, quarter, null)!.ratio).toBeNull();
-
-    const full = [{ day: addDays(TODAY, -HISTORY_DAYS), value: 49 }, ...short];
-    expect(levelDelta(full, TODAY, quarter, null)!.ratio).not.toBeNull();
   });
 });
 

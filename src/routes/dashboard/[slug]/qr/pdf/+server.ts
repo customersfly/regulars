@@ -1,16 +1,9 @@
-import { error } from '@sveltejs/kit';
-import { requireMembership } from '$lib/server/membership';
-import { cardPdfFile } from '$lib/server/qr-files';
+import { restaurantOf } from '$lib/server/access';
+import { cardPdfFile } from '$lib/server/qr';
 import type { RequestHandler } from './$types';
 
-/**
- * The owner's printable table card, as a download; the same object the admin
- * page serves. Only the download crosses over: uploading and removing stay
- * admin work. An endpoint runs no parent load, so `requireMembership` here is
- * the entire authorization.
- */
+/** The printable table card. Anyone who reaches the restaurant downloads it; uploading is admin work. */
 export const GET: RequestHandler = async (event) => {
-  const rest = await requireMembership(event);
-  if (!rest.qrPdfKey) error(404, 'No printable card has been made for this restaurant yet.');
+  const rest = restaurantOf(event);
   return cardPdfFile(event.platform, rest.qrPdfKey, rest.slug);
 };

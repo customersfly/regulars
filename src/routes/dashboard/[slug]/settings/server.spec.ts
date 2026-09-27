@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { restaurant } from '$lib/server/db/schema';
 import { findRow, resetDb } from '../../../../tests/support/db';
-import { formEvent } from '../../../../tests/support/requests';
+import { formEvent, routeEvent } from '../../../../tests/support/requests';
 import { thrownBy } from '../../../../tests/support/thrown';
 import { makeMember, makeRestaurant, makeUser } from '../../../../tests/support/seed';
 import { actions, load } from './+page.server';
@@ -18,7 +18,7 @@ function spyBucket(): Bucket {
 
 const pngFile = () => new File([new Uint8Array(16)], 'logo.png', { type: 'image/png' });
 
-function eventFor(
+async function eventFor(
   user: unknown,
   slug: string,
   opts: { file?: File | null; bucket?: Bucket | null; fields?: Record<string, string> } = {}
@@ -26,12 +26,11 @@ function eventFor(
   const platform =
     opts.bucket === null ? undefined : { env: { UPLOADS: opts.bucket ?? spyBucket() } };
   return {
-    locals: { user },
-    params: { slug },
-    ...formEvent(`https://test.local/dashboard/${slug}/settings`, {
-      ...opts.fields,
-      ...(opts.file ? { logo: opts.file } : {})
-    }),
+    ...(await routeEvent('/dashboard/[slug]/settings', {
+      user,
+      params: { slug },
+      fields: { ...opts.fields, ...(opts.file ? { logo: opts.file } : {}) }
+    })),
     platform
   } as unknown as Parameters<typeof load>[0] & Parameters<typeof actions.uploadLogo>[0];
 }
@@ -47,7 +46,7 @@ describe('/dashboard/[slug]/settings', () => {
       const owner = await makeUser();
       await makeMember(owner.id, rest.id);
 
-      const data = (await load(eventFor(owner, rest.slug))) as {
+      const data = (await load(await eventFor(owner, rest.slug))) as {
         orderingUrl: string;
         contactEmail: string;
         sendingAddress: string;
@@ -67,7 +66,7 @@ describe('/dashboard/[slug]/settings', () => {
       const owner = await makeUser();
       await makeMember(owner.id, rest.id);
 
-      const data = (await load(eventFor(owner, rest.slug))) as { contactEmail: string };
+      const data = (await load(await eventFor(owner, rest.slug))) as { contactEmail: string };
 
       expect(data.contactEmail).toBe('');
     });
@@ -78,21 +77,23 @@ describe('/dashboard/[slug]/settings', () => {
       const owner = await makeUser();
       await makeMember(owner.id, mine.id);
 
-      expect((await thrownBy(() => load(eventFor(owner, theirs.slug))))?.status).toBe(404);
+      expect((await thrownBy(async () => load(await eventFor(owner, theirs.slug))))?.status).toBe(
+        404
+      );
     });
 
     it('hands an admin any restaurant, membership or not', async () => {
       const rest = await makeRestaurant({ contactEmail: 'hello@bella.test' });
       const admin = await makeUser({ role: 'admin' });
 
-      const data = (await load(eventFor(admin, rest.slug))) as { contactEmail: string };
+      const data = (await load(await eventFor(admin, rest.slug))) as { contactEmail: string };
 
       expect(data.contactEmail).toBe('hello@bella.test');
     });
 
     it('sends a signed-out visitor to the login page', async () => {
       const rest = await makeRestaurant();
-      const thrown = await thrownBy(() => load(eventFor(undefined, rest.slug)));
+      const thrown = await thrownBy(async () => load(await eventFor(undefined, rest.slug)));
       expect(thrown?.status).toBe(302);
       expect(thrown?.location).toContain('/login');
     });
@@ -101,7 +102,9 @@ describe('/dashboard/[slug]/settings', () => {
       const rest = await makeRestaurant();
       const staff = await makeUser({ role: 'staff' });
       await makeMember(staff.id, rest.id);
-      expect((await thrownBy(() => load(eventFor(staff, rest.slug))))?.status).toBe(403);
+      expect((await thrownBy(async () => load(await eventFor(staff, rest.slug))))?.status).toBe(
+        403
+      );
     });
   });
 
@@ -114,7 +117,7 @@ describe('/dashboard/[slug]/settings', () => {
       await makeMember(owner.id, rest.id);
 
       const result = await actions.saveOrderingUrl(
-        eventFor(owner, rest.slug, { fields: { orderingUrl: 'https://order.new.test/menu' } })
+        await eventFor(owner, rest.slug, { fields: { orderingUrl: 'https://order.new.test/menu' } })
       );
 
       expect(result).toEqual({ orderingSaved: true });
@@ -127,12 +130,12 @@ describe('/dashboard/[slug]/settings', () => {
       await makeMember(owner.id, rest.id);
 
       const empty = (await actions.saveOrderingUrl(
-        eventFor(owner, rest.slug, { fields: { orderingUrl: '' } })
+        await eventFor(owner, rest.slug, { fields: { orderingUrl: '' } })
       )) as { status: number; data: { orderingMessage: string } };
       expect(empty.status).toBe(400);
 
       const relative = (await actions.saveOrderingUrl(
-        eventFor(owner, rest.slug, { fields: { orderingUrl: 'order.new.test' } })
+        await eventFor(owner, rest.slug, { fields: { orderingUrl: 'order.new.test' } })
       )) as { status: number; data: { orderingMessage: string } };
       expect(relative.status).toBe(400);
       expect(relative.data.orderingMessage).toContain('full http(s) address');
@@ -146,20 +149,20 @@ describe('/dashboard/[slug]/settings', () => {
       await makeMember(owner.id, counter.id);
 
       const cleared = await actions.saveOrderingUrl(
-        eventFor(owner, counter.slug, { fields: { orderingUrl: '' } })
+        await eventFor(owner, counter.slug, { fields: { orderingUrl: '' } })
       );
       expect(cleared).toEqual({ orderingSaved: true });
       expect(await orderingUrlOf(counter.id)).toBeNull();
 
       const broken = (await actions.saveOrderingUrl(
-        eventFor(owner, counter.slug, { fields: { orderingUrl: 'order.new.test' } })
+        await eventFor(owner, counter.slug, { fields: { orderingUrl: 'order.new.test' } })
       )) as { status: number };
       expect(broken.status).toBe(400);
 
       const both = await makeRestaurant({ redemption: 'both' });
       await makeMember(owner.id, both.id);
       const refused = (await actions.saveOrderingUrl(
-        eventFor(owner, both.slug, { fields: { orderingUrl: '' } })
+        await eventFor(owner, both.slug, { fields: { orderingUrl: '' } })
       )) as { status: number };
       expect(refused.status).toBe(400);
       expect(await orderingUrlOf(both.id)).toBe(both.orderingUrl);
@@ -171,9 +174,9 @@ describe('/dashboard/[slug]/settings', () => {
       const owner = await makeUser();
       await makeMember(owner.id, mine.id);
 
-      const thrown = await thrownBy(() =>
+      const thrown = await thrownBy(async () =>
         actions.saveOrderingUrl(
-          eventFor(owner, theirs.slug, { fields: { orderingUrl: 'https://hijacked.test' } })
+          await eventFor(owner, theirs.slug, { fields: { orderingUrl: 'https://hijacked.test' } })
         )
       );
 
@@ -191,7 +194,7 @@ describe('/dashboard/[slug]/settings', () => {
       await makeMember(owner.id, rest.id);
 
       const result = await actions.saveContactEmail(
-        eventFor(owner, rest.slug, { fields: { contactEmail: '  Hello@Bella.TEST ' } })
+        await eventFor(owner, rest.slug, { fields: { contactEmail: '  Hello@Bella.TEST ' } })
       );
 
       expect(result).toEqual({ contactSaved: true, cleared: false });
@@ -205,7 +208,7 @@ describe('/dashboard/[slug]/settings', () => {
       await makeMember(owner.id, rest.id);
 
       const result = await actions.saveContactEmail(
-        eventFor(owner, rest.slug, { fields: { contactEmail: '   ' } })
+        await eventFor(owner, rest.slug, { fields: { contactEmail: '   ' } })
       );
 
       expect(result).toEqual({ contactSaved: true, cleared: true });
@@ -218,7 +221,7 @@ describe('/dashboard/[slug]/settings', () => {
       await makeMember(owner.id, rest.id);
 
       const result = (await actions.saveContactEmail(
-        eventFor(owner, rest.slug, { fields: { contactEmail: 'not-an-address' } })
+        await eventFor(owner, rest.slug, { fields: { contactEmail: 'not-an-address' } })
       )) as { status: number; data: { contactMessage: string } };
 
       expect(result.status).toBe(400);
@@ -232,9 +235,9 @@ describe('/dashboard/[slug]/settings', () => {
       const owner = await makeUser();
       await makeMember(owner.id, mine.id);
 
-      const thrown = await thrownBy(() =>
+      const thrown = await thrownBy(async () =>
         actions.saveContactEmail(
-          eventFor(owner, theirs.slug, { fields: { contactEmail: 'hijacked@evil.test' } })
+          await eventFor(owner, theirs.slug, { fields: { contactEmail: 'hijacked@evil.test' } })
         )
       );
 
@@ -252,12 +255,12 @@ describe('/dashboard/[slug]/settings', () => {
       await makeMember(owner.id, rest.id);
 
       expect(
-        await actions.saveAccent(eventFor(owner, rest.slug, { fields: { accent: 'navy' } }))
+        await actions.saveAccent(await eventFor(owner, rest.slug, { fields: { accent: 'navy' } }))
       ).toEqual({ accentSaved: true });
       expect(await accentOf(rest.id)).toBe('navy');
 
       // "Never chose" and "chose the default" are one state.
-      await actions.saveAccent(eventFor(owner, rest.slug, { fields: { accent: 'amber' } }));
+      await actions.saveAccent(await eventFor(owner, rest.slug, { fields: { accent: 'amber' } }));
       expect(await accentOf(rest.id)).toBeNull();
     });
 
@@ -267,7 +270,7 @@ describe('/dashboard/[slug]/settings', () => {
       await makeMember(owner.id, rest.id);
 
       const result = (await actions.saveAccent(
-        eventFor(owner, rest.slug, { fields: { accent: '#ff00ff' } })
+        await eventFor(owner, rest.slug, { fields: { accent: '#ff00ff' } })
       )) as { status: number; data: { accentMessage: string } };
 
       expect(result.status).toBe(400);
@@ -280,8 +283,8 @@ describe('/dashboard/[slug]/settings', () => {
       const owner = await makeUser();
       await makeMember(owner.id, mine.id);
 
-      const thrown = await thrownBy(() =>
-        actions.saveAccent(eventFor(owner, theirs.slug, { fields: { accent: 'plum' } }))
+      const thrown = await thrownBy(async () =>
+        actions.saveAccent(await eventFor(owner, theirs.slug, { fields: { accent: 'plum' } }))
       );
 
       expect(thrown?.status).toBe(404);
@@ -304,7 +307,7 @@ describe('/dashboard/[slug]/settings', () => {
       });
 
       const result = await actions.uploadLogo(
-        eventFor(owner, rest.slug, { file: pngFile(), bucket })
+        await eventFor(owner, rest.slug, { file: pngFile(), bucket })
       );
 
       expect(result).toEqual({ uploaded: true });
@@ -325,7 +328,9 @@ describe('/dashboard/[slug]/settings', () => {
       const bucket = spyBucket();
       const svg = new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' });
 
-      const result = await actions.uploadLogo(eventFor(owner, rest.slug, { file: svg, bucket }));
+      const result = await actions.uploadLogo(
+        await eventFor(owner, rest.slug, { file: svg, bucket })
+      );
 
       expect(result).toMatchObject({ status: 400 });
       expect(bucket.put).not.toHaveBeenCalled();
@@ -337,7 +342,7 @@ describe('/dashboard/[slug]/settings', () => {
       const owner = await makeUser();
       await makeMember(owner.id, rest.id);
 
-      const result = await actions.uploadLogo(eventFor(owner, rest.slug, { file: null }));
+      const result = await actions.uploadLogo(await eventFor(owner, rest.slug, { file: null }));
 
       expect(result).toMatchObject({ status: 400, data: { message: 'Choose an image first.' } });
     });
@@ -348,7 +353,7 @@ describe('/dashboard/[slug]/settings', () => {
       await makeMember(owner.id, rest.id);
 
       const result = await actions.uploadLogo(
-        eventFor(owner, rest.slug, { file: pngFile(), bucket: null })
+        await eventFor(owner, rest.slug, { file: pngFile(), bucket: null })
       );
 
       expect(result).toMatchObject({ status: 500 });
@@ -362,8 +367,8 @@ describe('/dashboard/[slug]/settings', () => {
       await makeMember(owner.id, mine.id);
       const bucket = spyBucket();
 
-      const thrown = await thrownBy(() =>
-        actions.uploadLogo(eventFor(owner, theirs.slug, { file: pngFile(), bucket }))
+      const thrown = await thrownBy(async () =>
+        actions.uploadLogo(await eventFor(owner, theirs.slug, { file: pngFile(), bucket }))
       );
 
       expect(thrown?.status).toBe(404);
@@ -382,7 +387,7 @@ describe('/dashboard/[slug]/settings', () => {
         keyAtDelete = await logoKeyOf(rest.id);
       });
 
-      const result = await actions.removeLogo(eventFor(owner, rest.slug, { bucket }));
+      const result = await actions.removeLogo(await eventFor(owner, rest.slug, { bucket }));
 
       expect(result).toEqual({ removed: true });
       expect(await logoKeyOf(rest.id)).toBeNull();
@@ -396,7 +401,7 @@ describe('/dashboard/[slug]/settings', () => {
       await makeMember(owner.id, rest.id);
       const bucket = spyBucket();
 
-      const result = await actions.removeLogo(eventFor(owner, rest.slug, { bucket }));
+      const result = await actions.removeLogo(await eventFor(owner, rest.slug, { bucket }));
 
       expect(result).toEqual({ removed: true });
       expect(bucket.delete).not.toHaveBeenCalled();

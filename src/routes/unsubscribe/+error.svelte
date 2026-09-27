@@ -3,5 +3,5 @@
 </script>
 
 <GuestError
-  notFoundHint="Open the unsubscribe link in a recent email from the restaurant, or reply STOP to any of its texts."
+  notFoundHint="It may be incomplete. Some mail apps cut long links short. Open the unsubscribe link in a recent email from the restaurant instead, or reply STOP to any of its texts."
 />

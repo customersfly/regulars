@@ -1,408 +1,248 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
+  import { hostOf } from '$lib/utils';
+  import { redeemsInStore, redeemsOnline, type Redemption } from '$lib/redemption';
   import { Button } from '$lib/components/ui/button';
-  import { Input } from '$lib/components/ui/input';
-  import { Textarea } from '$lib/components/ui/textarea';
-  import * as Alert from '$lib/components/ui/alert';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
-  import * as Dialog from '$lib/components/ui/dialog';
-  import * as Field from '$lib/components/ui/field';
+  import * as Card from '$lib/components/ui/card';
   import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
   import ChevronUpIcon from '@lucide/svelte/icons/chevron-up';
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import UndoIcon from '@lucide/svelte/icons/undo-2';
-  import {
-    CARD,
-    CARD_TITLE,
-    CHARCOAL_BTN,
-    CODE_CHIP,
-    DIALOG,
-    DIALOG_FOOT,
-    DIALOG_HEAD,
-    DIALOG_TEXT,
-    DIALOG_TITLE,
-    HINT,
-    INPUT,
-    LABEL,
-    OUTLINE_BTN,
-    ROW,
-    TEXTAREA
-  } from './lamp';
-  import { hostOf } from '$lib/utils';
+  import OfferDialog from './offer-dialog.svelte';
   import type { SubmitFunction } from '@sveltejs/kit';
   import type { AutomationTemplate } from '$lib/server/automations';
 
   /**
-   * The offers one automation sends, in the order a guest is shown them. The
-   * birthday page renders the same list for a set of one. Offers are
-   * retired, never deleted: issued gifts point at them and the figures are
-   * their history.
+   * The offers one automation sends, in the order a guest is shown them.
+   * Offers are retired, never deleted: issued gifts point at them.
    */
-
   let {
     offers,
     retired,
     canAdd,
     maxOffers,
-    showLink,
-    showRedemptions,
+    redemption,
     placeholder,
     label
   }: {
-    /** Active, in the set's own order. */
     offers: AutomationTemplate[];
-    /** Retired ones, which the owner can put back if there is room. */
     retired: AutomationTemplate[];
-    /** Whether the "Another …" button is drawn: false at the cap, and for birthdays. */
     canAdd: boolean;
     maxOffers: number;
-    /** The restaurant has an online door, so an offer may carry its own link. */
-    showLink: boolean;
-    /** …and a counter, so the code's caption says the till as well. */
-    showRedemptions: boolean;
-    /** The wording hint for a new offer — `AUTOMATION_COPY`'s. */
+    redemption: Redemption;
     placeholder: string;
     /** What these are called here, e.g. "Welcome offer". */
     label: string;
   } = $props();
 
-  // Whether this automation may send more than one offer at all.
   let plural = $derived(maxOffers > 1);
+  let online = $derived(redeemsOnline(redemption));
+  // Which offer's retirement is being confirmed, by id.
+  let retiring = $state<string | null>(null);
 
-  // Which offer is open for editing, and which is being retired, by id.
-  let editing = $state<string | null>(null);
-  let confirming = $state<string | null>(null);
-
-  // The add dialog's errors are held here, not in `form`, so a rejected offer
-  // raises the dialog's own alert rather than the page-level one behind it.
-  let addOpen = $state(false);
-  let addError = $state<string | null>(null);
-
-  /**
-   * Posts a form and says what happened. `closes` dismisses a confirmation
-   * from the callback on success: an `AlertDialog.Action` given `type="submit"`
-   * no longer closes itself, and closing before the server answers would drop
-   * a refusal into an alert scrolled off screen.
-   */
-  function track(
-    success: string,
-    opts: { closes?: boolean; collapses?: boolean } = {}
-  ): SubmitFunction {
+  /** Posts a small form, toasts on success; a refusal lands in the page's alert. */
+  function toastOn(success: string, done?: () => void): SubmitFunction {
     return () =>
       async ({ result, update }) => {
-        // `reset: false`: resetting would blank the saved text the owner is looking at.
         await update({ reset: false });
         if (result.type !== 'success') return;
-        if (opts.closes) confirming = null;
-        if (opts.collapses) editing = null;
+        done?.();
         toast.success(success);
       };
   }
-
-  // Closes only on success; the failure branch returns before `update()` so
-  // what was typed stays.
-  const trackAdd: SubmitFunction = () => {
-    addError = null;
-    return async ({ result, update }) => {
-      if (result.type === 'failure') {
-        addError = (result.data?.message as string | undefined) ?? 'Something went wrong.';
-        return;
-      }
-      await update({ reset: true });
-      if (result.type === 'success') {
-        addOpen = false;
-        toast.success('Offer added. New guests get it from now on.');
-      }
-    };
-  };
 </script>
-
-{#snippet fields(offer: AutomationTemplate | null)}
-  {@const key = offer?.id ?? 'new'}
-  <Field.FieldGroup>
-    <Field.Field>
-      <Field.FieldLabel for="description-{key}" class={LABEL}>
-        What the guest is given
-      </Field.FieldLabel>
-      <Textarea
-        id="description-{key}"
-        name="description"
-        rows={2}
-        value={offer?.description ?? ''}
-        {placeholder}
-        required
-        class={TEXTAREA}
-      />
-      <Field.FieldDescription class={HINT}>
-        Shown to guests exactly as written. Changing it changes what new guests receive. Gifts
-        already sent keep the wording they were sent with.
-      </Field.FieldDescription>
-    </Field.Field>
-    <Field.Field>
-      <Field.FieldLabel for="promoCode-{key}" class={LABEL}>Promo code</Field.FieldLabel>
-      <Input
-        id="promoCode-{key}"
-        name="promoCode"
-        value={offer?.promoCode ?? ''}
-        maxlength={16}
-        placeholder="BOGOPIZZA"
-        class="{INPUT} w-48 font-mono tracking-[0.1em] uppercase"
-      />
-      <Field.FieldDescription class={HINT}>
-        Optional: the code guests enter at your ordering checkout{showRedemptions
-          ? ', or that your staff key into the till'
-          : ''}. Printed beside this offer in the message and on its ticket; leave it empty to send
-        the link alone.
-      </Field.FieldDescription>
-    </Field.Field>
-    {#if showLink}
-      <Field.Field>
-        <Field.FieldLabel for="orderingUrl-{key}" class={LABEL}>Link</Field.FieldLabel>
-        <Input
-          id="orderingUrl-{key}"
-          name="orderingUrl"
-          type="url"
-          value={offer?.orderingUrl ?? ''}
-          placeholder="https://order.yourrestaurant.com/tiramisu"
-          class={INPUT}
-        />
-        <Field.FieldDescription class={HINT}>
-          Optional: where this offer's online button lands, such as the item's own page or a link
-          that applies the discount. Leave it empty to use your ordering site. Gifts already sent
-          keep the link they were sent with.
-        </Field.FieldDescription>
-      </Field.Field>
-    {/if}
-  </Field.FieldGroup>
-{/snippet}
 
 <!-- The direction is posted, not the position, so a stale page cannot misplace an offer. -->
 {#snippet move(offer: AutomationTemplate, direction: 'up' | 'down', disabled: boolean)}
-  <form method="post" action="?/moveOffer" use:enhance={track('Order saved.')}>
+  <form method="post" action="?/moveOffer" use:enhance={toastOn('Order saved.')}>
     <input type="hidden" name="templateId" value={offer.id} />
     <input type="hidden" name="direction" value={direction} />
     <Button
       type="submit"
       variant="ghost"
-      size="icon"
+      size="icon-lg"
       class="text-muted-foreground"
       {disabled}
-      aria-label="Move {direction}"
+      aria-label="Move “{offer.description}” {direction}"
     >
       {#if direction === 'up'}<ChevronUpIcon />{:else}<ChevronDownIcon />{/if}
     </Button>
   </form>
 {/snippet}
 
-<section class="flex flex-col gap-4 {CARD}">
-  <div>
-    <h3 class={CARD_TITLE}>{plural ? 'The offers' : 'The offer'}</h3>
-    <p class="mt-1 {HINT}">
+<Card.Root class="gap-4 [--card-spacing:--spacing(6)]">
+  <Card.Header>
+    <Card.Title class="text-xl font-bold tracking-tight">
+      {plural ? 'The offers' : 'The offer'}
+    </Card.Title>
+    <Card.Description class="text-[13px] leading-snug">
       {#if plural}
         Every guest who joins picks one of these: a ticket each, in this order, until they choose.
         Up to {maxOffers}; retire one to make room.
       {:else}
-        What every message above hands the guest. It is the same offer in all of them.
+        What every message below hands the guest. It is the same offer in all of them.
       {/if}
-    </p>
-  </div>
+    </Card.Description>
+  </Card.Header>
 
-  <ol class="flex flex-col">
-    {#each offers as offer, index (offer.id)}
-      <li class="flex flex-wrap items-center gap-x-3.5 gap-y-3 {ROW}">
-        {#if plural}
-          <span class="w-8 shrink-0 font-display text-3xl text-muted-foreground" aria-hidden="true">
-            {index + 1}
-          </span>
-        {/if}
+  <Card.Content class="flex flex-col gap-4">
+    <ol class="flex flex-col divide-y divide-muted">
+      {#each offers as offer, index (offer.id)}
+        <li class="flex flex-wrap items-center gap-x-3.5 gap-y-3 py-3.5">
+          {#if plural}
+            <span
+              class="w-8 shrink-0 font-display text-3xl text-muted-foreground"
+              aria-hidden="true"
+            >
+              {index + 1}
+            </span>
+          {/if}
 
-        <div class="min-w-48 flex-1">
-          <p class="text-base leading-snug font-bold">{offer.description}</p>
-          <div class="mt-1.5 flex flex-wrap items-center gap-2.5 text-[13px] text-muted-foreground">
-            {#if offer.promoCode}
-              <span class={CODE_CHIP}>{offer.promoCode}</span>
-            {:else}
-              <span>No checkout code, link only</span>
+          <div class="min-w-48 flex-1">
+            <p class="text-base leading-snug font-bold">{offer.description}</p>
+            <p class="mt-1.5 flex flex-wrap items-center gap-2.5 text-[13px] text-muted-foreground">
+              {#if offer.promoCode}
+                <span
+                  class="rounded-lg border-2 border-dashed border-border px-2 py-1 font-mono text-xs tracking-[0.1em] text-foreground uppercase"
+                >
+                  {offer.promoCode}
+                </span>
+              {:else}
+                <span>No checkout code, link only</span>
+              {/if}
+              {#if online && offer.orderingUrl}
+                <span>Opens {hostOf(offer.orderingUrl)}</span>
+              {:else if !online && redeemsInStore(redemption)}
+                <span>Opens the in-store ticket</span>
+              {/if}
+            </p>
+          </div>
+
+          <div class="flex shrink-0 items-center gap-1.5">
+            {#if plural && offers.length > 1}
+              {@render move(offer, 'up', index === 0)}
+              {@render move(offer, 'down', index === offers.length - 1)}
             {/if}
-            {#if showLink && offer.orderingUrl}
-              <span>Opens {hostOf(offer.orderingUrl)}</span>
-            {:else if showRedemptions && !showLink}
-              <span>Opens the in-store ticket</span>
+
+            <OfferDialog
+              action="?/saveOffer"
+              title="Edit this offer"
+              description="New guests get the new wording. Guests already sent it keep theirs."
+              {redemption}
+              {offer}
+              {placeholder}
+              submitLabel="Save offer"
+              onsaved={() => toast.success('Offer saved. New guests get the new wording.')}
+            >
+              {#snippet trigger(props)}
+                <Button
+                  {...props}
+                  variant="cta-outline"
+                  size="cta-sm"
+                  aria-label="Edit “{offer.description}”"
+                >
+                  Edit
+                </Button>
+              {/snippet}
+            </OfferDialog>
+
+            {#if plural && offers.length > 1}
+              <AlertDialog.Root
+                open={retiring === offer.id}
+                onOpenChange={(open) => (retiring = open ? offer.id : null)}
+              >
+                <AlertDialog.Trigger>
+                  {#snippet child({ props })}
+                    <Button
+                      {...props}
+                      variant="cta-outline"
+                      size="cta-sm"
+                      aria-label="Retire “{offer.description}”"
+                    >
+                      Retire
+                    </Button>
+                  {/snippet}
+                </AlertDialog.Trigger>
+                <AlertDialog.Content>
+                  <AlertDialog.Header>
+                    <AlertDialog.Title>Retire this offer?</AlertDialog.Title>
+                    <AlertDialog.Description>
+                      Guests who join from now on get the other {offers.length - 1}, not this one.
+                      Gifts already sent keep working, its figures stay on this page, and you can
+                      put it back whenever you like.
+                    </AlertDialog.Description>
+                  </AlertDialog.Header>
+                  <AlertDialog.Footer>
+                    <AlertDialog.Cancel variant="cta-outline" size="cta-sm">
+                      Keep sending it
+                    </AlertDialog.Cancel>
+                    <!-- Content is portalled, so the submit needs a form of its own in here. -->
+                    <form
+                      method="post"
+                      action="?/retireOffer"
+                      use:enhance={toastOn(
+                        'Offer retired. New guests get the rest.',
+                        () => (retiring = null)
+                      )}
+                    >
+                      <input type="hidden" name="templateId" value={offer.id} />
+                      <AlertDialog.Action type="submit" variant="cta-charcoal" size="cta-sm">
+                        Retire it
+                      </AlertDialog.Action>
+                    </form>
+                  </AlertDialog.Footer>
+                </AlertDialog.Content>
+              </AlertDialog.Root>
             {/if}
           </div>
-        </div>
+        </li>
+      {/each}
+    </ol>
 
-        <div class="flex shrink-0 items-center gap-1.5">
-          {#if plural && offers.length > 1}
-            {@render move(offer, 'up', index === 0)}
-            {@render move(offer, 'down', index === offers.length - 1)}
-          {/if}
-
-          <Button
-            type="button"
-            variant="outline"
-            size="cta-sm"
-            class={OUTLINE_BTN}
-            aria-expanded={editing === offer.id}
-            onclick={() => (editing = editing === offer.id ? null : offer.id)}
-          >
-            {editing === offer.id ? 'Close' : 'Edit'}
-          </Button>
-
-          {#if plural && offers.length > 1}
-            <!-- The submit lives inside the dialog's own form: Content is portalled,
-                 so a button in there is in no form that wraps the dialog. -->
-            <AlertDialog.Root
-              open={confirming === offer.id}
-              onOpenChange={(open) => (confirming = open ? offer.id : null)}
-            >
-              <AlertDialog.Trigger>
-                {#snippet child({ props })}
-                  <Button {...props} variant="outline" size="cta-sm" class={OUTLINE_BTN}>
-                    Retire
-                  </Button>
-                {/snippet}
-              </AlertDialog.Trigger>
-              <AlertDialog.Content class={DIALOG}>
-                <AlertDialog.Header class={DIALOG_HEAD}>
-                  <AlertDialog.Title class={DIALOG_TITLE}>Retire this offer?</AlertDialog.Title>
-                  <AlertDialog.Description class={DIALOG_TEXT}>
-                    Guests who join from now on get the other {offers.length - 1}, not this one.
-                    Gifts already sent keep working, its figures stay on this page, and you can put
-                    it back whenever you like.
-                  </AlertDialog.Description>
-                </AlertDialog.Header>
-                <AlertDialog.Footer class={DIALOG_FOOT}>
-                  <AlertDialog.Cancel size="cta-sm" class={OUTLINE_BTN}>
-                    Keep sending it
-                  </AlertDialog.Cancel>
-                  <form
-                    method="post"
-                    action="?/retireOffer"
-                    use:enhance={track('Offer retired. New guests get the rest.', {
-                      closes: true
-                    })}
-                  >
-                    <input type="hidden" name="templateId" value={offer.id} />
-                    <AlertDialog.Action
-                      type="submit"
-                      variant="ghost"
-                      size="cta-sm"
-                      class={CHARCOAL_BTN}
-                    >
-                      Retire it
-                    </AlertDialog.Action>
-                  </form>
-                </AlertDialog.Footer>
-              </AlertDialog.Content>
-            </AlertDialog.Root>
-          {/if}
-        </div>
-
-        {#if editing === offer.id}
-          <form
-            method="post"
-            action="?/saveOffer"
-            class="w-full"
-            use:enhance={track('Offer saved. New guests get the new wording.', {
-              collapses: true
-            })}
-          >
-            <input type="hidden" name="templateId" value={offer.id} />
-            {@render fields(offer)}
-            <div class="mt-4 flex gap-2.5">
-              <Button type="submit" variant="ghost" size="cta-sm" class={CHARCOAL_BTN}>
-                Save offer
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="cta-sm"
-                class={OUTLINE_BTN}
-                onclick={() => (editing = null)}
-              >
-                Cancel
-              </Button>
-            </div>
-          </form>
-        {/if}
-      </li>
-    {/each}
-  </ol>
-
-  {#if plural && canAdd}
-    <div>
-      <Dialog.Root
-        bind:open={addOpen}
-        onOpenChange={(open) => {
-          if (open) addError = null;
-        }}
-      >
-        <Dialog.Trigger>
-          {#snippet child({ props })}
-            <Button {...props} variant="outline" size="cta-sm" class={OUTLINE_BTN}>
+    {#if plural && canAdd}
+      <div>
+        <OfferDialog
+          action="?/addOffer"
+          title="Another {label.toLowerCase()}"
+          description="Guests who join from now on get this as well as the {offers.length} above."
+          {redemption}
+          {placeholder}
+          submitLabel="Add offer"
+          onsaved={() => toast.success('Offer added. New guests get it from now on.')}
+        >
+          {#snippet trigger(props)}
+            <Button {...props} variant="cta-outline" size="cta-sm">
               Another {label.toLowerCase()}
             </Button>
           {/snippet}
-        </Dialog.Trigger>
-        <Dialog.Content class={DIALOG}>
-          <Dialog.Header class={DIALOG_HEAD}>
-            <Dialog.Title class={DIALOG_TITLE}>Another {label.toLowerCase()}</Dialog.Title>
-            <Dialog.Description class={DIALOG_TEXT}>
-              Guests who join from now on get this as well as the {offers.length} above. Guests already
-              on your list keep what they were sent.
-            </Dialog.Description>
-          </Dialog.Header>
-          <form method="post" action="?/addOffer" use:enhance={trackAdd}>
-            {#if addError}
-              <Alert.Root variant="destructive" class="mb-4">
-                <CircleAlertIcon />
-                <Alert.Description>{addError}</Alert.Description>
-              </Alert.Root>
-            {/if}
-            {@render fields(null)}
-            <Dialog.Footer class="{DIALOG_FOOT} mt-6">
-              <Dialog.Close>
-                {#snippet child({ props })}
-                  <Button
-                    {...props}
-                    type="button"
-                    variant="outline"
-                    size="cta-sm"
-                    class={OUTLINE_BTN}
-                  >
-                    Cancel
-                  </Button>
-                {/snippet}
-              </Dialog.Close>
-              <Button type="submit" variant="ghost" size="cta-sm" class={CHARCOAL_BTN}>
-                Add offer
-              </Button>
-            </Dialog.Footer>
-          </form>
-        </Dialog.Content>
-      </Dialog.Root>
-    </div>
-  {/if}
+        </OfferDialog>
+      </div>
+    {/if}
 
-  {#if plural && retired.length}
-    <section class="border-t border-dashed border-border pt-4">
-      <h4 class="text-sm font-bold text-muted-foreground">Retired</h4>
-      <ul class="mt-2 flex flex-col">
-        {#each retired as offer (offer.id)}
-          <li class="flex items-center gap-3 text-sm text-muted-foreground {ROW}">
-            <span class="min-w-0 flex-1 truncate line-through">{offer.description}</span>
-            <form method="post" action="?/restoreOffer" use:enhance={track('Offer restored.')}>
-              <input type="hidden" name="templateId" value={offer.id} />
-              <Button type="submit" variant="outline" size="cta-sm" class={OUTLINE_BTN}>
-                <UndoIcon />
-                Send it again
-              </Button>
-            </form>
-          </li>
-        {/each}
-      </ul>
-    </section>
-  {/if}
-</section>
+    {#if plural && retired.length}
+      <section class="border-t border-dashed border-border pt-4">
+        <h3 class="text-sm font-bold text-muted-foreground">Retired</h3>
+        <ul class="mt-2 flex flex-col divide-y divide-muted">
+          {#each retired as offer (offer.id)}
+            <li class="flex items-center gap-3 py-3 text-sm text-muted-foreground">
+              <span class="min-w-0 flex-1 truncate line-through">{offer.description}</span>
+              <form method="post" action="?/restoreOffer" use:enhance={toastOn('Offer restored.')}>
+                <input type="hidden" name="templateId" value={offer.id} />
+                <Button
+                  type="submit"
+                  variant="cta-outline"
+                  size="cta-sm"
+                  aria-label="Send it again: “{offer.description}”"
+                >
+                  <UndoIcon data-icon="inline-start" />
+                  Send it again
+                </Button>
+              </form>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+  </Card.Content>
+</Card.Root>

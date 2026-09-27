@@ -3,13 +3,13 @@ import { eq } from 'drizzle-orm';
 import { env } from '$env/dynamic/private';
 import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
-import { LOGO_ACCEPT_ATTR, readLogoUpload } from '$lib/server/logos';
-import { requireMembership } from '$lib/server/membership';
-import { removeUpload, replaceUpload } from '$lib/server/uploads';
+import { LOGO_ACCEPT_ATTR, readLogoUpload, removeUpload, replaceUpload } from '$lib/server/uploads';
+import { restaurantOf } from '$lib/server/access';
 import { EMAIL_RE, isHttpUrl, formText } from '$lib/server/validation';
 import { redeemsOnline } from '$lib/redemption';
 import { DEFAULT_GUEST_ACCENT, GUEST_ACCENTS, parseGuestAccent } from '$lib/guest-accent';
 import { logError } from '$lib/server/log';
+import { PALETTE, emailInk } from '$lib/server/email/templates/layout';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
@@ -18,7 +18,7 @@ import type { Actions, PageServerLoad } from './$types';
  * The name, slug and logo come from the layout's `restaurant`.
  */
 export const load: PageServerLoad = async (event) => {
-  const rest = await requireMembership(event);
+  const rest = restaurantOf(event);
   return {
     /** Read-only here: the mode changes what every link already in inboxes does. */
     redemption: rest.redemption,
@@ -29,7 +29,16 @@ export const load: PageServerLoad = async (event) => {
     accents: GUEST_ACCENTS,
     /** The From address on every guest email. Not a secret. */
     sendingAddress: env.EMAIL_FROM ?? '',
-    logoAccept: LOGO_ACCEPT_ATTR
+    logoAccept: LOGO_ACCEPT_ATTR,
+    // The email preview's colours: the mail's own hex palette, which is light in every theme.
+    email: {
+      canvas: PALETTE.canvas,
+      card: PALETTE.card,
+      hairline: PALETTE.hairline,
+      text: PALETTE.ink,
+      muted: PALETTE.muted,
+      ...emailInk(rest.accent)
+    }
   };
 };
 
@@ -57,7 +66,7 @@ export const actions: Actions = {
 
   /** Validation matches the admin form: required when the mode has an online door, http(s) when present. */
   saveOrderingUrl: async (event) => {
-    const rest = await requireMembership(event);
+    const rest = restaurantOf(event);
     const orderingUrl = formText(await event.request.formData(), 'orderingUrl');
 
     if (!orderingUrl && redeemsOnline(rest.redemption)) {
@@ -82,7 +91,7 @@ export const actions: Actions = {
    * contact email is a state `setupGaps` and the templates already handle.
    */
   saveContactEmail: async (event) => {
-    const rest = await requireMembership(event);
+    const rest = restaurantOf(event);
     const contactEmail = formText(await event.request.formData(), 'contactEmail').toLowerCase();
 
     if (contactEmail && !EMAIL_RE.test(contactEmail)) {
@@ -100,7 +109,7 @@ export const actions: Actions = {
    * there is measured for AA on the guest cream. The house amber stores null.
    */
   saveAccent: async (event) => {
-    const rest = await requireMembership(event);
+    const rest = restaurantOf(event);
     const accent = parseGuestAccent(formText(await event.request.formData(), 'accent'));
     if (!accent) return fail(400, { accentMessage: 'Please choose one of the inks shown.' });
 
@@ -113,7 +122,7 @@ export const actions: Actions = {
 
   /** `replaceUpload`'s order: a failure part-way never leaves the row naming a logo already gone. */
   uploadLogo: async (event) => {
-    const rest = await requireMembership(event);
+    const rest = restaurantOf(event);
     const upload = readLogoUpload((await event.request.formData()).get('logo'));
     if (upload.status === 'none') return fail(400, { message: 'Choose an image first.' });
     if (upload.status === 'invalid') return fail(400, { message: upload.message });
@@ -133,7 +142,7 @@ export const actions: Actions = {
   },
 
   removeLogo: async (event) => {
-    const rest = await requireMembership(event);
+    const rest = restaurantOf(event);
     if (!rest.logoKey) return { removed: true as const };
 
     const removed = await removeUpload(event.platform?.env.UPLOADS, rest.logoKey, () =>

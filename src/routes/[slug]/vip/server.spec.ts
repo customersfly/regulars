@@ -4,10 +4,11 @@ import { findRow, resetDb, testDb } from '../../../tests/support/db';
 import { emailSpy, resetProviders, sentTo } from '../../../tests/support/providers';
 import { makeCustomer, makeOffer, makeSignupRestaurant } from '../../../tests/support/seed';
 import { SIGNUP_PHONE as PHONE, signUpAs } from '../../../tests/support/signup';
+import { thrownBy } from '../../../tests/support/thrown';
 import { customer, offer, offerItem, offerTemplate } from '$lib/server/db/schema';
 
-// What a public, unauthenticated signup POST may do to a guest who already
-// exists. See docs/decisions.md, "Re-subscribing needs proof of inbox ownership".
+// What a public, unauthenticated signup POST may do, above all to a guest who
+// already exists. See docs/decisions.md, "Re-subscribing needs proof of inbox ownership".
 
 const OPTED_OUT = new Date('2026-07-01T12:00:00Z');
 const BIRTHDAY = { birthdayMonth: 3, birthdayDay: 14 };
@@ -20,6 +21,82 @@ async function offerCount(customerId: string) {
   const db = await testDb();
   return (await db.select().from(offer).where(eq(offer.customerId, customerId))).length;
 }
+
+describe('the signup form', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  it('names the field a refusal is about, and keeps what was typed', async () => {
+    const { rest } = await makeSignupRestaurant();
+    for (const [over, field] of [
+      [{ name: ' ' }, 'name'],
+      [{ email: 'nope' }, 'email'],
+      [{ phone: '555' }, 'phone'],
+      [{ birthdayMonth: '2', birthdayDay: '30' }, 'birthday'],
+      [{ birthdayMonth: '3', birthdayDay: 'x' }, 'birthday'],
+      [{ birthdayMonth: '3' }, 'birthday'],
+      [{ consent: '' }, 'consent']
+    ] as const) {
+      expect(await signUp(rest.slug, over), field).toMatchObject({
+        status: 400,
+        data: { field, values: { email: 'email' in over ? 'nope' : 'guest@example.test' } }
+      });
+    }
+    expect(await sentTo()).toEqual([]);
+  });
+
+  it('keeps an address typed in capitals, and a birthday, as one guest', async () => {
+    const { rest } = await makeSignupRestaurant();
+    await signUp(rest.slug, {
+      email: ' Guest@Example.TEST ',
+      birthdayMonth: '3',
+      birthdayDay: '14'
+    });
+
+    const db = await testDb();
+    const guests = await db.select().from(customer).where(eq(customer.restaurantId, rest.id));
+    expect(guests).toMatchObject([{ email: 'guest@example.test', ...BIRTHDAY }]);
+  });
+
+  it('refuses once the inbox has been mailed its hour’s worth', async () => {
+    const { rest } = await makeSignupRestaurant();
+    for (let i = 0; i < 5; i++) await signUp(rest.slug);
+    expect(await signUp(rest.slug)).toMatchObject({ status: 429 });
+    expect(await sentTo()).toHaveLength(5);
+  });
+
+  it('hands a new demo guest their token, which a real restaurant never does', async () => {
+    const { rest } = await makeSignupRestaurant({ isDemo: true });
+    expect(await signUp(rest.slug)).toMatchObject({ status: 'new', token: expect.any(String) });
+  });
+
+  it('leaves another demo prospect’s number alone when the request is refused', async () => {
+    // The demo starts a reused number over, but only for a signup that goes through.
+    const { rest } = await makeSignupRestaurant({ isDemo: true });
+    for (let i = 0; i < 10; i++) {
+      await signUp(rest.slug, { email: `visitor${i}@example.test`, phone: `+1212555020${i}` });
+    }
+    const earlier = await makeCustomer(rest.id, { email: 'first@example.test', phone: PHONE });
+
+    expect(await signUp(rest.slug, { email: 'second@example.test' })).toMatchObject({
+      status: 429
+    });
+    expect(await row(earlier.id)).toMatchObject({ phone: PHONE });
+  });
+
+  it('is a server error for a restaurant with no welcome to give', async () => {
+    const { rest } = await makeSignupRestaurant();
+    const db = await testDb();
+    await db
+      .update(offerTemplate)
+      .set({ retiredAt: new Date() })
+      .where(eq(offerTemplate.restaurantId, rest.id));
+    expect(await thrownBy(() => signUp(rest.slug))).toMatchObject({ status: 500 });
+    expect(await offerCount((await makeCustomer(rest.id)).id)).toBe(0);
+  });
+});
 
 describe('a re-submission for an address that unsubscribed', () => {
   beforeEach(async () => {

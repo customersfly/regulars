@@ -3,11 +3,11 @@ import { eq } from 'drizzle-orm';
 import { APIError } from 'better-auth/api';
 import { logError } from '$lib/server/log';
 import type { Actions, PageServerLoad } from './$types';
+import { landingPath, safeRedirect } from '$lib/server/access';
 import { apiErrorCode, auth, sendSignInCode, OTP_EXPIRY_SECONDS } from '$lib/server/auth';
 import { db } from '$lib/server/db';
 import { user } from '$lib/server/db/schema';
 import { consumeRateLimit } from '$lib/server/rate-limit';
-import { landingPath, safeRedirect } from '$lib/server/redirect';
 import { EMAIL_RE, formText } from '$lib/server/validation';
 
 // One message for every way a code can be wrong; distinguishing them would make
@@ -19,16 +19,6 @@ const refuse = (status: number, step: 'email' | 'code', email: string, message: 
   fail(status, { step, email, message });
 
 const emailFrom = (form: FormData) => formText(form, 'email').toLowerCase();
-
-// Read from our own table: the new session cookie only exists on the response.
-async function landingPathFor(email: string): Promise<string> {
-  const [row] = await db
-    .select({ role: user.role })
-    .from(user)
-    .where(eq(user.email, email))
-    .limit(1);
-  return landingPath(row);
-}
 
 export const load: PageServerLoad = (event) => {
   if (event.locals.user) {
@@ -101,6 +91,8 @@ export const actions: Actions = {
       return refuse(500, 'code', email, 'Something went wrong signing you in. Please try again.');
     }
 
-    redirect(303, target ?? (await landingPathFor(email)));
+    // The role from our table: Better Auth's return type does not carry the admin plugin's field.
+    const [account] = await db.select({ role: user.role }).from(user).where(eq(user.email, email));
+    redirect(303, target ?? landingPath(account));
   }
 };

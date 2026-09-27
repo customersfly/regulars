@@ -7,19 +7,18 @@ import { sendEmail } from './email/resend';
 import { leadNotificationEmail } from './email/templates/lead-notification';
 import { toE164 } from './sms/phone';
 import { offerItemsJson, parseItems } from './offer-items';
-import { upsertSeedOffer, upsertAutomation } from './automations';
+import { ensureAutomations, writeSeedOffers } from './automations';
 import { logError } from './log';
 import { CONTACT_EMAIL } from '$lib/constants';
 
 export const DEMO_SLUG = 'trattoria-sole';
 
-// httpOnly cookie holding the visitor's demo offer token; lifetime matches DEMO_PURGE_DAYS.
+// httpOnly cookie holding the visitor's demo offer token; it lives as long as the guest does.
 export const DEMO_OFFER_COOKIE = 'cf_demo_offer';
 
-// The retention window the purge and the cookie run on.
-export const DEMO_OFFER_DAYS = 7;
-const DEMO_PURGE_DAYS = DEMO_OFFER_DAYS + 1;
-export const DEMO_COOKIE_MAX_AGE = DEMO_PURGE_DAYS * 86_400;
+/** How long a demo visitor's details are kept: the purge, the cookie and the copy all say this. */
+export const DEMO_RETENTION_DAYS = 7;
+export const DEMO_COOKIE_MAX_AGE = DEMO_RETENTION_DAYS * 86_400;
 
 const DEMO_RESTAURANT = {
   name: 'Trattoria Sole',
@@ -30,32 +29,20 @@ const DEMO_RESTAURANT = {
   // Relative on purpose: it must work on previews and localhost alike.
   orderingUrl: '/demo/ordering',
   // Both doors, so a prospect can try the in-store redemption too.
-  redemption: 'both',
+  redemption: 'both' as const,
   // A demo visitor who replies is a prospect, so replies reach us.
   contactEmail: CONTACT_EMAIL,
   isDemo: true
 };
 
-// On both channels: the demo really does text the offer it emails.
-const DEMO_WELCOME = {
-  description: 'A free tiramisù on your next visit',
-  promoCode: 'TIRAMISU',
-  channels: 'both'
-};
+// Written over the automations' first offers on every start, so a reworded
+// deploy reaches the demo. Two welcome gifts, so the walkthrough shows a choice.
+const DEMO_WELCOME = [
+  { description: 'A free tiramisù on your next visit', promoCode: 'TIRAMISU' },
+  { description: 'A glass of prosecco with your first order', promoCode: 'PROSECCO' }
+];
 
-// A second welcome offer, so the walkthrough shows a real choice. Written under
-// a derived id, so a reworded deploy reaches the demo on its next self-heal.
-const DEMO_WELCOME_SECOND = {
-  name: 'Welcome offer 2',
-  description: 'A glass of prosecco with your first order',
-  promoCode: 'PROSECCO'
-};
-
-// No `channels` here: `upsertAutomation` rewrites an existing row's channels when
-// given them but never its status, so passing them would half-migrate the demo.
-const DEMO_BIRTHDAY = {
-  description: 'A complimentary dessert to celebrate your birthday'
-};
+const DEMO_BIRTHDAY = [{ description: 'A complimentary dessert to celebrate your birthday' }];
 
 let ensured: Promise<Restaurant> | undefined;
 
@@ -74,9 +61,12 @@ export function ensureDemoRestaurant(): Promise<Restaurant> {
       const row = rows[0];
       // Chained inside the memoized promise so a caller that awaits the
       // restaurant can already issue offers.
-      await upsertAutomation(row.id, 'welcome', DEMO_WELCOME);
-      await upsertSeedOffer(row.id, 'welcome', 2, DEMO_WELCOME_SECOND);
-      await upsertAutomation(row.id, 'birthday', DEMO_BIRTHDAY);
+      await ensureAutomations(row.id, {
+        description: DEMO_WELCOME[0].description,
+        promoCode: null
+      });
+      await writeSeedOffers(row.id, 'welcome', DEMO_WELCOME);
+      await writeSeedOffers(row.id, 'birthday', DEMO_BIRTHDAY);
       return row;
     })
     .catch((e) => {
@@ -90,7 +80,7 @@ export function ensureDemoRestaurant(): Promise<Restaurant> {
  * The visitor's own demo offer, from the `cf_demo_offer` cookie. Scoped to the
  * demo restaurant: the cookie is the visitor's to edit, and a real guest's
  * token must resolve to nothing here. Columns are explicit because
- * `unsubscribeToken` is a credential (see customers.ts).
+ * `unsubscribeToken` is a credential.
  */
 export async function demoVisitor(restaurantId: string, token: string | undefined) {
   if (!token) return null;
@@ -118,10 +108,10 @@ export async function demoVisit(cookies: Cookies) {
 }
 
 /**
- * Opportunistic purge, called from demo request handlers in place of a cron.
- * Demo leads are never purged. Stale rate-limit counters, which nothing else
- * prunes, go too. Failures are swallowed: a purge hiccup must never break the
- * demo itself.
+ * Deletes demo guests past the retention window (their offers cascade), and the
+ * rate-limit counters nothing else prunes. Runs hourly and on demo requests,
+ * since previews have no cron. Demo leads are never purged. Failures are
+ * swallowed: a purge hiccup must never break the demo itself.
  */
 export async function purgeDemoData(): Promise<void> {
   try {
@@ -129,7 +119,7 @@ export async function purgeDemoData(): Promise<void> {
       .delete(customer)
       .where(
         and(
-          lt(customer.createdAt, sql`now() - make_interval(days => ${DEMO_PURGE_DAYS})`),
+          lt(customer.createdAt, sql`now() - make_interval(days => ${DEMO_RETENTION_DAYS})`),
           inArray(
             customer.restaurantId,
             db.select({ id: restaurant.id }).from(restaurant).where(eq(restaurant.isDemo, true))

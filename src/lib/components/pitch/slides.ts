@@ -9,7 +9,6 @@ import SlideLoop from './slide-loop.svelte';
 import SlideGuest from './slide-guest.svelte';
 import SlideOwner from './slide-owner.svelte';
 import SlidePlacements from './slide-placements.svelte';
-import SlideRoi from './slide-roi.svelte';
 import SlideDoneForYou from './slide-done-for-you.svelte';
 import SlideDemo from './slide-demo.svelte';
 import SlidePieces from './slide-pieces.svelte';
@@ -27,7 +26,7 @@ export interface SlideProps {
   index?: number;
 }
 
-export interface PitchSlide extends DeckSlide {
+export interface PitchSlide extends DeckSlide<SlideId> {
   component: Component;
 }
 
@@ -41,7 +40,6 @@ const COMPONENTS: Record<SlideId, Component> = {
   guest: SlideGuest,
   owner: SlideOwner,
   placements: SlidePlacements,
-  roi: SlideRoi,
   'done-for-you': SlideDoneForYou,
   demo: SlideDemo,
   pieces: SlidePieces,
@@ -49,5 +47,5 @@ const COMPONENTS: Record<SlideId, Component> = {
 };
 
 export function slidesFor(prospect: Prospect | null): PitchSlide[] {
-  return deckFor(prospect).map((s) => ({ ...s, component: COMPONENTS[s.id as SlideId] }));
+  return deckFor(prospect).map((s) => ({ ...s, component: COMPONENTS[s.id] }));
 }

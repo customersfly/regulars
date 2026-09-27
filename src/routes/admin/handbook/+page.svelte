@@ -1,12 +1,8 @@
 <script lang="ts">
-  import HowItWorks from '$lib/components/admin/handbook/how-it-works.svelte';
-  import Onboarding from '$lib/components/admin/handbook/onboarding.svelte';
-  import OwnerDashboard from '$lib/components/admin/handbook/owner-dashboard.svelte';
-  import RunningIt from '$lib/components/admin/handbook/running-it.svelte';
   import { HANDBOOK_SECTIONS } from '$lib/components/admin/handbook/sections';
   import { setHandbookActive } from '$lib/components/admin/handbook/step.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
-  import TabRail from '$lib/components/admin/tab-rail.svelte';
+  import TabRail from '$lib/components/tab-rail.svelte';
   import Seo from '$lib/components/seo.svelte';
   import { cn } from '$lib/utils';
 
@@ -14,7 +10,6 @@
   // likely to be opened while something is broken must not depend on the
   // database. Paths that need a restaurant id are written in `<code>`, never
   // as anchors.
-  const SECTION_BODIES = [HowItWorks, Onboarding, OwnerDashboard, RunningIt];
 
   /** When the page was last walked against the product, not merely edited. */
   const reviewed = 'September 15, 2026';
@@ -108,7 +103,7 @@
             href="#{section.id}"
             aria-current={current ? 'true' : undefined}
             class={cn(
-              'flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm',
+              'flex items-center gap-2 rounded-xl px-2.5 py-2 text-sm',
               current ? 'bg-card font-bold shadow-hard' : 'font-medium'
             )}
           >
@@ -144,8 +139,8 @@
   </nav>
 
   <div class="flex max-w-[42rem] min-w-0 flex-col gap-14">
-    {#each HANDBOOK_SECTIONS as section, i (section.id)}
-      {@const Body = SECTION_BODIES[i]}
+    {#each HANDBOOK_SECTIONS as section (section.id)}
+      {@const Body = section.body}
       <section id={section.id} data-handbook-anchor class="scroll-mt-24">
         <h2 class="font-display text-4xl">{section.title}</h2>
         <p class="mt-2.5 max-w-prose text-[15px] leading-relaxed text-muted-foreground">

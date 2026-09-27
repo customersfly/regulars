@@ -37,17 +37,15 @@
   let submitting = $state(false);
   let typed = $state(0);
 
-  // Local state as well as `form`: `applyAction` nulls `form` for a tick and the panel would flicker.
-  let done = $state<string | null>(null);
-  let sent = $derived(done ?? (form && 'sent' in form ? (form.name ?? '') : null));
+  let sent = $derived(form && 'sent' in form ? (form.name ?? '') : null);
   let failure = $derived(form && 'error' in form ? form : null);
 
   const track: SubmitFunction = () => {
     submitting = true;
     return async ({ result, update }) => {
       submitting = false;
-      if (result.type === 'success') done = String(result.data?.name ?? '');
-      await update();
+      // The page loads nothing, so there is nothing to invalidate.
+      await update({ invalidateAll: false });
       // Focus the field the refusal is about.
       const field = result.type === 'failure' ? result.data?.field : null;
       if (typeof field === 'string') document.getElementById(`contact-${field}`)?.focus();

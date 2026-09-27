@@ -17,8 +17,8 @@ export const load: PageServerLoad = async ({ cookies }) => {
 
   return {
     restaurantName: rest.name,
-    offerDescription: own?.description ?? welcome?.description ?? '',
-    promoCode: own?.promoCode ?? welcome?.promoCode ?? null,
+    offerDescription: own?.description ?? welcome?.offers[0].description ?? '',
+    promoCode: own?.promoCode ?? welcome?.offers[0].promoCode ?? null,
     /** Whether the visitor got here with an offer of their own behind them. */
     ownOffer: Boolean(own)
   };

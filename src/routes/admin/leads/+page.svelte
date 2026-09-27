@@ -1,14 +1,14 @@
 <script lang="ts">
-  import { OUTLINE_BUTTON } from '$lib/components/admin/styles';
-  import Chip from '$lib/components/admin/chip.svelte';
+  import { countOf, formatCount } from '$lib/format';
+  import { monogramLetter } from '$lib/monogram';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
   import Seo from '$lib/components/seo.svelte';
+  import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
+  import * as Card from '$lib/components/ui/card';
   import DownloadIcon from '@lucide/svelte/icons/download';
   import InboxIcon from '@lucide/svelte/icons/inbox';
   import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
-  import { countOf, formatCount } from '$lib/format';
-  import { monogramLetter } from '$lib/monogram';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -38,14 +38,8 @@
   {/snippet}
   {#snippet actions()}
     {#if data.leads.length}
-      <Button
-        href="/admin/leads/export"
-        variant="outline"
-        size="cta-sm"
-        class={OUTLINE_BUTTON}
-        download
-      >
-        <DownloadIcon />
+      <Button href="/admin/leads/export" variant="cta-outline" size="cta-sm" download>
+        <DownloadIcon data-icon="inline-start" />
         Export CSV
       </Button>
     {/if}
@@ -61,10 +55,10 @@
         {data.leads.length === 1 ? 'lead' : 'leads'}, all time
       </p>
     </div>
-    <div class="rounded-3xl bg-card p-5 shadow-hard">
+    <Card.Root class="gap-0 p-5">
       <p class="font-display text-4xl">{formatCount(thisWeek)}</p>
       <p class="mt-1.5 text-[13px] text-muted-foreground">in the last 7 days</p>
-    </div>
+    </Card.Root>
   </div>
 
   {#if unalerted > 0}
@@ -80,7 +74,7 @@
     </div>
   {/if}
 
-  <div class="rounded-3xl bg-card p-5 shadow-hard sm:p-6">
+  <Card.Root class="gap-0 p-5 sm:p-6">
     <ul class="divide-y divide-background">
       {#each data.leads as lead (lead.id)}
         <li class="flex flex-wrap items-center gap-x-4 gap-y-3 py-3.5 first:pt-0 last:pb-0">
@@ -96,10 +90,7 @@
               <div class="flex flex-wrap items-center gap-2">
                 <p class="truncate font-bold">{lead.name}</p>
                 {#if lead.notifiedAt === null}
-                  <Chip tone="alert" size="sm">
-                    <TriangleAlertIcon class="size-3 shrink-0" aria-hidden="true" />
-                    No alert sent
-                  </Chip>
+                  <Badge variant="alert" size="sm"><TriangleAlertIcon />No alert sent</Badge>
                 {/if}
               </div>
               <p class="mt-1 text-[13px] text-muted-foreground">
@@ -112,15 +103,11 @@
           </div>
 
           <div class="flex min-w-0 basis-full flex-wrap items-center gap-2 sm:basis-auto">
-            <a href="mailto:{lead.email}" class="min-w-0 underline-offset-4 hover:underline">
-              <Chip class="max-w-full">
-                <span class="truncate">{lead.email}</span>
-              </Chip>
-            </a>
+            <Badge href="mailto:{lead.email}" class="max-w-full">
+              <span class="truncate">{lead.email}</span>
+            </Badge>
             {#if lead.phone}
-              <a href="tel:{lead.phone}" class="underline-offset-4 hover:underline">
-                <Chip>{lead.phone}</Chip>
-              </a>
+              <Badge href="tel:{lead.phone}">{lead.phone}</Badge>
             {:else}
               <span class="text-[13px] text-muted-foreground">No phone given</span>
             {/if}
@@ -128,9 +115,9 @@
         </li>
       {/each}
     </ul>
-  </div>
+  </Card.Root>
 {:else}
-  <div class="rounded-3xl bg-card p-8 shadow-hard">
+  <Card.Root class="p-8">
     <p class="flex items-start gap-2.5 text-[15px] leading-relaxed text-muted-foreground">
       <InboxIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <span>
@@ -138,5 +125,5 @@
         signup, with their name, address and, if they gave one, their phone number.
       </span>
     </p>
-  </div>
+  </Card.Root>
 {/if}

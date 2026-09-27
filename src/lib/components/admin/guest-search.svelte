@@ -1,16 +1,12 @@
 <script lang="ts">
+  import * as InputGroup from '$lib/components/ui/input-group';
   import SearchIcon from '@lucide/svelte/icons/search';
   import XIcon from '@lucide/svelte/icons/x';
 
   /**
-   * Find a guest by name, email or phone: what an admin is told on a call.
-   *
-   * A plain GET form rather than a client filter: the list is paged on the
-   * server, so a filter over the twenty-five rows on screen would miss the
-   * guest on page nine. The result is a URL, so it survives a reload and can be
-   * sent to someone. `keep` carries the page's other parameters (the Offers
-   * filter) through the search; the page number deliberately does not survive,
-   * since page four of the old list is not page four of the new one.
+   * Find a guest by name, email or phone. A GET form, not a client filter: the
+   * list is paged on the server. `keep` carries the page's other parameters
+   * (the Offers filter); the page number deliberately does not survive.
    */
   let {
     query,
@@ -28,36 +24,40 @@
      */
     on?: 'card' | 'ground';
   } = $props();
-
-  let surface = $derived(
-    on === 'ground' ? 'border-card bg-card shadow-hard' : 'border-background bg-background'
-  );
 </script>
 
 <form method="get" role="search" class="w-full sm:max-w-sm">
   {#each Object.entries(keep) as [name, value] (name)}
     <input type="hidden" {name} {value} />
   {/each}
-  <div
-    class="flex min-h-12 items-center gap-2.5 rounded-xl border-2 px-3.5 focus-within:border-ring {surface}"
+  <InputGroup.Root
+    class={[
+      'min-h-12 rounded-xl border-2',
+      on === 'ground'
+        ? 'border-card bg-card shadow-hard dark:bg-card'
+        : 'border-background bg-background dark:bg-background'
+    ]}
   >
-    <SearchIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-    <input
+    <InputGroup.Addon>
+      <SearchIcon />
+    </InputGroup.Addon>
+    <InputGroup.Input
       name="q"
       type="search"
       value={query}
       placeholder="Name, email or phone"
       aria-label="Search guests"
-      class="min-w-0 flex-1 bg-transparent text-[15px] outline-none"
     />
     {#if query}
-      <a
-        href={clearHref}
-        class="flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
-        aria-label="Clear the search"
-      >
-        <XIcon class="size-4" />
-      </a>
+      <InputGroup.Addon align="inline-end">
+        <a
+          href={clearHref}
+          class="flex size-6 items-center justify-center rounded-full hover:text-foreground"
+          aria-label="Clear the search"
+        >
+          <XIcon />
+        </a>
+      </InputGroup.Addon>
     {/if}
-  </div>
+  </InputGroup.Root>
 </form>
