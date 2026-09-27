@@ -56,10 +56,10 @@
 <div class="mt-3 flex flex-col gap-2">
   <Button size="guest" variant="guest-outline" class="w-full" onclick={share}>
     {#if copied}
-      <CheckIcon data-icon="inline-start" />
+      <CheckIcon class="size-5" data-icon="inline-start" />
       Link copied
     {:else}
-      <ShareIcon data-icon="inline-start" />
+      <ShareIcon class="size-5" data-icon="inline-start" />
       Refer a friend
     {/if}
   </Button>
