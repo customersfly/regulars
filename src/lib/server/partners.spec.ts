@@ -8,7 +8,7 @@ import {
   makeRestaurant,
   makeWelcome
 } from '../../tests/support/seed';
-import { localToday } from './dashboard-history';
+import { localToday } from './dashboard';
 import {
   countsFor,
   createPartner,

@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import { and, asc, eq, gte, isNotNull, sql } from 'drizzle-orm';
 import { db } from './db';
 import { customer, offer, partner } from './db/schema';
-import { historyStart, localDay } from './dashboard-history';
+import { historyStart, localDay } from './dashboard';
 import { REFERRAL_SOURCE, REFERRAL_SOURCE_ID } from './referrals';
 import { uniqueViolationConstraint } from './validation';
 import type { DayPoint } from '$lib/dashboard/series';

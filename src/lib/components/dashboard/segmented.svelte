@@ -1,10 +1,7 @@
 <script lang="ts" generics="T extends string">
   import * as ToggleGroup from '$lib/components/ui/toggle-group';
 
-  /**
-   * The segmented pill: a card with one charcoal item, never the lamp. One of
-   * the options is always chosen.
-   */
+  /** The segmented control: a card track with one charcoal item, never the lamp. One option is always chosen. */
   let {
     options,
     value = $bindable(),
@@ -17,18 +14,20 @@
   } = $props();
 </script>
 
-<!-- bits-ui clears a single-select group when the active item is clicked
-     again, so the setter drops the empty value and the choice stays. -->
+<!-- bits-ui clears a single group when its chosen item is clicked again, and
+     has no prop against it, so the setter drops the empty value. -->
 <ToggleGroup.Root
   type="single"
-  variant="outline"
+  variant="segment"
+  size="segment"
+  spacing={1}
   bind:value={
     () => value,
     (next) => {
       if (next) value = next as T;
     }
   }
-  class="gap-1 rounded-xl bg-card p-1 shadow-hard *:h-10 *:rounded-[0.75rem] *:border-0 *:bg-transparent *:px-4 *:font-bold *:data-[state=on]:bg-foreground *:data-[state=on]:text-background"
+  class="rounded-3xl bg-card p-1 shadow-hard"
   aria-label={label}
 >
   {#each options as option (option.key)}

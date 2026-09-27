@@ -1,67 +1,50 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { rail } from '$lib/actions/rail';
+  import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import RestaurantSwitcher from '$lib/components/restaurant-switcher.svelte';
+  import TabRail from '$lib/components/tab-rail.svelte';
   import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
   import CirclePauseIcon from '@lucide/svelte/icons/circle-pause';
-  import { cn } from '$lib/utils';
   import type { LayoutData } from './$types';
 
   let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();
 
-  // The dashboard's header band, and the one place the restaurant is
-  // identified; each page below leads with its own work. No icons on the
-  // tabs: the segmented pill is a control, and a row of glyphs inside it
-  // reads as five things rather than one.
+  // The one place the restaurant is named; each page below leads with its own work.
   let base = $derived(`/dashboard/${data.restaurant.slug}`);
-  let links = $derived([
-    { href: base, label: 'Results' },
-    { href: `${base}/campaigns`, label: 'Campaigns' },
-    { href: `${base}/settings`, label: 'Settings' },
-    ...(data.admin ? [{ href: `/admin/restaurants/${data.restaurant.id}`, label: 'Admin' }] : [])
-  ]);
-
-  function isCurrent(href: string): boolean {
-    const path = page.url.pathname;
-    return href === base ? path === base : path.startsWith(href);
-  }
+  let tabs = $derived(
+    [
+      { href: base, label: 'Results' },
+      { href: `${base}/campaigns`, label: 'Campaigns' },
+      { href: `${base}/settings`, label: 'Settings' },
+      ...(data.admin ? [{ href: `/admin/restaurants/${data.restaurant.id}`, label: 'Admin' }] : [])
+    ].map((tab) => ({
+      ...tab,
+      current:
+        tab.href === base ? page.url.pathname === base : page.url.pathname.startsWith(tab.href)
+    }))
+  );
 </script>
 
 <div class="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-7 sm:px-6">
   <div class="flex flex-wrap items-center justify-between gap-x-5 gap-y-4">
     <div class="flex min-w-0 items-center gap-3.5 sm:gap-4">
-      <!-- The same `brand-mark` the guest sees, so the two cannot disagree. -->
+      <!-- The same mark the guest sees, so the two cannot disagree. -->
       <BrandMark name={data.restaurant.name} logoKey={data.restaurant.logoKey} size="band" />
 
       <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <h1 class="truncate font-display text-3xl sm:text-4xl" title={data.restaurant.name}>
           {data.restaurant.name}
         </h1>
-
         <!-- A pause is true of every tab, so it is announced on every tab. -->
         {#if data.restaurant.paused}
-          <span
-            class="flex shrink-0 items-center gap-1.5 rounded-full bg-destructive/10 px-3 py-1.5 text-[0.8125rem] font-bold text-destructive"
-          >
-            <CirclePauseIcon class="size-3.5" />
-            Messages paused
-          </span>
+          <Badge variant="alert"><CirclePauseIcon />Messages paused</Badge>
         {:else if data.restaurant.demo}
-          <!-- No dot: the dot says "live", and these figures are generated. -->
-          <span
-            class="shrink-0 rounded-full bg-muted px-3 py-1.5 text-[0.8125rem] font-bold text-muted-foreground"
-          >
-            Demo · sample figures
-          </span>
+          <!-- Unlit: the figures are generated, not live. -->
+          <Badge variant="ground">Demo · sample figures</Badge>
         {:else}
-          <span
-            class="flex shrink-0 items-center gap-2 rounded-full bg-foreground px-3 py-1.5 text-[0.8125rem] font-bold text-background"
-          >
-            <span class="size-1.75 rounded-full bg-primary"></span>
-            Live
-          </span>
+          <Badge variant="ink" lit>Live</Badge>
         {/if}
       </div>
     </div>
@@ -75,12 +58,12 @@
         {#snippet trigger(props)}
           <Button
             {...props}
-            variant="outline"
+            variant="cta-outline"
             size="cta-sm"
-            class="border-2 font-bold max-sm:ml-auto"
+            class="max-sm:ml-auto"
             aria-label="Switch restaurant, currently {data.restaurant.name}"
           >
-            <ChevronDownIcon data-icon="inline-start" class="text-muted-foreground" />
+            <ChevronDownIcon data-icon="inline-start" />
             Switch restaurant
           </Button>
         {/snippet}
@@ -88,30 +71,7 @@
     {/if}
   </div>
 
-  <!-- The track scrolls on a narrow phone; `rail` fades a clipped edge and keeps the current tab in view. -->
-  <nav
-    use:rail
-    class="-mx-4 overflow-x-auto rail-fade px-4 sm:-mx-6 sm:px-6"
-    aria-label="Dashboard sections"
-  >
-    <div class="inline-flex gap-1 rounded-xl bg-card p-1 shadow-hard">
-      {#each links as link (link.href)}
-        {@const current = isCurrent(link.href)}
-        <a
-          href={link.href}
-          class={cn(
-            'rounded-lg px-4 py-2.5 text-[0.9375rem] whitespace-nowrap transition-colors',
-            current
-              ? 'bg-foreground font-bold text-background'
-              : 'font-medium text-foreground hover:bg-muted'
-          )}
-          aria-current={current ? 'page' : undefined}
-        >
-          {link.label}
-        </a>
-      {/each}
-    </div>
-  </nav>
+  <TabRail label="Dashboard sections" {tabs} class="sm:-mx-6 sm:px-6" />
 </div>
 
 {@render children()}

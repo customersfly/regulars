@@ -4,7 +4,7 @@ import { and, count, eq, gte, isNotNull, sql, type SQL } from 'drizzle-orm';
 import { previewAutomation } from './automation-preview';
 import type { Sender } from './messages';
 import { automationStats, offerStats } from './campaign-stats';
-import { localToday } from './dashboard-history';
+import { localToday } from './dashboard';
 import { db } from './db';
 import { customer } from './db/schema';
 import {

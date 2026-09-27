@@ -10,6 +10,7 @@ import { EMAIL_RE, isHttpUrl, formText } from '$lib/server/validation';
 import { redeemsOnline } from '$lib/redemption';
 import { DEFAULT_GUEST_ACCENT, GUEST_ACCENTS, parseGuestAccent } from '$lib/guest-accent';
 import { logError } from '$lib/server/log';
+import { PALETTE, emailInk } from '$lib/server/email/templates/layout';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
@@ -29,7 +30,16 @@ export const load: PageServerLoad = async (event) => {
     accents: GUEST_ACCENTS,
     /** The From address on every guest email. Not a secret. */
     sendingAddress: env.EMAIL_FROM ?? '',
-    logoAccept: LOGO_ACCEPT_ATTR
+    logoAccept: LOGO_ACCEPT_ATTR,
+    // The email preview's colours: the mail's own hex palette, which is light in every theme.
+    email: {
+      canvas: PALETTE.canvas,
+      card: PALETTE.card,
+      hairline: PALETTE.hairline,
+      text: PALETTE.ink,
+      muted: PALETTE.muted,
+      ...emailInk(rest.accent)
+    }
   };
 };
 

@@ -1,10 +1,10 @@
 <script lang="ts">
   import { countOf, formatCount } from '$lib/format';
-  import { signupPath } from '$lib/guest-links';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import Segmented from '$lib/components/dashboard/segmented.svelte';
   import Sparkline from '$lib/components/dashboard/sparkline.svelte';
   import Seo from '$lib/components/seo.svelte';
+  import { Badge } from '$lib/components/ui/badge';
   import * as Card from '$lib/components/ui/card';
   import * as Empty from '$lib/components/ui/empty';
   import * as InputGroup from '$lib/components/ui/input-group';
@@ -13,13 +13,9 @@
   import SearchIcon from '@lucide/svelte/icons/search';
   import SearchXIcon from '@lucide/svelte/icons/search-x';
   import ShieldIcon from '@lucide/svelte/icons/shield';
-  import { cn } from '$lib/utils';
   import type { PageData } from './$types';
 
-  /**
-   * The chooser: which of these restaurants am I opening? Deliberately no setup
-   * checklist and no second destination per card; those are the console's.
-   */
+  // Which restaurant am I opening? One destination per card; setup lives in the console.
   let { data }: { data: PageData } = $props();
 
   /** The week's signups for one restaurant, summed from the series drawn. */
@@ -42,7 +38,7 @@
   let weekTotal = $derived(weekSeries.reduce((sum, n) => sum + n, 0));
 
   const SORTS = [
-    { key: 'name', label: 'A–Z' },
+    { key: 'name', label: 'Name' },
     { key: 'busiest', label: 'Busiest week' }
   ] as const;
 
@@ -75,14 +71,8 @@
         {data.admin ? 'Every restaurant' : 'Your restaurants'}
       </h1>
       {#if data.admin}
-        <!-- Stated, because this list is longer than any one owner's and every
-             card below opens someone else's dashboard. -->
-        <span
-          class="flex items-center gap-2 rounded-full bg-foreground px-3 py-1.5 text-[0.8125rem] font-bold text-background"
-        >
-          <ShieldIcon class="size-3.5 shrink-0" aria-hidden="true" />
-          Admin view
-        </span>
+        <!-- Every card below opens someone else's dashboard. -->
+        <Badge variant="ink"><ShieldIcon />Admin view</Badge>
       {/if}
     </div>
     <p class="max-w-[62ch] text-[0.9375rem] leading-relaxed text-muted-foreground">
@@ -105,7 +95,7 @@
         <InputGroup.Input
           bind:value={query}
           type="search"
-          placeholder="Filter by name or slug…"
+          placeholder="Filter restaurants…"
           aria-label="Filter restaurants"
         />
       </InputGroup.Root>
@@ -166,68 +156,40 @@
       {#each shown as rest (rest.id)}
         {@const thisWeek = week(rest)}
         <li>
-          <a
-            href="/dashboard/{rest.slug}"
-            class="group block h-full rounded-xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          <!-- One link, stretched over the card, so its name is the restaurant's alone. -->
+          <Card.Root
+            class={[
+              'relative gap-4 transition-colors has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-[a:hover]:bg-accent',
+              !rest.isDemo && 'h-full'
+            ]}
           >
-            <Card.Root
-              class={cn(
-                'h-full gap-4 ring-0 shadow-hard transition-colors group-hover:bg-accent',
-                rest.paused && 'ring-1 ring-destructive/30'
-              )}
-            >
-              <Card.Content class="flex items-center gap-3">
-                <BrandMark name={rest.name} logoKey={rest.logoKey} size="sm" />
-                <div class="min-w-0 flex-1">
-                  <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <h3 class="truncate text-xl font-bold">{rest.name}</h3>
-                    {#if rest.isDemo}
-                      <span
-                        class="rounded-full bg-muted px-2.5 py-1 text-xs font-bold text-muted-foreground"
-                      >
-                        Demo
-                      </span>
-                    {/if}
-                    {#if rest.paused}
-                      <span
-                        class="flex items-center gap-1.5 rounded-full bg-destructive/10 px-2.5 py-1 text-xs font-bold text-destructive"
-                      >
-                        <CirclePauseIcon class="size-3" />
-                        Paused
-                      </span>
-                    {/if}
-                  </div>
-                  <p class="truncate font-mono text-[0.8125rem] text-muted-foreground">
-                    /{rest.slug}
-                  </p>
-                </div>
-                <ArrowRightIcon
-                  class="size-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-                  aria-hidden="true"
-                />
-              </Card.Content>
-
-              <Card.Content>
+            <Card.Content class="flex items-center gap-3">
+              <BrandMark name={rest.name} logoKey={rest.logoKey} size="sm" />
+              <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                <h3 class="truncate text-xl font-bold">
+                  <a href="/dashboard/{rest.slug}" class="outline-none after:absolute after:inset-0"
+                    >{rest.name}</a
+                  >
+                </h3>
                 {#if rest.isDemo}
-                  <!-- The demo's dashboard is generated, never counted from rows,
-                       so "No signups yet" would be a falsehood here. -->
-                  <div class="rounded-xl border-2 border-dashed border-border px-3.5 py-3">
-                    <p class="font-medium">Sample data</p>
-                    <p class="text-[0.8125rem] text-muted-foreground">
-                      The demo's figures are generated, not counted from guests.
-                    </p>
-                  </div>
-                {:else if rest.vips === 0}
-                  <div class="rounded-xl border-2 border-dashed border-border px-3.5 py-3">
-                    <p class="font-medium">No signups yet</p>
-                    <p class="text-[0.8125rem] text-muted-foreground">
-                      Guests join from <span class="font-mono">{signupPath(rest.slug)}</span>
-                    </p>
-                  </div>
+                  <Badge size="sm">Demo · sample figures</Badge>
+                {/if}
+                {#if rest.paused}
+                  <Badge variant="alert" size="sm"><CirclePauseIcon />Paused</Badge>
+                {/if}
+              </div>
+              <ArrowRightIcon class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            </Card.Content>
+
+            <!-- The demo's figures are generated on its dashboard, not counted here. -->
+            {#if !rest.isDemo}
+              <Card.Content>
+                {#if rest.vips === 0}
+                  <p class="text-muted-foreground">No signups yet</p>
                 {:else}
                   <div class="flex items-end justify-between gap-3">
                     <div class="min-w-0">
-                      <!-- The sparkline is `aria-hidden`, so this line is where the week is stated. -->
+                      <!-- The sparkline is `aria-hidden`, so the week is stated here. -->
                       <p class="font-medium">{countOf(thisWeek, 'signup')} in the last 7 days</p>
                       {#if rest.lastSignup}
                         <p class="text-[0.8125rem] text-muted-foreground">
@@ -244,29 +206,20 @@
 
               <Card.Content class="grid grid-cols-2 gap-3 border-t border-muted pt-4">
                 <div>
-                  <!-- A word, not a zero, for the demo: nothing counts its guests. -->
-                  {#if rest.isDemo}
-                    <p class="pt-1 text-base font-bold text-muted-foreground">Sample</p>
-                  {:else}
-                    <p class="font-display text-2xl">{formatCount(rest.vips)}</p>
-                  {/if}
+                  <p class="font-display text-2xl">{formatCount(rest.vips)}</p>
                   <p class="text-[0.8125rem] text-muted-foreground">
-                    {rest.vips === 1 && !rest.isDemo ? 'VIP' : 'VIPs'}
+                    {rest.vips === 1 ? 'VIP' : 'VIPs'}
                   </p>
                 </div>
                 <div>
-                  {#if rest.isDemo}
-                    <p class="pt-1 text-base font-bold text-muted-foreground">Sample</p>
-                  {:else}
-                    <p class="font-display text-2xl">{formatCount(rest.clicks)}</p>
-                  {/if}
+                  <p class="font-display text-2xl">{formatCount(rest.clicks)}</p>
                   <p class="text-[0.8125rem] text-muted-foreground">
-                    {rest.clicks === 1 && !rest.isDemo ? 'link click' : 'link clicks'}, all offers
+                    {rest.clicks === 1 ? 'link click' : 'link clicks'}, all offers
                   </p>
                 </div>
               </Card.Content>
-            </Card.Root>
-          </a>
+            {/if}
+          </Card.Root>
         </li>
       {/each}
     </ul>

@@ -1,7 +1,7 @@
 import { asc, eq, sql } from 'drizzle-orm';
 import { db } from './db';
 import { offer, offerItem, offerTemplate } from './db/schema';
-import { offersByDay } from './dashboard-history';
+import { offersByDay } from './dashboard';
 import type { DayPoint } from '$lib/dashboard/series';
 import type { Redemption } from '$lib/redemption';
 import { countUsed, useRate } from './use-rule';

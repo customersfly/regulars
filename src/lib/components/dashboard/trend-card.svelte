@@ -4,6 +4,7 @@
   import * as Card from '$lib/components/ui/card';
   import * as Chart from '$lib/components/ui/chart';
   import * as Empty from '$lib/components/ui/empty';
+  import * as Table from '$lib/components/ui/table';
   import { formatCount } from '$lib/format';
   import {
     dayFormat,
@@ -28,6 +29,8 @@
     /** The series' colour. Must clear 3:1 against the card in both modes. */
     color,
     seriesLabel,
+    /** More series over the same buckets, as extra columns of the table only. */
+    columns = [],
     footer,
     /** An explicit flag: a quiet month is thirty real zeroes, and only the caller knows whether they mean "nothing yet". */
     empty = buckets.length === 0,
@@ -42,6 +45,7 @@
     grain: Grain;
     color: string;
     seriesLabel: string;
+    columns?: readonly { label: string; buckets: readonly Bucket[] }[];
     footer?: Snippet;
     empty?: boolean;
     emptyTitle?: string;
@@ -171,26 +175,33 @@
         >
           View as table
         </summary>
-        <div class="mt-2 max-h-48 overflow-y-auto">
-          <table class="w-full text-xs tabular-nums">
-            <caption class="sr-only">{title}, {seriesLabel} by period</caption>
-            <thead class="sticky top-0 bg-card text-muted-foreground">
-              <tr class="border-b-2 border-muted">
-                <th scope="col" class="py-1 text-start font-bold">Period</th>
-                <th scope="col" class="py-1 text-end font-bold">{seriesLabel}</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-muted">
-              {#each buckets as bucket (bucket.start)}
-                <tr>
-                  <th scope="row" class="py-1 text-start font-normal text-muted-foreground">
-                    {labels.full(bucket.start)}
-                  </th>
-                  <td class="py-1 text-end">{formatCount(bucket.value)}</td>
-                </tr>
+        <!-- The header sticks while the rows scroll, so it needs the card's own fill. -->
+        <div class="mt-2 max-h-56 overflow-y-auto">
+          <Table.Root class="tabular-nums">
+            <Table.Caption class="sr-only">{title}, by period</Table.Caption>
+            <Table.Header class="sticky top-0 bg-card">
+              <Table.Row>
+                <Table.Head>Period</Table.Head>
+                <Table.Head class="text-end">{seriesLabel}</Table.Head>
+                {#each columns as column (column.label)}
+                  <Table.Head class="text-end">{column.label}</Table.Head>
+                {/each}
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {#each buckets as bucket, i (bucket.start)}
+                <Table.Row>
+                  <Table.Cell>{labels.full(bucket.start)}</Table.Cell>
+                  <Table.Cell class="text-end">{formatCount(bucket.value)}</Table.Cell>
+                  {#each columns as column (column.label)}
+                    <Table.Cell class="text-end"
+                      >{formatCount(column.buckets[i]?.value ?? 0)}</Table.Cell
+                    >
+                  {/each}
+                </Table.Row>
               {/each}
-            </tbody>
-          </table>
+            </Table.Body>
+          </Table.Root>
         </div>
       </details>
     {/if}
