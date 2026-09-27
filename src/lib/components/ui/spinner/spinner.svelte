@@ -3,13 +3,14 @@
   import Loader2Icon from '@lucide/svelte/icons/loader-2';
   import type { SVGAttributes } from 'svelte/elements';
 
+  // `stroke` is deliberately not forwarded as a prop: lucide spreads the
+  // caller's attributes last, so `stroke={undefined}` erased the `currentColor`
+  // stroke and drew nothing. `color` is a lucide prop, where undefined means
+  // its default.
   let {
     class: className,
     role = 'status',
-    // we add name, color, and stroke for compatibility with different icon libraries props
-    name,
     color,
-    stroke,
     'aria-label': ariaLabel = 'Loading',
     ...restProps
   }: SVGAttributes<SVGSVGElement> = $props();
@@ -17,9 +18,7 @@
 
 <Loader2Icon
   {role}
-  name={name === null ? undefined : name}
-  color={color === null ? undefined : color}
-  stroke={stroke === null ? undefined : stroke}
+  color={color ?? undefined}
   aria-label={ariaLabel}
   class={cn('size-4 animate-spin', className)}
   {...restProps}
