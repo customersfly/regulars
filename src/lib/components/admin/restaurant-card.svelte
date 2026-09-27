@@ -6,6 +6,7 @@
   import * as Card from '$lib/components/ui/card';
   import MarkTile from '$lib/components/admin/mark-tile.svelte';
   import Sparkline from '$lib/components/dashboard/sparkline.svelte';
+  import CheckIcon from '@lucide/svelte/icons/check';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
   import type { SetupState } from '$lib/server/setup-state';
@@ -36,58 +37,84 @@
 
   let { restaurant: r }: Props = $props();
 
+  let paused = $derived(r.pausedAt !== null);
   // Summed from the series the line is drawn from, so the two cannot disagree.
   let weekTotal = $derived(r.activity.signupDays.reduce((sum, n) => sum + n, 0));
+  // "Live" is narrow: not paused, not the demo, and nothing left to set up.
+  let live = $derived(!paused && !r.isDemo && r.setup.kind === 'ready');
 </script>
 
-<Card.Root>
-  <Card.Header class="flex flex-wrap items-start gap-3.5">
+<Card.Root class="gap-3.5 p-5">
+  <div class="flex flex-wrap items-start gap-x-3.5 gap-y-3">
     <MarkTile name={r.name} logoKey={r.logoKey} accent={r.accent} />
-    <div class="min-w-0 flex-1">
-      <Card.Title class="truncate text-xl font-bold">{r.name}</Card.Title>
-      <Card.Description class="truncate font-mono text-[13px]">/{r.slug}</Card.Description>
+
+    <div class="min-w-0 flex-1 basis-44">
+      <div class="flex flex-wrap items-center gap-2">
+        <a href="/admin/restaurants/{r.id}" class="min-w-0 underline-offset-4 hover:underline">
+          <h3 class="truncate text-xl font-bold">{r.name}</h3>
+        </a>
+        {#if r.isDemo}<Badge>Demo</Badge>{/if}
+        {#if paused}
+          <Badge variant="alert">Paused</Badge>
+        {:else if live}
+          <Badge variant="ink" lit>Live</Badge>
+        {/if}
+        <!-- Zero-suppressed; links straight to the worklist. -->
+        {#if r.failedSends}
+          <Badge variant="alert" href="/admin/restaurants/{r.id}/sends">
+            {countOf(r.failedSends, 'failed send')}
+          </Badge>
+        {/if}
+      </div>
+      <p class="mt-1 truncate font-mono text-[13px] text-muted-foreground">/{r.slug}</p>
     </div>
-    <div class="flex flex-wrap gap-1.5">
-      {#if r.isDemo}<Badge>Demo</Badge>{/if}
-      {#if r.pausedAt}<Badge variant="alert">Paused</Badge>{/if}
-      {#if r.failedSends}
-        <Badge variant="alert" href="/admin/restaurants/{r.id}/sends">
-          {countOf(r.failedSends, 'failed send')}
-        </Badge>
+
+    <div class="min-w-0 basis-full sm:basis-auto sm:text-right">
+      {#if r.activity.vips === 0}
+        <p class="text-[13px] text-muted-foreground">No signups yet</p>
+      {:else}
+        <!-- The sparkline is aria-hidden; the "in the last 7 days" line states its figure. -->
+        <div class="flex items-center gap-2.5 sm:justify-end">
+          <div class="w-16"><Sparkline values={r.activity.signupDays} form="line" /></div>
+          <p class="font-display text-xl whitespace-nowrap">{countOf(r.activity.vips, 'VIP')}</p>
+        </div>
+        <p class="mt-1 text-[13px] leading-relaxed text-muted-foreground">
+          {formatCount(r.activity.clicks)} clicked, all offers
+        </p>
+        <p class="text-[13px] leading-relaxed text-muted-foreground">
+          {countOf(weekTotal, 'signup')} in the last 7 days{#if r.activity.lastSignup}
+            <!-- A quiet restaurant loses the muting rather than gaining a colour: a nudge, not an alert. -->
+            &nbsp;·
+            <span class={[r.activity.quiet && 'text-foreground']}>
+              last signup {r.activity.lastSignup}
+            </span>
+          {/if}
+        </p>
       {/if}
     </div>
-  </Card.Header>
+  </div>
 
-  <Card.Content class="flex flex-col gap-3">
-    {#if r.activity.vips === 0}
-      <p class="text-[13px] text-muted-foreground">No signups yet</p>
+  <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+    <h4 class="text-[13px] text-muted-foreground">Setup</h4>
+    {#if r.setup.kind === 'demo'}
+      <span class="text-[13px] text-muted-foreground">Not applicable</span>
+    {:else if r.setup.kind === 'ready'}
+      <Badge size="sm"><CheckIcon class="size-3.5" />Nothing outstanding</Badge>
     {:else}
-      <!-- The sparkline is aria-hidden; the line under it states its figure. -->
-      <div class="flex items-center gap-3">
-        <p class="font-display text-2xl">{countOf(r.activity.vips, 'VIP')}</p>
-        <div class="w-16"><Sparkline values={r.activity.signupDays} form="line" /></div>
-      </div>
-      <p class="text-[13px] text-muted-foreground">
-        {formatCount(weekTotal)} in the last 7 days · {countOf(r.activity.clicks, 'click')}
-        {#if r.activity.lastSignup}
-          · <span class={[r.activity.quiet && 'text-foreground']}>
-            last signup {r.activity.lastSignup}
-          </span>
-        {/if}
-      </p>
-    {/if}
-    {#if r.setup.kind === 'gaps'}
       <ul class="flex flex-wrap gap-1.5" aria-label="Still to set up">
         {#each r.setup.gaps as gap (gap.key)}
           <li>
-            <Badge size="sm" variant="off"><CircleAlertIcon />{gap.label}</Badge>
+            <Badge size="sm" variant="off"><CircleAlertIcon class="size-3.5" />{gap.label}</Badge>
           </li>
         {/each}
       </ul>
     {/if}
-  </Card.Content>
+  </div>
 
-  <Card.Content class="mt-auto flex flex-wrap gap-2">
+  <nav
+    class="mt-auto flex flex-wrap items-center gap-2 border-t border-background pt-3"
+    aria-label="Open {r.name}"
+  >
     <Button href="/admin/restaurants/{r.id}" variant="cta-charcoal" size="cta-sm">
       Manage<span class="sr-only">: {r.name}</span>
     </Button>
@@ -99,7 +126,7 @@
       size="cta-sm"
     >
       Owner view<span class="sr-only">: {r.name}</span>
-      <ExternalLinkIcon data-icon="inline-end" />
+      <ExternalLinkIcon data-icon="inline-end" class="size-3 text-muted-foreground" />
     </Button>
     <Button
       href={signupPath(r.slug)}
@@ -109,7 +136,7 @@
       size="cta-sm"
     >
       Guest signup<span class="sr-only">: {r.name}</span>
-      <ExternalLinkIcon data-icon="inline-end" />
+      <ExternalLinkIcon data-icon="inline-end" class="size-3 text-muted-foreground" />
     </Button>
-  </Card.Content>
+  </nav>
 </Card.Root>
