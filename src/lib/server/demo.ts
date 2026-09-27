@@ -7,7 +7,7 @@ import { sendEmail } from './email/resend';
 import { leadNotificationEmail } from './email/templates/lead-notification';
 import { toE164 } from './sms/phone';
 import { offerItemsJson, parseItems } from './offer-items';
-import { upsertSeedOffer, upsertAutomation } from './automations';
+import { ensureAutomations, writeSeedOffers } from './automations';
 import { logError } from './log';
 import { CONTACT_EMAIL } from '$lib/constants';
 
@@ -36,26 +36,14 @@ const DEMO_RESTAURANT = {
   isDemo: true
 };
 
-// On both channels: the demo really does text the offer it emails.
-const DEMO_WELCOME = {
-  description: 'A free tiramisù on your next visit',
-  promoCode: 'TIRAMISU',
-  channels: 'both'
-};
+// Written over the automations' first offers on every start, so a reworded
+// deploy reaches the demo. Two welcome gifts, so the walkthrough shows a choice.
+const DEMO_WELCOME = [
+  { description: 'A free tiramisù on your next visit', promoCode: 'TIRAMISU' },
+  { description: 'A glass of prosecco with your first order', promoCode: 'PROSECCO' }
+];
 
-// A second welcome offer, so the walkthrough shows a real choice. Written under
-// a derived id, so a reworded deploy reaches the demo on its next self-heal.
-const DEMO_WELCOME_SECOND = {
-  name: 'Welcome offer 2',
-  description: 'A glass of prosecco with your first order',
-  promoCode: 'PROSECCO'
-};
-
-// No `channels` here: `upsertAutomation` rewrites an existing row's channels when
-// given them but never its status, so passing them would half-migrate the demo.
-const DEMO_BIRTHDAY = {
-  description: 'A complimentary dessert to celebrate your birthday'
-};
+const DEMO_BIRTHDAY = [{ description: 'A complimentary dessert to celebrate your birthday' }];
 
 let ensured: Promise<Restaurant> | undefined;
 
@@ -74,9 +62,12 @@ export function ensureDemoRestaurant(): Promise<Restaurant> {
       const row = rows[0];
       // Chained inside the memoized promise so a caller that awaits the
       // restaurant can already issue offers.
-      await upsertAutomation(row.id, 'welcome', DEMO_WELCOME);
-      await upsertSeedOffer(row.id, 'welcome', 2, DEMO_WELCOME_SECOND);
-      await upsertAutomation(row.id, 'birthday', DEMO_BIRTHDAY);
+      await ensureAutomations(row.id, {
+        description: DEMO_WELCOME[0].description,
+        promoCode: null
+      });
+      await writeSeedOffers(row.id, 'welcome', DEMO_WELCOME);
+      await writeSeedOffers(row.id, 'birthday', DEMO_BIRTHDAY);
       return row;
     })
     .catch((e) => {

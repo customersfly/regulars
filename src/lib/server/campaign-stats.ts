@@ -1,37 +1,35 @@
-import { asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from './db';
-import { offer, offerItem, offerTemplate } from './db/schema';
+import { campaign, offer, offerItem, offerTemplate } from './db/schema';
 import { offersByDay } from './dashboard-history';
 import type { DayPoint } from '$lib/dashboard/series';
 import type { Redemption } from '$lib/redemption';
+import { AUTOMATION_TYPES, firstActiveOfferText, type AutomationType } from './automations';
 import { countUsed, useRate } from './use-rule';
 
 /**
- * How one campaign is doing. The daily series is `offersByDay`, the
- * dashboard's own: a second `to_char(… at time zone …)` would be a second
- * answer to which day a late-evening click fell on.
+ * How campaigns are doing. The daily series is `offersByDay`, the dashboard's
+ * own, so both agree on which day a late-evening click fell on.
  */
 
 /** Days fetched for the series: the chart's 30, plus margin at the edges. */
 const WINDOW_DAYS = 35;
 
 export interface AutomationTotals {
-  /** Offers this campaign has issued, all time. */
+  /** Offers issued, all time. */
   issued: number;
-  /** How many of them had their tracked ordering link clicked. */
   clicked: number;
-  /** How many were redeemed in store, in front of staff. */
+  /** Redeemed in store, in front of staff. */
   redeemed: number;
-  /** How many were used through the doors the restaurant has, each offer counted once (`use-rule`). */
+  /** Used through the doors the restaurant has, each offer once (`use-rule`). */
   used: number;
   /** `used / issued`; null when nothing has been issued. */
   rate: number | null;
 }
 
 export interface AutomationStats extends AutomationTotals {
-  /** One point per local day, for the chart. Days with none are absent. */
+  /** Clicks by local day, for the chart. Days with none are absent. */
   clicks: DayPoint[];
-  /** In-store redemptions by local day, the same way. */
   redemptions: DayPoint[];
 }
 
@@ -44,43 +42,48 @@ export interface StatsScope {
 }
 
 /**
- * Counts and rate for one campaign's offers, in one query. Split from
- * `automationStats` because the campaigns list wants only these, and neon-http
- * sends one HTTP round trip per statement.
+ * Clicked, redeemed and used, the one definition of a campaign's figures. Every
+ * count is of `offer.id`, so a LEFT JOIN that found no offer counts nothing.
  */
-export async function automationTotals(scope: StatsScope): Promise<AutomationTotals> {
-  // An aggregate with no GROUP BY always returns its one row.
-  const [totals] = await db
-    .select({
-      issued: sql<number>`count(*)::int`,
-      clicked: sql<number>`count(*) filter (where ${offer.clickedAt} is not null)::int`,
-      redeemed: sql<number>`count(*) filter (where ${offer.redeemedAt} is not null)::int`,
-      used: countUsed(scope.redemption)
-    })
-    .from(offer)
-    .where(eq(offer.campaignId, scope.campaignId));
-
-  return { ...totals, rate: useRate(totals) };
+function offerCounts(redemption: Redemption) {
+  return {
+    clicked: sql<number>`count(${offer.id}) filter (where ${offer.clickedAt} is not null)::int`,
+    redeemed: sql<number>`count(${offer.id}) filter (where ${offer.redeemedAt} is not null)::int`,
+    used: countUsed(redemption)
+  };
 }
 
-/** How one offer in an automation's set is doing, all time. */
+/** Counts and rate for one campaign's offers, and its daily series for the chart. */
+export async function automationStats(scope: StatsScope): Promise<AutomationStats> {
+  const since = sql`now() - make_interval(days => ${WINDOW_DAYS})`;
+  const campaignOffers = eq(offer.campaignId, scope.campaignId);
+
+  const [[totals], clicks, redemptions] = await Promise.all([
+    db
+      .select({ issued: sql<number>`count(${offer.id})::int`, ...offerCounts(scope.redemption) })
+      .from(offer)
+      .where(campaignOffers),
+    offersByDay(offer.clickedAt, scope.timezone, since, campaignOffers),
+    offersByDay(offer.redeemedAt, scope.timezone, since, campaignOffers)
+  ]);
+
+  return { ...totals, rate: useRate(totals), clicks, redemptions };
+}
+
+/** One offer in an automation's set, all time. */
 export interface OfferStat extends AutomationTotals {
-  /** Offers that picked this one, through whichever door: the column that sums to the guests who chose. */
+  /** Offers that picked this one, through whichever door. Sums to the guests who chose. */
   picked: number;
   templateId: string;
-  /** Where it sits in the set, and what the guest is shown. */
   position: number;
   description: string;
-  /** Set once the owner retired it: no longer issued, figures kept. */
   retiredAt: Date | null;
 }
 
 /**
  * The same figures per offer in the set. `issued` counts the `offer_item`s made
- * from the template (guests who had it to choose); `picked`, `used`, `clicked`
- * and `redeemed` count the offers that picked it, through `offer.chosen_item_id`.
- * LEFT JOINs from the template side, so an offer that has issued nothing still
- * appears; a retired one only while it has history.
+ * from the template (guests who had it to choose); the rest count the offers
+ * that picked it. A retired offer appears only while it has history.
  */
 export async function offerStats(scope: StatsScope): Promise<OfferStat[]> {
   const rows = await db
@@ -90,10 +93,8 @@ export async function offerStats(scope: StatsScope): Promise<OfferStat[]> {
       description: offerTemplate.description,
       retiredAt: offerTemplate.retiredAt,
       issued: sql<number>`count(${offerItem.id})::int`,
-      clicked: sql<number>`count(${offer.id}) filter (where ${offer.clickedAt} is not null)::int`,
-      redeemed: sql<number>`count(${offer.id}) filter (where ${offer.redeemedAt} is not null)::int`,
       picked: sql<number>`count(${offer.id})::int`,
-      used: countUsed(scope.redemption)
+      ...offerCounts(scope.redemption)
     })
     .from(offerTemplate)
     .leftJoin(offerItem, eq(offerItem.templateId, offerTemplate.id))
@@ -101,22 +102,51 @@ export async function offerStats(scope: StatsScope): Promise<OfferStat[]> {
     .where(eq(offerTemplate.campaignId, scope.campaignId))
     .groupBy(offerTemplate.id)
     .having(sql`count(${offerItem.id}) > 0 or ${offerTemplate.retiredAt} is null`)
-    // Active first, then the set's own order.
     .orderBy(sql`${offerTemplate.retiredAt} is not null`, asc(offerTemplate.position));
 
   return rows.map((row) => ({ ...row, rate: useRate(row) }));
 }
 
-/** The totals, plus the daily series the automation's own page charts. */
-export async function automationStats(scope: StatsScope): Promise<AutomationStats> {
-  const since = sql`now() - make_interval(days => ${WINDOW_DAYS})`;
-  const campaignOffers = eq(offer.campaignId, scope.campaignId);
+/** An automation as the campaigns list shows it. */
+export interface AutomationCard extends AutomationTotals {
+  type: AutomationType;
+  campaignId: string;
+  status: string;
+  /** `campaign.channels` verbatim: 'sms' alone must not read as "Email and text". */
+  channels: string;
+  /** The first offer in the set, and how many a guest picks from. */
+  description: string;
+  offerCount: number;
+}
 
-  const [totals, clicks, redemptions] = await Promise.all([
-    automationTotals(scope),
-    offersByDay(offer.clickedAt, scope.timezone, since, campaignOffers),
-    offersByDay(offer.redeemedAt, scope.timezone, since, campaignOffers)
-  ]);
+/** Every automation of a restaurant that can issue, with its figures, in one query. */
+export async function automationCards(
+  restaurantId: string,
+  redemption: Redemption
+): Promise<AutomationCard[]> {
+  const rows = await db
+    .select({
+      type: sql<AutomationType>`${campaign.type}`,
+      campaignId: campaign.id,
+      status: campaign.status,
+      channels: campaign.channels,
+      description: firstActiveOfferText(campaign.id),
+      offerCount: db.$count(
+        offerTemplate,
+        and(eq(offerTemplate.campaignId, campaign.id), isNull(offerTemplate.retiredAt))
+      ),
+      issued: sql<number>`count(${offer.id})::int`,
+      ...offerCounts(redemption)
+    })
+    .from(campaign)
+    .leftJoin(offer, eq(offer.campaignId, campaign.id))
+    .where(
+      and(eq(campaign.restaurantId, restaurantId), inArray(campaign.type, [...AUTOMATION_TYPES]))
+    )
+    .groupBy(campaign.id);
 
-  return { ...totals, clicks, redemptions };
+  // A set with every offer retired cannot issue, so it is not shown.
+  return rows.flatMap(({ description, ...row }) =>
+    description === null ? [] : [{ ...row, description, rate: useRate(row) }]
+  );
 }

@@ -7,7 +7,7 @@ import { customer, restaurant, restaurantMember, user } from '$lib/server/db/sch
 import { sendEmail } from '$lib/server/email/resend';
 import { ownerInviteEmail } from '$lib/server/email/templates/owner-invite';
 import { offerTotals } from '$lib/server/offer-list';
-import { repairAutomations } from '$lib/server/automations';
+import { ensureAutomations } from '$lib/server/automations';
 import { isPlacesConfigured } from '$lib/server/places';
 import { parseRestaurantSettings } from '$lib/server/restaurant-form';
 import { redeemsOnline } from '$lib/redemption';
@@ -81,7 +81,7 @@ export const actions: Actions = {
 
     // A welcome left with nothing to issue, and a birthday or referral
     // programme this restaurant never got: this save is the way back.
-    await repairAutomations(row.id);
+    await ensureAutomations(row.id);
 
     return { saved: true as const };
   },

@@ -24,14 +24,14 @@
   });
 </script>
 
-<div class="mx-auto w-full max-w-xs rounded-[2rem] border bg-muted p-3">
+<div class="mx-auto w-full max-w-xs rounded-3xl border bg-muted p-3">
   <div class="mb-3 text-center">
     <div class="text-sm font-semibold">{restaurantName}</div>
     <div class="text-xs text-muted-foreground">Text message</div>
   </div>
   <!-- Incoming bubble: the guest is the receiver, not the sender. -->
   <div
-    class="max-w-[92%] rounded-2xl rounded-bl-md bg-card px-3.5 py-2.5 text-sm leading-relaxed break-words"
+    class="max-w-[92%] rounded-xl rounded-bl-sm bg-card px-3.5 py-2.5 text-sm leading-relaxed break-words"
   >
     {parts.before}{#if parts.url}<a
         href={parts.url}

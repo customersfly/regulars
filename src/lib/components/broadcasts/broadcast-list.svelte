@@ -1,16 +1,12 @@
 <script lang="ts">
   import { countOf } from '$lib/format';
+  import { zonedDateFormat } from '$lib/wall-clock';
   import { Button } from '$lib/components/ui/button';
+  import * as Card from '$lib/components/ui/card';
+  import * as Empty from '$lib/components/ui/empty';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
-  import BanIcon from '@lucide/svelte/icons/ban';
-  import CalendarClockIcon from '@lucide/svelte/icons/calendar-clock';
-  import CheckIcon from '@lucide/svelte/icons/check';
-  import PencilLineIcon from '@lucide/svelte/icons/pencil-line';
   import SendIcon from '@lucide/svelte/icons/send';
   import BroadcastStatus from './broadcast-status.svelte';
-  import CampaignRow from './campaign-row.svelte';
-  import { CARD, SECTION_TEXT, SECTION_TITLE } from './lamp';
-  import { zonedDateFormat } from '$lib/wall-clock';
   import type { BroadcastSummary } from '$lib/server/broadcasts';
 
   let {
@@ -23,13 +19,11 @@
     broadcasts: BroadcastSummary[];
     basePath: string;
     recipients: number;
-    /** The restaurant's IANA zone — send times render in it, not the viewer's. */
+    /** The restaurant's IANA zone: send times render in it, not the viewer's. */
     timezone: string;
-    /** The restaurant is paused, so a send started now would be refused. */
     paused: boolean;
   } = $props();
 
-  // Pinned to the restaurant's zone so SSR and the viewer's browser agree.
   let day = $derived(
     zonedDateFormat(timezone, {
       month: 'short',
@@ -39,22 +33,12 @@
     })
   );
 
-  // Keyed by the closed union, so a sixth status is a compile error; the
-  // render-site fallback stays because the column reaches this type through a cast.
-  const ICONS: Record<BroadcastSummary['status'], typeof SendIcon> = {
-    draft: PencilLineIcon,
-    scheduled: CalendarClockIcon,
-    sending: SendIcon,
-    sent: CheckIcon,
-    cancelled: BanIcon
-  };
-
-  // A stopped campaign gets no date: `cancelBroadcast` keeps `scheduledFor`,
-  // and printing it would show a future date on a send that will never happen.
-  function when(b: BroadcastSummary): { label: string; at: Date } | null {
-    if (b.sentAt) return { label: 'Sent', at: new Date(b.sentAt) };
-    if (b.status === 'scheduled' && b.scheduledFor)
-      return { label: 'Scheduled for', at: new Date(b.scheduledFor) };
+  // A stopped campaign gets no date: it keeps `scheduledFor`, a send that will never happen.
+  function when(b: BroadcastSummary): string | null {
+    if (b.sentAt) return `Sent ${day.format(b.sentAt)}`;
+    if (b.status === 'scheduled' && b.scheduledFor) {
+      return `Scheduled for ${day.format(b.scheduledFor)}`;
+    }
     return null;
   }
 </script>
@@ -62,8 +46,8 @@
 <section class="flex flex-col gap-4">
   <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
     <div>
-      <h2 class={SECTION_TITLE}>One-time campaigns</h2>
-      <p class="mt-2 {SECTION_TEXT}">
+      <h2 class="font-display text-3xl">One-time campaigns</h2>
+      <p class="mt-2 max-w-[62ch] text-[15px] leading-relaxed text-muted-foreground">
         Write a message and send it to your VIP list once, with an offer or just news.
         <span class="tabular-nums">{countOf(recipients, 'guest')}</span> would receive one today.
         {#if paused}
@@ -74,52 +58,56 @@
     <!-- The one lit control on this page. -->
     <Button href="{basePath}/new" variant="cta" size="cta">
       New one-time campaign
-      <ArrowRightIcon />
+      <ArrowRightIcon data-icon="inline-end" />
     </Button>
   </div>
 
   {#if broadcasts.length}
-    <div class="flex flex-col {CARD}">
-      {#each broadcasts as b (b.id)}
-        {@const sendTime = when(b)}
-        <CampaignRow
-          href="{basePath}/{b.id}"
-          icon={ICONS[b.status] ?? SendIcon}
-          filled={b.status === 'sent' || b.status === 'sending'}
-          title={b.name}
-          description={b.subject || b.smsBody || undefined}
-        >
-          {#snippet badge()}
-            <BroadcastStatus broadcast={b} />
-          {/snippet}
-          {#snippet right()}
-            {#if sendTime}
-              <p
-                class="hidden shrink-0 text-right text-[13px] whitespace-nowrap text-muted-foreground tabular-nums sm:block"
-              >
-                {sendTime.label}
-                {day.format(sendTime.at)}
-              </p>
+    <Card.Root class="py-0">
+      <ul class="flex flex-col divide-y divide-muted">
+        {#each broadcasts as b (b.id)}
+          {@const sent = when(b)}
+          <!-- The link is stretched over the row, so its accessible name is the name alone. -->
+          <li
+            class="relative flex flex-col gap-1.5 px-4 py-3.5 has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50 sm:flex-row sm:items-center sm:gap-4"
+          >
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <a
+                  href="{basePath}/{b.id}"
+                  class="min-w-0 truncate text-[15px] font-bold outline-none after:absolute after:inset-0"
+                >
+                  {b.name}
+                </a>
+                <BroadcastStatus broadcast={b} />
+              </div>
+              {#if b.subject || b.smsBody}
+                <p class="mt-0.5 truncate text-[13px] text-muted-foreground">
+                  {b.subject || b.smsBody}
+                </p>
+              {/if}
+            </div>
+            {#if sent}
+              <p class="shrink-0 text-[13px] text-muted-foreground tabular-nums">{sent}</p>
             {/if}
-          {/snippet}
-        </CampaignRow>
-      {/each}
-    </div>
+          </li>
+        {/each}
+      </ul>
+    </Card.Root>
   {:else}
-    <div class="flex flex-col items-center gap-3 px-6 py-12 text-center {CARD}">
-      <span
-        class="flex size-14 items-center justify-center rounded-xl bg-foreground text-background"
-        aria-hidden="true"
-      >
-        <SendIcon class="size-6" />
-      </span>
-      <p class="text-lg font-bold">No one-time campaigns yet</p>
-      <p class="max-w-md text-[15px] leading-relaxed text-muted-foreground">
-        A slow Tuesday, a new menu, a holiday special. Write it once and every VIP hears about it.
-      </p>
-      <Button href="{basePath}/new" variant="cta-outline" size="cta-sm" class="mt-1">
-        Write your first
-      </Button>
-    </div>
+    <Card.Root>
+      <Empty.Root>
+        <Empty.Header>
+          <Empty.Media variant="icon">
+            <SendIcon />
+          </Empty.Media>
+          <Empty.Title>No one-time campaigns yet</Empty.Title>
+          <Empty.Description>
+            A slow Tuesday, a new menu, a holiday special. Write it once and every VIP hears about
+            it.
+          </Empty.Description>
+        </Empty.Header>
+      </Empty.Root>
+    </Card.Root>
   {/if}
 </section>

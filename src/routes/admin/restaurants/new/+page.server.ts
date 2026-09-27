@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
 import { LOGO_ACCEPT_ATTR } from '$lib/server/logos';
-import { provisionAutomations } from '$lib/server/automations';
+import { ensureAutomations } from '$lib/server/automations';
 import { isPlacesConfigured } from '$lib/server/places';
 import { parseRestaurantForm } from '$lib/server/restaurant-form';
 import { deleteUpload, putUpload } from '$lib/server/uploads';
@@ -62,7 +62,7 @@ export const actions: Actions = {
     }
 
     try {
-      await provisionAutomations(created.id, {
+      await ensureAutomations(created.id, {
         description: offerDescription,
         promoCode: welcomePromoCode
       });

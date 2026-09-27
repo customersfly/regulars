@@ -152,7 +152,7 @@ describe('ensureDemoRestaurant', () => {
     const welcome = await findAutomation(rest.id, 'welcome');
     // Both channels: the demo really does text the offer it emails.
     expect(welcome?.channels).toBe('both');
-    expect(welcome?.description).toContain('tiramisù');
+    expect(welcome?.offers[0].description).toContain('tiramisù');
   });
 
   it('is called on every demo request and must not multiply anything', async () => {
