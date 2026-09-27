@@ -34,6 +34,16 @@ describe('the handbook', () => {
     expect(written).toEqual(named);
   });
 
+  it('writes anchors only in the prose', () => {
+    // A literal id anywhere else (a figure, a primitive) would be a heading the
+    // rail cannot reach. The primitives take theirs as a prop, written `{id}`.
+    const stray = readdirSync(DIR)
+      .filter((file) => file.endsWith('.svelte') && !PROSE.includes(file))
+      .filter((file) => /\bid="[a-z0-9-]+"/.test(read(file)));
+
+    expect(stray).toEqual([]);
+  });
+
   it('has a unique id for every anchor', () => {
     // DOM ids, `#hash` targets and `{#each}` keys at once.
     const ids = HANDBOOK_SECTIONS.flatMap((section) => [
