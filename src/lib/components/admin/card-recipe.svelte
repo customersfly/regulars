@@ -8,16 +8,19 @@
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
   import { Button } from '$lib/components/ui/button';
   import * as Card from '$lib/components/ui/card';
-  import { Input } from '$lib/components/ui/input';
   import { Spinner } from '$lib/components/ui/spinner';
+  import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import DownloadIcon from '@lucide/svelte/icons/download';
+  import FileTextIcon from '@lucide/svelte/icons/file-text';
+  import UploadIcon from '@lucide/svelte/icons/upload';
   import { zonedDateFormat } from '$lib/wall-clock';
 
   /**
    * A printable card and the recipe for making one, for the table card and
    * every partner's window card. The page owns the `?/uploadPdf` and
-   * `?/removePdf` actions; this says how they went.
+   * `?/removePdf` actions; this owns the steps, the stored-file row and says
+   * how the actions went.
    */
   let {
     title,
@@ -47,7 +50,17 @@
 
   let busy = $state<'upload' | 'remove' | null>(null);
   let removeOpen = $state(false);
+  let promptOpen = $state(false);
 
+  // The file input is visually hidden, so the chosen file's name is what says something is staged.
+  let fileInput: HTMLInputElement | null = $state(null);
+  let fileName: string | null = $state(null);
+
+  // `null` means nobody has decided, which is what lets a fresh upload fold the steps away.
+  let stepsOpen: boolean | null = $state(null);
+  let showSteps = $derived(stepsOpen ?? !pdf.uploaded);
+
+  // Pinned to the restaurant's zone so SSR and the browser agree on the day.
   let dateFormat = $derived(
     zonedDateFormat(timezone, { month: 'short', day: 'numeric', year: 'numeric' })
   );
@@ -60,6 +73,8 @@
         busy = null;
         await update();
         if (result.type === 'success') {
+          fileName = null;
+          stepsOpen = null;
           toast.success(which === 'upload' ? 'Card uploaded.' : 'Card removed.');
         } else if (result.type === 'failure') {
           toast.error(result.data?.pdfMessage ?? 'That did not work.');
@@ -69,29 +84,40 @@
   }
 </script>
 
-{#snippet step(n: number, stepTitle: string, body: Snippet)}
-  <li class="flex gap-4">
+<!-- One numbered step; the connector line belongs to the step above, so the last one trails none. -->
+{#snippet step(n: number, last: boolean, stepTitle: string, hint: string, body: Snippet)}
+  <li class={['relative flex gap-4', !last && 'pb-6']}>
+    {#if !last}
+      <span class="absolute top-9 bottom-1 left-4 -ml-px w-px bg-background" aria-hidden="true"
+      ></span>
+    {/if}
     <span
-      class="grid size-8 shrink-0 place-items-center rounded-full bg-foreground font-display text-sm text-background"
+      class="relative grid size-8 shrink-0 place-items-center rounded-full bg-foreground font-display text-sm text-background tabular-nums"
       aria-hidden="true"
     >
       {n}
     </span>
-    <div class="flex min-w-0 flex-1 flex-col gap-2.5 pt-1">
-      <p class="text-sm font-bold">{stepTitle}</p>
+    <div class="flex min-w-0 flex-1 flex-col gap-2.5 pt-0.5">
+      <div>
+        <p class="text-sm font-bold">{stepTitle}</p>
+        <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">{hint}</p>
+      </div>
       {@render body()}
     </div>
   </li>
 {/snippet}
 
-<Card.Root>
-  <Card.Header>
-    <Card.Title class="text-lg font-bold">{title}</Card.Title>
-    <Card.Description>{@render description()}</Card.Description>
-  </Card.Header>
-  <Card.Content class="flex flex-col gap-5">
+<Card.Root class="gap-0 p-6">
+  <h2 class="text-xl font-bold">{title}</h2>
+  <p class="mt-1.5 max-w-prose text-[13px] leading-relaxed text-muted-foreground">
+    {@render description()}
+  </p>
+  <div class="mt-5 flex flex-col gap-6">
     {#if pdf.uploaded}
-      <div class="flex flex-wrap items-center gap-3 rounded-xl bg-background p-4">
+      <div class="flex flex-wrap items-center gap-4 rounded-xl bg-background p-4">
+        <div class="grid size-12 shrink-0 place-items-center rounded-3xl bg-card">
+          <FileTextIcon class="size-6" aria-hidden="true" />
+        </div>
         <div class="min-w-40 flex-1">
           <p class="text-sm font-bold">{fileLabel}</p>
           <p class="text-[13px] text-muted-foreground">
@@ -100,19 +126,22 @@
               : ''}
           </p>
         </div>
-        <Button href={pdfHref} download variant="cta-charcoal" size="cta-sm">
-          <DownloadIcon data-icon="inline-start" />
-          Download PDF
-        </Button>
-        <Button
-          variant="ghost"
-          size="cta-sm"
-          disabled={busy !== null}
-          onclick={() => (removeOpen = true)}
-        >
-          {#if busy === 'remove'}<Spinner data-icon="inline-start" />{/if}
-          Remove
-        </Button>
+        <div class="flex items-center gap-2">
+          <Button href={pdfHref} download variant="cta-charcoal" size="cta-sm">
+            <DownloadIcon data-icon="inline-start" />
+            Download PDF
+          </Button>
+          <Button
+            variant="ghost"
+            size="cta-sm"
+            class="font-bold"
+            disabled={busy !== null}
+            onclick={() => (removeOpen = true)}
+          >
+            {#if busy === 'remove'}<Spinner data-icon="inline-start" />{/if}
+            Remove
+          </Button>
+        </div>
       </div>
     {/if}
 
@@ -126,41 +155,84 @@
         </Alert.Description>
       </Alert.Root>
     {:else}
-      <!-- Open until a card is stored; a fresh upload folds it away. -->
-      <details open={!pdf.uploaded} class="group">
-        <summary class="cursor-pointer text-sm font-bold group-open:mb-5">
-          {pdf.uploaded ? 'Design a new card' : 'How to make the card'}
-        </summary>
-        <ol class="flex flex-col gap-6">
+      {#if pdf.uploaded}
+        <button
+          type="button"
+          onclick={() => (stepsOpen = !showSteps)}
+          aria-expanded={showSteps}
+          class="flex w-fit items-center gap-1.5 border-t border-background pt-5 text-sm font-bold text-muted-foreground hover:text-foreground"
+        >
+          <ChevronDownIcon
+            class={['size-4 transition-transform', !showSteps && '-rotate-90']}
+            aria-hidden="true"
+          />
+          Design a new card
+        </button>
+      {/if}
+
+      {#if showSteps}
+        <ol class="flex flex-col">
           {#snippet download()}
-            <p class="text-[13px] text-muted-foreground">
-              The agent places this exact file on the card and must not redraw or recolour it.
-            </p>
             <Button href={svgHref} download variant="cta-outline" size="cta-sm" class="self-start">
               <DownloadIcon data-icon="inline-start" />
               QR code SVG
             </Button>
           {/snippet}
-          {@render step(1, 'Download the QR code', download)}
+          {@render step(
+            1,
+            false,
+            'Download the QR code',
+            'The agent places this exact file on the card. It must not redraw or recolour it.',
+            download
+          )}
 
           {#snippet copy()}
-            <div class="flex flex-wrap items-start gap-2">
-              <details class="min-w-0 flex-1 rounded-xl bg-background px-3 py-2.5">
-                <summary class="cursor-pointer text-[13px] font-bold">Show the prompt</summary>
-                <pre class="mt-2 font-mono text-xs whitespace-pre-wrap">{prompt}</pre>
-              </details>
-              <CopyButton value={prompt} what="prompt" />
+            <div class="overflow-hidden rounded-xl bg-background">
+              <div class="flex items-center justify-between gap-2 px-3 py-2">
+                <span class="text-xs font-bold text-muted-foreground">Prompt</span>
+                <CopyButton
+                  value={prompt ?? ''}
+                  what="prompt"
+                  variant="ghost"
+                  size="sm"
+                  class="rounded-lg font-bold"
+                />
+              </div>
+              <pre
+                class={[
+                  'overflow-auto px-3 font-mono text-xs whitespace-pre-wrap',
+                  promptOpen ? 'max-h-96' : 'max-h-16 overflow-hidden'
+                ]}>{prompt}</pre>
+              <button
+                type="button"
+                onclick={() => (promptOpen = !promptOpen)}
+                aria-expanded={promptOpen}
+                class="w-full px-3 py-2 text-left text-xs font-bold text-muted-foreground hover:text-foreground"
+              >
+                {promptOpen ? 'Show less' : 'Show the whole prompt'}
+              </button>
             </div>
           {/snippet}
-          {@render step(2, 'Copy the prompt', copy)}
+          {@render step(
+            2,
+            false,
+            'Copy the prompt',
+            'It names the offer, the address and the QR rules, and leaves the design to the agent.',
+            copy
+          )}
 
           {#snippet handOff()}
-            <p class="text-[13px] text-muted-foreground">
-              Claude, ChatGPT or whatever you use: attach the SVG, paste the prompt and ask for a
-              print-ready PDF.
+            <p class="text-xs text-muted-foreground">
+              Attach the SVG, paste the prompt, and ask for a print-ready PDF.
             </p>
           {/snippet}
-          {@render step(3, 'Give both to an AI agent', handOff)}
+          {@render step(
+            3,
+            false,
+            'Give both to an AI agent',
+            'Claude, ChatGPT, or whatever you use. It returns the finished card.',
+            handOff
+          )}
 
           {#snippet upload()}
             <form
@@ -168,38 +240,61 @@
               action="?/uploadPdf"
               enctype="multipart/form-data"
               use:enhance={track('upload')}
-              class="flex flex-col gap-2"
+              class="flex flex-wrap items-center gap-2"
             >
               <label for="pdf" class="sr-only">PDF file</label>
-              <Input id="pdf" name="pdf" type="file" accept={pdfAccept} required />
-              <p class="text-[13px] text-muted-foreground">
-                PDF, up to 10 MB.{pdf.uploaded ? ' Replaces the stored card.' : ''}
-              </p>
+              <input
+                bind:this={fileInput}
+                id="pdf"
+                name="pdf"
+                type="file"
+                accept={pdfAccept}
+                class="sr-only"
+                onchange={(e) => (fileName = e.currentTarget.files?.[0]?.name ?? null)}
+              />
               <Button
-                type="submit"
-                variant="cta-charcoal"
+                type="button"
+                variant="cta-outline"
                 size="cta-sm"
-                class="self-start"
-                disabled={busy !== null}
+                onclick={() => fileInput?.click()}
               >
-                {#if busy === 'upload'}<Spinner data-icon="inline-start" />{/if}
-                {pdf.uploaded ? 'Replace card' : 'Upload card'}
+                <UploadIcon data-icon="inline-start" />
+                Choose PDF
               </Button>
+              {#if fileName}
+                <span class="max-w-56 truncate text-sm">{fileName}</span>
+                <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={busy !== null}>
+                  {#if busy === 'upload'}<Spinner data-icon="inline-start" />{/if}
+                  {pdf.uploaded ? 'Replace card' : 'Upload card'}
+                </Button>
+              {:else}
+                <span class="text-[13px] text-muted-foreground">
+                  PDF, up to 10 MB.{pdf.uploaded ? ' Uploading replaces the stored card.' : ''}
+                </span>
+              {/if}
             </form>
           {/snippet}
-          {@render step(4, 'Upload the finished PDF', upload)}
+          {@render step(
+            4,
+            true,
+            'Upload the finished PDF',
+            'Stored here, so anyone can reprint it later.',
+            upload
+          )}
         </ol>
-      </details>
+      {/if}
     {/if}
-  </Card.Content>
+  </div>
 </Card.Root>
 
+<!-- Outside the card: the dialog is portalled, and its form holds its own submit button. -->
 <AlertDialog.Root bind:open={removeOpen}>
   <AlertDialog.Content>
     <AlertDialog.Header>
       <AlertDialog.Title>Remove the {fileLabel.toLowerCase()}?</AlertDialog.Title>
       <AlertDialog.Description>
-        The file is deleted and there is no undo. The QR code and its downloads are not affected.
+        The file is deleted and there is no undo. Getting it back means uploading it again, or
+        designing a new one. The QR code and its downloads are not affected.
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
