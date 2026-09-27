@@ -1,8 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { customerCsvRows, listCustomers } from '$lib/server/customers';
-import { listOffers, offerCsvRows } from '$lib/server/offer-list';
+import { customerCsvRows, listCustomers, listOffers, offerCsvRows } from '$lib/server/admin-lists';
 import { isReservedSlug } from '$lib/server/validation';
 
 import { ISOLATED_SPECS, TEST_FILE } from './isolated';

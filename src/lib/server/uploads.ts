@@ -1,46 +1,53 @@
-import { error } from '@sveltejs/kit';
-import type {
-  R2Bucket,
-  R2Conditional,
-  R2GetOptions,
-  R2Object,
-  R2ObjectBody
-} from '@cloudflare/workers-types';
+import { error, fail } from '@sveltejs/kit';
+import { eq } from 'drizzle-orm';
+import { db } from './db';
+import { partner, restaurant } from './db/schema';
 import { logError } from './log';
 
 /**
- * Every read of an uploaded object goes through here; writes are handed the
- * bucket their caller names (`UPLOADS`), never the fallback. A preview's
- * database is a Neon branch of production, so its rows name objects that live
- * only in production's bucket; a preview binds that bucket read-through as
- * `UPLOADS_FALLBACK`. Cloudflare has no read-only R2 binding, so the guard in
- * `src/tests/meta.spec.ts` keeps the name out of every other module. See
- * docs/decisions.md, "A preview reads uploads through".
+ * Uploaded files in R2: restaurant logos and printable cards. Every read goes
+ * through `getUpload`. A preview's database is a Neon branch of production,
+ * so its rows name objects only production's bucket holds; a preview binds
+ * that bucket read-through as `UPLOADS_FALLBACK`, which `meta.spec.ts` keeps
+ * out of every other module. See docs/decisions.md, "A preview reads uploads through".
  */
 
 /**
- * The object at `key`, or null when neither bucket holds it; a 500 when no
- * bucket is bound, which is the deployment's fault, not a missing object.
- * Overloaded the way `R2Bucket.get` is: a conditional read is typed as possibly
- * returning a bodiless `R2Object` only when `onlyIf` is passed in a call the
- * compiler can see it in, so `/[slug]/logo` branches its two calls rather than
- * folding them into one.
+ * The part of an R2 binding this app uses, in DOM types. Declared here rather
+ * than taken from workers-types, whose `ReadableStream` and `Blob` do not line
+ * up with the DOM's that SvelteKit and `Response` speak.
  */
-export function getUpload(
-  platform: App.Platform | undefined,
-  key: string,
-  options: R2GetOptions & { onlyIf: R2Conditional | Headers }
-): Promise<R2ObjectBody | R2Object | null>;
-export function getUpload(
-  platform: App.Platform | undefined,
-  key: string,
-  options?: R2GetOptions
-): Promise<R2ObjectBody | null>;
+export interface UploadBucket {
+  get(key: string, options?: UploadReadOptions): Promise<StoredUpload | null>;
+  put(
+    key: string,
+    value: ArrayBuffer | Blob,
+    options?: { httpMetadata?: { contentType?: string } }
+  ): Promise<unknown>;
+  delete(key: string): Promise<void>;
+}
+
+export interface UploadReadOptions {
+  onlyIf?: { etagDoesNotMatch?: string };
+}
+
+/** No `body` when a conditional read's condition failed (a 304). */
+export interface StoredUpload {
+  body?: ReadableStream;
+  httpEtag: string;
+  httpMetadata?: { contentType?: string };
+}
+
+/**
+ * The object at `key`, or null when neither bucket holds it; a 500 when no
+ * bucket is bound. A conditional read that fails its condition returns the
+ * object without a `body`.
+ */
 export async function getUpload(
   platform: App.Platform | undefined,
   key: string,
-  options?: R2GetOptions
-): Promise<R2ObjectBody | R2Object | null> {
+  options?: UploadReadOptions
+): Promise<StoredUpload | null> {
   const env = platform?.env;
   if (!env?.UPLOADS) error(500, 'Uploads are not configured.');
   const object = await env.UPLOADS.get(key, options);
@@ -48,13 +55,9 @@ export async function getUpload(
   return (await env.UPLOADS_FALLBACK?.get(key, options)) ?? null;
 }
 
-/**
- * A stored object as the response body. `nosniff` always, so a browser never
- * second-guesses the stored type into something it would run; the cast bridges
- * workers-types' stream and the DOM's `BodyInit`.
- */
-export function uploadResponse(object: R2ObjectBody, headers: Record<string, string>): Response {
-  return new Response(object.body as unknown as BodyInit, {
+/** A stored object as the response body, with `nosniff` so a browser never runs it as something else. */
+export function uploadResponse(object: StoredUpload, headers: Record<string, string>): Response {
+  return new Response(object.body, {
     headers: {
       'content-type': object.httpMetadata?.contentType ?? 'application/octet-stream',
       'x-content-type-options': 'nosniff',
@@ -71,20 +74,12 @@ export interface Upload {
   body: ArrayBuffer | Blob;
 }
 
-/**
- * Stores the object. A Blob is read into an ArrayBuffer rather than handed to
- * R2: the DOM `File` and workers-types' `Blob` do not line up structurally.
- */
-export async function putUpload(bucket: R2Bucket, upload: Upload): Promise<void> {
-  const body = upload.body instanceof Blob ? await upload.body.arrayBuffer() : upload.body;
-  await bucket.put(upload.key, body, { httpMetadata: { contentType: upload.contentType } });
+export async function putUpload(bucket: UploadBucket, upload: Upload): Promise<void> {
+  await bucket.put(upload.key, upload.body, { httpMetadata: { contentType: upload.contentType } });
 }
 
-/**
- * Best-effort removal of an object no row points at any more. Never throws: an
- * orphaned object is cheaper than failing a save that has otherwise succeeded.
- */
-export async function deleteUpload(bucket: R2Bucket, key: string | null): Promise<void> {
+/** Best-effort removal of an object no row points at. Never throws: an orphan is cheaper than a failed save. */
+export async function deleteUpload(bucket: UploadBucket, key: string | null): Promise<void> {
   if (!key) return;
   try {
     await bucket.delete(key);
@@ -94,13 +89,12 @@ export async function deleteUpload(bucket: R2Bucket, key: string | null): Promis
 }
 
 /**
- * Swaps the object a row points at: stores the new one, points the row at it
- * (`point`), and only then deletes the old one, so a failure part-way can
- * orphan an object but never leave the row naming one that is gone. Resolves
- * to the step that failed, or null.
+ * Stores the new object, points the row at it (`point`), and only then
+ * deletes the old one, so a failure can orphan an object but never leave a
+ * row naming one that is gone. Resolves to the step that failed, or null.
  */
 export async function replaceUpload(
-  bucket: R2Bucket,
+  bucket: UploadBucket,
   upload: Upload,
   point: () => Promise<unknown>,
   oldKey: string | null
@@ -123,12 +117,11 @@ export async function replaceUpload(
 }
 
 /**
- * Clears the row's reference (`clear`), then deletes the object: the reverse
- * order could leave a row pointing at a deleted one. False when the row could
- * not be cleared. An unbound bucket only skips the delete.
+ * Clears the row's reference (`clear`), then deletes the object. False when
+ * the row could not be cleared. An unbound bucket only skips the delete.
  */
 export async function removeUpload(
-  bucket: R2Bucket | undefined,
+  bucket: UploadBucket | undefined,
   key: string,
   clear: () => Promise<unknown>
 ): Promise<boolean> {
@@ -140,4 +133,127 @@ export async function removeUpload(
   }
   if (bucket) await deleteUpload(bucket, key);
   return true;
+}
+
+// Logos. Served at `/logos/<key>` for pages (immutable, random key) and at
+// `/<slug>/logo` for emails, which outlive the object.
+
+/**
+ * The absolute URL an email puts in its `<img>`, or undefined without a logo.
+ * Built from the request origin, never `SITE_URL`, so a preview points at the
+ * deployment that holds the object.
+ */
+export function logoUrl(
+  origin: string,
+  rest: { slug: string; logoKey: string | null | undefined }
+): string | undefined {
+  return rest.logoKey ? `${origin}/${rest.slug}/logo` : undefined;
+}
+
+// Raster only: an SVG can carry script and these are served from our origin.
+const LOGO_TYPES: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp'
+};
+
+export const LOGO_ACCEPT_ATTR = Object.keys(LOGO_TYPES).join(',');
+
+export type LogoUpload =
+  { status: 'none' } | { status: 'invalid'; message: string } | ({ status: 'ok' } & Upload);
+
+/** Validates a logo from a form field. An empty file input submits a File of size 0. */
+export function readLogoUpload(value: FormDataEntryValue | null): LogoUpload {
+  if (!(value instanceof File) || value.size === 0) return { status: 'none' };
+  const extension = LOGO_TYPES[value.type];
+  if (!extension) {
+    return { status: 'invalid', message: 'Logo must be a PNG, JPEG or WebP image.' };
+  }
+  if (value.size > 2 * 1024 * 1024) {
+    return { status: 'invalid', message: 'Logo must be 2 MB or smaller.' };
+  }
+  return {
+    status: 'ok',
+    key: `${crypto.randomUUID()}.${extension}`,
+    contentType: value.type,
+    body: value
+  };
+}
+
+// Printable cards: a PDF designed outside the app (no PDF library runs on
+// workerd) and stored here, for the restaurant's table and each partner's window.
+
+export const CARD_ACCEPT_ATTR = 'application/pdf,.pdf';
+
+const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // "%PDF-"
+
+type CardUpload =
+  | { status: 'none' }
+  | { status: 'invalid'; message: string }
+  | ({ status: 'ok'; body: ArrayBuffer } & Upload);
+
+/** Validates a card PDF by its magic bytes, never the client's MIME type. */
+export async function readCardUpload(value: FormDataEntryValue | null): Promise<CardUpload> {
+  if (!(value instanceof File) || value.size === 0) return { status: 'none' };
+  if (value.size > 10 * 1024 * 1024) {
+    return { status: 'invalid', message: 'The PDF must be 10 MB or smaller.' };
+  }
+  const body = await value.arrayBuffer();
+  const head = new Uint8Array(body, 0, Math.min(PDF_MAGIC.length, body.byteLength));
+  if (PDF_MAGIC.some((byte, i) => head[i] !== byte)) {
+    return { status: 'invalid', message: "That file isn't a PDF." };
+  }
+  return {
+    status: 'ok',
+    key: `qr-pdf-${crypto.randomUUID()}.pdf`,
+    contentType: 'application/pdf',
+    body
+  };
+}
+
+/** Points a card's row at a stored PDF, or at none. */
+type SetCardKey = (key: string | null) => Promise<unknown>;
+
+const cardColumns = (key: string | null) => ({
+  qrPdfKey: key,
+  qrPdfUploadedAt: key ? new Date() : null
+});
+
+export function restaurantCard(id: string): SetCardKey {
+  return (key) => db.update(restaurant).set(cardColumns(key)).where(eq(restaurant.id, id));
+}
+
+export function partnerCard(id: string): SetCardKey {
+  return (key) => db.update(partner).set(cardColumns(key)).where(eq(partner.id, id));
+}
+
+/** The `uploadPdf` action every card shares. */
+export async function uploadCard(
+  event: { request: Request; platform?: App.Platform },
+  oldKey: string | null,
+  setKey: SetCardKey
+) {
+  const upload = await readCardUpload((await event.request.formData()).get('pdf'));
+  if (upload.status === 'none') return fail(400, { pdfMessage: 'Choose a PDF file first.' });
+  if (upload.status === 'invalid') return fail(400, { pdfMessage: upload.message });
+
+  const bucket = event.platform?.env.UPLOADS;
+  if (!bucket) return fail(500, { pdfMessage: 'Uploads are not configured.' });
+
+  const failed = await replaceUpload(bucket, upload, () => setKey(upload.key), oldKey);
+  if (failed === 'store') return fail(500, { pdfMessage: "Couldn't upload that PDF." });
+  if (failed === 'point') return fail(500, { pdfMessage: "Couldn't save that PDF just now." });
+  return { pdfSaved: true as const };
+}
+
+/** The `removePdf` action. A card already gone is the outcome asked for. */
+export async function removeCard(
+  event: { platform?: App.Platform },
+  oldKey: string | null,
+  setKey: SetCardKey
+) {
+  if (!oldKey) return { pdfRemoved: true as const };
+  const removed = await removeUpload(event.platform?.env.UPLOADS, oldKey, () => setKey(null));
+  if (!removed) return fail(500, { pdfMessage: "Couldn't remove the PDF just now." });
+  return { pdfRemoved: true as const };
 }

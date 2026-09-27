@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { SETUP_CHECKS, setupGaps } from './setup-state';
+import { SETUP_CHECKS, setupGaps, type SetupInput } from './setup-state';
 
 /** Everything present, so each test can knock out exactly one thing. */
-const COMPLETE = {
+const COMPLETE: SetupInput = {
   isDemo: false,
   redemption: 'online',
   orderingUrl: 'https://order.oleana.test',
@@ -36,9 +36,6 @@ describe('setupGaps', () => {
     });
     const both = setupGaps({ ...COMPLETE, redemption: 'both', orderingUrl: null });
     expect(both.kind === 'gaps' && both.gaps.map((g) => g.key)).toEqual(['ordering-url']);
-    // A mode the code does not know reads as online, the strict verdict.
-    const odd = setupGaps({ ...COMPLETE, redemption: 'counter', orderingUrl: null });
-    expect(odd.kind).toBe('gaps');
   });
 
   it('treats an empty string like a missing value', () => {

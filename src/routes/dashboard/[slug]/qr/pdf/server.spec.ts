@@ -24,7 +24,7 @@ const BODY = new TextEncoder().encode(PDF_TEXT);
 
 async function restWithCard(bucket: FakeBucket, key = 'qr-pdf-owner-test.pdf') {
   const rest = await makeRestaurant({ qrPdfKey: key, qrPdfUploadedAt: new Date() });
-  await bucket.put(key, BODY, { httpMetadata: { contentType: 'application/pdf' } });
+  await bucket.put(key, BODY.buffer, { httpMetadata: { contentType: 'application/pdf' } });
   return rest;
 }
 

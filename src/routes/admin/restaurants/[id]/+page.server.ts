@@ -1,12 +1,11 @@
 import { fail } from '@sveltejs/kit';
-import { and, asc, count, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { restaurantOf } from '$lib/server/access';
 import { apiErrorCode, auth } from '$lib/server/auth';
 import { db } from '$lib/server/db';
-import { customer, restaurant, restaurantMember, user } from '$lib/server/db/schema';
+import { restaurant, restaurantMember, user } from '$lib/server/db/schema';
 import { sendEmail } from '$lib/server/email/resend';
 import { ownerInviteEmail } from '$lib/server/email/templates/owner-invite';
-import { offerTotals } from '$lib/server/offer-list';
 import { ensureAutomations } from '$lib/server/automations';
 import { isPlacesConfigured } from '$lib/server/places';
 import { parseRestaurantSettings } from '$lib/server/restaurant-form';
@@ -17,31 +16,22 @@ import { logError } from '$lib/server/log';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
-  const row = restaurantOf(event.locals);
+  const row = restaurantOf(event);
 
-  const [members, [guests], offers] = await Promise.all([
-    db
-      .select({ id: user.id, email: user.email, name: user.name, role: user.role })
-      .from(restaurantMember)
-      .innerJoin(user, eq(user.id, restaurantMember.userId))
-      .where(eq(restaurantMember.restaurantId, row.id))
-      .orderBy(asc(user.email)),
-    // Counted here rather than through `restaurantActivity`, which scans every restaurant's rows.
-    db.select({ total: count() }).from(customer).where(eq(customer.restaurantId, row.id)),
-    offerTotals(row.id)
-  ]);
-
-  const owners = members.filter((m) => m.role === 'owner');
+  const owners = await db
+    .select({ id: user.id, email: user.email, name: user.name })
+    .from(restaurantMember)
+    .innerJoin(user, eq(user.id, restaurantMember.userId))
+    .where(and(eq(restaurantMember.restaurantId, row.id), eq(user.role, 'owner')))
+    .orderBy(asc(user.email));
 
   return {
     restaurant: row,
     owners,
     // The same call the list makes, so the two pages agree on "ready".
     setup: setupGaps({ ...row, hasOwner: owners.length > 0 }),
-    // A component cannot import `$lib/server`, so the full list travels with the data.
+    // A component cannot import `$lib/server`, so the list travels with the data.
     setupChecks: SETUP_CHECKS,
-    // `failedSends` is the layout's: its count rides the rail on every page.
-    activity: { guests: guests.total, ...offers },
     placesEnabled: isPlacesConfigured(),
     timezones: Intl.supportedValuesOf('timeZone')
   };
@@ -53,7 +43,7 @@ export const actions: Actions = {
    * returns exactly the columns written, so a post carrying owner fields reaches none.
    */
   save: async (event) => {
-    const row = restaurantOf(event.locals);
+    const row = restaurantOf(event);
 
     const form = parseRestaurantSettings(await event.request.formData());
     if (form.message) return fail(400, { message: form.message });
@@ -87,20 +77,16 @@ export const actions: Actions = {
   },
 
   togglePause: async (event) => {
-    const row = restaurantOf(event.locals);
+    const row = restaurantOf(event);
 
     const pausedAt = row.pausedAt ? null : new Date();
     await db.update(restaurant).set({ pausedAt }).where(eq(restaurant.id, row.id));
     return { paused: pausedAt !== null };
   },
 
-  /**
-   * Give this restaurant to an owner, creating their account if they have none.
-   * Failures answer with `inviteMessage`, never `message`: the page renders
-   * `message` inside the settings form, where it would read as a failed save.
-   */
+  /** Give this restaurant to an owner, creating their account if they have none. */
   inviteOwner: async (event) => {
-    const row = restaurantOf(event.locals);
+    const row = restaurantOf(event);
 
     const formData = await event.request.formData();
     const email = formText(formData, 'email').toLowerCase();
@@ -191,7 +177,7 @@ export const actions: Actions = {
    * membership on every request.
    */
   removeOwner: async (event) => {
-    const row = restaurantOf(event.locals);
+    const row = restaurantOf(event);
 
     const userId = formText(await event.request.formData(), 'userId');
     const [member] = await db
@@ -203,7 +189,6 @@ export const actions: Actions = {
 
     // Already gone is the outcome asked for, not a failure.
     if (!member) return { removed: true as const };
-    // `removeMessage`, not `message`, which the page renders inside the settings form.
     if (member.role !== 'owner') {
       return fail(400, {
         removeMessage: 'Only owners can be removed here.'

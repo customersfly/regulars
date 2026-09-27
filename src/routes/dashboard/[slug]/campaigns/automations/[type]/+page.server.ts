@@ -214,7 +214,7 @@ function previewStages(
 }
 
 export const load = (async ({ locals, params, url }) => {
-  const rest = restaurantOf(locals);
+  const rest = restaurantOf({ locals, params });
   const type = typeOf(params);
   const found = await findAutomation(rest.id, type);
   if (!found) error(404, notSetUp(type));
@@ -292,7 +292,7 @@ function answered(
 async function posted(event: RequestEvent) {
   const formData = await event.request.formData();
   return {
-    rest: restaurantOf(event.locals),
+    rest: restaurantOf(event),
     type: typeOf(event.params),
     formData,
     // Scoped by the restaurant's own automation in every writer, so another's id matches nothing.
@@ -301,7 +301,7 @@ async function posted(event: RequestEvent) {
 }
 
 async function textSwitch(event: RequestEvent, column: TextSwitch) {
-  const rest = restaurantOf(event.locals);
+  const rest = restaurantOf(event);
   const type = typeOf(event.params);
   const result = await switchTexts(rest.id, type, column);
   if (result.ok) return { texts: result.texts };
@@ -348,7 +348,7 @@ export const actions = {
   },
 
   toggle: async ({ locals, params }) => {
-    const rest = restaurantOf(locals);
+    const rest = restaurantOf({ locals, params });
     const type = typeOf(params);
     const result = await switchAutomation(rest.id, type);
     if (result.ok) return { active: result.active };
@@ -359,7 +359,7 @@ export const actions = {
 
   // Referral only: no other campaign reads the column.
   saveCap: async ({ locals, params, request }) => {
-    const rest = restaurantOf(locals);
+    const rest = restaurantOf({ locals, params });
     if (typeOf(params) !== 'referral') {
       return fail(400, { capMessage: 'Only the referral programme has a reward limit.' });
     }

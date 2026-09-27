@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { R2Bucket } from '@cloudflare/workers-types';
-import { fakeBucket } from '../../tests/support/r2';
+import { fakeBucket, PDF_TEXT, pdfFile } from '../../tests/support/r2';
 import { thrownBy } from '../../tests/support/thrown';
-import { getUpload, removeUpload, replaceUpload } from './uploads';
+import { getUpload, readCardUpload, removeUpload, replaceUpload } from './uploads';
 
 /** The fallback is consulted only on a miss, never written to, and absent where unbound. */
 
@@ -28,8 +27,6 @@ function bucketWith(...keys: string[]) {
 }
 
 type Fake = ReturnType<typeof bucketWith>;
-
-const asBucket = (bucket: ReturnType<typeof fakeBucket>) => bucket as unknown as R2Bucket;
 
 /** The shape the routes pass: `platform`, with the fallback only sometimes bound. */
 function envOf(uploads: Fake, fallback?: Fake) {
@@ -148,7 +145,7 @@ describe('replaceUpload', () => {
       bucket.calls.push('point');
     });
 
-    expect(await replaceUpload(asBucket(bucket), upload, point, 'old.pdf')).toBeNull();
+    expect(await replaceUpload(bucket, upload, point, 'old.pdf')).toBeNull();
     expect(bucket.calls).toEqual(['put:new.pdf', 'point', 'delete:old.pdf']);
     expect(bucket.store.get('new.pdf')?.contentType).toBe('application/pdf');
   });
@@ -160,7 +157,7 @@ describe('replaceUpload', () => {
     };
     const point = vi.fn(async () => undefined);
 
-    expect(await replaceUpload(asBucket(bucket), upload, point, 'old.pdf')).toBe('store');
+    expect(await replaceUpload(bucket, upload, point, 'old.pdf')).toBe('store');
     expect(point).not.toHaveBeenCalled();
     expect(bucket.calls).toEqual([]);
   });
@@ -171,7 +168,7 @@ describe('replaceUpload', () => {
       throw new Error('database is down');
     };
 
-    expect(await replaceUpload(asBucket(bucket), upload, point, 'old.pdf')).toBe('point');
+    expect(await replaceUpload(bucket, upload, point, 'old.pdf')).toBe('point');
     expect(bucket.calls).toEqual(['put:new.pdf', 'delete:new.pdf']);
   });
 });
@@ -183,7 +180,7 @@ describe('removeUpload', () => {
       bucket.calls.push('clear');
     };
 
-    expect(await removeUpload(asBucket(bucket), 'old.pdf', clear)).toBe(true);
+    expect(await removeUpload(bucket, 'old.pdf', clear)).toBe(true);
     expect(bucket.calls).toEqual(['clear', 'delete:old.pdf']);
   });
 
@@ -193,7 +190,49 @@ describe('removeUpload', () => {
       throw new Error('database is down');
     };
 
-    expect(await removeUpload(asBucket(bucket), 'old.pdf', clear)).toBe(false);
+    expect(await removeUpload(bucket, 'old.pdf', clear)).toBe(false);
     expect(bucket.calls).toEqual([]);
+  });
+});
+
+describe('readCardUpload', () => {
+  it('treats a missing or empty field as "none chosen", not an error', async () => {
+    expect(await readCardUpload(null)).toEqual({ status: 'none' });
+    expect(await readCardUpload('a-string')).toEqual({ status: 'none' });
+    // An empty file input still submits a File with size 0.
+    expect(await readCardUpload(new File([], 'card.pdf'))).toEqual({ status: 'none' });
+  });
+
+  it('rejects a file over the size cap before reading it', async () => {
+    const big = new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'card.pdf');
+    const result = await readCardUpload(big);
+    expect(result).toEqual({ status: 'invalid', message: 'The PDF must be 10 MB or smaller.' });
+  });
+
+  it('decides by the %PDF- magic bytes, not the client-supplied type', async () => {
+    // A PNG renamed to .pdf, declared as application/pdf.
+    const fake = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a])], 'card.pdf', {
+      type: 'application/pdf'
+    });
+    expect(await readCardUpload(fake)).toEqual({
+      status: 'invalid',
+      message: "That file isn't a PDF."
+    });
+
+    // The reverse: real PDF bytes under an empty type (some browsers) pass.
+    const real = new File(['%PDF-1.4\n…'], 'card.pdf', { type: '' });
+    expect((await readCardUpload(real)).status).toBe('ok');
+  });
+
+  it('rejects a file shorter than the signature', async () => {
+    expect((await readCardUpload(new File(['%PD'], 'card.pdf'))).status).toBe('invalid');
+  });
+
+  it('returns a flat prefixed key and the bytes it already read', async () => {
+    const result = await readCardUpload(pdfFile());
+    if (result.status !== 'ok') throw new Error(`expected ok, got ${result.status}`);
+    // Flat because an R2 route param cannot contain a slash; prefixed to tell PDFs from logos.
+    expect(result.key).toMatch(/^qr-pdf-[0-9a-f-]{36}\.pdf$/);
+    expect(new TextDecoder().decode(result.body)).toBe(PDF_TEXT);
   });
 });

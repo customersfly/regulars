@@ -41,7 +41,7 @@ const budget = (restaurantName: string, origin: string, offer?: { promoCode: str
   });
 
 export const load = (async ({ locals, params, url }) => {
-  const rest = restaurantOf(locals);
+  const rest = restaurantOf({ locals, params });
   const isNew = params.campaignId === NEW;
   const broadcast = isNew ? emptyBroadcast() : await getBroadcast(rest.id, params.campaignId);
   if (!broadcast) error(404, 'That campaign no longer exists.');
@@ -106,7 +106,7 @@ function problemWith(input: BroadcastInput, smsBudget: number): string | null {
 
 export const actions = {
   save: async ({ locals, params, request, url }) => {
-    const rest = restaurantOf(locals);
+    const rest = restaurantOf({ locals, params });
     const formData = await request.formData();
     const input: BroadcastInput = {
       name: formText(formData, 'name'),
@@ -136,7 +136,7 @@ export const actions = {
   },
 
   start: async ({ locals, params, request }) => {
-    const rest = restaurantOf(locals);
+    const rest = restaurantOf({ locals, params });
     // A wall clock in the restaurant's zone; blank means "send now".
     const when = formText(await request.formData(), 'scheduledFor');
     const scheduledFor = parseDateTimeLocalInZone(when, rest.timezone);
@@ -148,7 +148,7 @@ export const actions = {
   },
 
   cancel: async ({ locals, params }) => {
-    const rest = restaurantOf(locals);
+    const rest = restaurantOf({ locals, params });
     if (!(await cancelBroadcast(rest.id, params.campaignId))) {
       return fail(400, { message: 'That campaign could not be stopped.' });
     }
@@ -156,7 +156,7 @@ export const actions = {
   },
 
   remove: async ({ locals, params }) => {
-    const rest = restaurantOf(locals);
+    const rest = restaurantOf({ locals, params });
     if (!(await deleteBroadcast(rest.id, params.campaignId))) {
       return fail(400, { message: 'Only a draft can be deleted.' });
     }
@@ -164,7 +164,7 @@ export const actions = {
   },
 
   test: async ({ locals, params, request, url }) => {
-    const rest = restaurantOf(locals);
+    const rest = restaurantOf({ locals, params });
     const to = formText(await request.formData(), 'to').toLowerCase();
     if (!EMAIL_RE.test(to)) {
       return fail(400, { message: 'Please enter a valid address to send the test to.' });

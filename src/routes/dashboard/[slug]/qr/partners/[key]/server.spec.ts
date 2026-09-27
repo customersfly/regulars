@@ -8,19 +8,15 @@ import {
   makeRestaurant,
   makeUser
 } from '../../../../../../tests/support/seed';
+import { qrSvg } from '$lib/server/qr';
+import { setPartnerRetired } from '$lib/server/partners';
 import { GET } from './+server';
 
-/**
- * An endpoint runs no parent load, so the dashboard layout's guard does not
- * cover this route: `requireMembership` inside it is the only thing between an
- * owner and another restaurant's partner codes, and the key is looked up inside
- * the restaurant that call returned.
- */
-
-const eventFor = async (user: unknown, slug: string, key: string) =>
+const eventFor = async (user: unknown, slug: string, key: string, query = '') =>
   (await routeEvent('/dashboard/[slug]/qr/partners/[key]', {
     user,
-    params: { slug, key }
+    params: { slug, key },
+    path: `/dashboard/${slug}/qr/partners/${key}${query}`
   })) as unknown as Parameters<typeof GET>[0];
 
 describe('GET /dashboard/[slug]/qr/partners/[key]', () => {
@@ -42,6 +38,23 @@ describe('GET /dashboard/[slug]/qr/partners/[key]', () => {
     );
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     expect([...body.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+  });
+
+  it('serves the SVG under ?format=svg, encoding the partner’s key, retired or not', async () => {
+    // A retired code still credits its partner, so its file still downloads.
+    const rest = await makeRestaurant();
+    const admin = await makeUser({ role: 'admin' });
+    await makePartner(rest.id, { key: 'main-street-barber' });
+    await setPartnerRetired(rest.id, 'main-street-barber', true);
+
+    const res = await GET(await eventFor(admin, rest.slug, 'main-street-barber', '?format=svg'));
+
+    expect(res.headers.get('content-disposition')).toBe(
+      `attachment; filename="${rest.slug}-main-street-barber-signup-qr.svg"`
+    );
+    expect(await res.text()).toBe(
+      qrSvg(`https://test.local/${rest.slug}/vip?via=main-street-barber`)
+    );
   });
 
   it('404s another restaurant’s key, even for a member of this one', async () => {

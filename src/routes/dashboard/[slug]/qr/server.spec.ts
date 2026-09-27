@@ -1,20 +1,17 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { routeEvent } from '../../../../tests/support/requests';
-import { qrPng } from '$lib/server/qr-png';
+import { qrPng, qrSvg } from '$lib/server/qr';
 import { resetDb } from '../../../../tests/support/db';
 import { thrownBy } from '../../../../tests/support/thrown';
 import { makeMember, makeRestaurant, makeUser } from '../../../../tests/support/seed';
 import { GET } from './+server';
 
-/**
- * An endpoint runs no parent load, so its own `requireMembership` call is the
- * only thing between an owner and another restaurant's QR code.
- */
-
-const eventFor = async (user: unknown, slug: string) =>
-  (await routeEvent('/dashboard/[slug]/qr', { user, params: { slug } })) as unknown as Parameters<
-    typeof GET
-  >[0];
+const eventFor = async (user: unknown, slug: string, query = '') =>
+  (await routeEvent('/dashboard/[slug]/qr', {
+    user,
+    params: { slug },
+    path: `/dashboard/${slug}/qr${query}`
+  })) as unknown as Parameters<typeof GET>[0];
 
 describe('GET /dashboard/[slug]/qr', () => {
   beforeEach(resetDb);
@@ -47,6 +44,20 @@ describe('GET /dashboard/[slug]/qr', () => {
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(
       await qrPng(`https://test.local/${rest.slug}/vip`)
     );
+  });
+
+  it('serves the SVG under ?format=svg, for the card designer', async () => {
+    const rest = await makeRestaurant();
+    const admin = await makeUser({ role: 'admin' });
+
+    const res = await GET(await eventFor(admin, rest.slug, '?format=svg'));
+
+    expect(res.headers.get('content-type')).toBe('image/svg+xml; charset=utf-8');
+    expect(res.headers.get('content-disposition')).toBe(
+      `attachment; filename="${rest.slug}-signup-qr.svg"`
+    );
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
+    expect(await res.text()).toBe(qrSvg(`https://test.local/${rest.slug}/vip`));
   });
 
   it("refuses another restaurant's code", async () => {

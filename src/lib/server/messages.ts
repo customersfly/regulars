@@ -12,7 +12,7 @@ import {
   welcomeOfferEmail
 } from './email/templates/guest';
 import type { GuestLetterhead } from './email/templates/layout';
-import { logoUrl } from './logos';
+import { logoUrl } from './uploads';
 import {
   birthdaySms,
   broadcastSms,

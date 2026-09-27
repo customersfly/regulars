@@ -1,30 +1,16 @@
 import { restaurantOf } from '$lib/server/access';
-import { requirePartner } from '$lib/server/partners';
 import { findAutomation } from '$lib/server/automations';
-import { countsFor, partnerSignupUrl, sourceCounts } from '$lib/server/partners';
-import { qrSvg } from '$lib/server/qr';
-import {
-  partnerCard,
-  QR_PDF_ACCEPT_ATTR,
-  qrPdfPrompt,
-  removeCardPdf,
-  uploadCardPdf
-} from '$lib/server/qr-pdf';
+import { countsFor, partnerSignupUrl, requirePartner, sourceCounts } from '$lib/server/partners';
+import { cardPrompt, qrSvg } from '$lib/server/qr';
+import { CARD_ACCEPT_ATTR, partnerCard, removeCard, uploadCard } from '$lib/server/uploads';
 import type { Actions, PageServerLoad } from './$types';
 
-/**
- * One partner code: its QR, its figures, and the same four-step card recipe the
- * restaurant's own card uses, with the prompt told the card hangs in this
- * partner's window. Its card is stored and replaced exactly as the
- * restaurant's is.
- */
-
+/** One partner code: its QR, its figures and its window card, made like the table card. */
 export const load: PageServerLoad = async (event) => {
-  const rest = restaurantOf(event.locals);
+  const rest = restaurantOf(event);
   const partner = await requirePartner(rest.id, event.params.key);
   const welcome = await findAutomation(rest.id, 'welcome');
   const counts = await sourceCounts(rest.id, welcome?.campaignId, rest.redemption);
-
   const signupUrl = partnerSignupUrl(event.url.origin, rest.slug, partner.key);
 
   return {
@@ -36,26 +22,26 @@ export const load: PageServerLoad = async (event) => {
     },
     signupUrl,
     qrSvg: qrSvg(signupUrl),
-    prompt: qrPdfPrompt({
+    prompt: cardPrompt({
       restaurantName: rest.name,
       signupUrl,
       offerDescription: welcome?.offers[0].description,
       address: rest.address,
       partner: { name: partner.name }
     }),
-    pdfAccept: QR_PDF_ACCEPT_ATTR,
+    pdfAccept: CARD_ACCEPT_ATTR,
     pdf: { uploaded: partner.qrPdfKey !== null, uploadedAt: partner.qrPdfUploadedAt }
   };
 };
 
 export const actions: Actions = {
   uploadPdf: async (event) => {
-    const partner = await requirePartner(restaurantOf(event.locals).id, event.params.key);
-    return uploadCardPdf(event, partner.qrPdfKey, partnerCard(partner.id));
+    const partner = await requirePartner(restaurantOf(event).id, event.params.key);
+    return uploadCard(event, partner.qrPdfKey, partnerCard(partner.id));
   },
 
   removePdf: async (event) => {
-    const partner = await requirePartner(restaurantOf(event.locals).id, event.params.key);
-    return removeCardPdf(event, partner.qrPdfKey, partnerCard(partner.id));
+    const partner = await requirePartner(restaurantOf(event).id, event.params.key);
+    return removeCard(event, partner.qrPdfKey, partnerCard(partner.id));
   }
 };

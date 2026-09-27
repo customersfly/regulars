@@ -1,6 +1,6 @@
 import type { SessionUser } from '$lib/server/auth';
 import type { Restaurant } from '$lib/server/db/schema';
-import type { R2Bucket } from '@cloudflare/workers-types';
+import type { UploadBucket } from '$lib/server/uploads';
 
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
@@ -14,10 +14,10 @@ declare global {
 
     interface Platform {
       env: {
-        UPLOADS: R2Bucket;
+        UPLOADS: UploadBucket;
         // Preview deployments only, read through `getUpload` alone and never
         // written to. See $lib/server/uploads.
-        UPLOADS_FALLBACK?: R2Bucket;
+        UPLOADS_FALLBACK?: UploadBucket;
       };
     }
   }

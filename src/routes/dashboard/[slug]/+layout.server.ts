@@ -2,8 +2,8 @@ import { restaurantChoicesFor, restaurantOf } from '$lib/server/access';
 import { isAdmin } from '$lib/server/auth';
 import type { LayoutServerLoad } from './$types';
 
-export const load: LayoutServerLoad = async ({ locals }) => {
-  const restaurant = restaurantOf(locals);
+export const load: LayoutServerLoad = async ({ locals, params }) => {
+  const restaurant = restaurantOf({ locals, params });
   const choices = await restaurantChoicesFor(locals.user!);
 
   return {

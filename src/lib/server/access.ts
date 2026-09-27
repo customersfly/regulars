@@ -39,9 +39,12 @@ export async function authorize(event: Guarded): Promise<void> {
  * The route's restaurant, as `authorize` loaded it. Only routes with an `[id]`
  * under /admin or a `[slug]` under /dashboard have one.
  */
-export function restaurantOf(locals: App.Locals): Restaurant {
-  if (!locals.restaurant) error(404, 'That restaurant was not found.');
-  return locals.restaurant;
+export function restaurantOf(event: Pick<RequestEvent, 'locals' | 'params'>): Restaurant {
+  // Read the param a load depends on: SvelteKit tracks params, not locals, and
+  // would otherwise reuse this data when another restaurant opens on the same route.
+  void (event.params.id ?? event.params.slug);
+  if (!event.locals.restaurant) error(404, 'That restaurant was not found.');
+  return event.locals.restaurant;
 }
 
 /**

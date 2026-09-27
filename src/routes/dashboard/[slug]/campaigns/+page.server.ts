@@ -13,8 +13,8 @@ import { countsFor, listPartners, sourceCounts } from '$lib/server/partners';
 import { formText } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load = (async ({ locals }) => {
-  const rest = restaurantOf(locals);
+export const load = (async ({ locals, params }) => {
+  const rest = restaurantOf({ locals, params });
   const [broadcasts, templates, recipients, automations, partners] = await Promise.all([
     listBroadcasts(rest.id),
     listTemplates(rest.id),
@@ -48,8 +48,8 @@ export const load = (async ({ locals }) => {
 
 export const actions = {
   // Also posted by the composer's "New offer", which then attaches the returned id.
-  addTemplate: async ({ locals, request }) => {
-    const rest = restaurantOf(locals);
+  addTemplate: async ({ locals, params, request }) => {
+    const rest = restaurantOf({ locals, params });
     const formData = await request.formData();
     const name = formText(formData, 'name');
     if (!name) return fail(400, { message: 'Please name the offer.' });
@@ -66,8 +66,8 @@ export const actions = {
     return { templateId };
   },
 
-  removeTemplate: async ({ locals, request }) => {
-    const rest = restaurantOf(locals);
+  removeTemplate: async ({ locals, params, request }) => {
+    const rest = restaurantOf({ locals, params });
     const id = formText(await request.formData(), 'templateId');
     if (!(await deleteTemplate(rest.id, id))) {
       return fail(400, {

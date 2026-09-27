@@ -2,88 +2,52 @@
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import CheckIcon from '@lucide/svelte/icons/check';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
-  import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
-  import type { SetupCheck, SetupCheckKey, SetupState } from '$lib/server/setup-state';
+  import type { SetupCheck, SetupCheckKey } from '$lib/server/setup-state';
 
   /**
-   * What a restaurant still needs, as `chips` (list card) or as a `checklist`
-   * (detail page, every check). `checklist` needs the full `SETUP_CHECKS` list
-   * as `checks`, because a component cannot import it from `$lib/server`.
-   * Muted, not destructive: every new restaurant has gaps.
+   * Every setup check, settled or not, each gap with what it silently stops
+   * and where it is fixed. `checks` travels with the page data: a component
+   * cannot import `$lib/server`.
    */
   let {
-    state,
-    variant,
-    checks = [],
-    targets = {}
+    checks,
+    gaps,
+    targets
   }: {
-    state: SetupState;
-    variant: 'chips' | 'checklist';
-    /** Required by `checklist`, ignored by `chips`. */
-    checks?: readonly SetupCheck[];
-    /** Where each outstanding check is fixed; `external` opens the owner's Settings in a new tab. */
-    targets?: Partial<Record<SetupCheckKey, { href: string; external?: boolean }>>;
+    checks: readonly SetupCheck[];
+    gaps: readonly SetupCheck[];
+    /** `external` opens the owner's Settings in a new tab. */
+    targets: Record<SetupCheckKey, { href: string; external?: boolean }>;
   } = $props();
 
-  // Membership only: the verdict is `setupGaps`'s to make.
-  let outstanding = $derived(
-    new Set<SetupCheckKey>(state.kind === 'gaps' ? state.gaps.map((gap) => gap.key) : [])
-  );
+  let missing = $derived(new Set(gaps.map((gap) => gap.key)));
 </script>
 
-{#if state.kind === 'demo'}
-  <span class="text-[13px] text-muted-foreground">Not applicable</span>
-{:else if variant === 'checklist'}
-  <ul class="flex flex-col divide-y divide-background">
-    {#each checks as check (check.key)}
-      {@const missing = outstanding.has(check.key)}
-      {@const target = targets[check.key]}
-      <li class="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
-        {#if missing}
-          <CircleAlertIcon class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-        {:else}
-          <CheckIcon class="size-5 shrink-0" aria-hidden="true" />
-        {/if}
-        <div class="min-w-0 flex-1">
-          <p class={['text-sm font-semibold', missing && 'text-muted-foreground']}>
-            {missing ? `${check.label}: ${check.consequence}` : check.have}
-          </p>
-        </div>
-        {#if missing && target}
-          <!-- Named per check, or a screen reader hears "Fix" five times. -->
-          <Button
-            href={target.href}
-            target={target.external ? '_blank' : undefined}
-            rel={target.external ? 'noopener' : undefined}
-            aria-label={target.external
-              ? `Fix in Owner view: ${check.label}`
-              : `Fix: ${check.label}`}
-            variant="cta-outline"
-            size="cta-sm"
-            class="shrink-0"
-          >
-            {target.external ? 'Fix in Owner view' : 'Fix'}
-            {#if target.external}<ArrowUpRightIcon class="size-3" />{/if}
-          </Button>
-        {/if}
-      </li>
-    {/each}
-  </ul>
-{:else if state.kind === 'ready'}
-  <Badge size="sm">
-    <CheckIcon class="size-3.5 shrink-0" aria-hidden="true" />
-    Nothing outstanding
-  </Badge>
-{:else}
-  <ul class="flex flex-wrap gap-1.5">
-    {#each state.gaps as gap (gap.key)}
-      <li>
-        <Badge size="sm" class="text-muted-foreground">
-          <CircleAlertIcon class="size-3.5 shrink-0" aria-hidden="true" />
-          {gap.label}
-        </Badge>
-      </li>
-    {/each}
-  </ul>
-{/if}
+<ul class="flex flex-col divide-y divide-background">
+  {#each checks as check (check.key)}
+    {@const target = targets[check.key]}
+    <li class="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+      {#if missing.has(check.key)}
+        <CircleAlertIcon class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <p class="min-w-0 flex-1 text-sm text-muted-foreground">
+          <span class="font-semibold text-foreground">{check.label}.</span>
+          {check.consequence}
+        </p>
+        <Button
+          href={target.href}
+          target={target.external ? '_blank' : undefined}
+          rel={target.external ? 'noopener' : undefined}
+          variant="cta-outline"
+          size="cta-sm"
+        >
+          Fix<span class="sr-only">: {check.label}</span>
+          {#if target.external}<ArrowUpRightIcon data-icon="inline-end" />{/if}
+        </Button>
+      {:else}
+        <CheckIcon class="size-5 shrink-0" aria-hidden="true" />
+        <p class="min-w-0 flex-1 text-sm font-semibold">{check.have}</p>
+      {/if}
+    </li>
+  {/each}
+</ul>

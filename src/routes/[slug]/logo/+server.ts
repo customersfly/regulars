@@ -51,15 +51,11 @@ export const GET: RequestHandler = async ({ params, platform, request }) => {
   if (!key) return pixel();
 
   // `etagDoesNotMatch` wants the bare etag: no quotes, no weak `W/`.
-  // The two `getUpload` calls stay separate: it is overloaded like
-  // `R2Bucket.get`, and only the `onlyIf` branch is typed as possibly
-  // returning a bodiless `R2Object`, which the `'body' in object` check needs.
   const inm = request.headers.get('if-none-match');
-  const onlyIf = inm
-    ? { etagDoesNotMatch: inm.replace(/^W\//, '').replaceAll('"', '') }
+  const options = inm
+    ? { onlyIf: { etagDoesNotMatch: inm.replace(/^W\//, '').replaceAll('"', '') } }
     : undefined;
-  const read = (k: string) =>
-    onlyIf ? getUpload(platform, k, { onlyIf }) : getUpload(platform, k);
+  const read = (k: string) => getUpload(platform, k, options);
 
   let object = await read(key);
 
@@ -76,6 +72,6 @@ export const GET: RequestHandler = async ({ params, platform, request }) => {
   }
 
   const headers = { 'cache-control': CACHE, etag: object.httpEtag };
-  if (!('body' in object)) return new Response(null, { status: 304, headers });
+  if (!object.body) return new Response(null, { status: 304, headers });
   return uploadResponse(object, headers);
 };

@@ -7,7 +7,7 @@ import {
   slugProblem,
   formText
 } from './validation';
-import { readLogoUpload, type LogoUpload } from './logos';
+import { readLogoUpload, type LogoUpload } from './uploads';
 
 /**
  * Parsing and validation for the two admin restaurant forms. Two parsers, not

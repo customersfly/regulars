@@ -46,7 +46,7 @@
     >
       {n}
     </span>
-    <h4 {id} data-handbook-anchor class={TOPIC_HEADING}>{title}</h4>
+    <h3 {id} data-handbook-anchor class={TOPIC_HEADING}>{title}</h3>
   </div>
   <div class="mt-3 ml-16 flex flex-col gap-3">{@render children()}</div>
 </li>

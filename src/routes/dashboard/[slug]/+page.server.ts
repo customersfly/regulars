@@ -5,7 +5,7 @@ import { qrSvg } from '$lib/server/qr';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
-  const rest = restaurantOf(event.locals);
+  const rest = restaurantOf(event);
 
   // The demo restaurant's figures are the ones `/demo/dashboard` draws; its
   // activity list is empty, since every row there is a real row.

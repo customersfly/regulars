@@ -6,8 +6,8 @@ import { countFailedSends } from '$lib/server/retries';
 import type { LayoutServerLoad } from './$types';
 
 /** The band above every restaurant page. `failedSends` rides the rail on every tab. */
-export const load: LayoutServerLoad = async ({ locals }) => {
-  const rest = restaurantOf(locals);
+export const load: LayoutServerLoad = async ({ locals, params }) => {
+  const rest = restaurantOf({ locals, params });
 
   const [failedSends, restaurants] = await Promise.all([
     countFailedSends(rest.id),
