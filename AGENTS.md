@@ -8,13 +8,15 @@ and add one when you make a call a future reader would otherwise undo. Keep deci
 limited to non-obvious reasons; remove them when those reasons no longer apply. Update this file
 and `.env.example` when affected.
 
+## Agent tooling
+
+Use the **svelte-code-writer** and **svelte-core-bestpractices** skills for writing Svelte / SvelteKit code and the **shadcn-svelte** skill for UI components and design. Do not guess fast-moving APIs, always check latest docs.
+
 ## Copy and design
 
 - No em dashes in user-facing copy, fixtures, errors, emails, texts, the handbook or pitch deck.
   Use a full stop, comma, colon or parentheses, or `·` between two labels. Code comments may
   use them.
-- No revenue claims. Orders happen on the restaurant's site; we do not see them. Reconcile
-  marketing and pitch copy with the handbook.
 - No ambient decoration: blurred colour pools, dot grids, grain, pinging dots, marquees, hover lifts
   or scroll reveals. Only the pitch deck uses `reveal`. Printed objects (`signup-preview`,
   `sign-in-art`, the pitch deck) keep literal `oklch()` palettes across themes.
@@ -116,7 +118,7 @@ schedules. The cron README owns schedule and invocation details. A new job must 
   requires its `seed-fixture` marker with no override; a database holding other restaurants is
   refused unless `SEED_FORCE=1`.
 
-## Tests and tooling
+## Tests
 
 - `npm test` runs once; `npm run test:unit` watches. Both deploy workflows run tests.
 - No network, secrets or external database. DB specs use in-process PGlite migrated from
@@ -130,8 +132,6 @@ schedules. The cron README owns schedule and invocation details. A new job must 
   before writing a per-spec one. A spec that reaches an outside API (Places, the provider
   adapters) intercepts it with `msw.ts`.
 - `meta.spec.ts` guards architecture; `handbook/sections.spec.ts` checks handbook anchors and links.
-- IMPORTANT: Use the **svelte-code-writer** and **svelte-core-bestpractices** skills for writing Svelte / SvelteKit code and the **shadcn-svelte** skill for UI
-  components and design. Do not guess fast-moving APIs.
 
 ## Git
 
