@@ -14,6 +14,7 @@ import { upsertAutomation, findAutomation } from './automations';
 import { signupSources, sourceCounts } from './partners';
 import { DIRECT_SOURCE } from '$lib/constants';
 import { referralPath, referralUrl } from '$lib/guest-links';
+import type { Redemption } from '$lib/redemption';
 import {
   REFERRAL_SOURCE,
   REFERRAL_SOURCE_ID,
@@ -105,7 +106,7 @@ describe('upsertAutomation, for the referral programme', () => {
 describe('referral figures', () => {
   beforeEach(resetDb);
 
-  async function programme(redemption = 'in-store') {
+  async function programme(redemption: Redemption = 'in-store') {
     const rest = await makeRestaurant({ redemption });
     const { campaign: welcome } = await makeWelcome(rest.id);
     const { campaign: referral } = await makeReferral(rest.id);

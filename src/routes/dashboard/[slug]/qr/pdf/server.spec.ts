@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { routeEvent } from '../../../../../tests/support/requests';
 import { resetDb } from '../../../../../tests/support/db';
 import { thrownBy } from '../../../../../tests/support/thrown';
 import { fakeBucket, PDF_TEXT, type FakeBucket } from '../../../../../tests/support/r2';
@@ -8,11 +9,14 @@ import { GET } from './+server';
 // An endpoint runs no parent load, so the `requireMembership` call inside it
 // is the only guard; nothing else in the suite would notice it going missing.
 
-const eventFor = (user: unknown, slug: string, bucket: FakeBucket | null, fallback?: FakeBucket) =>
+const eventFor = async (
+  user: unknown,
+  slug: string,
+  bucket: FakeBucket | null,
+  fallback?: FakeBucket
+) =>
   ({
-    locals: { user },
-    params: { slug },
-    url: new URL(`https://test.local/dashboard/${slug}/qr/pdf`),
+    ...(await routeEvent('/dashboard/[slug]/qr/pdf', { user, params: { slug } })),
     platform: bucket === null ? undefined : { env: { UPLOADS: bucket, UPLOADS_FALLBACK: fallback } }
   }) as unknown as Parameters<typeof GET>[0];
 
@@ -33,7 +37,7 @@ describe('GET /dashboard/[slug]/qr/pdf', () => {
     const owner = await makeUser();
     await makeMember(owner.id, rest.id);
 
-    const res = await GET(eventFor(owner, rest.slug, bucket));
+    const res = await GET(await eventFor(owner, rest.slug, bucket));
 
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/pdf');
@@ -52,7 +56,7 @@ describe('GET /dashboard/[slug]/qr/pdf', () => {
     const owner = await makeUser();
     await makeMember(owner.id, mine.id);
 
-    const thrown = await thrownBy(() => GET(eventFor(owner, theirs.slug, bucket)));
+    const thrown = await thrownBy(async () => GET(await eventFor(owner, theirs.slug, bucket)));
 
     expect(thrown?.status).toBe(404);
   });
@@ -62,7 +66,7 @@ describe('GET /dashboard/[slug]/qr/pdf', () => {
     const rest = await restWithCard(bucket);
     const admin = await makeUser({ role: 'admin' });
 
-    const res = await GET(eventFor(admin, rest.slug, bucket));
+    const res = await GET(await eventFor(admin, rest.slug, bucket));
 
     expect(res.status).toBe(200);
   });
@@ -71,7 +75,7 @@ describe('GET /dashboard/[slug]/qr/pdf', () => {
     const bucket = fakeBucket();
     const rest = await restWithCard(bucket);
 
-    const thrown = await thrownBy(() => GET(eventFor(undefined, rest.slug, bucket)));
+    const thrown = await thrownBy(async () => GET(await eventFor(undefined, rest.slug, bucket)));
 
     expect(thrown?.status).toBe(302);
     expect(thrown?.location).toContain('/login');
@@ -83,7 +87,7 @@ describe('GET /dashboard/[slug]/qr/pdf', () => {
     const staff = await makeUser({ role: 'staff' });
     await makeMember(staff.id, rest.id);
 
-    const thrown = await thrownBy(() => GET(eventFor(staff, rest.slug, bucket)));
+    const thrown = await thrownBy(async () => GET(await eventFor(staff, rest.slug, bucket)));
 
     expect(thrown?.status).toBe(403);
   });
@@ -93,7 +97,7 @@ describe('GET /dashboard/[slug]/qr/pdf', () => {
     const owner = await makeUser();
     await makeMember(owner.id, rest.id);
 
-    const thrown = await thrownBy(() => GET(eventFor(owner, rest.slug, fakeBucket())));
+    const thrown = await thrownBy(async () => GET(await eventFor(owner, rest.slug, fakeBucket())));
 
     expect(thrown?.status).toBe(404);
   });
@@ -103,7 +107,7 @@ describe('GET /dashboard/[slug]/qr/pdf', () => {
     const owner = await makeUser();
     await makeMember(owner.id, rest.id);
 
-    const thrown = await thrownBy(() => GET(eventFor(owner, rest.slug, fakeBucket())));
+    const thrown = await thrownBy(async () => GET(await eventFor(owner, rest.slug, fakeBucket())));
 
     expect(thrown?.status).toBe(404);
   });
@@ -114,7 +118,7 @@ describe('GET /dashboard/[slug]/qr/pdf', () => {
     const owner = await makeUser();
     await makeMember(owner.id, rest.id);
 
-    const thrown = await thrownBy(() => GET(eventFor(owner, rest.slug, null)));
+    const thrown = await thrownBy(async () => GET(await eventFor(owner, rest.slug, null)));
 
     expect(thrown?.status).toBe(500);
   });
@@ -127,7 +131,7 @@ describe('GET /dashboard/[slug]/qr/pdf', () => {
     const owner = await makeUser();
     await makeMember(owner.id, rest.id);
 
-    const res = await GET(eventFor(owner, rest.slug, bucket, fallback));
+    const res = await GET(await eventFor(owner, rest.slug, bucket, fallback));
 
     expect(res.status).toBe(200);
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(BODY);
@@ -142,7 +146,9 @@ describe('GET /dashboard/[slug]/qr/pdf', () => {
     const owner = await makeUser();
     await makeMember(owner.id, mine.id);
 
-    const thrown = await thrownBy(() => GET(eventFor(owner, theirs.slug, bucket, fallback)));
+    const thrown = await thrownBy(async () =>
+      GET(await eventFor(owner, theirs.slug, bucket, fallback))
+    );
 
     expect(thrown?.status).toBe(404);
   });

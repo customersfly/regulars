@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { user } from './auth.schema';
+import type { Redemption } from '../../redemption';
+import { user } from './auth.schema.ts';
 import {
   boolean,
   check,
@@ -38,9 +39,8 @@ export const restaurant = pgTable(
     // Where the online door lands unless the offer carries its own link. Required on the form
     // whenever `redemption` includes online; /go answers 404 for an online-only restaurant without it.
     orderingUrl: text('ordering_url'),
-    // 'online' | 'in-store' | 'both'. Admin-set; owners see it read-only, since it changes what
-    // every link already in an inbox does. `$lib/redemption` is its type.
-    redemption: text('redemption').notNull().default('online'),
+    // Admin-set; owners see it read-only, since it changes what every link already in an inbox does.
+    redemption: text('redemption').$type<Redemption>().notNull().default('online'),
     // Reply-To on guest-facing email; the sending address is send-only.
     contactEmail: text('contact_email'),
     // Key into GUEST_ACCENTS (`$lib/guest-accent`), never a free colour. Null is the house amber.
@@ -561,4 +561,4 @@ export const restaurantMember = pgTable(
   ]
 );
 
-export * from './auth.schema';
+export * from './auth.schema.ts';

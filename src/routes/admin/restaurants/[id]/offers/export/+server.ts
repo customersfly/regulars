@@ -1,6 +1,12 @@
-import { restaurantCsv } from '$lib/server/admin-routes';
+import { restaurantOf } from '$lib/server/access';
+import { csvResponse, refuseDemoExport } from '$lib/server/csv';
 import { offerCsvRows } from '$lib/server/offer-list';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = (event) =>
-  restaurantCsv(event, 'offers', (rest) => offerCsvRows(rest.id, rest.timezone));
+export const GET: RequestHandler = async ({ locals }) => {
+  const rest = refuseDemoExport(restaurantOf(locals));
+  return csvResponse(
+    `customersfly-${rest.slug}-offers.csv`,
+    await offerCsvRows(rest.id, rest.timezone)
+  );
+};

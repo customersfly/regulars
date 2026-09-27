@@ -1,12 +1,10 @@
-import { restaurantFromParams } from '$lib/server/admin-routes';
+import { restaurantOf } from '$lib/server/access';
 import { listCustomers, parseQuery } from '$lib/server/customers';
 import { parsePage } from '$lib/server/paging';
 import type { PageServerLoad } from './$types';
 
-// Wiring only. Authorization is the /admin guard in hooks.server.ts, which the
-// admin layout repeats.
 export const load: PageServerLoad = async (event) => {
-  const rest = await restaurantFromParams(event);
+  const rest = restaurantOf(event.locals);
   const query = parseQuery(event.url);
   return {
     query,

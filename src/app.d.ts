@@ -1,4 +1,5 @@
 import type { SessionUser } from '$lib/server/auth';
+import type { Restaurant } from '$lib/server/db/schema';
 import type { R2Bucket } from '@cloudflare/workers-types';
 
 // See https://svelte.dev/docs/kit/types#app.d.ts
@@ -6,10 +7,9 @@ import type { R2Bucket } from '@cloudflare/workers-types';
 declare global {
   namespace App {
     interface Locals {
-      // Inferred from our own auth instance so `role` is visible. Which
-      // restaurants the account reaches is a `restaurant_member` lookup, not a
-      // field on the session.
       user?: SessionUser;
+      /** The route's restaurant, loaded and authorized by `authorize` in the hook. */
+      restaurant?: Restaurant;
     }
 
     interface Platform {

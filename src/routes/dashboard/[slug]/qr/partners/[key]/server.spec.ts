@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { routeEvent } from '../../../../../../tests/support/requests';
 import { resetDb } from '../../../../../../tests/support/db';
 import { thrownBy } from '../../../../../../tests/support/thrown';
 import {
@@ -16,12 +17,11 @@ import { GET } from './+server';
  * the restaurant that call returned.
  */
 
-const eventFor = (user: unknown, slug: string, key: string) =>
-  ({
-    locals: { user },
-    params: { slug, key },
-    url: new URL(`https://test.local/dashboard/${slug}/qr/partners/${key}`)
-  }) as unknown as Parameters<typeof GET>[0];
+const eventFor = async (user: unknown, slug: string, key: string) =>
+  (await routeEvent('/dashboard/[slug]/qr/partners/[key]', {
+    user,
+    params: { slug, key }
+  })) as unknown as Parameters<typeof GET>[0];
 
 describe('GET /dashboard/[slug]/qr/partners/[key]', () => {
   beforeEach(resetDb);
@@ -32,7 +32,7 @@ describe('GET /dashboard/[slug]/qr/partners/[key]', () => {
     await makeMember(owner.id, rest.id);
     await makePartner(rest.id, { key: 'barber' });
 
-    const res = await GET(eventFor(owner, rest.slug, 'barber'));
+    const res = await GET(await eventFor(owner, rest.slug, 'barber'));
     const body = new Uint8Array(await res.arrayBuffer());
 
     expect(res.status).toBe(200);
@@ -51,7 +51,9 @@ describe('GET /dashboard/[slug]/qr/partners/[key]', () => {
     await makeMember(owner.id, mine.id);
     await makePartner(theirs.id, { key: 'gym' });
 
-    expect((await thrownBy(() => GET(eventFor(owner, mine.slug, 'gym'))))?.status).toBe(404);
+    expect((await thrownBy(async () => GET(await eventFor(owner, mine.slug, 'gym'))))?.status).toBe(
+      404
+    );
   });
 
   it('refuses an owner of a different restaurant', async () => {
@@ -61,7 +63,7 @@ describe('GET /dashboard/[slug]/qr/partners/[key]', () => {
     await makeMember(stranger.id, elsewhere.id);
     await makePartner(rest.id, { key: 'barber' });
 
-    const thrown = await thrownBy(() => GET(eventFor(stranger, rest.slug, 'barber')));
+    const thrown = await thrownBy(async () => GET(await eventFor(stranger, rest.slug, 'barber')));
 
     expect(thrown).not.toBeNull();
     expect(thrown?.status).toBeGreaterThanOrEqual(300);

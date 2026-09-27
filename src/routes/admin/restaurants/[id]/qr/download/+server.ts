@@ -1,4 +1,4 @@
-import { restaurantFromParams } from '$lib/server/admin-routes';
+import { restaurantOf } from '$lib/server/access';
 import { qrFormat, signupQrFile } from '$lib/server/qr-files';
 import type { RequestHandler } from './$types';
 
@@ -8,6 +8,6 @@ import type { RequestHandler } from './$types';
  * negotiates as HTML and a sibling +server.ts would lose to the page.
  */
 export const GET: RequestHandler = async (event) => {
-  const rest = await restaurantFromParams(event);
+  const rest = restaurantOf(event.locals);
   return signupQrFile(event.url.origin, rest.slug, qrFormat(event.url));
 };

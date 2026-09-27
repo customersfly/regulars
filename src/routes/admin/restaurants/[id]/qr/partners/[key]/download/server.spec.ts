@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { routeEvent } from '../../../../../../../../tests/support/requests';
 import { qrSvg } from '$lib/server/qr';
 import { setPartnerRetired } from '$lib/server/partners';
 import { resetDb } from '../../../../../../../../tests/support/db';
 import { thrownBy } from '../../../../../../../../tests/support/thrown';
-import { makePartner, makeRestaurant } from '../../../../../../../../tests/support/seed';
+import { makePartner, makeRestaurant, makeUser } from '../../../../../../../../tests/support/seed';
 import { GET } from './+server';
 
 /**
@@ -14,11 +15,12 @@ import { GET } from './+server';
  * URL here is a code printed for a window that credits nobody.
  */
 
-const eventFor = (id: string, key: string, query = '') =>
-  ({
+const eventFor = async (id: string, key: string, query = '') =>
+  (await routeEvent('/admin/restaurants/[id]/qr/partners/[key]/download', {
+    user: await makeUser({ role: 'admin' }),
     params: { id, key },
-    url: new URL(`https://test.local/admin/restaurants/${id}/qr/partners/${key}/download${query}`)
-  }) as unknown as Parameters<typeof GET>[0];
+    path: `/admin/restaurants/${id}/qr/partners/${key}/download${query}`
+  })) as unknown as Parameters<typeof GET>[0];
 
 beforeEach(resetDb);
 
@@ -27,7 +29,7 @@ describe('a partner code QR download', () => {
     const rest = await makeRestaurant();
     await makePartner(rest.id, { key: 'main-street-barber' });
 
-    const res = await GET(eventFor(rest.id, 'main-street-barber'));
+    const res = await GET(await eventFor(rest.id, 'main-street-barber'));
 
     expect(res.headers.get('content-type')).toContain('image/svg+xml');
     expect(res.headers.get('content-disposition')).toContain(
@@ -42,7 +44,7 @@ describe('a partner code QR download', () => {
     const rest = await makeRestaurant();
     await makePartner(rest.id, { key: 'iron-works-gym' });
 
-    const res = await GET(eventFor(rest.id, 'iron-works-gym', '?format=png'));
+    const res = await GET(await eventFor(rest.id, 'iron-works-gym', '?format=png'));
 
     expect(res.headers.get('content-type')).toBe('image/png');
     expect(res.headers.get('content-disposition')).toContain(
@@ -56,7 +58,7 @@ describe('a partner code QR download', () => {
     await makePartner(rest.id, { key: 'between-seasons' });
     await setPartnerRetired(rest.id, 'between-seasons', true);
 
-    expect((await GET(eventFor(rest.id, 'between-seasons'))).status).toBe(200);
+    expect((await GET(await eventFor(rest.id, 'between-seasons'))).status).toBe(200);
   });
 
   it('404s a key that names no partner, or another restaurant’s', async () => {
@@ -64,7 +66,7 @@ describe('a partner code QR download', () => {
     const theirs = await makeRestaurant();
     await makePartner(theirs.id, { key: 'theirs' });
 
-    expect((await thrownBy(() => GET(eventFor(mine.id, 'nobody'))))?.status).toBe(404);
-    expect((await thrownBy(() => GET(eventFor(mine.id, 'theirs'))))?.status).toBe(404);
+    expect((await thrownBy(async () => GET(await eventFor(mine.id, 'nobody'))))?.status).toBe(404);
+    expect((await thrownBy(async () => GET(await eventFor(mine.id, 'theirs'))))?.status).toBe(404);
   });
 });

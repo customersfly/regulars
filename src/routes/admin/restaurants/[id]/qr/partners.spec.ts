@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb } from '../../../../../tests/support/db';
-import { formEvent } from '../../../../../tests/support/requests';
+import { routeEvent } from '../../../../../tests/support/requests';
 import {
   makeCustomer,
   makePartner,
   makeRestaurant,
+  makeUser,
   makeWelcome
 } from '../../../../../tests/support/seed';
 import { findPartner } from '$lib/server/partners';
@@ -17,11 +18,12 @@ import { actions, load } from './+page.server';
  * restaurant in the URL on the way out.
  */
 
-const eventFor = (id: string, fields: Record<string, string> = {}) =>
-  ({
+const eventFor = async (id: string, fields: Record<string, string> = {}) =>
+  (await routeEvent('/admin/restaurants/[id]/qr', {
+    user: await makeUser({ role: 'admin' }),
     params: { id },
-    ...formEvent(`https://test.local/admin/restaurants/${id}/qr`, fields)
-  }) as unknown as Parameters<typeof load>[0] & Parameters<typeof actions.addPartner>[0];
+    fields
+  })) as unknown as Parameters<typeof load>[0] & Parameters<typeof actions.addPartner>[0];
 
 type Loaded = {
   partners: {
@@ -48,7 +50,7 @@ describe('partner codes on the QR page', () => {
     await makeCustomer(rest.id, { partnerId: barber.id });
     await makeCustomer(rest.id);
 
-    const data = (await load(eventFor(rest.id))) as unknown as Loaded;
+    const data = (await load(await eventFor(rest.id))) as unknown as Loaded;
 
     expect(data.partners).toMatchObject([
       {
@@ -68,7 +70,7 @@ describe('partner codes on the QR page', () => {
     const rest = await makeRestaurant();
 
     const result = await actions.addPartner(
-      eventFor(rest.id, { name: 'Main Street Barber', key: 'Main-Street' })
+      await eventFor(rest.id, { name: 'Main Street Barber', key: 'Main-Street' })
     );
 
     expect(result).toEqual({ partnerAdded: 'Main Street Barber' });
@@ -80,20 +82,20 @@ describe('partner codes on the QR page', () => {
     await makePartner(rest.id, { key: 'taken' });
 
     const malformed = (await actions.addPartner(
-      eventFor(rest.id, { name: 'Gym', key: 'no spaces here' })
+      await eventFor(rest.id, { name: 'Gym', key: 'no spaces here' })
     )) as unknown as Failure;
     expect(malformed.status).toBe(400);
     expect(malformed.data.partnerMessage).toBeTruthy();
     expect(await findPartner(rest.id, 'no spaces here')).toBeUndefined();
 
     const nameless = (await actions.addPartner(
-      eventFor(rest.id, { name: '  ', key: 'gym' })
+      await eventFor(rest.id, { name: '  ', key: 'gym' })
     )) as unknown as Failure;
     expect(nameless.status).toBe(400);
     expect(await findPartner(rest.id, 'gym')).toBeUndefined();
 
     const taken = (await actions.addPartner(
-      eventFor(rest.id, { name: 'Another', key: 'taken' })
+      await eventFor(rest.id, { name: 'Another', key: 'taken' })
     )) as unknown as Failure;
     expect(taken.status).toBe(409);
     expect(taken.data.partnerMessage).toMatch(/already has a partner code/);
@@ -106,17 +108,17 @@ describe('partner codes on the QR page', () => {
     await makePartner(mine.id, { key: 'barber', name: 'Main Street Barber' });
 
     const foreign = (await actions.retirePartner(
-      eventFor(mine.id, { key: 'gym' })
+      await eventFor(mine.id, { key: 'gym' })
     )) as unknown as Failure;
     expect(foreign.status).toBe(404);
     expect((await findPartner(theirs.id, 'gym'))?.retiredAt).toBeNull();
 
-    expect(await actions.retirePartner(eventFor(mine.id, { key: 'barber' }))).toEqual({
+    expect(await actions.retirePartner(await eventFor(mine.id, { key: 'barber' }))).toEqual({
       partnerRetired: 'Main Street Barber'
     });
     expect((await findPartner(mine.id, 'barber'))?.retiredAt).toBeInstanceOf(Date);
 
-    expect(await actions.restorePartner(eventFor(mine.id, { key: 'barber' }))).toEqual({
+    expect(await actions.restorePartner(await eventFor(mine.id, { key: 'barber' }))).toEqual({
       partnerRestored: 'Main Street Barber'
     });
     expect((await findPartner(mine.id, 'barber'))?.retiredAt).toBeNull();

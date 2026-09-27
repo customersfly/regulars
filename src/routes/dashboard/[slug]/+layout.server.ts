@@ -1,18 +1,10 @@
+import { restaurantChoicesFor, restaurantOf } from '$lib/server/access';
 import { isAdmin } from '$lib/server/auth';
-import { ownerAccount, requireMembership, restaurantsFor } from '$lib/server/membership';
 import type { LayoutServerLoad } from './$types';
 
-/**
- * Verifies the restaurant in the URL belongs to whoever is asking. This does
- * not protect the actions underneath: a POST runs no parent layout load, so
- * every action calls `requireMembership` itself.
- */
-export const load: LayoutServerLoad = async (event) => {
-  const user = ownerAccount(event);
-  const [restaurant, restaurants] = await Promise.all([
-    requireMembership(event),
-    restaurantsFor(user)
-  ]);
+export const load: LayoutServerLoad = async ({ locals }) => {
+  const restaurant = restaurantOf(locals);
+  const choices = await restaurantChoicesFor(locals.user!);
 
   return {
     // The header band is the layout's, so what it carries is loaded here.
@@ -25,8 +17,9 @@ export const load: LayoutServerLoad = async (event) => {
       demo: restaurant.isDemo
     },
     // Only worth a switcher when there is something to switch to.
-    restaurants: restaurants.length > 1 ? restaurants : [],
+    restaurants:
+      choices.length > 1 ? choices.map(({ id, name, slug }) => ({ id, name, slug })) : [],
     // An admin gets a way back to the restaurant's admin page from here.
-    admin: isAdmin(user)
+    admin: isAdmin(locals.user)
   };
 };

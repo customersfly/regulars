@@ -1,4 +1,4 @@
-import { requireMembership } from '$lib/server/membership';
+import { restaurantOf } from '$lib/server/access';
 import {
   automationActions,
   automationPageData,
@@ -6,16 +6,13 @@ import {
 } from '$lib/server/automation-routes';
 import type { Actions, PageServerLoad } from './$types';
 
-// Wiring only. `resolve` carries requireMembership into every action the factory builds;
-// a POST runs no parent load, so it is the only thing in front of them.
-
 export const load: PageServerLoad = async (event) => {
-  const rest = await requireMembership(event);
+  const rest = restaurantOf(event.locals);
   const type = automationTypeFrom(event.params.type);
   return automationPageData(rest, type, event.url.origin);
 };
 
 export const actions: Actions = automationActions({
-  resolve: requireMembership,
+  resolve: async (event) => restaurantOf(event.locals),
   type: (event) => automationTypeFrom(event.params.type)
 });

@@ -1,4 +1,5 @@
-import { partnerFromParams } from '$lib/server/admin-routes';
+import { restaurantOf } from '$lib/server/access';
+import { requirePartner } from '$lib/server/partners';
 import { findAutomation } from '$lib/server/automations';
 import { countsFor, partnerSignupUrl, sourceCounts } from '$lib/server/partners';
 import { qrSvg } from '$lib/server/qr';
@@ -19,7 +20,8 @@ import type { Actions, PageServerLoad } from './$types';
  */
 
 export const load: PageServerLoad = async (event) => {
-  const { rest, partner } = await partnerFromParams(event);
+  const rest = restaurantOf(event.locals);
+  const partner = await requirePartner(rest.id, event.params.key);
   const welcome = await findAutomation(rest.id, 'welcome');
   const counts = await sourceCounts(rest.id, welcome?.campaignId, rest.redemption);
 
@@ -48,12 +50,12 @@ export const load: PageServerLoad = async (event) => {
 
 export const actions: Actions = {
   uploadPdf: async (event) => {
-    const { partner } = await partnerFromParams(event);
+    const partner = await requirePartner(restaurantOf(event.locals).id, event.params.key);
     return uploadCardPdf(event, partner.qrPdfKey, partnerCard(partner.id));
   },
 
   removePdf: async (event) => {
-    const { partner } = await partnerFromParams(event);
+    const partner = await requirePartner(restaurantOf(event.locals).id, event.params.key);
     return removeCardPdf(event, partner.qrPdfKey, partnerCard(partner.id));
   }
 };

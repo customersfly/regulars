@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { routeEvent } from '../../../../../../tests/support/requests';
 import { qrPng } from '$lib/server/qr-png';
 import { qrSvg } from '$lib/server/qr';
 import { resetDb } from '../../../../../../tests/support/db';
 import { thrownBy } from '../../../../../../tests/support/thrown';
-import { makeRestaurant } from '../../../../../../tests/support/seed';
+import { makeRestaurant, makeUser } from '../../../../../../tests/support/seed';
 import { GET } from './+server';
 
 /**
@@ -13,11 +14,12 @@ import { GET } from './+server';
  * the origin the request came from.
  */
 
-const eventFor = (id: string, query = '') =>
-  ({
+const eventFor = async (id: string, query = '') =>
+  (await routeEvent('/admin/restaurants/[id]/qr/download', {
+    user: await makeUser({ role: 'admin' }),
     params: { id },
-    url: new URL(`https://test.local/admin/restaurants/${id}/qr/download${query}`)
-  }) as unknown as Parameters<typeof GET>[0];
+    path: `/admin/restaurants/${id}/qr/download${query}`
+  })) as unknown as Parameters<typeof GET>[0];
 
 describe('GET /admin/restaurants/[id]/qr/download', () => {
   beforeEach(resetDb);
@@ -25,7 +27,7 @@ describe('GET /admin/restaurants/[id]/qr/download', () => {
   it('serves the SVG by default, named after the restaurant', async () => {
     const rest = await makeRestaurant();
 
-    const res = await GET(eventFor(rest.id));
+    const res = await GET(await eventFor(rest.id));
 
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('image/svg+xml; charset=utf-8');
@@ -38,7 +40,7 @@ describe('GET /admin/restaurants/[id]/qr/download', () => {
   it('serves the PNG under ?format=png, on the request origin', async () => {
     const rest = await makeRestaurant();
 
-    const res = await GET(eventFor(rest.id, '?format=png'));
+    const res = await GET(await eventFor(rest.id, '?format=png'));
 
     expect(res.headers.get('content-type')).toBe('image/png');
     expect(res.headers.get('content-disposition')).toBe(
@@ -50,7 +52,7 @@ describe('GET /admin/restaurants/[id]/qr/download', () => {
   });
 
   it('404s for a restaurant that does not exist', async () => {
-    const thrown = await thrownBy(() => GET(eventFor('no-such-id')));
+    const thrown = await thrownBy(async () => GET(await eventFor('no-such-id')));
     expect(thrown?.status).toBe(404);
   });
 });

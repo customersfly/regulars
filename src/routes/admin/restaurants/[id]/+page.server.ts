@@ -1,6 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { and, asc, count, eq } from 'drizzle-orm';
-import { restaurantFromParams } from '$lib/server/admin-routes';
+import { restaurantOf } from '$lib/server/access';
 import { apiErrorCode, auth } from '$lib/server/auth';
 import { db } from '$lib/server/db';
 import { customer, restaurant, restaurantMember, user } from '$lib/server/db/schema';
@@ -17,7 +17,7 @@ import { logError } from '$lib/server/log';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
-  const row = await restaurantFromParams(event);
+  const row = restaurantOf(event.locals);
 
   const [members, [guests], offers] = await Promise.all([
     db
@@ -53,7 +53,7 @@ export const actions: Actions = {
    * returns exactly the columns written, so a post carrying owner fields reaches none.
    */
   save: async (event) => {
-    const row = await restaurantFromParams(event);
+    const row = restaurantOf(event.locals);
 
     const form = parseRestaurantSettings(await event.request.formData());
     if (form.message) return fail(400, { message: form.message });
@@ -87,7 +87,7 @@ export const actions: Actions = {
   },
 
   togglePause: async (event) => {
-    const row = await restaurantFromParams(event);
+    const row = restaurantOf(event.locals);
 
     const pausedAt = row.pausedAt ? null : new Date();
     await db.update(restaurant).set({ pausedAt }).where(eq(restaurant.id, row.id));
@@ -100,7 +100,7 @@ export const actions: Actions = {
    * `message` inside the settings form, where it would read as a failed save.
    */
   inviteOwner: async (event) => {
-    const row = await restaurantFromParams(event);
+    const row = restaurantOf(event.locals);
 
     const formData = await event.request.formData();
     const email = formText(formData, 'email').toLowerCase();
@@ -187,11 +187,11 @@ export const actions: Actions = {
 
   /**
    * Take a restaurant away from an owner: deletes the one `restaurant_member`
-   * row and nothing else. The account and its sessions stay; `requireMembership`
-   * re-checks the pair on every request.
+   * row and nothing else. The account and its sessions stay; the hook re-checks
+   * membership on every request.
    */
   removeOwner: async (event) => {
-    const row = await restaurantFromParams(event);
+    const row = restaurantOf(event.locals);
 
     const userId = formText(await event.request.formData(), 'userId');
     const [member] = await db

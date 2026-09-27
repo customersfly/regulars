@@ -7,49 +7,26 @@ import { emailOTP } from 'better-auth/plugins/email-otp';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { APIError } from 'better-auth/api';
 import { getRequestEvent } from '$app/server';
+import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
+import { user } from '$lib/server/db/schema';
 import { sendEmail } from '$lib/server/email/resend';
 import { signInOtpEmail } from '$lib/server/email/templates/sign-in-otp';
 import { logError } from './log';
 
-// Exported so the plugin, the email and the login page's countdown all state
-// the same number; the page must never write "10" of its own.
+/** Shared by the plugin, the email and the login page's countdown. */
 export const OTP_EXPIRY_SECONDS = 600;
 
-// Owner holds an empty grant, so every admin-plugin endpoint refuses it; an
-// owner's abilities are the scoping rules in hooks.server.ts.
+// Owner holds an empty grant, so every admin-plugin endpoint refuses it.
 const ROLES = {
   admin: adminAc,
   owner: defaultAc.newRole({ user: [], session: [] })
 };
 
-// Better Auth discards whatever `sendVerificationOTP` does and answers
-// `{ success: true }` either way, so a failed send travels out of band, keyed
-// on the request.
-const otpEmailFailures = new WeakMap<Request, string>();
-
-function currentRequest(): Request | undefined {
-  try {
-    return getRequestEvent().request;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Reads and clears the failure recorded for the request being handled. */
-function takeOtpEmailFailure(): string | undefined {
-  const request = currentRequest();
-  if (!request) return undefined;
-  const error = otpEmailFailures.get(request);
-  otpEmailFailures.delete(request);
-  return error;
-}
-
 /**
- * Every HTTP endpoint the email-OTP plugin registers. The app reaches these
- * operations through `auth.api.*` in form actions, behind its own rate limits;
- * over HTTP they would skip those limits. `disabledPaths` applies to the HTTP
- * router only. Re-check this list when upgrading better-auth.
+ * Every HTTP endpoint the email-OTP plugin registers. The login form reaches
+ * these operations through `auth.api.*` behind its own rate limits; over HTTP
+ * they would skip them. Re-check this list when upgrading better-auth.
  */
 export const OTP_HTTP_PATHS = [
   '/email-otp/send-verification-otp',
@@ -68,49 +45,40 @@ export const auth = betterAuth({
   secret: env.BETTER_AUTH_SECRET,
   database: drizzleAdapter(db, { provider: 'pg' }),
   disabledPaths: OTP_HTTP_PATHS,
-  // No passwords at all. No `additionalFields` for the restaurant either: which
-  // restaurants an account reaches lives in `restaurant_member`.
   plugins: [
     admin({ roles: ROLES, adminRoles: ['admin'], defaultRole: 'owner' }),
     emailOTP({
-      // No self-signup: an OTP for an unknown email sends nothing and returns
-      // success anyway, so the login page cannot enumerate accounts.
+      // No self-signup: only provisioned accounts can sign in.
       disableSignUp: true,
-      // Do NOT set `advanced.backgroundTasks.handler`: Better Auth only awaits
-      // the callback below when no handler is configured, and sendSignInCode
-      // would then report success for every failed email.
       expiresIn: OTP_EXPIRY_SECONDS,
-      async sendVerificationOTP({ otp, email, type }) {
-        // Email verification and password reset would mint a credential account.
-        if (type !== 'sign-in') return;
-        // Awaiting the send leaks timing (unknown emails return sooner); accepted.
-        const result = await sendEmail(
-          email,
-          signInOtpEmail({ otp, expiresMinutes: OTP_EXPIRY_SECONDS / 60 })
-        );
-        if (result.ok) return;
-        // Throwing here would vanish; see otpEmailFailures.
-        const request = currentRequest();
-        if (request) otpEmailFailures.set(request, result.error ?? 'Unknown error');
-        logError('auth: sign-in OTP email failed', result.error);
-      }
+      // Never called: `sendSignInCode` creates the code and mails it itself, so
+      // it can tell the form whether the email went out.
+      async sendVerificationOTP() {}
     }),
-    sveltekitCookies(getRequestEvent) // make sure this is the last plugin in the array
+    sveltekitCookies(getRequestEvent) // must be the last plugin
   ]
 });
 
 /**
- * Emails a sign-in code, reporting whether it actually went out. An unknown
- * email counts as sent: the caller must not be able to tell it from a real send.
+ * Emails a sign-in code, reporting whether it went out. An unknown address
+ * sends nothing and still counts as sent, so the form cannot reveal accounts.
  */
 export async function sendSignInCode(email: string): Promise<boolean> {
+  const [account] = await db.select({ id: user.id }).from(user).where(eq(user.email, email));
+  if (!account) return true;
+
   try {
-    await auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } });
+    const otp = await auth.api.createVerificationOTP({ body: { email, type: 'sign-in' } });
+    const sent = await sendEmail(
+      email,
+      signInOtpEmail({ otp, expiresMinutes: OTP_EXPIRY_SECONDS / 60 })
+    );
+    if (!sent.ok) logError('auth: sign-in OTP email failed', sent.error);
+    return sent.ok;
   } catch (e) {
-    logError('auth: sending sign-in code failed', e);
+    logError('auth: creating sign-in code failed', e);
     return false;
   }
-  return !takeOtpEmailFailure();
 }
 
 export type SessionUser = typeof auth.$Infer.Session.user;

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { routeEvent } from '../../../../tests/support/requests';
 import { qrPng } from '$lib/server/qr-png';
 import { resetDb } from '../../../../tests/support/db';
 import { thrownBy } from '../../../../tests/support/thrown';
@@ -10,12 +11,10 @@ import { GET } from './+server';
  * only thing between an owner and another restaurant's QR code.
  */
 
-const eventFor = (user: unknown, slug: string) =>
-  ({
-    locals: { user },
-    params: { slug },
-    url: new URL(`https://test.local/dashboard/${slug}/qr`)
-  }) as unknown as Parameters<typeof GET>[0];
+const eventFor = async (user: unknown, slug: string) =>
+  (await routeEvent('/dashboard/[slug]/qr', { user, params: { slug } })) as unknown as Parameters<
+    typeof GET
+  >[0];
 
 describe('GET /dashboard/[slug]/qr', () => {
   beforeEach(resetDb);
@@ -25,7 +24,7 @@ describe('GET /dashboard/[slug]/qr', () => {
     const owner = await makeUser();
     await makeMember(owner.id, rest.id);
 
-    const res = await GET(eventFor(owner, rest.slug));
+    const res = await GET(await eventFor(owner, rest.slug));
     const body = new Uint8Array(await res.arrayBuffer());
 
     expect(res.status).toBe(200);
@@ -43,7 +42,7 @@ describe('GET /dashboard/[slug]/qr', () => {
     const owner = await makeUser();
     await makeMember(owner.id, rest.id);
 
-    const res = await GET(eventFor(owner, rest.slug));
+    const res = await GET(await eventFor(owner, rest.slug));
 
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(
       await qrPng(`https://test.local/${rest.slug}/vip`)
@@ -56,7 +55,7 @@ describe('GET /dashboard/[slug]/qr', () => {
     const owner = await makeUser();
     await makeMember(owner.id, mine.id);
 
-    const thrown = await thrownBy(() => GET(eventFor(owner, theirs.slug)));
+    const thrown = await thrownBy(async () => GET(await eventFor(owner, theirs.slug)));
 
     expect(thrown?.status).toBe(404);
   });
@@ -66,7 +65,7 @@ describe('GET /dashboard/[slug]/qr', () => {
     const rest = await makeRestaurant();
     const admin = await makeUser({ role: 'admin' });
 
-    const res = await GET(eventFor(admin, rest.slug));
+    const res = await GET(await eventFor(admin, rest.slug));
 
     expect(res.status).toBe(200);
     expect(res.headers.get('content-disposition')).toBe(
@@ -77,7 +76,7 @@ describe('GET /dashboard/[slug]/qr', () => {
   it('sends a signed-out visitor to the login page', async () => {
     const rest = await makeRestaurant();
 
-    const thrown = await thrownBy(() => GET(eventFor(undefined, rest.slug)));
+    const thrown = await thrownBy(async () => GET(await eventFor(undefined, rest.slug)));
 
     expect(thrown?.status).toBe(302);
     expect(thrown?.location).toContain('/login');
@@ -89,7 +88,7 @@ describe('GET /dashboard/[slug]/qr', () => {
     const staff = await makeUser({ role: 'staff' });
     await makeMember(staff.id, rest.id);
 
-    const thrown = await thrownBy(() => GET(eventFor(staff, rest.slug)));
+    const thrown = await thrownBy(async () => GET(await eventFor(staff, rest.slug)));
 
     expect(thrown?.status).toBe(403);
   });

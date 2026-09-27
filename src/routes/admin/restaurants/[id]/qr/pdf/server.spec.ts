@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { routeEvent } from '../../../../../../tests/support/requests';
 import { resetDb } from '../../../../../../tests/support/db';
 import { thrownBy } from '../../../../../../tests/support/thrown';
 import { fakeBucket, PDF_TEXT, type FakeBucket } from '../../../../../../tests/support/r2';
-import { makeRestaurant } from '../../../../../../tests/support/seed';
+import { makeRestaurant, makeUser } from '../../../../../../tests/support/seed';
 import { GET } from './+server';
 
 /**
@@ -11,10 +12,12 @@ import { GET } from './+server';
  * outlive a replace the way /logos/[key] objects never do.
  */
 
-const eventFor = (id: string, bucket: FakeBucket | null, fallback?: FakeBucket) =>
+const eventFor = async (id: string, bucket: FakeBucket | null, fallback?: FakeBucket) =>
   ({
-    params: { id },
-    url: new URL(`https://test.local/admin/restaurants/${id}/qr/pdf`),
+    ...(await routeEvent('/admin/restaurants/[id]/qr/pdf', {
+      user: await makeUser({ role: 'admin' }),
+      params: { id }
+    })),
     platform: bucket === null ? undefined : { env: { UPLOADS: bucket, UPLOADS_FALLBACK: fallback } }
   }) as unknown as Parameters<typeof GET>[0];
 
@@ -33,7 +36,7 @@ describe('GET /admin/restaurants/[id]/qr/pdf', () => {
     const bucket = fakeBucket();
     const rest = await restWithPdf(bucket);
 
-    const res = await GET(eventFor(rest.id, bucket));
+    const res = await GET(await eventFor(rest.id, bucket));
 
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/pdf');
@@ -47,26 +50,26 @@ describe('GET /admin/restaurants/[id]/qr/pdf', () => {
 
   it('404s when no PDF has been uploaded', async () => {
     const rest = await makeRestaurant();
-    const thrown = await thrownBy(() => GET(eventFor(rest.id, fakeBucket())));
+    const thrown = await thrownBy(async () => GET(await eventFor(rest.id, fakeBucket())));
     expect(thrown?.status).toBe(404);
   });
 
   it('404s when the row points at an object that is gone', async () => {
     const bucket = fakeBucket();
     const rest = await makeRestaurant({ qrPdfKey: 'qr-pdf-vanished.pdf' });
-    const thrown = await thrownBy(() => GET(eventFor(rest.id, bucket)));
+    const thrown = await thrownBy(async () => GET(await eventFor(rest.id, bucket)));
     expect(thrown?.status).toBe(404);
   });
 
   it('404s for a restaurant that does not exist', async () => {
-    const thrown = await thrownBy(() => GET(eventFor('no-such-id', fakeBucket())));
+    const thrown = await thrownBy(async () => GET(await eventFor('no-such-id', fakeBucket())));
     expect(thrown?.status).toBe(404);
   });
 
   it('fails plainly when the bucket is not bound', async () => {
     const bucket = fakeBucket();
     const rest = await restWithPdf(bucket);
-    const thrown = await thrownBy(() => GET(eventFor(rest.id, null)));
+    const thrown = await thrownBy(async () => GET(await eventFor(rest.id, null)));
     expect(thrown?.status).toBe(500);
   });
 
@@ -79,7 +82,7 @@ describe('GET /admin/restaurants/[id]/qr/pdf', () => {
     const fallback = fakeBucket();
     const rest = await restWithPdf(fallback, 'qr-pdf-production.pdf');
 
-    const res = await GET(eventFor(rest.id, bucket, fallback));
+    const res = await GET(await eventFor(rest.id, bucket, fallback));
 
     expect(res.status).toBe(200);
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(BODY);

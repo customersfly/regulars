@@ -4,11 +4,15 @@
  * credentials and must not leave in bulk.
  */
 
+import { error } from '@sveltejs/kit';
 import { dateTimeInZone } from './time';
 
-/** Quotes a value for CSV. A leading =, +, - or @ is prefixed with a quote so a spreadsheet treats it as text, not a formula. */
+/**
+ * Quotes a value for CSV. A leading =, +, -, @, tab or carriage return is
+ * prefixed with a quote so a spreadsheet treats it as text, not a formula.
+ */
 export function csvCell(value: string): string {
-  const guarded = /^[=+\-@]/.test(value) ? `'${value}` : value;
+  const guarded = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   return `"${guarded.replaceAll('"', '""')}"`;
 }
 
@@ -34,4 +38,13 @@ export function csvResponse(filename: string, rows: string[][]): Response {
       'content-disposition': `attachment; filename="${filename}"`
     }
   });
+}
+
+/**
+ * The demo is never exported: its guests are real people, purged after a week,
+ * and a CSV is the one path by which that data would outlive the purge.
+ */
+export function refuseDemoExport<T extends { isDemo: boolean }>(rest: T): T {
+  if (rest.isDemo) error(403, 'The demo restaurant is excluded from exports.');
+  return rest;
 }

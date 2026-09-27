@@ -1,12 +1,12 @@
 import { ownerActivity } from '$lib/server/dashboard-activity';
 import { dashboardStats } from '$lib/server/dashboard-stats';
-import { requireMembership } from '$lib/server/membership';
+import { restaurantOf } from '$lib/server/access';
 import { signupUrl } from '$lib/guest-links';
 import { qrSvg } from '$lib/server/qr';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
-  const rest = await requireMembership(event);
+  const rest = restaurantOf(event.locals);
 
   // The demo restaurant's view draws the same numbers `/demo/dashboard` does.
   // Its activity list is empty rather than invented: every row in that card is

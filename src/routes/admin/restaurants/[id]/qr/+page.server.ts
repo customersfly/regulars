@@ -1,5 +1,5 @@
 import { fail } from '@sveltejs/kit';
-import { restaurantFromParams } from '$lib/server/admin-routes';
+import { restaurantOf } from '$lib/server/access';
 import { findAutomation } from '$lib/server/automations';
 import {
   countsFor,
@@ -24,11 +24,10 @@ import { signupUrl } from '$lib/guest-links';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 // The signup QR page: the code and its downloads, the PDF prompt and upload
-// slot, and the restaurant's partner codes. The /admin guard in hooks is the
-// whole authorization.
+// slot, and the restaurant's partner codes.
 
 export const load: PageServerLoad = async (event) => {
-  const rest = await restaurantFromParams(event);
+  const rest = restaurantOf(event.locals);
   const [welcome, partners] = await Promise.all([
     findAutomation(rest.id, 'welcome'),
     listPartners(rest.id)
@@ -74,7 +73,7 @@ export const load: PageServerLoad = async (event) => {
 const NAME_MAX = 80;
 
 async function retire(event: RequestEvent, retired: boolean) {
-  const rest = await restaurantFromParams(event);
+  const rest = restaurantOf(event.locals);
   const key = formText(await event.request.formData(), 'key');
   const found = await setPartnerRetired(rest.id, key, retired);
   if (!found) return fail(404, { partnerMessage: 'There is no partner code with that name.' });
@@ -83,18 +82,18 @@ async function retire(event: RequestEvent, retired: boolean) {
 
 export const actions: Actions = {
   uploadPdf: async (event) => {
-    const rest = await restaurantFromParams(event);
+    const rest = restaurantOf(event.locals);
     return uploadCardPdf(event, rest.qrPdfKey, restaurantCard(rest.id));
   },
 
   removePdf: async (event) => {
-    const rest = await restaurantFromParams(event);
+    const rest = restaurantOf(event.locals);
     return removeCardPdf(event, rest.qrPdfKey, restaurantCard(rest.id));
   },
 
   /** The key is printed on the code, so there is deliberately no rename action. */
   addPartner: async (event) => {
-    const rest = await restaurantFromParams(event);
+    const rest = restaurantOf(event.locals);
     const form = await event.request.formData();
     const name = formText(form, 'name');
     const key = normalizePartnerKey(formText(form, 'key'));

@@ -30,7 +30,7 @@ const DEMO_RESTAURANT = {
   // Relative on purpose: it must work on previews and localhost alike.
   orderingUrl: '/demo/ordering',
   // Both doors, so a prospect can try the in-store redemption too.
-  redemption: 'both',
+  redemption: 'both' as const,
   // A demo visitor who replies is a prospect, so replies reach us.
   contactEmail: CONTACT_EMAIL,
   isDemo: true
