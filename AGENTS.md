@@ -40,7 +40,7 @@ Use the **svelte-code-writer** and **svelte-core-bestpractices** skills for writ
   ticket. `Badge` is the one status chip. `Card`, `Dialog`, `AlertDialog`, `Alert`, `Empty`,
   `Table` and `Switch size="lg"` need no styling classes.
 - Section rails are `tab-rail.svelte` (the `rail` action and `rail-fade`).
-  `CONTACT_EMAIL` and `COMPANY_ADDRESS` in `$lib/constants.ts` are the only email and postal-address literals.
+  `CONTACT_EMAIL` in `$lib/constants.ts` is the only email literal. The site shows the town, "Belmont, Massachusetts", never the street address (`COMPANY_ADDRESS` is for email footers).
 
 ## Deployments
 

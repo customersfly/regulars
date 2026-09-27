@@ -1,6 +1,6 @@
 <script lang="ts">
   import Logo from '$lib/assets/logo.svelte';
-  import { COMPANY_ADDRESS, CONTACT_EMAIL, SITE_NAME, TAGLINE } from '$lib/constants';
+  import { CONTACT_EMAIL, SITE_NAME, TAGLINE } from '$lib/constants';
   import { LANDING_SECTIONS } from '$lib/components/landing/sections';
 
   /**
@@ -100,7 +100,9 @@
           <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
             Run a restaurant? Write to us and we'll come to you. Every account is one we create.
           </p>
-          <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">{COMPANY_ADDRESS}</p>
+          <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
+            Belmont, Massachusetts
+          </p>
         </div>
       </div>
 
