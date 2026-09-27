@@ -1,5 +1,6 @@
 <script lang="ts">
   import Callout from './callout.svelte';
+  import Journey from './journey.svelte';
   import Topic from './topic.svelte';
 </script>
 
@@ -40,6 +41,21 @@
       to try both actions and show staff the redemption screen. It sends real welcome messages when the
       providers are configured.
     </p>
+  </Topic>
+
+  <Topic id="the-journey" title="From scan to review">
+    <p>
+      The loop above, laid out as one guest's timeline: three ways in, one signup, then each text in
+      the order it can arrive. Every text opens with the restaurant's name and ends with a STOP
+      notice. The scheduled ones are sent by the hourly job, so each can land up to an hour after
+      its window opens. Demo restaurants get the welcome only.
+    </p>
+    <Journey />
+    <Callout tone="note" title="Partner guests are the one exception">
+      A guest who came through a partner's code gets the welcome, the reminder, the review request
+      and the birthday text like anyone else, but never a referral invite and never the Refer a
+      friend button. Attribution is fixed at signup, so a partner guest stays one.
+    </Callout>
   </Topic>
 
   <Topic id="what-we-measure" title="What the results mean">

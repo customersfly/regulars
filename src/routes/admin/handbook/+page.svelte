@@ -12,7 +12,7 @@
   // as anchors.
 
   /** When the page was last walked against the product, not merely edited. */
-  const reviewed = 'September 15, 2026';
+  const reviewed = 'September 27, 2026';
 
   let activeId = $state<string>(HANDBOOK_SECTIONS[0].id);
 

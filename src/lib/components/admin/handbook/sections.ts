@@ -39,6 +39,7 @@ export const HANDBOOK_SECTIONS: readonly HandbookSection[] = [
     body: HowItWorks,
     topics: [
       { id: 'the-loop', label: 'The loop' },
+      { id: 'the-journey', label: 'From scan to review' },
       { id: 'what-we-measure', label: 'What we measure' },
       { id: 'the-schedules', label: 'The three schedules' },
       { id: 'channels', label: 'Email and text' },
