@@ -9,9 +9,9 @@
 
   /**
    * One beat of the walkthrough as a tile, in one of four states: `current` is
-   * the lit one and the only card with a button, `done` wears a check and a
-   * Revisit link, `ready` is open but not next, and `locked` is dimmed and says
-   * what unlocks it.
+   * outlined and the only card with a button (charcoal: the pass carries the
+   * lamp), `done` wears a check and a Revisit link, `ready` is open but not next,
+   * and `locked` is dimmed and says what unlocks it.
    */
   let {
     step,
@@ -78,37 +78,22 @@
     aria-label="{cta}: {step.title}"
     class={cn(
       tile,
-      'group',
-      state === 'current' ? 'bg-primary text-primary-foreground' : 'bg-card shadow-hard'
+      'group bg-card shadow-hard',
+      state === 'current' && 'outline-2 outline-foreground'
     )}
   >
     <div class="flex items-start justify-between gap-2">
       <span class="font-display text-[1.75rem]">{n}</span>
-      <Icon
-        class={cn(
-          'mt-1 size-5',
-          state === 'current' ? 'text-primary-foreground' : 'text-muted-foreground'
-        )}
-        aria-hidden="true"
-      />
+      <Icon class="mt-1 size-5 text-muted-foreground" aria-hidden="true" />
     </div>
     <h3 class={title}>{step.title}</h3>
-    <p class={cn('text-[13px]', state === 'current' ? '' : 'text-muted-foreground')}>
-      {step.takes}
-    </p>
-    <p
-      class={cn(
-        'text-[13px] leading-relaxed text-pretty',
-        state === 'current' ? '' : 'text-muted-foreground'
-      )}
-    >
-      {step.copy}
-    </p>
+    <p class="text-[13px] text-muted-foreground">{step.takes}</p>
+    <p class="text-[13px] leading-relaxed text-pretty text-muted-foreground">{step.copy}</p>
 
     <div class="mt-auto pt-2">
       {#if state === 'current'}
         <!-- A span, not a `<Button>`: a button nested in the card's link is invalid markup. -->
-        <span class={buttonVariants({ variant: 'cta-inverse', size: 'cta-sm' })}>
+        <span class={buttonVariants({ variant: 'cta-charcoal', size: 'cta-sm' })}>
           {cta}
           <ArrowRightIcon />
         </span>

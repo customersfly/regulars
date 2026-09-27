@@ -61,7 +61,7 @@
         class="relative flex flex-col rounded-3xl bg-card p-6 shadow-hard"
       >
         <div class="flex items-center justify-between">
-          <div class="flex size-12 items-center justify-center rounded-2xl bg-foreground text-card">
+          <div class="flex size-12 items-center justify-center rounded-xl bg-foreground text-card">
             <Icon class="size-5" />
           </div>
           <span class="font-display text-[2.75rem] leading-none text-foreground/15">

@@ -6,27 +6,24 @@
   /**
    * The hub's status artefact: a guest pass, printed as a charcoal block with
    * one flat amber disc in the corner. The header keeps its right padding so
-   * no line ever runs over the disc.
+   * no line ever runs over the disc. Its button is the hub's one lamp.
    */
   let {
     name,
     done,
-    primary,
-    retentionDays
+    primary
   }: {
     /** The visitor's own first name once they have signed up, else null. */
     name: string | null;
     done: number;
     primary: { href: string; label: string };
-    /** How long demo data lives, stated where the visitor hands theirs over. */
-    retentionDays: number;
   } = $props();
 
   const total = DEMO_STEPS.length;
 </script>
 
 <div
-  class="relative flex flex-col gap-5 overflow-hidden rounded-[2rem] bg-foreground p-6 text-background sm:p-8"
+  class="relative flex flex-col gap-5 overflow-hidden rounded-4xl bg-foreground p-6 text-background sm:p-8"
 >
   <div
     class="absolute -top-12 -right-12 size-36 rounded-full bg-primary sm:-top-16 sm:-right-16 sm:size-52"
@@ -49,14 +46,8 @@
     </div>
   </div>
 
-  <!-- Desktop only: below `lg` the current step card carries this same button a screen down. -->
-  <Button href={primary.href} variant="cta" size="cta" class="relative self-start max-lg:hidden">
+  <Button href={primary.href} variant="cta" size="cta" class="relative self-start">
     {primary.label}
     <ArrowRightIcon />
   </Button>
-
-  <p class="relative text-[13px] leading-relaxed text-background/75">
-    The email and the text are really sent. Everything you enter is deleted after {retentionDays}
-    days.
-  </p>
 </div>

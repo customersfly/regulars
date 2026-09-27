@@ -1,4 +1,4 @@
-import { DEMO_OFFER_DAYS, DEMO_SLUG, demoVisit } from '$lib/server/demo';
+import { DEMO_RETENTION_DAYS, DEMO_SLUG, demoVisit } from '$lib/server/demo';
 import { firstName } from '$lib/guest-name';
 import { demoProgress } from '$lib/components/demo/steps';
 import type { PageServerLoad } from './$types';
@@ -15,9 +15,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
     // the rule every guest-facing surface follows ($lib/guest-name).
     name: visitor ? firstName(visitor.name) : null,
     demoSlug: DEMO_SLUG,
-    // Stated on the pass, beside the button that asks for a real address and a
-    // real number. A retention window quoted from the constant the purge runs
-    // on cannot drift from the purge.
-    retentionDays: DEMO_OFFER_DAYS
+    // Quoted from the constant the purge runs on, so the copy cannot drift from it.
+    retentionDays: DEMO_RETENTION_DAYS
   };
 };

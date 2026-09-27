@@ -2,6 +2,7 @@
   import { reveal } from '$lib/actions/reveal';
   import MailIcon from '@lucide/svelte/icons/mail';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
+  import { Badge } from '$lib/components/ui/badge';
   import Bullet from './bullet.svelte';
   import FakeQr from './fake-qr.svelte';
   import { countOf } from '$lib/format';
@@ -43,16 +44,14 @@
         <p class="text-sm font-bold">Welcome text</p>
         <p class="text-xs text-muted-foreground">sent at signup</p>
       </div>
-      <div class="rounded-2xl rounded-bl-md bg-card px-4 py-3 text-sm leading-[1.5] text-pretty">
+      <div class="rounded-3xl rounded-bl-md bg-card px-4 py-3 text-sm leading-[1.5] text-pretty">
         {welcomeSms}
       </div>
       <div class="mt-3 flex items-center justify-between gap-3 border-t border-border pt-3">
         <p class="text-xs text-muted-foreground">
           {septets(welcomeSms)} of 160 characters
         </p>
-        <p class="rounded-full bg-foreground px-2.5 py-0.5 text-xs font-bold text-card">
-          {countOf(segments(welcomeSms), 'segment')}
-        </p>
+        <Badge variant="ink" size="sm">{countOf(segments(welcomeSms), 'segment')}</Badge>
       </div>
     </div>
 
@@ -62,7 +61,7 @@
         Welcome to the family, Sofia
       </div>
       <p class="mt-2.5 text-lg font-bold">Your gift: free tiramisu on your next order</p>
-      <div class="mt-3.5 flex items-center gap-3.5 rounded-2xl bg-card p-3">
+      <div class="mt-3.5 flex items-center gap-3.5 rounded-xl bg-card p-3">
         <FakeQr class="size-16 shrink-0 text-foreground" />
         <div>
           <p class="text-sm font-bold">Order &amp; claim your gift &rarr;</p>

@@ -33,8 +33,8 @@
       </h2>
 
       <p use:reveal={100} class="max-w-[46ch] text-lg leading-[1.5] text-pretty text-card/70">
-        We set everything up, run every campaign, and show you what it earned. The only thing that
-        changes in your day is who walks back through the door.
+        We set everything up, run every campaign, and show you every signup and every click. The
+        only thing that changes in your day is who walks back through the door.
       </p>
 
       <div use:reveal={180} class="flex flex-wrap items-center gap-3">
@@ -43,11 +43,7 @@
           Try the live demo
           <ArrowRightIcon />
         </Button>
-        <Button
-          href="mailto:{CONTACT_EMAIL}"
-          size="cta"
-          class="border-2 border-card/30 bg-transparent font-bold text-card hover:bg-card/10"
-        >
+        <Button href="mailto:{CONTACT_EMAIL}" variant="cta-charcoal" size="cta">
           <MailIcon />
           {CONTACT_EMAIL}
         </Button>
