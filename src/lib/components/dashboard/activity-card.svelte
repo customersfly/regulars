@@ -1,16 +1,13 @@
 <script lang="ts">
   import * as Card from '$lib/components/ui/card';
+  import * as Empty from '$lib/components/ui/empty';
   import type { ActivityItem } from '$lib/dashboard/activity';
   import GiftIcon from '@lucide/svelte/icons/gift';
   import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
   import StarIcon from '@lucide/svelte/icons/star';
   import UserIcon from '@lucide/svelte/icons/user';
 
-  /**
-   * The last few real things that happened, newest first. Every row is a row
-   * in the database: nothing here is generated, so an empty list is drawn as
-   * an empty list rather than filled with a sample.
-   */
+  /** The last few things that happened, newest first, already worded on the server. */
   let { items }: { items: readonly ActivityItem[] } = $props();
 
   const ICONS = {
@@ -49,10 +46,15 @@
         {/each}
       </ul>
     {:else}
-      <p class="border-t border-muted pt-3 text-sm text-muted-foreground">
-        Nothing yet. Signups, offer taps, in-store redemptions and new Google reviews land here as
-        they happen.
-      </p>
+      <Empty.Root class="py-6">
+        <Empty.Header>
+          <Empty.Title class="text-sm">Nothing yet</Empty.Title>
+          <Empty.Description>
+            Signups, offer taps, in-store redemptions and new Google reviews land here as they
+            happen.
+          </Empty.Description>
+        </Empty.Header>
+      </Empty.Root>
     {/if}
   </Card.Content>
 </Card.Root>

@@ -6,13 +6,17 @@
     variants: {
       variant: {
         default: 'bg-transparent',
-        outline: 'border-input hover:bg-muted border bg-transparent'
+        outline: 'border-input hover:bg-muted border bg-transparent',
+        // One item of a segmented control on a card track: charcoal when chosen, like the tab rail.
+        segment:
+          'bg-transparent data-[state=on]:bg-foreground data-[state=on]:font-bold data-[state=on]:text-background data-[state=on]:hover:bg-foreground'
       },
       size: {
         default:
           'h-8 min-w-8 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
         sm: "h-7 min-w-7 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
-        lg: 'h-9 min-w-9 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2'
+        lg: 'h-9 min-w-9 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
+        segment: 'h-10 px-4 text-[15px]'
       }
     },
     defaultVariants: {

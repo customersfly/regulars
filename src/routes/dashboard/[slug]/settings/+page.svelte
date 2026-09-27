@@ -1,10 +1,8 @@
 <script lang="ts">
   import { signupPath } from '$lib/guest-links';
-  import { hostOf } from '$lib/utils';
   import { REDEMPTION_LABELS, redeemsOnline } from '$lib/redemption';
   import { monogramLetter } from '$lib/monogram';
   import { DEFAULT_GUEST_ACCENT } from '$lib/guest-accent';
-  import { untrack } from 'svelte';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
   import Seo from '$lib/components/seo.svelte';
@@ -17,12 +15,10 @@
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
   import * as Card from '$lib/components/ui/card';
   import * as Field from '$lib/components/ui/field';
-  import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
   import CornerUpLeftIcon from '@lucide/svelte/icons/corner-up-left';
   import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
-  import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
   import type { ActionData, PageData } from './$types';
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -32,9 +28,9 @@
   let removeOpen = $state(false);
   let savingOrdering = $state(false);
   let savingContact = $state(false);
-  // Seeded once, then owned by the form, so a failed save keeps what was typed.
-  let orderingUrl = $state(untrack(() => data.orderingUrl));
-  let contactEmail = $state(untrack(() => data.contactEmail));
+  // Writable: the box owns what is typed, and a save's reloaded `data` replaces it.
+  let orderingUrl = $derived(data.orderingUrl);
+  let contactEmail = $derived(data.contactEmail);
 
   let message = $derived(form && 'message' in form ? form.message : null);
   let saved = $derived(
@@ -44,35 +40,39 @@
         ? 'Logo removed.'
         : null
   );
-  // Each card has its own slots: an ordering-site failure inside the logo card
-  // would read as a failed upload.
+  // Each card has its own slots: an ordering-site failure in the logo card would read as a failed upload.
   let orderingMessage = $derived(form && 'orderingMessage' in form ? form.orderingMessage : null);
   let orderingSaved = $derived(form && 'orderingSaved' in form ? 'Ordering site updated.' : null);
   let contactMessage = $derived(form && 'contactMessage' in form ? form.contactMessage : null);
   let contactSaved = $derived(
     form && 'contactSaved' in form
       ? form.cleared
-        ? 'Reply address removed. Guests who reply now reach nobody.'
+        ? 'Reply address removed.'
         : `Replies now go to ${data.contactEmail}.`
       : null
   );
   let accentMessage = $derived(form && 'accentMessage' in form ? form.accentMessage : null);
   let accentSaved = $derived(
-    form && 'accentSaved' in form ? 'Saved. Your guest pages use it from now on.' : null
+    form && 'accentSaved' in form ? 'Saved. Your guest pages and emails use it from now on.' : null
   );
 
-  // Read from the saved value, not the box: the warning is about what is happening now.
-  let repliesLand = $derived(data.contactEmail !== '');
-
   let inStoreOnly = $derived(!redeemsOnline(data.redemption));
-  // The admin form's own labels, so one vocabulary names the mode everywhere.
-  let redemptionLabel = $derived(REDEMPTION_LABELS[data.redemption].toLowerCase());
+  let accent = $derived(
+    data.accents.find((a) => a.key === (data.accent ?? DEFAULT_GUEST_ACCENT)) ?? data.accents[0]
+  );
 
-  // The saved host, not the one being typed. Saved values have passed `isHttpUrl`.
-  let orderingHost = $derived(data.orderingUrl ? hostOf(data.orderingUrl) : null);
+  /** Busy flags for a form; `update` re-runs the load, so `data` holds what was stored. */
+  function saving(set: (busy: boolean) => void): SubmitFunction {
+    return () => {
+      set(true);
+      return async ({ update }) => {
+        await update({ reset: false });
+        set(false);
+      };
+    };
+  }
 
-  // The remove dialog is closed from here: an `AlertDialog.Action` given
-  // `type="submit"` no longer dismisses itself.
+  // A submit inside `AlertDialog.Action` does not dismiss the dialog, so it is closed here.
   function track(which: 'upload' | 'remove'): SubmitFunction {
     return () => {
       if (which === 'upload') uploading = true;
@@ -87,19 +87,17 @@
       };
     };
   }
-
-  // Every Save on this page is charcoal: nothing here is the screen's lit thing.
 </script>
 
 <!-- What a card's last save came to: the refusal, or what changed. -->
 {#snippet outcome(failure: string | null | undefined, success: string | null)}
   {#if failure}
-    <Alert.Root variant="destructive" class="rounded-xl">
+    <Alert.Root variant="destructive">
       <CircleAlertIcon />
       <Alert.Description>{failure}</Alert.Description>
     </Alert.Root>
   {:else if success}
-    <Alert.Root class="rounded-xl">
+    <Alert.Root>
       <CircleCheckIcon />
       <Alert.Description>{success}</Alert.Description>
     </Alert.Root>
@@ -108,6 +106,7 @@
 
 <Seo title="Settings" description="Your restaurant's ordering site and branding." noindex />
 
+<!-- Every Save here is charcoal: nothing on this screen is its lit thing. -->
 <div class="mx-auto flex w-full max-w-6xl flex-col px-4 pt-7 pb-14 sm:px-6 sm:pb-20">
   <SettingsSection id="ordering-site" title={inStoreOnly ? 'Offer links' : 'Ordering site'}>
     {#snippet intro()}
@@ -123,59 +122,16 @@
       {/if}
     {/snippet}
 
-    <!-- `hidden`, not `{#if}`: the section keeps its id for the console's
-         checklist link even when the restaurant has no ordering site. -->
-    <Card.Root class={['gap-0 ring-0 shadow-hard', inStoreOnly && 'hidden']}>
-      <Card.Content class="flex flex-col gap-4">
-        {@render outcome(orderingMessage, orderingSaved)}
-
-        <!-- Stated, not offered: the mode changes what every link already in inboxes does. -->
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <span class="rounded-full bg-muted px-3 py-1.5 text-[0.8125rem] font-bold">
-            Guests redeem: {redemptionLabel}
-          </span>
-          <p class="text-[0.8125rem] text-muted-foreground">
-            Set by CustomersFly.
-            <a href="/contact" class="font-medium text-primary-ink underline underline-offset-2">
-              Ask us
-            </a>
-            to change it.
-          </p>
-        </div>
-
-        {#if orderingHost}
-          <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span class="rounded-md bg-muted px-2 py-1 font-mono">/go/&hellip;</span>
-            <ArrowUpRightIcon class="size-3.5" />
-            <span class="rounded-md bg-muted px-2 py-1 font-mono text-primary-ink">
-              {orderingHost}
-            </span>
-            <a
-              href={data.orderingUrl}
-              target="_blank"
-              rel="noreferrer"
-              class="flex items-center gap-1 underline-offset-2 hover:text-foreground hover:underline"
-            >
-              Open
-              <ExternalLinkIcon class="size-3" />
-            </a>
-          </div>
-        {/if}
-
+    <!-- `hidden`, not `{#if}`: the section keeps its id for the console's checklist link. -->
+    <Card.Root class={[inStoreOnly && 'hidden']}>
+      <Card.Content>
         <form
           method="post"
           action="?/saveOrderingUrl"
-          use:enhance={() => {
-            savingOrdering = true;
-            return async ({ result, update }) => {
-              savingOrdering = false;
-              await update({ reset: false });
-              // `update` has re-run the load, so `data` holds what was stored, not what was typed.
-              if (result.type === 'success') orderingUrl = data.orderingUrl;
-            };
-          }}
+          use:enhance={saving((busy) => (savingOrdering = busy))}
           class="flex flex-col gap-4"
         >
+          {@render outcome(orderingMessage, orderingSaved)}
           <Field.Field>
             <Field.FieldLabel for="orderingUrl">Ordering site link</Field.FieldLabel>
             <Input
@@ -185,8 +141,11 @@
               bind:value={orderingUrl}
               required
             />
+            <!-- Stated, not offered: the mode changes what every link already in inboxes does. -->
             <Field.FieldDescription>
-              A full address, like https://order.yourrestaurant.com.
+              A full address, like https://order.yourrestaurant.com. Guests redeem
+              {REDEMPTION_LABELS[data.redemption].toLowerCase()};
+              <a href="/contact">ask us</a> to change that.
             </Field.FieldDescription>
           </Field.Field>
           <div>
@@ -206,142 +165,90 @@
       restaurant's name, from a sending address that receives nothing.
     {/snippet}
 
-    <div class="flex flex-col gap-4">
-      <Card.Root class="gap-0">
-        <Card.Content class="flex flex-col gap-4">
-          {@render outcome(contactMessage, contactSaved)}
-
-          <div class="flex flex-col gap-2 rounded-xl bg-muted px-4 py-3.5 text-sm">
-            <p class="flex flex-wrap items-baseline gap-x-2">
-              <span class="text-muted-foreground">From:</span>
-              <span class="font-mono break-all">
-                {data.restaurant.name} &lt;{data.sendingAddress}&gt;
-              </span>
-            </p>
-            <p class="flex flex-wrap items-baseline gap-x-2">
-              <span class="text-muted-foreground">Reply to:</span>
-              {#if repliesLand}
-                <span class="font-mono break-all">{data.contactEmail}</span>
-              {:else}
-                <span class="flex items-center gap-1.5 font-medium text-destructive">
-                  <TriangleAlertIcon class="size-3.5 shrink-0" />
-                  Nobody: replies are lost
-                </span>
-              {/if}
-            </p>
-          </div>
-
-          <form
-            method="post"
-            action="?/saveContactEmail"
-            use:enhance={() => {
-              savingContact = true;
-              return async ({ result, update }) => {
-                savingContact = false;
-                await update({ reset: false });
-                // As above; `saveContactEmail` lower-cases as well as trims.
-                if (result.type === 'success') contactEmail = data.contactEmail;
-              };
-            }}
-            class="flex flex-col gap-4"
-          >
-            <Field.Field>
-              <Field.FieldLabel for="contactEmail">Reply-to address</Field.FieldLabel>
-              <Input
-                id="contactEmail"
-                name="contactEmail"
-                type="email"
-                bind:value={contactEmail}
-                placeholder="hello@yourrestaurant.com"
-              />
-              <Field.FieldDescription>
-                An inbox someone actually reads. A guest replying to an offer is a guest with a
-                question. Leave it empty and replies go nowhere.
-              </Field.FieldDescription>
-            </Field.Field>
-            <div>
-              <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={savingContact}>
-                {#if savingContact}<Spinner />{/if}
-                Save reply address
-              </Button>
-            </div>
-          </form>
-        </Card.Content>
-      </Card.Root>
-
-      <!-- Not an `Alert` inside the card: this is the standing state, not a save's outcome. -->
-      {#if !repliesLand}
-        <aside
-          class="flex flex-col gap-2 rounded-xl bg-destructive/10 p-4 ring-1 ring-destructive/25"
+    <Card.Root>
+      <Card.Content>
+        <form
+          method="post"
+          action="?/saveContactEmail"
+          use:enhance={saving((busy) => (savingContact = busy))}
+          class="flex flex-col gap-4"
         >
-          <p class="flex items-center gap-2 font-medium text-destructive">
-            <CornerUpLeftIcon class="size-4 shrink-0" />
-            Nothing catches a reply
-          </p>
-          <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
-            A guest who hits reply on their welcome offer (to ask about a table, an allergy, or the
-            offer itself) is writing to an address nobody reads. Their message is not bounced back
-            to them either, so they are left waiting on an answer that will never come.
-          </p>
-        </aside>
-      {:else}
-        <aside class="flex flex-col gap-2 rounded-xl bg-card p-4 shadow-hard">
-          <p class="flex items-center gap-2 font-medium">
-            <CornerUpLeftIcon class="size-4 shrink-0 text-primary-ink" />
-            Which emails carry it
-          </p>
-          <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
-            All of them: welcome offers, reminders, birthday treats, review requests and your
-            one-time campaigns. A guest hitting reply on any of them writes to you. Texts are a
-            separate channel, sent from a number we share across restaurants, so this address is
-            your answer for email only.
-          </p>
-        </aside>
-      {/if}
-    </div>
+          {@render outcome(contactMessage, contactSaved)}
+          <!-- The saved value, not the box: this is what happens to a reply right now. -->
+          {#if !data.contactEmail}
+            <Alert.Root variant="destructive">
+              <CornerUpLeftIcon />
+              <Alert.Title>Nothing catches a reply</Alert.Title>
+              <Alert.Description>
+                A guest who replies to an offer writes to an address nobody reads, and gets no
+                bounce to say so.
+              </Alert.Description>
+            </Alert.Root>
+          {/if}
+          <Field.Field>
+            <Field.FieldLabel for="contactEmail">Reply-to address</Field.FieldLabel>
+            <Input
+              id="contactEmail"
+              name="contactEmail"
+              type="email"
+              bind:value={contactEmail}
+              placeholder="hello@yourrestaurant.com"
+            />
+            <Field.FieldDescription>
+              Emails come from <span class="break-words"
+                >{data.restaurant.name} &lt;{data.sendingAddress}&gt;</span
+              >. A reply to any of them lands here; texts are a separate channel.
+            </Field.FieldDescription>
+          </Field.Field>
+          <div>
+            <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={savingContact}>
+              {#if savingContact}<Spinner />{/if}
+              Save reply address
+            </Button>
+          </div>
+        </form>
+      </Card.Content>
+    </Card.Root>
   </SettingsSection>
 
-  <!-- Radio swatches, not a colour picker: each ink is measured to hold AA on
-       the guest cream (`$lib/guest-accent`), and a free colour could not promise that. -->
+  <!-- Swatches, not a colour picker: each ink is measured for AA on the guest cream. -->
   <SettingsSection id="guest-ink" title="Your ink">
     {#snippet intro()}
-      The colour your guest pages are printed in: your name, your initial and the gifts. One of
-      eight, each measured to read well on the cream. The paper stays cream; emails are not
-      recoloured.
+      The colour your guest pages and emails are printed in: your initial, the gifts and the
+      buttons. One of eight, each measured to read well on the cream.
     {/snippet}
 
-    <Card.Root class="gap-0">
+    <Card.Root>
       <Card.Content>
         <form method="post" action="?/saveAccent" use:enhance class="flex flex-col gap-4">
           {@render outcome(accentMessage, accentSaved)}
-
           <fieldset>
-            <legend class="sr-only">Guest page ink</legend>
+            <legend class="sr-only">Guest ink</legend>
             <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {#each data.accents as accent (accent.key)}
+              {#each data.accents as option (option.key)}
                 <label
-                  class="flex cursor-pointer flex-col items-center gap-2 rounded-[1rem] border-2 border-transparent px-2 py-3 text-center has-checked:border-foreground has-checked:bg-muted has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+                  class="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-transparent px-2 py-3 text-center has-checked:border-foreground has-checked:bg-muted has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
                 >
                   <input
                     type="radio"
                     name="accent"
-                    value={accent.key}
-                    checked={(data.accent ?? DEFAULT_GUEST_ACCENT) === accent.key}
+                    value={option.key}
+                    checked={option.key === accent.key}
                     class="sr-only"
                   />
                   <span
                     class="flex size-13 shrink-0 items-center justify-center rounded-full font-display text-xl"
-                    style="background-color: {accent.fill}; color: {accent.onFill}"
+                    style:background-color={option.fill}
+                    style:color={option.onFill}
                     aria-hidden="true"
                   >
                     {monogramLetter(data.restaurant.name)}
                   </span>
-                  <span class="text-[0.8125rem] font-medium">{accent.label}</span>
+                  <span class="text-[0.8125rem] font-medium">{option.label}</span>
                 </label>
               {/each}
             </div>
           </fieldset>
-
           <div>
             <Button type="submit" variant="cta-charcoal" size="cta-sm">Save ink</Button>
           </div>
@@ -353,14 +260,12 @@
   <SettingsSection id="logo-section" title="Your mark">
     {#snippet intro()}
       Your logo, on the signup page and in every guest email. Without one, guests see your
-      restaurant's initial instead, and it is the same initial in both places.
+      restaurant's initial instead, the same in both places.
     {/snippet}
 
     <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_18.75rem] xl:items-start">
-      <Card.Root class="gap-0">
-        <Card.Content class="flex flex-col gap-4">
-          {@render outcome(message, saved)}
-
+      <Card.Root>
+        <Card.Content>
           <form
             method="post"
             action="?/uploadLogo"
@@ -368,21 +273,15 @@
             use:enhance={track('upload')}
             class="flex flex-col gap-4"
           >
+            {@render outcome(message, saved)}
             <Field.Field>
               <Field.FieldLabel for="logo">
                 {data.restaurant.logoKey ? 'Replace the logo' : 'Upload a logo'}
               </Field.FieldLabel>
-              <Input
-                id="logo"
-                name="logo"
-                type="file"
-                accept={data.logoAccept}
-                required
-                class="min-h-12 rounded-xl border-2 border-border bg-background px-3.5 py-3"
-              />
+              <Input id="logo" name="logo" type="file" accept={data.logoAccept} required />
               <Field.FieldDescription>
-                PNG, JPEG or WebP, up to 2 MB. A square mark or a wide wordmark both work. It is
-                shown at a fixed height, never cropped.
+                PNG, JPEG or WebP, up to 2 MB. A square mark or a wide wordmark both work, shown at
+                a fixed height and never cropped.
               </Field.FieldDescription>
             </Field.Field>
             <div class="flex flex-wrap items-center gap-2">
@@ -397,16 +296,14 @@
               </Button>
 
               {#if data.restaurant.logoKey}
-                <!-- The form lives inside the dialog's content: that is portalled to the
-                     end of the document, so a button in there is in no form that wraps the dialog. -->
+                <!-- The form lives inside the portalled content, outside any form around the dialog. -->
                 <AlertDialog.Root bind:open={removeOpen}>
                   <AlertDialog.Trigger>
                     {#snippet child({ props })}
                       <Button
                         {...props}
-                        variant="outline"
+                        variant="cta-outline"
                         size="cta-sm"
-                        class="border-2 font-bold"
                         disabled={uploading || removing}
                       >
                         {#if removing}<Spinner />{/if}
@@ -418,9 +315,9 @@
                     <AlertDialog.Header>
                       <AlertDialog.Title>Remove the logo?</AlertDialog.Title>
                       <AlertDialog.Description>
-                        The file is deleted and there is no undo. Bringing it back means uploading
-                        it again. Your signup page and new emails show your restaurant's initial
-                        instead, and emails already sent show a blank where the logo was.
+                        The file is deleted and there is no undo. Your signup page and new emails
+                        show your restaurant's initial instead, and emails already sent show a blank
+                        where the logo was.
                       </AlertDialog.Description>
                     </AlertDialog.Header>
                     <AlertDialog.Footer>
@@ -439,49 +336,63 @@
         </Card.Content>
       </Card.Root>
 
-      <!-- Both panels render the same `BrandMark` the signup page renders, so
-           this cannot show a logo the guest will not get. -->
-      <Card.Root class="gap-3">
+      <!-- Both previews draw the mark the guest gets, in the saved ink. -->
+      <Card.Root>
         <Card.Header>
           <Card.Title class="text-base font-bold">Where it appears</Card.Title>
         </Card.Header>
         <Card.Content class="flex flex-col gap-3">
           <div
-            class="flex flex-col items-center gap-2 rounded-[1rem] bg-background p-4.5 text-center"
+            class="flex flex-col items-center gap-2 rounded-xl bg-background p-4.5 text-center"
+            style:--primary={accent.fill}
+            style:--primary-foreground={accent.onFill}
           >
-            <BrandMark name={data.restaurant.name} logoKey={data.restaurant.logoKey} size="md" />
+            <BrandMark
+              name={data.restaurant.name}
+              logoKey={data.restaurant.logoKey}
+              size="md"
+              tone="filled"
+              framed={false}
+            />
             <p class="mt-1 font-bold">{data.restaurant.name}</p>
             <p class="text-[0.8125rem] text-muted-foreground">Your signup page</p>
           </div>
 
-          <!-- The email shell's colours, hand-copied from `PALETTE` in
-               `email/templates/layout.ts`; pinned, because an inbox is not in dark mode. -->
+          <!-- The email's own masthead in its own palette: an inbox has no dark mode. -->
           <div
-            class="flex flex-col items-center gap-2 rounded-[1rem] p-4.5 text-center"
-            style="background-color: #fcf8f3"
+            class="flex flex-col items-center gap-2 rounded-xl border p-4.5 text-center"
+            style:background-color={data.email.card}
+            style:border-color={data.email.hairline}
+            style:color={data.email.text}
+            style:--primary={data.email.fill}
+            style:--primary-foreground={data.email.onFill}
           >
             <BrandMark
               name={data.restaurant.name}
               logoKey={data.restaurant.logoKey}
               size="xs"
+              tone="filled"
               framed={false}
-              class="ring-offset-0"
             />
-            <div class="flex flex-col items-center gap-1.5" aria-hidden="true">
-              <span class="h-1.5 w-24 rounded-full bg-[#e5ded3]"></span>
-              <span class="h-1.5 w-32 rounded-full bg-[#e5ded3]"></span>
-              <span class="h-1.5 w-20 rounded-full bg-[#e5ded3]"></span>
+            <p class="font-display text-lg">{data.restaurant.name}</p>
+            <span class="h-1 w-12 rounded-full bg-primary" aria-hidden="true"></span>
+            <div class="mt-1 flex flex-col items-center gap-1.5" aria-hidden="true">
+              {#each ['w-24', 'w-32', 'w-20'] as width (width)}
+                <span
+                  class="h-1.5 rounded-full {width}"
+                  style:background-color={data.email.hairline}
+                ></span>
+              {/each}
             </div>
-            <p class="text-[0.8125rem] text-[#726158]">Every guest email</p>
+            <p class="text-[0.8125rem]" style:color={data.email.muted}>Every guest email</p>
           </div>
 
           <Button
             href={signupPath(data.restaurant.slug)}
             target="_blank"
             rel="noreferrer"
-            variant="outline"
+            variant="cta-outline"
             size="cta-sm"
-            class="border-2 font-bold"
           >
             See the real signup page
             <ExternalLinkIcon />
