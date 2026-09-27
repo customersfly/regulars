@@ -2,7 +2,7 @@
   import { reveal } from '$lib/actions/reveal';
 
   /**
-   * The row every slide opens with: the zero-padded numeral, a short rule,
+   * The row every slide opens with: the zero-padded numeral, a short lamp rule,
    * the slide's name. Its own component because the opener and the closer are
    * full-bleed and do not go through `slide-shell`, and three copies of a row
    * this small drift apart.
@@ -27,6 +27,6 @@
   ]}
 >
   <span class="tabular-nums" aria-hidden="true">{numeral}</span>
-  <span class="h-0.5 w-6 shrink-0 rounded-full bg-current" aria-hidden="true"></span>
+  <span class="h-0.5 w-6 shrink-0 rounded-full bg-primary" aria-hidden="true"></span>
   <p>{eyebrow}</p>
 </div>

@@ -43,7 +43,6 @@
         --card: oklch(0.99 0.005 80);
         --primary: oklch(0.86 0.17 88);
         --primary-foreground: oklch(0.24 0.012 60);
-        --muted: oklch(0.905 0.012 80);
         --muted-foreground: oklch(0.48 0.015 70);
         --border: oklch(0.86 0.01 80);
         --font-sans:
@@ -56,9 +55,8 @@
         --card: oklch(0.25 0.012 60);
         --primary: oklch(0.86 0.17 88);
         --primary-foreground: oklch(0.24 0.012 60);
-        --muted: oklch(0.3 0.012 60);
         --muted-foreground: oklch(0.7 0.015 80);
-        --border: oklch(0.36 0.012 60);
+        --border: oklch(0.33 0.012 60);
       }
       *,
       *::before,
@@ -80,11 +78,14 @@
         -webkit-font-smoothing: antialiased;
       }
       main {
+        position: relative;
         display: flex;
         flex: 1;
         align-items: center;
+        overflow: hidden;
       }
       .content {
+        position: relative;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -95,12 +96,38 @@
         padding: 5rem 1.5rem;
         text-align: center;
       }
-      .status {
-        color: var(--muted-foreground);
+      /* The lamp as a disc behind an ink number: amber on the light ground
+         fails as text, so the number stays charcoal and the disc is decoration.
+         The size lives here rather than on `.status`, because the disc is drawn
+         in `em` and has to measure against the number, not against the body.
+         The box is the disc's own height, so the heading below clears it: white
+         type on the lamp is 1.3:1 and the dark theme would land there. */
+      .lamp {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 1.6em;
         font-size: clamp(6rem, 22vw, 11rem);
+      }
+      .lamp::before {
+        content: '';
+        position: absolute;
+        width: 1.6em;
+        height: 1.6em;
+        border-radius: 50%;
+        background: var(--primary);
+      }
+      .status {
+        position: relative;
+        /* The number sits on the lamp, so it takes the lamp's ink in both
+           themes: `--foreground` is near-white in the dark and would land at
+           1.3:1 on the amber. */
+        color: var(--primary-foreground);
+        font-size: 1em;
         font-weight: 800;
-        line-height: 0.95;
-        letter-spacing: -0.03em;
+        line-height: 0.85;
+        letter-spacing: -0.04em;
         font-variant-numeric: tabular-nums;
       }
       h1 {
@@ -151,21 +178,20 @@
         height: 1rem;
         flex-shrink: 0;
       }
-      /* The lamp: the one lit control on the page, as `+error.svelte`'s `cta`. */
       .button-primary {
-        background: var(--primary);
-        color: var(--primary-foreground);
+        background: var(--foreground);
+        color: var(--background);
       }
       .button-primary:hover {
-        background: color-mix(in oklch, var(--primary) 90%, transparent);
+        background: color-mix(in oklch, var(--foreground) 88%, var(--background));
       }
-      .button-outline {
+      .button-ghost {
         background: transparent;
         border-color: var(--border);
         color: var(--foreground);
       }
-      .button-outline:hover {
-        background: var(--muted);
+      .button-ghost:hover {
+        background: var(--card);
       }
       .button:focus-visible {
         outline: 3px solid color-mix(in oklch, var(--primary) 60%, transparent);
@@ -176,14 +202,31 @@
   <body>
     <main>
       <div class="content">
-        <p class="status">%sveltekit.status%</p>
+        <div class="lamp"><p class="status">%sveltekit.status%</p></div>
         <h1>Something went wrong</h1>
         <p class="message">%sveltekit.error.message%</p>
 
         <div class="actions">
-          <a class="button button-primary" href="/">Back to home</a>
+          <a class="button button-primary" href="/">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+              <path
+                d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+              />
+            </svg>
+            Back to home
+          </a>
           <button
-            class="button button-outline"
+            class="button button-ghost"
             type="button"
             onclick="history.length > 1 ? history.back() : location.assign('/')"
           >

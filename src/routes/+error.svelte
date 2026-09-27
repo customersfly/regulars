@@ -6,6 +6,7 @@
   import Seo from '$lib/components/seo.svelte';
   import { Button } from '$lib/components/ui/button';
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+  import HouseIcon from '@lucide/svelte/icons/house';
 
   let notFound = $derived(page.status === 404);
   let title = $derived(notFound ? 'Nothing at this address' : 'Something went wrong');
@@ -24,21 +25,37 @@
 
 <Seo {title} description="CustomersFly error page." />
 
-<section class="flex flex-1 items-center">
-  <div class="mx-auto flex w-full max-w-2xl flex-col items-center gap-6 px-6 py-20 text-center">
-    <p class="font-display text-[clamp(6rem,22vw,11rem)] text-muted-foreground">
-      {page.status}
-    </p>
+<section class="relative flex flex-1 items-center overflow-hidden">
+  <div
+    class="relative mx-auto flex w-full max-w-2xl flex-col items-center gap-6 px-6 py-20 text-center"
+  >
+    <!-- The lamp as a disc behind an ink number: amber on the light ground fails
+         as text, so the number stays charcoal and the disc is the decoration.
+         The disc is sized in `em`, off the number, exactly as error.html does
+         it, and the box is the disc's own height so the heading below clears it. -->
+    <div
+      class="relative flex h-[1.6em] items-center justify-center font-display text-[clamp(6rem,22vw,11rem)]"
+    >
+      <span class="absolute size-[1.6em] rounded-full bg-primary" aria-hidden="true"></span>
+      <p class="relative leading-[0.85] tracking-[-0.04em] text-primary-foreground">
+        {page.status}
+      </p>
+    </div>
 
-    <h1 class="font-display text-[2rem] text-balance sm:text-[2.75rem]">{title}</h1>
+    <h1 class="font-display text-[2rem] leading-[0.95] text-balance sm:text-[2.75rem]">
+      {title}
+    </h1>
 
     <p class="max-w-md text-[1.0625rem] leading-[1.55] text-pretty text-muted-foreground">
       {description}
     </p>
 
     <div class="mt-2 flex flex-wrap items-center justify-center gap-2.5">
-      <Button href="/" variant="cta" size="cta">Back to home</Button>
-      <Button variant="cta-outline" size="cta" onclick={goBack}>
+      <Button href="/" variant="cta-charcoal" size="cta" class="h-12 px-6">
+        <HouseIcon />
+        Back to home
+      </Button>
+      <Button variant="cta-outline" size="cta" class="h-12 px-6" onclick={goBack}>
         <ArrowLeftIcon />
         Go back
       </Button>
