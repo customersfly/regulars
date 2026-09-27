@@ -166,10 +166,11 @@
 
 /* The fading edge of a tab rail, driven by the `rail` action's `data-fade-start` /
    `data-fade-end`. The mask fades everything the element paints, so the scroller
-   itself should carry no background or border. */
+   itself should carry no background or border. The fade is the scroll cue, so no scrollbar. */
 @utility rail-fade {
   --rail-fade-start: #000;
   --rail-fade-end: #000;
+  scrollbar-width: none;
   mask-image: linear-gradient(
     to right,
     var(--rail-fade-start),

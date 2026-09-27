@@ -179,13 +179,8 @@
               continue right here.
             </p>
           {/if}
-          <!-- The same tracked link the message carries. -->
-          <Button
-            href={offerPath(continueToken)}
-            size="guest"
-            variant="guest-outline"
-            class="w-full"
-          >
+          <!-- The same tracked link the message carries, and the screen's one lit control. -->
+          <Button href={offerPath(continueToken)} size="guest" class="w-full">
             Open your gift
             <ArrowRightIcon data-icon="inline-end" />
           </Button>
@@ -203,7 +198,7 @@
             We just sent it to {inbox}. Open it to view your offer.
           </p>
         {:else if data.restaurant.isDemo}
-          <Button href="/demo/dashboard" size="guest" variant="guest-outline" class="w-full">
+          <Button href="/demo/dashboard" size="guest" class="w-full">
             See the owner dashboard
             <ArrowRightIcon data-icon="inline-end" />
           </Button>
