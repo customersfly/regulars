@@ -54,7 +54,9 @@
 
       <div use:reveal={280} class="flex flex-wrap items-center gap-4">
         {#if badge}
-          <Badge>Prepared for {badge}</Badge>
+          <!-- The one lit thing on the opener. -->
+          <Badge class="bg-primary leading-none text-primary-foreground">Prepared for {badge}</Badge
+          >
         {/if}
         <span class="text-[0.9375rem] text-card/70">{month}</span>
       </div>

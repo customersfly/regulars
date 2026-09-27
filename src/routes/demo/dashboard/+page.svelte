@@ -5,22 +5,37 @@
   import { STEPS_DONE } from '$lib/components/demo/steps';
   import Results from '$lib/components/dashboard/results.svelte';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
-  import * as Alert from '$lib/components/ui/alert';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
+  import { rail } from '$lib/actions/rail';
+  import { cn } from '$lib/utils';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
-  import UserCheckIcon from '@lucide/svelte/icons/user-check';
+  import TrendingUpIcon from '@lucide/svelte/icons/trending-up';
+  import MegaphoneIcon from '@lucide/svelte/icons/megaphone';
+  import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
+  import LockIcon from '@lucide/svelte/icons/lock';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
 
   let counted = $derived.by(() => {
     const { clickedAt, redeemedAt } = data.visitor ?? {};
-    if (clickedAt && redeemedAt) return 'Your signup, your link click and your in-store redemption';
-    if (clickedAt) return 'Your signup and your link click';
-    if (redeemedAt) return 'Your signup and your in-store redemption';
-    return 'Your signup';
+    if (clickedAt && redeemedAt)
+      return 'Your signup, your link click and your in-store redemption are all counted below, on top of six months of sample data.';
+    if (clickedAt)
+      return 'Your signup and your link click are both counted below, on top of six months of sample data.';
+    if (redeemedAt)
+      return 'Your signup and your in-store redemption are both counted below, on top of six months of sample data.';
+    return 'Your signup is counted below. Use your gift, online or in store, and its tile moves too.';
   });
+
+  // The real dashboard's tabs; the two the demo does not carry are marked
+  // spans, not dead links.
+  const tabs = [
+    { label: 'Results', icon: TrendingUpIcon, here: true },
+    { label: 'Campaigns', icon: MegaphoneIcon, here: false },
+    { label: 'Settings', icon: SlidersHorizontalIcon, here: false }
+  ];
 </script>
 
 <Seo
@@ -30,27 +45,49 @@
 
 <DemoStepper step={4} done={STEPS_DONE[data.progress]} />
 
-<!-- The owner band of `dashboard/[slug]`, without its tabs: the demo has only this page. -->
+<!-- The owner band of `dashboard/[slug]`, rebuilt rather than linked to. The
+     demo has only this page, so the other two tabs are shown locked. -->
 <header class="mx-auto w-full max-w-5xl px-4 pt-7">
   <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
-    <BrandMark name={data.restaurantName} logoKey={null} size="band" />
-    <h1 class="min-w-0 truncate font-display text-3xl sm:text-4xl">{data.restaurantName}</h1>
-    <Badge variant="ground">Demo · sample figures</Badge>
+    <BrandMark name={data.restaurantName} logoKey={null} size="band" tone="filled" />
+    <!-- `basis-48`: on a phone the name keeps its line and the chip drops below it. -->
+    <h1 class="min-w-0 flex-1 basis-48 truncate font-display text-3xl sm:text-4xl">
+      {data.restaurantName}
+    </h1>
+    <!-- Charcoal, not the lamp: the results block below lights the one tile
+         this screen is about, and a caveat is not that tile. -->
+    <Badge variant="ink" size="sm" class="px-3 font-bold">Demo · sample figures</Badge>
   </div>
+
+  <nav use:rail class="-mx-4 mt-6 rail-fade overflow-x-auto px-4" aria-label="Dashboard sections">
+    <div class="inline-flex gap-1 rounded-3xl bg-card p-1 shadow-hard">
+      {#each tabs as { label, icon: Icon, here } (label)}
+        <span
+          class={cn(
+            'flex items-center gap-2 rounded-xl px-4 py-2.5 text-[15px] whitespace-nowrap',
+            here ? 'bg-foreground font-bold text-background' : 'font-medium text-muted-foreground'
+          )}
+          aria-current={here ? 'page' : undefined}
+        >
+          <Icon class="size-4" />
+          {label}
+          {#if !here}
+            <LockIcon class="size-3" aria-label="not in the demo" />
+          {/if}
+        </span>
+      {/each}
+    </div>
+  </nav>
 </header>
 
-<div class="mx-auto w-full max-w-5xl px-4 pt-7 pb-8 sm:pb-10">
+<div class="mx-auto w-full max-w-5xl px-4 pt-8 pb-8 sm:pt-10 sm:pb-10">
   {#if data.visitor}
-    <Alert.Root>
-      <UserCheckIcon />
-      <Alert.Title>You are in these numbers</Alert.Title>
-      <Alert.Description>
-        {counted} are counted below, on top of six months of sample data.
-        {#if !data.visitor.clickedAt && !data.visitor.redeemedAt}
-          Use your gift, online or in store, and its tile moves too.
-        {/if}
-      </Alert.Description>
-    </Alert.Root>
+    <div class="rounded-3xl bg-card p-5 shadow-hard">
+      <p class="text-sm leading-relaxed text-pretty">
+        <span class="font-bold">You are in these numbers.</span>
+        {counted}
+      </p>
+    </div>
   {:else}
     <p class="max-w-prose text-sm text-muted-foreground">
       Sample data for a fictional restaurant. Walk the

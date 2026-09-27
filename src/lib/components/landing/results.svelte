@@ -59,6 +59,10 @@
         Everything on your dashboard is something that happened. A signup, a tap on a link, a gift
         shown to staff, a review that appeared. Each guest is counted once.
       </p>
+      <p class="rounded-xl bg-card p-4 text-[0.9375rem] leading-relaxed font-medium shadow-hard">
+        The order happens on your site. We never see it, so there is no revenue figure here and
+        never will be.
+      </p>
     </div>
 
     <div class="flex flex-col gap-3">
@@ -67,10 +71,7 @@
           <StatTile {label} {value} {sub} {spark} sparkForm={form} {color} {lit} />
         {/each}
       </div>
-      <p class="text-sm text-muted-foreground">
-        A sample restaurant's figures. No revenue: the order happens on your site, and we never see
-        it.
-      </p>
+      <p class="text-sm text-muted-foreground">Figures from a sample restaurant, not a client's.</p>
     </div>
   </div>
 </section>

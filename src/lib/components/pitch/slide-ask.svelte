@@ -43,7 +43,11 @@
           Try the live demo
           <ArrowRightIcon />
         </Button>
-        <Button href="mailto:{CONTACT_EMAIL}" variant="cta-charcoal" size="cta">
+        <Button
+          href="mailto:{CONTACT_EMAIL}"
+          size="cta"
+          class="border-2 border-card/30 bg-transparent font-bold text-card hover:bg-card/10"
+        >
           <MailIcon />
           {CONTACT_EMAIL}
         </Button>

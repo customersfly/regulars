@@ -6,7 +6,7 @@
   /**
    * The hub's status artefact: a guest pass, printed as a charcoal block with
    * one flat amber disc in the corner. The header keeps its right padding so
-   * no line ever runs over the disc. Its button is the hub's one lamp.
+   * no line ever runs over the disc.
    */
   let {
     name,
@@ -46,7 +46,8 @@
     </div>
   </div>
 
-  <Button href={primary.href} variant="cta" size="cta" class="relative self-start">
+  <!-- Desktop only: below `lg` the current step card carries this same button a screen down. -->
+  <Button href={primary.href} variant="cta" size="cta" class="relative self-start max-lg:hidden">
     {primary.label}
     <ArrowRightIcon />
   </Button>

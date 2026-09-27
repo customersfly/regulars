@@ -100,7 +100,14 @@
               <p class="truncate text-sm font-bold">{row.who}</p>
               <p class="text-xs text-muted-foreground">{row.kind}</p>
             </div>
-            <Badge variant={row.status === 'failed' ? 'alert' : 'ground'} size="sm">
+            <Badge
+              variant={row.status === 'failed' ? 'alert' : 'off'}
+              size="sm"
+              class={[
+                'px-2 py-0.5 text-[0.65rem] font-bold',
+                row.status === 'failed' ? 'bg-destructive/12' : 'bg-card'
+              ]}
+            >
               {row.status}
             </Badge>
           </li>

@@ -6,13 +6,13 @@
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
   import { Spinner } from '$lib/components/ui/spinner';
-  import * as Card from '$lib/components/ui/card';
   import * as Field from '$lib/components/ui/field';
   import * as InputOTP from '$lib/components/ui/input-otp';
   import Seo from '$lib/components/seo.svelte';
   import SignInArt from '$lib/components/login/sign-in-art.svelte';
   import { CONTACT_EMAIL } from '$lib/constants';
   import { countdown } from '$lib/redeem-window';
+  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 
@@ -75,6 +75,18 @@
       await update();
     };
   };
+
+  // The six slots sit on the lamp, and the lamp is the same amber in both
+  // themes, so the slots are pinned too: `bg-card` would turn them charcoal on
+  // charcoal in the dark. The literals are the light palette's `--card` and
+  // `--foreground`. `border` beats the joined group's `border-y border-r`, and
+  // the radius is restated for the first and last cell. Narrower on a phone,
+  // so the tile fits 375px.
+  const SLOT =
+    'h-13 w-10 rounded-xl border-2 border-primary-foreground/25 font-display text-2xl ' +
+    'bg-[oklch(0.99_0.005_80)] text-[oklch(0.24_0.012_60)] first:rounded-l-xl ' +
+    'last:rounded-r-xl data-[active=true]:border-primary-foreground ' +
+    'sm:h-17 sm:w-14 sm:text-3xl dark:bg-[oklch(0.99_0.005_80)]';
 </script>
 
 <Seo title="Sign in" description="Sign in to your CustomersFly dashboard." noindex />
@@ -104,54 +116,63 @@
             <input type="hidden" name="email" value={form?.email ?? ''} />
             <input type="hidden" name="redirect" value={redirectTo} />
 
-            <Card.Root class="w-fit max-w-full">
-              <Card.Content>
-                <Field.Field data-invalid={refused}>
-                  <div class="flex items-baseline justify-between gap-6">
-                    <Field.FieldLabel for="login-code">Sign-in code</Field.FieldLabel>
-                    <span class="text-sm text-muted-foreground tabular-nums">
-                      {expired ? 'Expired' : `Expires in ${clock}`}
-                    </span>
-                  </div>
-                  <InputOTP.Root
-                    maxlength={6}
-                    name="otp"
-                    inputId="login-code"
-                    bind:value={code}
-                    autocomplete="one-time-code"
-                    inputmode="numeric"
-                    disabled={submitting}
-                    aria-invalid={refused}
-                    aria-describedby={refused ? 'login-code-error' : 'login-code-hint'}
-                    onComplete={() => codeForm?.requestSubmit()}
-                  >
-                    {#snippet children({ cells })}
-                      <InputOTP.Group>
-                        {#each cells.slice(0, 3) as cell (cell)}
-                          <InputOTP.Slot {cell} class="size-10 text-lg sm:size-12 sm:text-xl" />
-                        {/each}
-                      </InputOTP.Group>
-                      <InputOTP.Separator />
-                      <InputOTP.Group>
-                        {#each cells.slice(3, 6) as cell (cell)}
-                          <InputOTP.Slot {cell} class="size-10 text-lg sm:size-12 sm:text-xl" />
-                        {/each}
-                      </InputOTP.Group>
-                    {/snippet}
-                  </InputOTP.Root>
-                  {#if form?.message}
-                    <Field.FieldError id="login-code-error">{form.message}</Field.FieldError>
-                  {:else}
-                    <Field.FieldDescription id="login-code-hint">
-                      Paste it and it fills itself.
-                    </Field.FieldDescription>
-                  {/if}
-                </Field.Field>
-              </Card.Content>
-            </Card.Root>
+            <!-- The one lit thing on this screen: the code itself. -->
+            <div class="rounded-xl bg-primary p-4 text-primary-foreground sm:p-6">
+              <div class="flex items-baseline justify-between gap-3 text-[0.8125rem] font-bold">
+                <label for="login-code">Sign-in code</label>
+                <span class="tabular-nums">
+                  {expired ? 'Expired' : `Expires in ${clock}`}
+                </span>
+              </div>
+
+              <div class="mt-4 flex justify-center sm:justify-start">
+                <InputOTP.Root
+                  maxlength={6}
+                  name="otp"
+                  inputId="login-code"
+                  bind:value={code}
+                  autocomplete="one-time-code"
+                  inputmode="numeric"
+                  disabled={submitting}
+                  aria-invalid={refused}
+                  aria-describedby={refused ? 'login-code-error' : 'login-code-hint'}
+                  onComplete={() => codeForm?.requestSubmit()}
+                  class="gap-1.5 sm:gap-2"
+                >
+                  {#snippet children({ cells })}
+                    <InputOTP.Group class="gap-1.5 sm:gap-2">
+                      {#each cells.slice(0, 3) as cell (cell)}
+                        <InputOTP.Slot {cell} class={SLOT} />
+                      {/each}
+                    </InputOTP.Group>
+                    <InputOTP.Separator>
+                      <span class="block h-1 w-3 rounded-full bg-primary-foreground"></span>
+                    </InputOTP.Separator>
+                    <InputOTP.Group class="gap-1.5 sm:gap-2">
+                      {#each cells.slice(3, 6) as cell (cell)}
+                        <InputOTP.Slot {cell} class={SLOT} />
+                      {/each}
+                    </InputOTP.Group>
+                  {/snippet}
+                </InputOTP.Root>
+              </div>
+
+              <p id="login-code-hint" class="mt-4 text-[0.8125rem]">Paste it and it fills itself</p>
+            </div>
+
+            {#if form?.message}
+              <p
+                id="login-code-error"
+                class="flex items-start gap-2.5 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive"
+              >
+                <CircleAlertIcon class="mt-0.5 size-4 shrink-0" />
+                {form.message}
+              </p>
+            {/if}
 
             <div class="flex flex-wrap items-center gap-3">
-              <Button type="submit" variant="cta" size="cta-sm" disabled={submitting}>
+              <!-- Charcoal, not the lamp: the card above is already lit. -->
+              <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={submitting}>
                 {#if submitting}
                   <Spinner />
                 {/if}
@@ -201,6 +222,7 @@
                 value={form?.email ?? ''}
                 aria-invalid={refused}
                 aria-describedby={refused ? 'owner-email-error' : undefined}
+                class="border-card bg-card"
               />
               {#if form?.message}
                 <Field.FieldError id="owner-email-error">{form.message}</Field.FieldError>
