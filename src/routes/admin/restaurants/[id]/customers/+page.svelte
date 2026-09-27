@@ -1,13 +1,18 @@
 <script lang="ts">
   import { DIRECT_SOURCE } from '$lib/constants';
   import { countOf, formatCount } from '$lib/format';
+  import { monogramLetter } from '$lib/monogram';
   import GuestSearch from '$lib/components/admin/guest-search.svelte';
   import Pager from '$lib/components/admin/pager.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
   import Seo from '$lib/components/seo.svelte';
+  import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import * as Card from '$lib/components/ui/card';
   import * as Empty from '$lib/components/ui/empty';
+  import * as Table from '$lib/components/ui/table';
+  import BanIcon from '@lucide/svelte/icons/ban';
+  import CakeIcon from '@lucide/svelte/icons/cake';
   import DownloadIcon from '@lucide/svelte/icons/download';
   import { zonedDateFormat } from '$lib/wall-clock';
   import type { PageData } from './$types';
@@ -29,17 +34,30 @@
     // A leap year, or 29 February would roll over; the label never shows the year.
     return BIRTHDAY.format(new Date(2000, guest.birthdayMonth - 1, guest.birthdayDay));
   }
-
-  // Which door a guest used, in words: clicked and redeemed stay apart.
-  function used(guest: (typeof data.customers.rows)[number]): string {
-    const doors = [
-      guest.offersClicked ? `${formatCount(guest.offersClicked)} online` : '',
-      guest.offersRedeemed ? `${formatCount(guest.offersRedeemed)} in store` : ''
-    ].filter(Boolean);
-    const offers = countOf(guest.offersIssued, 'offer');
-    return doors.length ? `Used ${doors.join(', ')} of ${offers}` : `${offers}, none used`;
-  }
 </script>
+
+<!-- Which door a guest used, in words. Clicked and redeemed stay apart; a sum would hide the door. -->
+{#snippet used(guest: (typeof data.customers.rows)[number])}
+  {#if guest.offersClicked === 0 && guest.offersRedeemed === 0}
+    <span class="text-muted-foreground">
+      Not used{guest.offersIssued ? '' : ' · no offers yet'}
+    </span>
+  {:else}
+    <span class="flex flex-col">
+      {#if guest.offersClicked}
+        <span><span class="font-semibold tabular-nums">{guest.offersClicked}</span> online</span>
+      {/if}
+      {#if guest.offersRedeemed}
+        <span>
+          <span class="font-semibold tabular-nums">{guest.offersRedeemed}</span> in store
+        </span>
+      {/if}
+    </span>
+  {/if}
+  <span class="block text-[13px] text-muted-foreground">
+    of {countOf(guest.offersIssued, 'offer')}
+  </span>
+{/snippet}
 
 <Seo title="Customers" description="Guests who joined this restaurant's VIP list." noindex />
 
@@ -49,7 +67,8 @@
       {formatCount(data.customers.total)}
       {data.customers.total === 1 ? 'guest matches' : 'guests match'} “{data.query}”.
     {:else}
-      {countOf(data.customers.total, 'guest')} on the VIP list, newest first.
+      {formatCount(data.customers.total)}
+      {data.customers.total === 1 ? 'guest has' : 'guests have'} joined the VIP list, newest first.
     {/if}
   {/snippet}
   {#snippet actions()}
@@ -62,58 +81,149 @@
   {/snippet}
 </SectionHeading>
 
-<div class="mb-4">
+<Card.Root class="mb-4 p-4">
   <GuestSearch query={data.query} clearHref={base} />
-</div>
+</Card.Root>
 
-<Card.Root>
-  {#if data.customers.rows.length}
-    <Card.Content>
-      <ul class="flex flex-col divide-y divide-background">
-        {#each data.customers.rows as guest (guest.id)}
-          {@const born = birthday(guest)}
-          <li class="flex flex-col gap-1 py-3.5 text-sm first:pt-0 last:pb-0">
-            <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-              <span class="font-semibold">{guest.name}</span>
-              <span class="text-[13px] text-muted-foreground">{used(guest)}</span>
-            </div>
-            <!-- Each channel says its own state: they opt out apart. -->
-            <p class="flex flex-wrap gap-x-2">
+{#if data.customers.rows.length}
+  <!-- Below `md` a stacked row, not a table: the nowrap cells dropped columns off the right edge. -->
+  <Card.Root class="p-5 md:hidden">
+    <ul class="flex flex-col divide-y divide-background">
+      {#each data.customers.rows as guest (guest.id)}
+        {@const born = birthday(guest)}
+        <li class="flex flex-col gap-2 py-3.5 first:pt-0 last:pb-0">
+          <div class="flex items-start justify-between gap-3">
+            <span class="min-w-0 font-semibold">{guest.name}</span>
+            <span class="shrink-0 text-right text-sm">{@render used(guest)}</span>
+          </div>
+          <!-- Each channel says its own state: they opt out apart. -->
+          <div class="flex flex-col gap-1 text-sm">
+            <span class="flex flex-wrap items-center gap-2">
               <a href="mailto:{guest.email}" class="break-all underline underline-offset-2">
                 {guest.email}
               </a>
               {#if guest.emailOptedOutAt}
-                <span class="text-muted-foreground">email opted out</span>
+                <span class="text-[13px] text-muted-foreground">email opted out</span>
               {/if}
-            </p>
-            <p class="flex flex-wrap gap-x-2 text-muted-foreground">
+            </span>
+            <span class="flex flex-wrap items-center gap-2 text-muted-foreground">
               <span class="font-mono text-[13px]">{guest.phone}</span>
               {#if guest.smsOptedOutAt}
-                <span>texts stopped</span>
+                <span class="text-[13px]">texts stopped</span>
               {:else if !guest.smsConsentAt}
-                <span>no text consent</span>
+                <span class="text-[13px]">no text consent</span>
               {/if}
-            </p>
-            <p class="text-[13px] text-muted-foreground">
-              Joined {dateFormat.format(guest.createdAt)} via {guest.partnerName ??
-                DIRECT_SOURCE}{born ? ` · birthday ${born}` : ''}
-            </p>
-          </li>
+            </span>
+          </div>
+          <p class="text-[13px] text-muted-foreground">
+            Joined {dateFormat.format(guest.createdAt)} ·
+            {guest.partnerName ?? DIRECT_SOURCE}{born ? ` · birthday ${born}` : ''}
+          </p>
+        </li>
+      {/each}
+    </ul>
+  </Card.Root>
+
+  <!-- The table scrolls inside its card between `md` and a wide desk, so the
+       last column stays reachable rather than clipped. -->
+  <Card.Root class="hidden py-0 md:flex">
+    <Table.Root>
+      <Table.Header>
+        <Table.Row>
+          <Table.Head>Guest</Table.Head>
+          <Table.Head>Reachable on</Table.Head>
+          <Table.Head>Birthday</Table.Head>
+          <Table.Head>Joined</Table.Head>
+          <Table.Head>Joined via</Table.Head>
+          <Table.Head class="text-right">Gifts used</Table.Head>
+        </Table.Row>
+      </Table.Header>
+      <Table.Body>
+        {#each data.customers.rows as guest (guest.id)}
+          {@const born = birthday(guest)}
+          <Table.Row>
+            <Table.Cell>
+              <div class="flex items-center gap-2.5">
+                <span
+                  class="flex size-8 shrink-0 items-center justify-center rounded-full bg-background font-display text-sm"
+                  aria-hidden="true"
+                >
+                  {monogramLetter(guest.name)}
+                </span>
+                <span class="font-semibold">{guest.name}</span>
+              </div>
+            </Table.Cell>
+            <Table.Cell>
+              <!-- Each channel says its own state, because they opt out apart. -->
+              <div class="flex flex-col gap-1">
+                <span class="flex items-center gap-2">
+                  <a href="mailto:{guest.email}" class="underline underline-offset-2">
+                    {guest.email}
+                  </a>
+                  {#if guest.emailOptedOutAt}
+                    <Badge size="sm" variant="off"><BanIcon />Opted out</Badge>
+                  {/if}
+                </span>
+                <span class="flex items-center gap-2 text-sm text-muted-foreground">
+                  <span class="font-mono text-[13px]">{guest.phone}</span>
+                  {#if guest.smsOptedOutAt}
+                    <Badge size="sm" variant="off"><BanIcon />Stopped</Badge>
+                  {:else if !guest.smsConsentAt}
+                    <span class="text-[13px]">no text consent</span>
+                  {/if}
+                </span>
+              </div>
+            </Table.Cell>
+            <Table.Cell>
+              {#if born}
+                <span class="flex items-center gap-1.5 text-muted-foreground">
+                  <CakeIcon class="size-3.5" aria-hidden="true" />
+                  {born}
+                </span>
+              {:else}
+                <span class="text-muted-foreground">None</span>
+              {/if}
+            </Table.Cell>
+            <Table.Cell class="text-muted-foreground">
+              {dateFormat.format(guest.createdAt)}
+            </Table.Cell>
+            <!-- The partner code they scanned, or the restaurant's own tables. -->
+            <Table.Cell>
+              {#if guest.partnerName}
+                {guest.partnerName}
+              {:else}
+                <span class="text-muted-foreground">{DIRECT_SOURCE}</span>
+              {/if}
+            </Table.Cell>
+            <Table.Cell class="text-right text-sm">
+              {@render used(guest)}
+            </Table.Cell>
+          </Table.Row>
         {/each}
-      </ul>
-    </Card.Content>
-  {:else}
-    <!-- A page past the end is an empty page, not an empty restaurant. -->
+      </Table.Body>
+    </Table.Root>
+  </Card.Root>
+
+  <div class="mt-6">
+    <Pager
+      total={data.customers.total}
+      page={data.customers.page}
+      perPage={data.customers.perPage}
+    />
+  </div>
+{:else}
+  <!-- A page past the end is an empty page, not an empty restaurant. -->
+  <Card.Root>
     <Empty.Root>
       <Empty.Header>
-        <Empty.Title>
+        <Empty.Title class="text-xl font-bold">
           {data.customers.total
             ? 'No guests on this page'
             : data.query
               ? 'No guest matches that'
               : 'No guests yet'}
         </Empty.Title>
-        <Empty.Description>
+        <Empty.Description class="text-[15px]">
           {#if data.customers.total}
             That page number is past the end of the list.
           {:else if data.query}
@@ -126,14 +236,10 @@
       {#if data.customers.total || data.query}
         <Empty.Content>
           <Button href={base} variant="cta-outline" size="cta-sm">
-            {data.query ? 'Show every guest' : 'Back to the first page'}
+            {data.query ? 'Clear the search' : 'Back to the first page'}
           </Button>
         </Empty.Content>
       {/if}
     </Empty.Root>
-  {/if}
-</Card.Root>
-
-<div class="mt-6">
-  <Pager total={data.customers.total} page={data.customers.page} perPage={data.customers.perPage} />
-</div>
+  </Card.Root>
+{/if}

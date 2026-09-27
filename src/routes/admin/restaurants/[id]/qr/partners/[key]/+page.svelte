@@ -4,6 +4,7 @@
   import CardRecipe from '$lib/components/admin/card-recipe.svelte';
   import QrCodePanel from '$lib/components/admin/qr-code-panel.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
+  import { Badge } from '$lib/components/ui/badge';
   import type { PageData } from './$types';
 
   // A sub-page of QR & print: no back link and no restaurant name of its own.
@@ -20,8 +21,12 @@
     Partner code · {countOf(data.partner.signups, 'signup')}, {formatCount(data.partner.used)} used their
     gift{data.partner.retired ? ' · retired, still credited' : ''}.
   {/snippet}
+  {#snippet actions()}
+    <Badge variant="ground">{data.pdf.uploaded ? 'Card ready to print' : 'No card yet'}</Badge>
+  {/snippet}
 </SectionHeading>
 
+<!-- The code first and the card recipe after it, as on the restaurant's own QR page. -->
 <div class="flex flex-col gap-4">
   <QrCodePanel
     qrSvg={data.qrSvg}
@@ -31,7 +36,7 @@
   />
 
   <CardRecipe
-    title="Window card"
+    title="Printable window card"
     fileLabel="Window card"
     prompt={data.prompt}
     pdf={data.pdf}
@@ -41,8 +46,9 @@
     timezone={data.restaurant.timezone}
   >
     {#snippet description()}
-      A half-Letter card (5.5 × 8.5 in) for {data.partner.name}'s window, made like the table card.
-      The code on it credits this partner.
+      A half-Letter card (5.5 × 8.5 in) for {data.partner.name}'s window, made the same way as the
+      table card. The prompt tells the agent where it hangs, and the code on it credits this
+      partner.
     {/snippet}
   </CardRecipe>
 </div>

@@ -8,7 +8,6 @@
   import * as Empty from '$lib/components/ui/empty';
   import * as InputGroup from '$lib/components/ui/input-group';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
-  import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
   import SearchIcon from '@lucide/svelte/icons/search';
   import type { PageData } from './$types';
 
@@ -55,39 +54,48 @@
 <section aria-labelledby="jobs-heading" class="mb-8">
   {#if jobsHealthy}
     <p class="flex items-start gap-2 text-sm text-muted-foreground">
-      <CircleCheckIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <span class="mt-[0.4rem] size-2 shrink-0 rounded-full bg-primary" aria-hidden="true"></span>
       <span>
         <span id="jobs-heading" class="font-bold text-foreground">Scheduled jobs ran on time:</span>
         {lastRuns}.
       </span>
     </p>
   {:else}
-    <Card.Root>
-      <Card.Header>
-        <Card.Title id="jobs-heading" class="text-lg font-bold">Scheduled jobs</Card.Title>
-        <Card.Description>
-          Each job records every successful run. Silence is the only sign one has stopped.
-        </Card.Description>
-      </Card.Header>
-      <Card.Content>
-        <ul class="flex flex-col divide-y divide-background">
-          {#each data.jobs as job (job.job)}
-            <li class="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2.5 first:pt-0 last:pb-0">
-              <span class="text-sm font-semibold first-letter:uppercase">{job.label}</span>
+    <Card.Root class="gap-0 p-6">
+      <h2 id="jobs-heading" class="text-xl font-bold">Scheduled jobs</h2>
+      <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+        Each job records every successful run. Silence is the only sign one has stopped.
+      </p>
+      <ul class="mt-4 grid gap-x-5 gap-y-4 sm:grid-cols-3 sm:divide-x sm:divide-background">
+        {#each data.jobs as job (job.job)}
+          <li class="flex flex-col gap-1.5 sm:not-first:pl-5">
+            <div class="flex items-start gap-2">
+              <!-- The dot is decoration; the line beneath it carries the state. -->
+              <span
+                class={[
+                  'mt-[0.4rem] size-2 shrink-0 rounded-full',
+                  job.status === 'stale' && 'bg-destructive',
+                  job.status === 'never' && 'border border-muted-foreground/60',
+                  job.status === 'ok' && 'bg-primary'
+                ]}
+                aria-hidden="true"
+              ></span>
+              <p class="text-sm font-bold first-letter:uppercase">{job.label}</p>
+            </div>
+            <p class="text-[13px] leading-relaxed">
               {#if job.status === 'stale'}
-                <span class="text-sm font-semibold text-destructive">
-                  Overdue · last success {job.ageLabel}
-                </span>
+                <span class="font-medium text-destructive">Overdue</span>
+                <span class="text-muted-foreground">· last success {job.ageLabel}</span>
               {:else if job.status === 'never'}
                 <!-- Not red: on a fresh database this is the state before the first run. -->
-                <span class="text-sm text-muted-foreground">No run recorded yet</span>
+                <span class="text-muted-foreground">No run recorded yet</span>
               {:else}
-                <span class="text-sm text-muted-foreground">Ran {job.ageLabel}</span>
+                <span class="text-muted-foreground">Ran {job.ageLabel}</span>
               {/if}
-            </li>
-          {/each}
-        </ul>
-      </Card.Content>
+            </p>
+          </li>
+        {/each}
+      </ul>
     </Card.Root>
   {/if}
 
@@ -103,9 +111,11 @@
 <SectionHeading title="Restaurants">
   {#snippet description()}
     {#if needAttention > 0}
-      {countOf(needAttention, 'restaurant')} still {needAttention === 1 ? 'needs' : 'need'} setting up.
+      <!-- Counted, not a ratio: the demo can never be in the numerator. -->
+      {countOf(needAttention, 'restaurant')} still {needAttention === 1 ? 'needs' : 'need'} something
+      before {needAttention === 1 ? 'it is' : "they're"} fully set up.
     {:else}
-      Every restaurant is fully set up.
+      Every restaurant account, what it still needs, and whether guests are actually using it.
     {/if}
   {/snippet}
   {#snippet actions()}
@@ -141,15 +151,24 @@
   <Card.Root>
     <Empty.Root>
       <Empty.Header>
-        <Empty.Title>
+        <Empty.Title class="text-xl font-bold">
           {data.restaurants.length ? 'Nothing matches that' : 'No restaurants yet'}
         </Empty.Title>
-        <Empty.Description>
+        <Empty.Description class="text-[15px]">
           {data.restaurants.length
-            ? "Try part of the name, or the slug on the restaurant's QR code."
-            : 'Each one gets a signup page, a QR code and a welcome campaign.'}
+            ? "Try part of the name, or the slug printed on the restaurant's QR code."
+            : 'The first one you create gets a signup page, a QR code and a welcome campaign.'}
         </Empty.Description>
       </Empty.Header>
+      {#if !data.restaurants.length}
+        <!-- Charcoal, not the lamp: the heading already carries the lit "New restaurant". -->
+        <Empty.Content>
+          <Button href="/admin/restaurants/new" variant="cta-charcoal" size="cta-sm">
+            New restaurant
+            <ArrowRightIcon data-icon="inline-end" />
+          </Button>
+        </Empty.Content>
+      {/if}
     </Empty.Root>
   </Card.Root>
 {/if}

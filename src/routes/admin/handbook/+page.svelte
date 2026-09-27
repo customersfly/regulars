@@ -123,7 +123,7 @@
                     class={cn(
                       'block border-l-2 px-2.5 py-1.5 text-[13px]',
                       here
-                        ? 'border-foreground text-foreground'
+                        ? 'border-primary text-foreground'
                         : 'border-border text-muted-foreground'
                     )}
                   >

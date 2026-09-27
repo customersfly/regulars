@@ -13,13 +13,15 @@
     value,
     /** What is being copied, as the toasts name it. */
     what = 'link',
-    variant = 'cta-outline',
-    size = 'cta-sm'
+    variant = 'outline',
+    size,
+    class: className = 'rounded-full'
   }: {
     value: string;
     what?: string;
     variant?: ButtonVariant;
     size?: ButtonSize;
+    class?: string;
   } = $props();
 
   let copied = $state(false);
@@ -40,7 +42,7 @@
   }
 </script>
 
-<Button {variant} {size} onclick={copy}>
+<Button {variant} {size} class={className} onclick={copy}>
   {#if copied}
     <CheckIcon data-icon="inline-start" />
     Copied

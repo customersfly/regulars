@@ -17,6 +17,7 @@
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CheckIcon from '@lucide/svelte/icons/check';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+  import { signupPath } from '$lib/guest-links';
   import { modeOf, redeemsOnline } from '$lib/redemption';
   import type { ActionData, PageData } from './$types';
 
@@ -27,33 +28,37 @@
    */
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
-  const STEPS: readonly {
+  // The four field groups, gathered into three steps. Derived only because the
+  // first blurb reads `data`.
+  let steps: readonly {
     label: string;
     title: string;
     blurb: string;
     sections: RestaurantSectionId[];
-  }[] = [
+  }[] = $derived([
     {
       label: 'Restaurant',
       title: 'Which restaurant is this?',
-      blurb:
-        'Check the signup URL before you move on. It is printed on the table cards and can never be changed.',
+      blurb: data.placesEnabled
+        ? 'Find it on Google and the name, address, review link and timezone fill themselves in. Check the signup URL before you move on. It is printed on the table cards and can never be changed.'
+        : 'Check the signup URL before you move on. It is printed on the table cards and can never be changed.',
       sections: ['identity']
     },
     {
       label: 'Welcome offer',
       title: 'What does a new VIP get?',
       blurb:
-        'The gift a guest is given at signup and where their link takes them. The same wording opens the birthday offer.',
+        'The offer a guest is given the moment they sign up, and the site their link takes them to. This wording also opens the birthday automation, which starts sending straight away.',
       sections: ['offer']
     },
     {
       label: 'Brand & contact',
       title: 'Logo, replies and reviews',
-      blurb: 'All optional, and each can be filled in later.',
+      blurb:
+        'All optional, and each one quietly switches something off when it is left empty. They can be filled in later from the restaurant’s settings. The owner invite happens there too.',
       sections: ['brand', 'contact']
     }
-  ];
+  ]);
 
   let step = $state(0);
   let submitting = $state(false);
@@ -106,12 +111,20 @@
 
 <Seo title="New restaurant" description="Provision a restaurant account." noindex />
 
-<h1 class="mb-6 font-display text-4xl">New restaurant</h1>
+<div class="mb-6 min-w-0">
+  <h1 class="font-display text-4xl sm:text-5xl">Onboard a restaurant</h1>
+  <p class="mt-2.5 max-w-prose text-[15px] leading-relaxed text-muted-foreground">
+    Three steps, one save. Nothing is created until the last one, and everything except the signup
+    URL can be changed afterwards.
+  </p>
+</div>
 
-<!-- Jumping between steps does not validate; Continue and Create do. -->
+<!-- Three pills: the current one charcoal, a finished one marked with the lamp.
+     Jumping between steps does not validate; Continue and Create do. -->
 <nav use:rail aria-label="Steps" class="-mx-4 mb-6 rail-fade overflow-x-auto px-4 py-1">
   <ol class="flex min-w-max items-center gap-2">
-    {#each STEPS as s, i (s.label)}
+    {#each steps as s, i (s.label)}
+      {@const complete = done[i] && i < step}
       <li class="flex items-center gap-2">
         <button
           type="button"
@@ -125,10 +138,14 @@
           <span
             class={[
               'flex size-6.5 shrink-0 items-center justify-center rounded-full font-display text-[13px] tabular-nums',
-              i === step ? 'bg-card text-foreground' : 'bg-background'
+              i === step
+                ? 'bg-card text-foreground'
+                : complete
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-background'
             ]}
           >
-            {#if done[i] && i < step}
+            {#if complete}
               <CheckIcon class="size-3.5" aria-hidden="true" />
               <span class="sr-only">Done</span>
             {:else}
@@ -137,7 +154,7 @@
           </span>
           {s.label}
         </button>
-        {#if i < STEPS.length - 1}
+        {#if i < steps.length - 1}
           <span class="h-0.5 w-6 shrink-0 bg-border" aria-hidden="true"></span>
         {/if}
       </li>
@@ -146,12 +163,12 @@
 </nav>
 
 <div class="grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start">
-  <Card.Root>
-    <Card.Header>
-      <h2 class="text-2xl font-bold">{STEPS[step].title}</h2>
-      <Card.Description>{STEPS[step].blurb}</Card.Description>
-    </Card.Header>
-    <Card.Content>
+  <Card.Root class="gap-0 p-6">
+    <h2 class="text-2xl font-bold">{steps[step].title}</h2>
+    <p class="mt-1.5 max-w-prose text-[13px] leading-relaxed text-muted-foreground">
+      {steps[step].blurb}
+    </p>
+    <div class="mt-5">
       <form
         method="post"
         enctype="multipart/form-data"
@@ -167,7 +184,7 @@
           };
         }}
       >
-        {#each STEPS as s, i (s.label)}
+        {#each steps as s, i (s.label)}
           <fieldset bind:this={fieldsets[i]} hidden={i !== step}>
             <Field.FieldGroup>
               {#each s.sections as section (section)}
@@ -191,19 +208,23 @@
           </Alert.Root>
         {/if}
 
-        <div class="mt-8 flex flex-wrap items-center justify-between gap-3">
+        <div
+          class="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-background pt-6"
+        >
           <Button
             type="button"
             variant="ghost"
             size="cta-sm"
             onclick={() => (step -= 1)}
             disabled={step === 0}
+            class="font-bold text-muted-foreground"
           >
             <ArrowLeftIcon data-icon="inline-start" />
             Back
           </Button>
 
-          {#if step < STEPS.length - 1}
+          <!-- The lamp waits for the last step: Continue is charcoal, Create is lit. -->
+          {#if step < steps.length - 1}
             <Button type="button" variant="cta-charcoal" size="cta-sm" onclick={next}>
               Continue
               <ArrowRightIcon data-icon="inline-end" />
@@ -216,10 +237,10 @@
           {/if}
         </div>
       </form>
-    </Card.Content>
+    </div>
   </Card.Root>
 
-  <aside class="lg:sticky lg:top-6">
+  <aside class="flex flex-col gap-4 lg:sticky lg:top-6">
     <SignupPreview
       name={values.name}
       slug={values.slug}
@@ -229,5 +250,33 @@
       orderingUrl={values.orderingUrl}
       {logoFile}
     />
+
+    <div class="rounded-3xl border-2 border-dashed border-border p-5">
+      <p class="text-sm font-bold">On create</p>
+      <ul class="mt-2.5 flex flex-col gap-2 text-[13px] leading-relaxed text-muted-foreground">
+        <li class="flex gap-2">
+          <CheckIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          <span>
+            The signup page goes live at <span class="font-mono"
+              >{signupPath(values.slug || '…')}</span
+            >.
+          </span>
+        </li>
+        <li class="flex gap-2">
+          <CheckIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          <span>The welcome offer starts sending to anyone who signs up.</span>
+        </li>
+        <li class="flex gap-2">
+          <CheckIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          <span>The birthday automation opens on the same wording, already on.</span>
+        </li>
+        <li class="flex gap-2">
+          <CheckIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          <span>
+            You land on the restaurant's page to invite its owner and order the table card.
+          </span>
+        </li>
+      </ul>
+    </div>
   </aside>
 </div>

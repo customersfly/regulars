@@ -11,6 +11,8 @@
   import * as Card from '$lib/components/ui/card';
   import * as Empty from '$lib/components/ui/empty';
   import { Spinner } from '$lib/components/ui/spinner';
+  import * as Table from '$lib/components/ui/table';
+  import MailCheckIcon from '@lucide/svelte/icons/mail-check';
   import MailIcon from '@lucide/svelte/icons/mail';
   import MessageSquareIcon from '@lucide/svelte/icons/message-square';
   import type { FailedSendRow, RetryFailure } from '$lib/server/retries';
@@ -72,65 +74,117 @@
 
 <Seo title="Failed sends" description="Messages this restaurant could not deliver." noindex />
 
-<SectionHeading title="Failed sends">
-  {#snippet description()}
-    {#if data.sends.total}
-      {countOf(data.sends.total, 'message')} did not reach their guest. A retry sends the same message
-      on the same record.
+<!-- No description when there is nothing here: the quiet card below already says it. -->
+{#if data.sends.total}
+  <SectionHeading title="Failed sends">
+    {#snippet description()}
+      {countOf(data.sends.total, 'message')} did not reach their guest. Retrying sends the same message
+      again on the same record. Nothing is duplicated.
+    {/snippet}
+  </SectionHeading>
+{:else}
+  <SectionHeading title="Failed sends" />
+{/if}
+
+<!-- The retry control, or why there is none, said in the button's place. -->
+{#snippet retryCell(row: FailedSendRow)}
+  {#if row.blockedReason}
+    <span class="text-[13px] text-muted-foreground">{BLOCKED_LABELS[row.blockedReason]}</span>
+  {:else}
+    <form method="post" action="?/retry" use:enhance={retry(row.id)}>
+      <input type="hidden" name="messageId" value={row.id} />
+      <Button type="submit" variant="cta-outline" size="cta-sm" disabled={retrying !== ''}>
+        {#if retrying === row.id}<Spinner data-icon="inline-start" />{/if}
+        Retry<span class="sr-only">: {row.recipient}</span>
+      </Button>
+    </form>
+  {/if}
+{/snippet}
+
+{#snippet message(row: FailedSendRow)}
+  <span class="flex items-center gap-1.5">
+    {#if row.channel === 'sms'}
+      <MessageSquareIcon class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
     {:else}
-      Nothing failed. Every message this restaurant sent reached its guest.
+      <MailIcon class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
     {/if}
-  {/snippet}
-</SectionHeading>
+    <span class="sr-only">{row.channel === 'sms' ? 'Text' : 'Email'}:</span>
+    {KIND_LABELS[row.kind]}
+  </span>
+{/snippet}
+
+{#snippet when(row: FailedSendRow)}
+  {dateFormat.format(row.createdAt)}
+  {#if row.sentAt}
+    <!-- Accepted by the provider, then bounced or marked as spam. -->
+    · after delivery
+  {/if}
+  {#if row.attempts > 1}
+    · <span class="tabular-nums">{row.attempts}</span> tries
+  {/if}
+{/snippet}
 
 {#if data.sends.rows.length}
-  <Card.Root>
-    <Card.Content>
-      <ul class="flex flex-col divide-y divide-background">
+  <!-- Below `md` a stacked row, not a table, as on Customers and Offers. -->
+  <Card.Root class="p-5 md:hidden">
+    <ul class="flex flex-col divide-y divide-background">
+      {#each data.sends.rows as row (row.id)}
+        <li class="flex flex-col gap-1.5 py-3.5 text-sm first:pt-0 last:pb-0">
+          <div class="flex flex-col">
+            <span class="font-semibold">{row.name}</span>
+            <span class="font-mono text-[13px] break-all text-muted-foreground">
+              {row.recipient}
+            </span>
+          </div>
+          <div>
+            {@render message(row)}
+            <span class="block text-[13px] text-muted-foreground">{row.campaignName}</span>
+          </div>
+          <p>{row.error ?? 'Unknown'}</p>
+          <p class="text-[13px] text-muted-foreground">{@render when(row)}</p>
+          <div class="mt-1">{@render retryCell(row)}</div>
+        </li>
+      {/each}
+    </ul>
+  </Card.Root>
+
+  <Card.Root class="hidden py-0 md:flex">
+    <Table.Root>
+      <Table.Header>
+        <Table.Row>
+          <Table.Head>Guest</Table.Head>
+          <Table.Head>Message</Table.Head>
+          <Table.Head>Why it failed</Table.Head>
+          <Table.Head class="w-40 text-right"><span class="sr-only">Retry</span></Table.Head>
+        </Table.Row>
+      </Table.Header>
+      <Table.Body>
         {#each data.sends.rows as row (row.id)}
-          <li
-            class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5 text-sm first:pt-0 last:pb-0"
-          >
-            <div class="flex min-w-0 flex-1 basis-64 flex-col gap-1">
-              <p class="flex items-center gap-1.5 font-semibold">
-                {#if row.channel === 'sms'}
-                  <MessageSquareIcon class="size-3.5 shrink-0" aria-hidden="true" />
-                {:else}
-                  <MailIcon class="size-3.5 shrink-0" aria-hidden="true" />
-                {/if}
-                <span class="sr-only">{row.channel === 'sms' ? 'Text' : 'Email'}:</span>
-                {KIND_LABELS[row.kind]} to {row.name}
-              </p>
-              <p class="font-mono text-[13px] break-all text-muted-foreground">{row.recipient}</p>
-              <p>{row.error ?? 'Unknown error'}</p>
-              <p class="text-[13px] text-muted-foreground">
-                {row.campaignName} · {dateFormat.format(row.createdAt)}{row.sentAt
-                  ? ' · after delivery'
-                  : ''}{row.attempts > 1 ? ` · ${row.attempts} tries` : ''}
-              </p>
-            </div>
-            {#if row.blockedReason}
-              <span class="text-[13px] text-muted-foreground">
-                {BLOCKED_LABELS[row.blockedReason]}
-              </span>
-            {:else}
-              <form method="post" action="?/retry" use:enhance={retry(row.id)}>
-                <input type="hidden" name="messageId" value={row.id} />
-                <Button
-                  type="submit"
-                  variant="cta-outline"
-                  size="cta-sm"
-                  disabled={retrying !== ''}
-                >
-                  {#if retrying === row.id}<Spinner data-icon="inline-start" />{/if}
-                  Retry<span class="sr-only">: {row.recipient}</span>
-                </Button>
-              </form>
-            {/if}
-          </li>
+          <Table.Row>
+            <Table.Cell>
+              <div class="flex flex-col">
+                <span class="font-semibold">{row.name}</span>
+                <span class="font-mono text-[13px] text-muted-foreground">{row.recipient}</span>
+              </div>
+            </Table.Cell>
+            <Table.Cell>
+              <div class="flex flex-col gap-1">
+                {@render message(row)}
+                <span class="text-[13px] text-muted-foreground">{row.campaignName}</span>
+              </div>
+            </Table.Cell>
+            <!-- `whitespace-normal`: the table primitive sets nowrap, and an error is prose. -->
+            <Table.Cell class="max-w-sm whitespace-normal">
+              <p class="text-sm">{row.error ?? 'Unknown'}</p>
+              <p class="mt-1 text-[13px] text-muted-foreground">{@render when(row)}</p>
+            </Table.Cell>
+            <Table.Cell class="text-right">
+              {@render retryCell(row)}
+            </Table.Cell>
+          </Table.Row>
         {/each}
-      </ul>
-    </Card.Content>
+      </Table.Body>
+    </Table.Root>
   </Card.Root>
 
   <div class="mt-6">
@@ -140,8 +194,10 @@
   <Card.Root>
     <Empty.Root>
       <Empty.Header>
-        <Empty.Title>Nothing on this page</Empty.Title>
-        <Empty.Description>That page number is past the end of the list.</Empty.Description>
+        <Empty.Title class="text-xl font-bold">Nothing on this page</Empty.Title>
+        <Empty.Description class="text-[15px]">
+          That page number is past the end of the list.
+        </Empty.Description>
       </Empty.Header>
       <Empty.Content>
         <Button
@@ -153,5 +209,16 @@
         </Button>
       </Empty.Content>
     </Empty.Root>
+  </Card.Root>
+{:else}
+  <!-- The healthy state is empty, and healthy should read as quiet. -->
+  <Card.Root class="p-6">
+    <p class="flex items-start gap-2.5 text-[15px] leading-relaxed text-muted-foreground">
+      <MailCheckIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <span>
+        Nothing failed. Every welcome, reminder and review request this restaurant has sent reached
+        its guest.
+      </span>
+    </p>
   </Card.Root>
 {/if}

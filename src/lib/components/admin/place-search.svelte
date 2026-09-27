@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { Button } from '$lib/components/ui/button';
   import * as Command from '$lib/components/ui/command';
   import * as Popover from '$lib/components/ui/popover';
   import { Spinner } from '$lib/components/ui/spinner';
@@ -103,15 +102,20 @@
 <Popover.Root bind:open>
   <Popover.Trigger>
     {#snippet child({ props })}
-      <Button {...props} id="place-search" variant="cta-outline" size="cta-sm">
-        {#if loading && !open}<Spinner data-icon="inline-start" />{:else}<SearchIcon
-            data-icon="inline-start"
-          />{/if}
-        {label}
-      </Button>
+      <!-- Drawn as the field it opens onto; the label is `restaurant-fields`' "for" this id. -->
+      <button
+        {...props}
+        type="button"
+        id="place-search"
+        class="flex min-h-12 w-full min-w-0 items-center gap-2.5 rounded-xl border-2 border-input bg-background px-3.5 py-2 text-left text-base text-muted-foreground transition-colors outline-none focus-visible:border-ring md:text-[15px]"
+      >
+        <SearchIcon class="size-4 shrink-0" aria-hidden="true" />
+        <span class="min-w-0 flex-1 truncate">{label}</span>
+        {#if loading && !open}<Spinner class="size-4 shrink-0" />{/if}
+      </button>
     {/snippet}
   </Popover.Trigger>
-  <Popover.Content class="w-80 p-0" align="start">
+  <Popover.Content class="w-(--bits-popover-anchor-width) min-w-72 p-0" align="start">
     <Command.Root shouldFilter={false}>
       <Command.Input
         bind:value={query}
