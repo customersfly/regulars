@@ -45,8 +45,8 @@ describe('the deck', () => {
   });
 
   it('keeps every slide light', () => {
-    // `deckFor(NAMED)` rather than `DECK`: the widened `DeckSlide[]` is what the
-    // page renders, and NAMED unlocks the one gated slide. The charcoal slides
+    // `deckFor(NAMED)` rather than `DECK`: it is what the page renders, and NAMED
+    // unlocks the one gated slide. The charcoal slides
     // are a ground, not a theme: no slide may force the dark palette, because
     // the whole deck is pinned light by the `.light` wrapper.
     for (const slide of deckFor(NAMED)) {

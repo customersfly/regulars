@@ -17,7 +17,8 @@
    * These five are card stock, so they carry literal values like every other
    * printed object (`signup-preview.svelte`, `sign-in-art.svelte`): cream stock,
    * the restaurant's ink, charcoal text and a hairline rule. A piece of card on
-   * a table does not repaint itself when the deck changes ground.
+   * a table does not repaint itself when the deck changes ground. Flat, edged by
+   * a hairline: no soft shadow.
    */
   const STOCK = 'oklch(0.985 0.012 85)';
   const INK = 'oklch(0.52 0.13 68)';
@@ -128,7 +129,7 @@
         {#if shape === 'poster'}
           <!-- window poster: portrait, the biggest code, the full fine print -->
           <div
-            class="flex w-full max-w-64 flex-col rounded-[1.25rem] p-4 shadow-xl ring-1 shadow-black/15 ring-black/10"
+            class="flex w-full max-w-64 flex-col rounded-3xl p-4 ring-1 ring-black/10"
             style={paper}
           >
             {@render masthead('lg')}
@@ -149,7 +150,7 @@
         {:else if shape === 'card'}
           <!-- counter card: a stand-up card beside the register, edged in the ink -->
           <div
-            class="w-full max-w-44 rounded-[1rem] border-2 p-3.5 text-center shadow-lg shadow-black/15"
+            class="w-full max-w-44 rounded-xl border-2 p-3.5 text-center"
             style="{paper};border-color:{INK}"
           >
             <p class="text-[0.5rem] font-bold tracking-[0.24em] uppercase" style="color:{INK}">
@@ -163,7 +164,7 @@
         {:else if shape === 'sticker'}
           <!-- box sticker: a round label on the lid, the least copy -->
           <div
-            class="relative flex aspect-square w-full max-w-40 [transform:rotate(-6deg)] flex-col items-center justify-center rounded-full p-4 text-center shadow-lg shadow-black/20"
+            class="relative flex aspect-square w-full max-w-40 [transform:rotate(-6deg)] flex-col items-center justify-center rounded-full p-4 text-center"
             style="background:{INK};color:{STOCK}"
           >
             <div
@@ -182,7 +183,7 @@
         {:else if shape === 'tray'}
           <!-- tray card: landscape, lands in front of a table of coworkers -->
           <div
-            class="flex w-full max-w-56 items-center gap-3 rounded-[1rem] p-3.5 shadow-lg ring-1 shadow-black/15 ring-black/10"
+            class="flex w-full max-w-56 items-center gap-3 rounded-xl p-3.5 ring-1 ring-black/10"
             style={paper}
           >
             <div class="min-w-0 flex-1">
@@ -197,13 +198,13 @@
           <!-- table tent: two faces, folded at the top -->
           <div class="w-full max-w-48 [perspective:600px]">
             <div
-              class="origin-bottom [transform:rotateX(38deg)] rounded-t-[0.5rem] px-3 py-1.5 text-center"
+              class="origin-bottom [transform:rotateX(38deg)] rounded-t-lg px-3 py-1.5 text-center"
               style="background:{INK};color:{STOCK}"
             >
               <p class="text-[0.5rem] font-bold tracking-[0.24em] uppercase">{who.shortName}</p>
             </div>
             <div
-              class="flex items-center gap-3 rounded-b-[1rem] p-3.5 shadow-lg ring-1 shadow-black/20 ring-black/10"
+              class="flex items-center gap-3 rounded-b-xl p-3.5 ring-1 ring-black/10"
               style={paper}
             >
               <div class="shrink-0">{@render scan('size-12')}</div>

@@ -43,7 +43,7 @@
     {#each gaps as { number, title, copy, surface }, i (number)}
       <li
         use:reveal={240 + i * 100}
-        class={['flex flex-col justify-between gap-6 rounded-[2rem] p-7 sm:min-h-[19rem]', surface]}
+        class={['flex flex-col justify-between gap-6 rounded-4xl p-7 sm:min-h-[19rem]', surface]}
       >
         <p class="font-display text-[clamp(4rem,7vw,6.5rem)] leading-[0.75]" aria-hidden="true">
           {number}
