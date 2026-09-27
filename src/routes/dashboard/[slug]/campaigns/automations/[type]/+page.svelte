@@ -284,7 +284,9 @@
   <div>
     <h3 class="text-lg font-bold">How it's doing</h3>
     <p class="mt-1 max-w-[62ch] text-[13px] leading-snug text-muted-foreground">
-      All-time figures for this campaign alone. The shapes are the last 30 days.
+      All-time figures for this campaign alone.{data.referral
+        ? ''
+        : ' The shapes are the last 30 days.'}
     </p>
   </div>
 

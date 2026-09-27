@@ -1,5 +1,6 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
+  import { untrack } from 'svelte';
   import { toast } from 'svelte-sonner';
   import { countOf, formatCount } from '$lib/format';
   import { redeemsInStore, type Redemption } from '$lib/redemption';
@@ -23,8 +24,7 @@
   import type { SubmitFunction } from '@sveltejs/kit';
   import type { BroadcastSummary, LibraryOffer } from '$lib/server/broadcasts';
 
-  // The composer. The form is reseeded whenever the saved broadcast reloads;
-  // a failed save and a test send reload nothing, so what is typed survives.
+  // The composer: the form, the send panel and the saved email's preview.
   let {
     broadcast,
     templates,
@@ -60,16 +60,16 @@
     templateId: b.templateId ?? ''
   });
   let saved = $derived(fields(broadcast));
-  // Deeply reactive for the bindings, and derived so a reload reseeds it.
-  let values = $derived.by(() => {
-    const draft = $state({
+  // Seeded once: the page remounts this per broadcast, and a reload (a save,
+  // a new library offer) must not write over what is being typed.
+  let values = $state(
+    untrack(() => ({
       ...fields(broadcast),
       scheduledFor: broadcast.scheduledFor
         ? dateTimeLocalInZone(broadcast.scheduledFor, timezone)
         : ''
-    });
-    return draft;
-  });
+    }))
+  );
 
   let editable = $derived(broadcast.status === 'draft' || broadcast.status === 'scheduled');
   let email = $derived(sendsEmail(values.channels));

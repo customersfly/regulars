@@ -51,15 +51,18 @@
     </Alert.Root>
   {/if}
 
-  <BroadcastEditor
-    broadcast={data.broadcast}
-    templates={data.templates}
-    recipients={data.recipients}
-    previewHtml={data.previewHtml}
-    timezone={data.timezone}
-    smsBudget={data.smsBudget}
-    restaurantName={data.restaurant.name}
-    redemption={data.redemption}
-    libraryAction="/dashboard/{data.restaurant.slug}/campaigns?/addTemplate"
-  />
+  <!-- Keyed: another broadcast, including a new one's first save, starts a fresh form. -->
+  {#key data.broadcast.id}
+    <BroadcastEditor
+      broadcast={data.broadcast}
+      templates={data.templates}
+      recipients={data.recipients}
+      previewHtml={data.previewHtml}
+      timezone={data.timezone}
+      smsBudget={data.smsBudget}
+      restaurantName={data.restaurant.name}
+      redemption={data.redemption}
+      libraryAction="/dashboard/{data.restaurant.slug}/campaigns?/addTemplate"
+    />
+  {/key}
 </div>

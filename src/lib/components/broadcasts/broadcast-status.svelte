@@ -9,7 +9,7 @@
     pace = false
   }: {
     broadcast: BroadcastSummary;
-    /** The "you can close this page" pace paragraph; editor-page copy, not for a list row. */
+    /** The editor's header: on the ground, with the "you can close this page" pace line. */
     pace?: boolean;
   } = $props();
 
@@ -39,7 +39,12 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-2">
-  <Badge variant={label.tone} lit={label.tone === 'ink'}>{label.text}</Badge>
+  <Badge
+    variant={pace && label.tone === 'plain' ? 'ground' : label.tone}
+    lit={label.tone === 'ink'}
+  >
+    {label.text}
+  </Badge>
 
   {#if broadcast.run}
     <span class="text-[13px] text-muted-foreground tabular-nums">
