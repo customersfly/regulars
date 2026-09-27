@@ -7,7 +7,6 @@
   import { Spinner } from '$lib/components/ui/spinner';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
   import * as Card from '$lib/components/ui/card';
-  import * as Empty from '$lib/components/ui/empty';
   import TicketIcon from '@lucide/svelte/icons/ticket';
   import XIcon from '@lucide/svelte/icons/x';
   import OfferDialog from './offer-dialog.svelte';
@@ -55,12 +54,12 @@
           <Card.Content class="flex flex-col items-start gap-2 text-[13px] text-muted-foreground">
             {#if t.promoCode}
               <span
-                class="rounded-lg border-2 border-dashed border-border px-2 py-0.5 font-mono text-xs tracking-[0.1em] text-foreground uppercase"
+                class="rounded-lg border-2 border-dashed border-border px-2 py-1 font-mono text-xs tracking-[0.1em] text-foreground uppercase"
               >
                 {t.promoCode}
               </span>
             {:else}
-              <span>No code</span>
+              <span>No checkout code, link only</span>
             {/if}
             {#if t.orderingUrl}
               <span>Opens {hostOf(t.orderingUrl)}</span>
@@ -127,19 +126,18 @@
       {/each}
     </div>
   {:else}
-    <Card.Root>
-      <Empty.Root>
-        <Empty.Header>
-          <Empty.Media variant="icon">
-            <TicketIcon />
-          </Empty.Media>
-          <Empty.Title>No offers yet</Empty.Title>
-          <Empty.Description>
-            Add one to attach it to a one-time campaign: a free dessert, a second pizza, a drink on
-            the house.
-          </Empty.Description>
-        </Empty.Header>
-      </Empty.Root>
+    <Card.Root class="items-center gap-3 px-6 py-10 text-center">
+      <span
+        class="flex size-12 items-center justify-center rounded-xl bg-foreground text-background"
+        aria-hidden="true"
+      >
+        <TicketIcon class="size-5" />
+      </span>
+      <p class="text-[15px] font-bold">No offers yet</p>
+      <p class="max-w-md text-[15px] leading-relaxed text-muted-foreground">
+        Add one to attach it to a one-time campaign: a free dessert, a second pizza, a drink on the
+        house.
+      </p>
     </Card.Root>
   {/if}
 </section>

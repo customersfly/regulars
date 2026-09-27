@@ -1,5 +1,6 @@
 <script lang="ts">
   import { countOf, formatCount } from '$lib/format';
+  import { signupPath } from '$lib/guest-links';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import Segmented from '$lib/components/dashboard/segmented.svelte';
   import Sparkline from '$lib/components/dashboard/sparkline.svelte';
@@ -38,7 +39,7 @@
   let weekTotal = $derived(weekSeries.reduce((sum, n) => sum + n, 0));
 
   const SORTS = [
-    { key: 'name', label: 'Name' },
+    { key: 'name', label: 'A–Z' },
     { key: 'busiest', label: 'Busiest week' }
   ] as const;
 
@@ -95,7 +96,7 @@
         <InputGroup.Input
           bind:value={query}
           type="search"
-          placeholder="Filter restaurants…"
+          placeholder="Filter by name or slug…"
           aria-label="Filter restaurants"
         />
       </InputGroup.Root>
@@ -159,66 +160,97 @@
           <!-- One link, stretched over the card, so its name is the restaurant's alone. -->
           <Card.Root
             class={[
-              'relative gap-4 transition-colors has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-[a:hover]:bg-accent',
-              !rest.isDemo && 'h-full'
+              'group relative h-full gap-4 transition-colors has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-[a:hover]:bg-accent',
+              rest.paused && 'ring-1 ring-destructive/30'
             ]}
           >
             <Card.Content class="flex items-center gap-3">
               <BrandMark name={rest.name} logoKey={rest.logoKey} size="sm" />
-              <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-                <h3 class="truncate text-xl font-bold">
-                  <a href="/dashboard/{rest.slug}" class="outline-none after:absolute after:inset-0"
-                    >{rest.name}</a
-                  >
-                </h3>
-                {#if rest.isDemo}
-                  <Badge size="sm">Demo · sample figures</Badge>
-                {/if}
-                {#if rest.paused}
-                  <Badge variant="alert" size="sm"><CirclePauseIcon />Paused</Badge>
-                {/if}
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <h3 class="truncate text-xl font-bold">
+                    <a
+                      href="/dashboard/{rest.slug}"
+                      class="outline-none after:absolute after:inset-0">{rest.name}</a
+                    >
+                  </h3>
+                  {#if rest.isDemo}
+                    <Badge variant="off" size="sm" class="bg-muted font-bold">Demo</Badge>
+                  {/if}
+                  {#if rest.paused}
+                    <Badge variant="alert" size="sm" class="font-bold"
+                      ><CirclePauseIcon />Paused</Badge
+                    >
+                  {/if}
+                </div>
+                <p class="truncate font-mono text-[0.8125rem] text-muted-foreground">
+                  /{rest.slug}
+                </p>
               </div>
-              <ArrowRightIcon class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <ArrowRightIcon
+                class="size-5 shrink-0 text-muted-foreground transition-transform group-has-[a:hover]:translate-x-0.5"
+                aria-hidden="true"
+              />
             </Card.Content>
 
-            <!-- The demo's figures are generated on its dashboard, not counted here. -->
-            {#if !rest.isDemo}
-              <Card.Content>
-                {#if rest.vips === 0}
-                  <p class="text-muted-foreground">No signups yet</p>
-                {:else}
-                  <div class="flex items-end justify-between gap-3">
-                    <div class="min-w-0">
-                      <!-- The sparkline is `aria-hidden`, so the week is stated here. -->
-                      <p class="font-medium">{countOf(thisWeek, 'signup')} in the last 7 days</p>
-                      {#if rest.lastSignup}
-                        <p class="text-[0.8125rem] text-muted-foreground">
-                          last signup {rest.lastSignup}
-                        </p>
-                      {/if}
-                    </div>
-                    <div class="w-24 shrink-0">
-                      <Sparkline values={rest.signupDays} form="bar" color="var(--chart-2)" />
-                    </div>
+            <Card.Content>
+              {#if rest.isDemo}
+                <!-- The demo's dashboard is generated, never counted from rows,
+                     so "No signups yet" would be a falsehood here. -->
+                <div class="rounded-xl border-2 border-dashed border-border px-3.5 py-3">
+                  <p class="font-medium">Sample data</p>
+                  <p class="text-[0.8125rem] text-muted-foreground">
+                    The demo's figures are generated, not counted from guests.
+                  </p>
+                </div>
+              {:else if rest.vips === 0}
+                <div class="rounded-xl border-2 border-dashed border-border px-3.5 py-3">
+                  <p class="font-medium">No signups yet</p>
+                  <p class="text-[0.8125rem] text-muted-foreground">
+                    Guests join from <span class="font-mono">{signupPath(rest.slug)}</span>
+                  </p>
+                </div>
+              {:else}
+                <div class="flex items-end justify-between gap-3">
+                  <div class="min-w-0">
+                    <!-- The sparkline is `aria-hidden`, so the week is stated here. -->
+                    <p class="font-medium">{countOf(thisWeek, 'signup')} in the last 7 days</p>
+                    {#if rest.lastSignup}
+                      <p class="text-[0.8125rem] text-muted-foreground">
+                        last signup {rest.lastSignup}
+                      </p>
+                    {/if}
                   </div>
-                {/if}
-              </Card.Content>
+                  <div class="w-24 shrink-0">
+                    <Sparkline values={rest.signupDays} form="bar" color="var(--chart-2)" />
+                  </div>
+                </div>
+              {/if}
+            </Card.Content>
 
-              <Card.Content class="grid grid-cols-2 gap-3 border-t border-muted pt-4">
-                <div>
+            <Card.Content class="grid grid-cols-2 gap-3 border-t border-muted pt-4">
+              <!-- A word, not a zero, for the demo: nothing counts its guests. -->
+              <div>
+                {#if rest.isDemo}
+                  <p class="pt-1 text-base font-bold text-muted-foreground">Sample</p>
+                {:else}
                   <p class="font-display text-2xl">{formatCount(rest.vips)}</p>
-                  <p class="text-[0.8125rem] text-muted-foreground">
-                    {rest.vips === 1 ? 'VIP' : 'VIPs'}
-                  </p>
-                </div>
-                <div>
+                {/if}
+                <p class="text-[0.8125rem] text-muted-foreground">
+                  {rest.vips === 1 && !rest.isDemo ? 'VIP' : 'VIPs'}
+                </p>
+              </div>
+              <div>
+                {#if rest.isDemo}
+                  <p class="pt-1 text-base font-bold text-muted-foreground">Sample</p>
+                {:else}
                   <p class="font-display text-2xl">{formatCount(rest.clicks)}</p>
-                  <p class="text-[0.8125rem] text-muted-foreground">
-                    {rest.clicks === 1 ? 'link click' : 'link clicks'}, all offers
-                  </p>
-                </div>
-              </Card.Content>
-            {/if}
+                {/if}
+                <p class="text-[0.8125rem] text-muted-foreground">
+                  {rest.clicks === 1 && !rest.isDemo ? 'link click' : 'link clicks'}, all offers
+                </p>
+              </div>
+            </Card.Content>
           </Card.Root>
         </li>
       {/each}

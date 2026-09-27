@@ -41,8 +41,8 @@
         {#if data.restaurant.paused}
           <Badge variant="alert"><CirclePauseIcon />Messages paused</Badge>
         {:else if data.restaurant.demo}
-          <!-- Unlit: the figures are generated, not live. -->
-          <Badge variant="ground">Demo · sample figures</Badge>
+          <!-- No dot: the dot says "live", and these figures are generated. -->
+          <Badge variant="off" class="bg-muted">Demo · sample figures</Badge>
         {:else}
           <Badge variant="ink" lit>Live</Badge>
         {/if}
@@ -63,7 +63,7 @@
             class="max-sm:ml-auto"
             aria-label="Switch restaurant, currently {data.restaurant.name}"
           >
-            <ChevronDownIcon data-icon="inline-start" />
+            <ChevronDownIcon data-icon="inline-start" class="text-muted-foreground" />
             Switch restaurant
           </Button>
         {/snippet}

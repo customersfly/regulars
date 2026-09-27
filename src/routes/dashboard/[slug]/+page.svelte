@@ -27,8 +27,9 @@
       <CirclePauseIcon />
       <Alert.Title>Automated messages are paused</Alert.Title>
       <Alert.Description>
-        No welcome offers, reminders or birthday treats go out. Your signup page still collects
-        VIPs, so signups keep climbing while clicks do not.
+        Nothing is going out: no welcome offers, no reminders, no birthday treats. Your signup page
+        is still live and still collecting VIPs, so signups below keep climbing while clicks will
+        not.
       </Alert.Description>
     </Alert.Root>
   {/if}
@@ -37,7 +38,7 @@
 
   <!-- The two printed things. Download only: an admin uploads the card, designed outside the app. -->
   <div class="mt-4 grid gap-4 lg:grid-cols-2">
-    <Card.Root class="h-full">
+    <Card.Root class="h-full gap-0">
       <Card.Content
         class="grid grid-cols-[6rem_minmax(0,1fr)] gap-5 sm:grid-cols-[7.5rem_minmax(0,1fr)]"
       >
@@ -52,11 +53,17 @@
 
         <div class="flex min-w-0 flex-col items-start gap-2.5">
           <h2 class="text-lg font-bold">Printable table card</h2>
+          <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
+            {#if data.card.ready}
+              The card your guests scan. Reprint it whenever one goes missing or gets stained; the
+              code on it never changes. Print it at half-Letter, or hand the file to a print shop.
+            {:else}
+              We design one for each restaurant: a half-Letter card for the table, carrying your
+              signup code and your welcome offer. Yours isn't ready yet.
+            {/if}
+          </p>
+
           {#if data.card.ready}
-            <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
-              {#if data.card.madeAt}Made {day.format(new Date(data.card.madeAt))}.{/if}
-              Reprint it any time; the code on it never changes.
-            </p>
             <Button
               href="/dashboard/{data.restaurant.slug}/qr/pdf"
               download
@@ -66,16 +73,25 @@
               <DownloadIcon />
               Download card PDF
             </Button>
-          {:else}
             <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
-              Not ready yet. Ask us and we'll design one; the code beside it works meanwhile.
+              {#if data.card.madeAt}
+                Made {day.format(new Date(data.card.madeAt))}.
+              {/if}
+              Want a new offer or a different look on it? Ask us and we'll make a new one.
+            </p>
+          {:else}
+            <!-- No upload slot: an owner has nothing to upload, and the design
+                 happens outside the app. Asking us is the real next action. -->
+            <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
+              Ask us and we'll design one. The QR code beside this works on anything you print in
+              the meantime.
             </p>
           {/if}
         </div>
       </Card.Content>
     </Card.Root>
 
-    <Card.Root class="h-full">
+    <Card.Root class="h-full gap-0">
       <Card.Content
         class="grid grid-cols-[6rem_minmax(0,1fr)] gap-5 sm:grid-cols-[7.5rem_minmax(0,1fr)]"
       >
@@ -86,9 +102,18 @@
 
         <div class="flex min-w-0 flex-col items-start gap-2.5">
           <h2 class="text-lg font-bold">Your signup code</h2>
-          <p class="text-[0.8125rem] text-muted-foreground">
-            Guests scan it to join at <span class="font-mono break-all">{data.signupUrl}</span>
+          <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
+            Guests scan this to join your VIP club. It points at your signup page and never changes,
+            so a code printed today keeps working.
           </p>
+
+          <p
+            class="max-w-full truncate rounded-lg bg-muted px-2.5 py-1.5 font-mono text-xs text-muted-foreground"
+            title={data.signupUrl}
+          >
+            {data.signupUrl}
+          </p>
+
           <Button
             href="/dashboard/{data.restaurant.slug}/qr"
             download
@@ -98,6 +123,10 @@
             <DownloadIcon />
             Download PNG
           </Button>
+
+          <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
+            A large, print-ready image. Need a vector file for a sign printer? Ask us.
+          </p>
         </div>
       </Card.Content>
     </Card.Root>

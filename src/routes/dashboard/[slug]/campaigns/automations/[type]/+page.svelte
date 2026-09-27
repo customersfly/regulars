@@ -7,6 +7,7 @@
   import { bucketSum, buildBuckets, rangeFor } from '$lib/dashboard/series';
   import Seo from '$lib/components/seo.svelte';
   import StatTile from '$lib/components/dashboard/stat-tile.svelte';
+  import TrendCard from '$lib/components/dashboard/trend-card.svelte';
   import ChannelSwitch from '$lib/components/broadcasts/channel-switch.svelte';
   import MessageStages from '$lib/components/broadcasts/message-stages.svelte';
   import OfferResults from '$lib/components/broadcasts/offer-results.svelte';
@@ -19,6 +20,7 @@
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
   import * as Card from '$lib/components/ui/card';
   import * as Field from '$lib/components/ui/field';
+  import { Switch } from '$lib/components/ui/switch';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import PauseIcon from '@lucide/svelte/icons/circle-pause';
   import type { SubmitFunction } from '@sveltejs/kit';
@@ -59,12 +61,15 @@
   let showRedemptions = $derived(redeemsInStore(data.redemption));
   let wording = $derived(USE_WORDING[data.redemption]);
 
-  // The last 30 days in the restaurant's own days, for the tiles' sparklines.
-  let days = $derived(buildBuckets(data.today, rangeFor('30d')));
-  let clickSpark = $derived(bucketSum(data.stats.clicks, days).map((b) => b.value));
-  let redemptionSpark = $derived(bucketSum(data.stats.redemptions, days).map((b) => b.value));
+  // The last 30 days in the restaurant's own days, for the sparklines and the charts.
+  const range = rangeFor('30d');
+  let days = $derived(buildBuckets(data.today, range));
+  let clickBuckets = $derived(bucketSum(data.stats.clicks, days));
+  let clickSpark = $derived(clickBuckets.map((b) => b.value));
+  let redemptionBuckets = $derived(bucketSum(data.stats.redemptions, days));
+  let redemptionSpark = $derived(redemptionBuckets.map((b) => b.value));
 
-  let fourTiles = $derived(data.referral !== null || (showClicks && showRedemptions));
+  let emails = $derived(sendsEmail(data.channels));
 
   // The per-offer table once a second offer has ever existed, retired included.
   let hasSet = $derived(data.offers.length + data.retired.length > 1);
@@ -101,10 +106,10 @@
   {#if paused}
     <Alert.Root>
       <PauseIcon />
-      <Alert.Title>Nothing on this page is being sent</Alert.Title>
+      <Alert.Title>This restaurant is paused</Alert.Title>
       <Alert.Description>
-        The restaurant is paused. Signups still work and guests are still recorded; messages resume
-        when the pause is lifted.
+        Nothing below is being sent: not this automation, not any other. Signups still work and
+        guests are still recorded; the messages resume when the pause is lifted.
       </Alert.Description>
     </Alert.Root>
   {/if}
@@ -114,8 +119,12 @@
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <!-- `h2`: the layout's band is the page's `h1`. -->
         <h2 class="font-display text-3xl sm:text-4xl">{copy.title}</h2>
-        <Badge variant={data.active ? 'ink' : 'off'}>
-          {data.active ? 'Active' : 'Off'}
+        <!-- Paused outranks active: nothing is sent while the restaurant is paused. -->
+        <Badge
+          variant={paused ? 'alert' : data.active ? 'ink' : 'off'}
+          lit={!paused && data.active}
+        >
+          {paused ? 'Paused' : data.active ? 'Active' : 'Off'}
         </Badge>
       </div>
       <p class="mt-2 max-w-[62ch] text-[15px] leading-relaxed text-muted-foreground">
@@ -192,19 +201,36 @@
     />
 
     <div class="flex flex-col gap-4">
-      <Card.Root>
+      <Card.Root class="gap-4 [--card-spacing:--spacing(6)]">
         <Card.Header>
-          <Card.Title class="text-lg font-bold">How it's sent</Card.Title>
-          <Card.Description>
-            {#if sendsEmail(data.channels)}
-              {copy.emailAudience}
-            {:else}
-              This campaign is set to send by text only, so no email goes out.
-            {/if}
+          <Card.Title class="text-xl font-bold tracking-tight">How it's sent</Card.Title>
+          <Card.Description class="text-[13px] leading-snug">
+            {data.audience.own} Texts cost money to send.
           </Card.Description>
         </Card.Header>
         <!-- Each message has its own switch and its own audience sentence. -->
         <Card.Content class="flex flex-col divide-y divide-muted">
+          <!-- Read from `channels`: a campaign on 'sms' sends no email. -->
+          <div class="flex items-center gap-4 py-3.5">
+            <div class="min-w-0 flex-1">
+              <p class="text-[15px] font-bold" id="email-channel-label">Email</p>
+              <p class="mt-0.5 text-[13px] leading-snug text-muted-foreground">
+                {#if emails}
+                  {copy.emailAudience} Always on for this message.
+                {:else}
+                  This campaign is set to send by text only, so no email goes out.
+                {/if}
+              </p>
+            </div>
+            <!-- On and not switchable, so it is not the lamp: it stays grey. -->
+            <Switch
+              checked={emails}
+              disabled
+              size="lg"
+              aria-labelledby="email-channel-label"
+              class="data-checked:bg-border"
+            />
+          </div>
           <ChannelSwitch
             action="?/toggleText"
             on={sendsSms(data.channels)}
@@ -219,7 +245,7 @@
               action="?/toggleReminderText"
               on={sendsSms(data.reminderChannels)}
               label="Reminder texts"
-              hint="A follow-up a few days later if the offer goes unused."
+              hint="A follow-up a few days later if the offer goes unused, by text as well as email."
               audience={data.audience.reminder}
             />
           {/if}
@@ -228,7 +254,7 @@
               action="?/toggleReviewText"
               on={sendsSms(data.reviewChannels)}
               label="Review request texts"
-              hint="Follows a day or two after a guest {wording.engagement}."
+              hint="Follows a day or two after a guest {wording.engagement}, by text as well as email."
               audience={data.audience.review}
             />
           {/if}
@@ -236,10 +262,10 @@
       </Card.Root>
 
       {#if data.referral}
-        <Card.Root>
+        <Card.Root class="gap-4 [--card-spacing:--spacing(6)]">
           <Card.Header>
-            <Card.Title class="text-lg font-bold">Reward limit</Card.Title>
-            <Card.Description>
+            <Card.Title class="text-xl font-bold tracking-tight">Reward limit</Card.Title>
+            <Card.Description class="text-[13px] leading-snug">
               One reward for each friend who joins and uses their welcome gift, up to this many for
               any one guest.
             </Card.Description>
@@ -282,17 +308,16 @@
   </div>
 
   <div>
-    <h3 class="text-lg font-bold">How it's doing</h3>
+    <h3 class="text-xl font-bold tracking-tight">How it's doing</h3>
     <p class="mt-1 max-w-[62ch] text-[13px] leading-snug text-muted-foreground">
-      All-time figures for this campaign alone.{data.referral
-        ? ''
-        : ' The shapes are the last 30 days.'}
+      The numbers are all-time, for this campaign only. The shape under each and the chart below
+      them are the last 30 days.
     </p>
   </div>
 
-  <div class={['grid gap-4', fourTiles ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3']}>
-    {#if data.referral}
-      <!-- The funnel, then the reward it pays. -->
+  {#if data.referral}
+    <!-- The funnel above the reward's own figures. No sparks: these are all-time counts. -->
+    <div class="grid gap-4 sm:grid-cols-3">
       <StatTile
         label="Guests invited"
         value={formatCount(data.referral.stats.invited)}
@@ -308,52 +333,89 @@
       <StatTile
         label="Friends who used their gift"
         value={formatCount(data.referral.stats.qualified)}
-        sub="Each earns their guest a reward, up to the limit"
+        sub="Each one earns the guest who invited them a reward, up to the limit"
         color="var(--chart-5)"
       />
+    </div>
+  {/if}
+
+  <div
+    class={[
+      'grid gap-4',
+      showClicks && showRedemptions ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'
+    ]}
+  >
+    <StatTile
+      label={data.referral ? 'Rewards sent' : 'Offers sent'}
+      value={formatCount(data.stats.issued)}
+      color="var(--chart-4)"
+    />
+    {#if showClicks}
       <StatTile
-        label="Rewards sent"
-        value={formatCount(data.stats.issued)}
-        sub="{formatCount(data.stats.used)} {wording.counted}"
-        color="var(--chart-3)"
-      />
-    {:else}
-      <StatTile label="Offers sent" value={formatCount(data.stats.issued)} color="var(--chart-4)" />
-      {#if showClicks}
-        <StatTile
-          label="Link clicks"
-          value={formatCount(data.stats.clicked)}
-          sub="Once per offer, however often a guest comes back to it"
-          spark={clickSpark}
-          color="var(--chart-2)"
-        />
-      {/if}
-      {#if showRedemptions}
-        <StatTile
-          label="In-store redemptions"
-          value={formatCount(data.stats.redeemed)}
-          sub="Guests who showed their gift to staff"
-          spark={redemptionSpark}
-          color="var(--chart-5)"
-        />
-      {/if}
-      <!-- The number this page is about takes the lamp. -->
-      <StatTile
-        label={wording.rateLabel}
-        value={data.stats.rate === null ? '' : formatPercent(data.stats.rate)}
-        empty={data.stats.rate === null ? 'No rate yet' : undefined}
-        sub={data.stats.issued === 0
-          ? 'Nothing sent yet'
-          : `${formatCount(data.stats.used)} of ${formatCount(data.stats.issued)} offers ${wording.counted}`}
-        meter={data.stats.rate}
-        lit
+        label="Link clicks"
+        value={formatCount(data.stats.clicked)}
+        sub="Counted once per offer, however often a guest comes back to it"
+        spark={clickSpark}
+        color="var(--chart-2)"
       />
     {/if}
+    {#if showRedemptions}
+      <StatTile
+        label="In-store redemptions"
+        value={formatCount(data.stats.redeemed)}
+        sub="Guests who showed their gift to staff"
+        spark={redemptionSpark}
+        color="var(--chart-5)"
+      />
+    {/if}
+    <!-- chart-3 here, and no tile on this page takes chart-1: in the dark ramp
+         chart-1 is the lamp itself, and the lamp belongs to the switches. -->
+    <StatTile
+      label={wording.rateLabel}
+      value={data.stats.rate === null ? '' : formatPercent(data.stats.rate)}
+      empty={data.stats.rate === null ? 'No rate yet' : undefined}
+      sub={data.stats.issued === 0
+        ? 'Nothing sent yet'
+        : `${formatCount(data.stats.used)} of ${formatCount(data.stats.issued)} offers ${wording.counted}`}
+      meter={data.stats.rate}
+      color="var(--chart-3)"
+    />
   </div>
 
   {#if hasSet}
     <OfferResults offers={data.offerStats} {showClicks} {showRedemptions} />
   {/if}
+
+  <div class={['grid gap-4', showClicks && showRedemptions && 'lg:grid-cols-2']}>
+    {#if showClicks}
+      <TrendCard
+        title="Link clicks"
+        description="The last 30 days."
+        form="bar"
+        buckets={clickBuckets}
+        grain={range.grain}
+        color="var(--chart-2)"
+        seriesLabel="Clicks"
+        empty={data.stats.clicked === 0}
+        emptyTitle="No link clicks yet"
+        emptyDescription="They appear here as guests use the online door of their gift."
+      />
+    {/if}
+    {#if showRedemptions}
+      <TrendCard
+        title="In-store redemptions"
+        description="The last 30 days."
+        form="bar"
+        buckets={redemptionBuckets}
+        grain={range.grain}
+        color="var(--chart-5)"
+        seriesLabel="Redemptions"
+        empty={data.stats.redeemed === 0}
+        emptyTitle="No in-store redemptions yet"
+        emptyDescription="They appear here as guests tap “Redeem in store” in front of your staff."
+      />
+    {/if}
+  </div>
 
   <MessageStages stages={data.stages} restaurantName={data.restaurant.name} />
 </div>

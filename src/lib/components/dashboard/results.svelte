@@ -43,6 +43,8 @@
   let history = $derived(stats.history);
 
   let signupDelta = $derived(flowDelta(history.signups, stats.today, range));
+  // The week under the all-time figure, by the restaurant's days like every chart here.
+  let signupsThisWeek = $derived(flowDelta(history.signups, stats.today, rangeFor('7d')).value);
   let clickDelta = $derived(flowDelta(history.clicks, stats.today, range));
   let redemptionDelta = $derived(flowDelta(history.redemptions, stats.today, range));
 
@@ -60,12 +62,6 @@
   let signupSpark = $derived(signupBuckets.map((b) => b.value));
   let clickSpark = $derived(clickBuckets.map((b) => b.value));
   let redemptionSpark = $derived(redemptionBuckets.map((b) => b.value));
-
-  // The tiles' sparklines are `aria-hidden`; their series are columns of this chart's table.
-  let tableColumns = $derived([
-    ...(showClicks ? [{ label: 'Clicks', buckets: clickBuckets }] : []),
-    ...(showRedemptions ? [{ label: 'Redemptions', buckets: redemptionBuckets }] : [])
-  ]);
 
   // The plot's shape in words; the busiest bucket is a week on the 90-day range.
   let signupsCaption = $derived.by(() => {
@@ -134,26 +130,33 @@
   );
 </script>
 
-<h2 class="sr-only">Results</h2>
-<div class="mt-7">
+<div class="mt-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+  <h2 class="font-display text-5xl sm:text-6xl">Results</h2>
+
   <!-- The lamp on this screen belongs to the signups tile, not the range. -->
   <Segmented options={RANGES} bind:value={rangeKey} label="Time range" />
 </div>
 
+<p class="mt-3 max-w-prose text-sm text-muted-foreground">
+  The big numbers are all-time. Everything else (the changes, the shapes, the charts) follows the
+  range you pick.
+</p>
+
 <!-- Four tiles at most, and exactly one of them lit: the number this page is about. -->
-<div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+<div class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
   <StatTile
-    label="VIP signups · all time"
+    label="VIP signups"
     value={formatCount(stats.signups)}
     delta={signupDelta}
     previousLabel={range.previousLabel}
+    sub="{formatCount(signupsThisWeek)} joined in the last 7 days"
     spark={signupSpark}
     color="var(--chart-2)"
     lit
   />
   {#if showClicks}
     <StatTile
-      label="Welcome offer clicks · all time"
+      label="Welcome offer clicks"
       value={formatCount(stats.clicked)}
       delta={clickDelta}
       previousLabel={range.previousLabel}
@@ -164,7 +167,7 @@
   {/if}
   {#if showRedemptions}
     <StatTile
-      label="In-store redemptions · all time"
+      label="In-store redemptions"
       value={formatCount(stats.redeemed)}
       delta={redemptionDelta}
       previousLabel={range.previousLabel}
@@ -195,7 +198,6 @@
     grain={range.grain}
     color="var(--chart-2)"
     seriesLabel="Signups"
-    columns={tableColumns}
     empty={stats.signups === 0}
     emptyTitle="No signups yet"
     emptyDescription="Guests appear here as soon as the first one scans your table card."
@@ -243,29 +245,42 @@
           their welcome gift since.
         </Card.Description>
       </Card.Header>
-      <Card.Content>
-        <Table.Root class="tabular-nums">
-          <Table.Header>
+      <Card.Content class="overflow-x-auto">
+        <Table.Root>
+          <Table.Header class="[&_tr]:border-muted">
             <Table.Row>
-              <Table.Head>Source</Table.Head>
-              <Table.Head class="text-end">Signups</Table.Head>
-              <Table.Head class="text-end">Used</Table.Head>
-              <Table.Head class="text-end">Rate</Table.Head>
+              <Table.Head class="py-2.5 pr-3 pl-0">Source</Table.Head>
+              <Table.Head class="px-3 py-2.5 text-end">Signups</Table.Head>
+              <Table.Head class="px-3 py-2.5 text-end">Used</Table.Head>
+              <Table.Head class="py-2.5 pr-0 pl-3 text-end">Rate</Table.Head>
             </Table.Row>
           </Table.Header>
           <Table.Body>
             {#each sourceRows as row (row.key)}
-              <Table.Row>
-                <Table.Cell class="whitespace-normal">
-                  <span class="flex flex-wrap items-center gap-1.5">
-                    {row.name}
-                    {#if row.retired}<Badge variant="off" size="sm">Retired</Badge>{/if}
-                  </span>
-                </Table.Cell>
-                <Table.Cell class="text-end">{formatCount(row.signups)}</Table.Cell>
-                <Table.Cell class="text-end">{formatCount(row.used)}</Table.Cell>
-                <Table.Cell class="text-end">
-                  {row.rate === null ? 'Not yet' : formatPercent(row.rate)}
+              <Table.Row class="border-muted hover:bg-transparent">
+                <Table.Head
+                  scope="row"
+                  class="py-2.5 pr-3 pl-0 text-sm font-normal whitespace-normal text-foreground"
+                >
+                  {row.name}
+                  {#if row.retired}
+                    <Badge variant="off" size="sm" class="ms-1.5 bg-muted align-middle font-bold"
+                      >Retired</Badge
+                    >
+                  {/if}
+                </Table.Head>
+                <Table.Cell class="px-3 py-2.5 text-end tabular-nums"
+                  >{formatCount(row.signups)}</Table.Cell
+                >
+                <Table.Cell class="px-3 py-2.5 text-end tabular-nums"
+                  >{formatCount(row.used)}</Table.Cell
+                >
+                <Table.Cell class="py-2.5 pr-0 pl-3 text-end tabular-nums">
+                  {#if row.rate === null}
+                    <span class="text-muted-foreground">Not yet</span>
+                  {:else}
+                    {formatPercent(row.rate)}
+                  {/if}
                 </Table.Cell>
               </Table.Row>
             {/each}
@@ -275,3 +290,42 @@
     </Card.Root>
   {/if}
 </div>
+
+<!--
+  A sparkline is `aria-hidden` and has no table under it, so without these two
+  cards the day-by-day clicks and redemptions are reachable by hovering a
+  tile's drawing and no other way.
+-->
+{#if showClicks || showRedemptions}
+  <div class={['mt-4 grid gap-4', showClicks && showRedemptions && 'lg:grid-cols-2']}>
+    {#if showClicks}
+      <TrendCard
+        title="Welcome offer clicks"
+        description="Guests opening the tracked ordering link in their messages."
+        form="bar"
+        buckets={clickBuckets}
+        grain={range.grain}
+        color="var(--chart-1)"
+        seriesLabel="Clicks"
+        empty={stats.clicked === 0}
+        emptyTitle="No link clicks yet"
+        emptyDescription="Clicks appear here as soon as a VIP uses the ordering link in their welcome message."
+      />
+    {/if}
+
+    {#if showRedemptions}
+      <TrendCard
+        title="In-store redemptions"
+        description="Guests tapping “Redeem in store” on their gift, in front of your staff."
+        form="bar"
+        buckets={redemptionBuckets}
+        grain={range.grain}
+        color="var(--chart-5)"
+        seriesLabel="Redemptions"
+        empty={stats.redeemed === 0}
+        emptyTitle="No in-store redemptions yet"
+        emptyDescription="Redemptions appear here as soon as a VIP shows their welcome gift to staff."
+      />
+    {/if}
+  </div>
+{/if}

@@ -29,8 +29,6 @@
     /** The series' colour. Must clear 3:1 against the card in both modes. */
     color,
     seriesLabel,
-    /** More series over the same buckets, as extra columns of the table only. */
-    columns = [],
     footer,
     /** An explicit flag: a quiet month is thirty real zeroes, and only the caller knows whether they mean "nothing yet". */
     empty = buckets.length === 0,
@@ -45,7 +43,6 @@
     grain: Grain;
     color: string;
     seriesLabel: string;
-    columns?: readonly { label: string; buckets: readonly Bucket[] }[];
     footer?: Snippet;
     empty?: boolean;
     emptyTitle?: string;
@@ -175,29 +172,29 @@
         >
           View as table
         </summary>
-        <!-- The header sticks while the rows scroll, so it needs the card's own fill. -->
-        <div class="mt-2 max-h-56 overflow-y-auto">
-          <Table.Root class="tabular-nums">
-            <Table.Caption class="sr-only">{title}, by period</Table.Caption>
-            <Table.Header class="sticky top-0 bg-card">
+        <!-- The header sticks while the rows scroll, so it needs the card's own fill;
+             the table's own container is the scroller, or the header has nothing to stick to. -->
+        <div class="mt-2 *:data-[slot=table-container]:max-h-48">
+          <Table.Root class="text-xs tabular-nums">
+            <Table.Caption class="sr-only">{title}, {seriesLabel} by period</Table.Caption>
+            <Table.Header class="sticky top-0 bg-card [&_tr]:border-muted">
               <Table.Row>
-                <Table.Head>Period</Table.Head>
-                <Table.Head class="text-end">{seriesLabel}</Table.Head>
-                {#each columns as column (column.label)}
-                  <Table.Head class="text-end">{column.label}</Table.Head>
-                {/each}
+                <Table.Head class="px-0 py-1">Period</Table.Head>
+                <Table.Head class="px-0 py-1 text-end">{seriesLabel}</Table.Head>
               </Table.Row>
             </Table.Header>
             <Table.Body>
-              {#each buckets as bucket, i (bucket.start)}
-                <Table.Row>
-                  <Table.Cell>{labels.full(bucket.start)}</Table.Cell>
-                  <Table.Cell class="text-end">{formatCount(bucket.value)}</Table.Cell>
-                  {#each columns as column (column.label)}
-                    <Table.Cell class="text-end"
-                      >{formatCount(column.buckets[i]?.value ?? 0)}</Table.Cell
-                    >
-                  {/each}
+              {#each buckets as bucket (bucket.start)}
+                <Table.Row class="border-muted hover:bg-transparent">
+                  <Table.Head
+                    scope="row"
+                    class="px-0 py-1 font-normal whitespace-normal text-muted-foreground"
+                  >
+                    {labels.full(bucket.start)}
+                  </Table.Head>
+                  <Table.Cell class="px-0 py-1 text-end align-middle"
+                    >{formatCount(bucket.value)}</Table.Cell
+                  >
                 </Table.Row>
               {/each}
             </Table.Body>

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { formatCount, formatPercent } from '$lib/format';
+  import { rail } from '$lib/actions/rail';
   import { Badge } from '$lib/components/ui/badge';
+  import * as Card from '$lib/components/ui/card';
   import * as Table from '$lib/components/ui/table';
   import type { OfferStat } from '$lib/server/campaign-stats';
 
@@ -22,55 +24,86 @@
 
 <section class="flex flex-col gap-4">
   <div>
-    <h3 class="text-lg font-bold">By offer</h3>
+    <h3 class="text-xl font-bold tracking-tight">By offer</h3>
     <p class="mt-1 max-w-[62ch] text-[13px] leading-snug text-muted-foreground">
-      Every guest chooses one of your offers. Offered is how many guests had each to choose; Picked
-      is how many took it.
+      Every guest gets to choose from all of your offers and takes one. Offered is how many guests
+      had each to choose; Picked is how many took it, so the Picked column adds up to the guests who
+      used their welcome gift.
     </p>
   </div>
 
-  <div class="overflow-x-auto rounded-3xl bg-card shadow-hard">
-    <Table.Root aria-label="Results by offer">
-      <Table.Header>
-        <Table.Row>
-          <Table.Head>Offer</Table.Head>
-          <Table.Head class="text-right">Offered</Table.Head>
-          <Table.Head class="text-right">Picked</Table.Head>
-          {#if bothDoors}
-            <Table.Head class="text-right">Clicks</Table.Head>
-            <Table.Head class="text-right">In store</Table.Head>
-          {/if}
-          <Table.Head class="text-right">Use rate</Table.Head>
-        </Table.Row>
-      </Table.Header>
-      <Table.Body>
-        {#each offers as offer (offer.templateId)}
-          {@const retired = offer.retiredAt !== null}
-          <Table.Row class={retired ? 'text-muted-foreground' : ''}>
-            <!-- A description is prose, so it wraps. -->
-            <Table.Cell class="max-w-64 min-w-40 whitespace-normal">
-              {offer.description}
-              {#if retired}
-                <Badge variant="off" size="sm" class="ms-2 align-middle">Retired</Badge>
-              {/if}
-            </Table.Cell>
-            <Table.Cell class="text-right tabular-nums">{formatCount(offer.issued)}</Table.Cell>
-            <Table.Cell class="text-right tabular-nums">{formatCount(offer.picked)}</Table.Cell>
+  <!-- The cells are `whitespace-nowrap`, so the table scrolls inside the card with the `rail` fade. -->
+  <Card.Root class="gap-0 py-0">
+    <!-- A labelled region with tabindex="0" so a keyboard can scroll it: the ARIA scrollable-region pattern. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div
+      use:rail
+      class="rail-fade overflow-x-auto focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none *:data-[slot=table-container]:overflow-visible"
+      role="region"
+      aria-label="Results by offer"
+      tabindex="0"
+    >
+      <Table.Root>
+        <Table.Header class="[&_tr]:border-muted">
+          <Table.Row>
+            <Table.Head>Offer</Table.Head>
+            <Table.Head class="text-right">Offered</Table.Head>
+            <Table.Head class="text-right">Picked</Table.Head>
             {#if bothDoors}
-              <Table.Cell class="text-right tabular-nums">{formatCount(offer.clicked)}</Table.Cell>
-              <Table.Cell class="text-right tabular-nums">{formatCount(offer.redeemed)}</Table.Cell>
+              <Table.Head class="text-right">Clicks</Table.Head>
+              <Table.Head class="text-right">In store</Table.Head>
             {/if}
-            <Table.Cell class="text-right tabular-nums">
-              <span class="font-bold">
-                {offer.rate === null ? 'Not yet' : formatPercent(offer.rate)}
-              </span>
-              <span class="block text-[11px] text-muted-foreground">
-                {formatCount(offer.used)} of {formatCount(offer.issued)}
-              </span>
-            </Table.Cell>
+            <Table.Head>Use rate</Table.Head>
           </Table.Row>
-        {/each}
-      </Table.Body>
-    </Table.Root>
-  </div>
+        </Table.Header>
+        <Table.Body>
+          {#each offers as offer (offer.templateId)}
+            {@const retired = offer.retiredAt !== null}
+            <Table.Row
+              class={['border-muted hover:bg-transparent', retired && 'text-muted-foreground']}
+            >
+              <!-- A description is prose, so it wraps. -->
+              <Table.Cell class="max-w-64 min-w-40 whitespace-normal">
+                {offer.description}
+                {#if retired}
+                  <Badge variant="off" size="sm" class="ms-2 bg-muted align-middle font-bold">
+                    Retired
+                  </Badge>
+                {/if}
+              </Table.Cell>
+              <Table.Cell class="text-right tabular-nums">{formatCount(offer.issued)}</Table.Cell>
+              <Table.Cell class="text-right tabular-nums">{formatCount(offer.picked)}</Table.Cell>
+              {#if bothDoors}
+                <Table.Cell class="text-right tabular-nums">{formatCount(offer.clicked)}</Table.Cell
+                >
+                <Table.Cell class="text-right tabular-nums"
+                  >{formatCount(offer.redeemed)}</Table.Cell
+                >
+              {/if}
+              <Table.Cell>
+                {#if offer.rate === null}
+                  <span class="text-muted-foreground">Not yet</span>
+                {:else}
+                  <span class="font-bold tabular-nums">{formatPercent(offer.rate)}</span>
+                {/if}
+                <span class="block text-[11px] text-muted-foreground tabular-nums">
+                  {formatCount(offer.used)} of {formatCount(offer.issued)}
+                </span>
+                <!-- `aria-hidden`: the fraction is stated in full on the two lines above. -->
+                <div
+                  class="mt-1.5 h-1.5 w-20 overflow-hidden rounded-full bg-muted"
+                  aria-hidden="true"
+                >
+                  <div
+                    class="h-full rounded-full bg-foreground transition-[width] duration-500"
+                    style:width="{(offer.rate ?? 0) * 100}%"
+                  ></div>
+                </div>
+              </Table.Cell>
+            </Table.Row>
+          {/each}
+        </Table.Body>
+      </Table.Root>
+    </div>
+  </Card.Root>
 </section>

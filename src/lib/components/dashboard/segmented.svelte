@@ -27,7 +27,7 @@
       if (next) value = next as T;
     }
   }
-  class="rounded-3xl bg-card p-1 shadow-hard"
+  class="rounded-3xl bg-card p-1 shadow-hard *:font-bold"
   aria-label={label}
 >
   {#each options as option (option.key)}

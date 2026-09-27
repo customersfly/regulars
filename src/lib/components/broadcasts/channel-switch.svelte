@@ -6,8 +6,8 @@
   import type { SubmitFunction } from '@sveltejs/kit';
 
   // One "also by text" switch, confirmed only when turning on (texts cost money).
-  // It submits no value: the server flips the stored column. In charcoal, since
-  // a page can hold three of these and none of them is its one lamp.
+  // It submits no value: the server flips the stored column. On is the lamp:
+  // the switches are this page's lit controls, and no tile on it is.
   let {
     action,
     on,
@@ -59,7 +59,6 @@
       aria-label={label}
       disabled={busy}
       size="lg"
-      variant="ink"
       onCheckedChange={() => {
         // Read from `on`, not the callback's argument: the binding refuses writes.
         if (on) offForm?.requestSubmit();
