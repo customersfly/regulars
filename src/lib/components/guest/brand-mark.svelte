@@ -27,7 +27,7 @@
   // would let it beat the logo's height and square it again. `framed={false}`
   // draws the bare file, as the guest mastheads and the email preview do.
   // `tone` picks the monogram's disc: `soft` is the tinted disc the app uses,
-  // `filled` a solid disc of the lamp.
+  // `filled` the solid one the guest pages print, in the restaurant's ink.
   let {
     name,
     logoKey,
@@ -48,12 +48,13 @@
 </script>
 
 {#if logo && framed}
-  <div class={cn('w-fit shrink-0', SIZES[size].pad, className)}>
+  <!-- Two elements: a mask clips its own element's shadow, so the wrapper carries it. -->
+  <div class={cn('stub-edge w-fit shrink-0', SIZES[size].pad, className)}>
     <div class="stub">
       <img
         src={logo}
         alt="{name} logo"
-        class={cn(SIZES[size].logo, 'block h-auto w-auto rounded-sm')}
+        class={cn(SIZES[size].logo, 'block h-auto w-auto rounded-[3px]')}
       />
     </div>
   </div>
@@ -81,13 +82,18 @@
 {/if}
 
 <style>
+  /* The printed stub's soft edge: a hairline and a small drop, as card stock casts. */
+  .stub-edge {
+    filter: drop-shadow(0 0 0.6px color-mix(in oklab, var(--foreground) 45%, transparent))
+      drop-shadow(0 1px 1.5px oklch(0.3 0.03 50 / 0.12));
+  }
+
   /* A notch punched in each side, kept inside the padding so it never bites the logo. */
   .stub {
     --notch: max(3px, calc(var(--pad) * 0.5));
     position: relative;
     padding: var(--pad);
-    /* A step off the card rather than a shadow, so the notched shape reads flat. */
-    background: var(--secondary);
+    background: var(--card);
     border-radius: calc(var(--pad) * 0.7);
     mask-image:
       radial-gradient(circle at 0 50%, #0000 var(--notch), #000 calc(var(--notch) + 0.5px)),

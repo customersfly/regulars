@@ -3,5 +3,5 @@
 </script>
 
 <GuestError
-  notFoundHint="It may be incomplete: some mail apps cut long links short. Open the link in the email from the restaurant again."
+  notFoundHint="It may be incomplete. Some mail apps cut long links short. Open the link in the email again."
 />

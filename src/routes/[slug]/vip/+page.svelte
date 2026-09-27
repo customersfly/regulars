@@ -14,6 +14,8 @@
   import * as NativeSelect from '$lib/components/ui/native-select';
   import * as Alert from '$lib/components/ui/alert';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
+  import CheckIcon from '@lucide/svelte/icons/check';
+  import MailIcon from '@lucide/svelte/icons/mail';
   import SendIcon from '@lucide/svelte/icons/send';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import type { ActionData, PageData } from './$types';
@@ -35,6 +37,8 @@
     'December'
   ];
   const days = Array.from({ length: 31 }, (_, i) => i + 1);
+  // Printed under the gifts: the list card's last row, or a line of its own.
+  const TREAT = 'Plus the occasional treat, only for VIPs.';
 
   let submitting = $state(false);
   let consentError = $state(false);
@@ -122,6 +126,19 @@
   {#if succeeded}
     <section class="mt-8 flex flex-col items-center gap-7 text-center">
       <div class="flex flex-col items-center gap-4 px-2">
+        <!-- A stamp over the headline: what just happened, before the words say it. -->
+        <span
+          class="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1.5 text-[13px] font-bold"
+        >
+          {#if succeeded.status === 'confirm'}
+            <MailIcon class="size-4 text-primary-ink" aria-hidden="true" />
+            One more step
+          {:else}
+            <CheckIcon class="size-4 text-primary-ink" aria-hidden="true" />
+            {succeeded.status === 'new' ? "You're on the list" : 'Already on the list'}
+          {/if}
+        </span>
+
         {#if succeeded.status === 'new'}
           <h1 class="font-display text-4xl text-balance">
             You're officially a {data.restaurant.name} VIP!
@@ -151,15 +168,19 @@
         {/if}
       </div>
 
-      <!-- The gift as the voucher the email carries: a charcoal outline, a tear
-           line, and where it went on the stub. No fill: on this screen the
-           restaurant's ink lights nothing but text. -->
+      <!-- The gift as the voucher the email carries: a charcoal outline, the
+           restaurant's ink as the tab, a tear line, and where it went on the
+           stub. An outline, not a fill, so the screen's one lit thing is the tab. -->
       {#if stub}
         <div
           class="w-full overflow-hidden rounded-3xl border-2 border-foreground bg-card text-left"
         >
-          <div class="flex flex-col items-start gap-2 px-5 pt-5 pb-6">
-            <p class="text-[13px] font-bold text-primary-ink">Your gift</p>
+          <div class="flex flex-col items-start gap-3 px-5 pt-5 pb-6">
+            <span
+              class="rounded-full bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground"
+            >
+              Your gift
+            </span>
             <p class="font-display text-[1.75rem] text-balance">{stub.gift}</p>
           </div>
           <p
@@ -179,8 +200,14 @@
               continue right here.
             </p>
           {/if}
-          <!-- The same tracked link the message carries, and the screen's one lit control. -->
-          <Button href={offerPath(continueToken)} size="guest" class="w-full">
+          <!-- The same tracked link the message carries. An outline door: the
+               gift's tab above it is the screen's one filled thing. -->
+          <Button
+            href={offerPath(continueToken)}
+            size="guest"
+            variant="guest-outline"
+            class="w-full"
+          >
             Open your gift
             <ArrowRightIcon data-icon="inline-end" />
           </Button>
@@ -198,7 +225,7 @@
             We just sent it to {inbox}. Open it to view your offer.
           </p>
         {:else if data.restaurant.isDemo}
-          <Button href="/demo/dashboard" size="guest" class="w-full">
+          <Button href="/demo/dashboard" size="guest" variant="guest-outline" class="w-full">
             See the owner dashboard
             <ArrowRightIcon data-icon="inline-end" />
           </Button>
@@ -223,11 +250,13 @@
             <span class="text-[17px] leading-snug font-bold -tracking-[0.01em]">{description}</span>
           </li>
         {/each}
+        <li class="border-t border-border px-4 pt-2.5 pb-3 text-[13px] text-muted-foreground">
+          {TREAT}
+        </li>
       </ul>
+    {:else}
+      <p class="mt-3 text-center text-[13px] text-muted-foreground">{TREAT}</p>
     {/if}
-    <p class="mt-3 text-center text-[13px] text-muted-foreground">
-      Plus the occasional treat, only for VIPs.
-    </p>
 
     <section class="mt-7">
       <form
@@ -267,8 +296,10 @@
         )}
           <Field.Field data-invalid={invalid(field)}>
             <Field.FieldLabel for={field}>{label}</Field.FieldLabel>
+            <!-- White on the cream paper, as the printed card is. -->
             <Input
               id={field}
+              class="bg-card md:text-base"
               name={field}
               {type}
               {autocomplete}
@@ -298,7 +329,7 @@
                 id="birthdayMonth"
                 name="birthdayMonth"
                 size="lg"
-                class="w-full"
+                class="w-full [&>select]:bg-card"
                 aria-invalid={invalid('birthday')}
                 aria-describedby={invalid('birthday') && errorId('birthday')}
                 value={form?.values?.birthdayMonth ?? ''}
@@ -312,7 +343,7 @@
                 name="birthdayDay"
                 aria-label="Birthday day"
                 size="lg"
-                class="w-full"
+                class="w-full [&>select]:bg-card"
                 value={form?.values?.birthdayDay ?? ''}
               >
                 <NativeSelect.Option value="">Day</NativeSelect.Option>

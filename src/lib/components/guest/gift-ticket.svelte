@@ -3,7 +3,6 @@
   import { invalidateAll } from '$app/navigation';
   import { countdown, isLive, remainingMs, type LiveAnchor } from '$lib/redeem-window';
   import { zonedDateFormat } from '$lib/wall-clock';
-  import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
   import * as Alert from '$lib/components/ui/alert';
@@ -173,10 +172,12 @@
       <p class="font-display text-[2.5rem] text-balance text-muted-foreground">
         {gift.description}
       </p>
-      <Badge>
-        <CircleCheckIcon />
+      <p
+        class="inline-flex items-center gap-2 rounded-xl bg-muted px-4 py-2.5 text-sm font-bold text-foreground/70"
+      >
+        <CircleCheckIcon class="size-4" />
         Redeemed{redeemedOn ? ` · ${redeemedOn}` : ''}
-      </Badge>
+      </p>
       <p class="text-[15px] leading-normal text-muted-foreground">We hope it was delicious.</p>
     </div>
   {:else}
@@ -203,7 +204,7 @@
         <Button
           size="guest"
           variant="guest-outline"
-          class="self-start"
+          class="self-start px-5"
           onclick={() => {
             onChoose();
             ticket?.focus();
@@ -249,10 +250,10 @@
                 </Button>
               {/snippet}
             </AlertDialog.Trigger>
-            <AlertDialog.Content size="sheet">
-              <AlertDialog.Header>
-                <AlertDialog.Title>Redeem this gift in store?</AlertDialog.Title>
-                <AlertDialog.Description>
+            <AlertDialog.Content size="sheet" class="rounded-4xl p-5 pt-6 ring-0">
+              <AlertDialog.Header class="gap-1.5">
+                <AlertDialog.Title class="text-3xl">Redeem this gift in store?</AlertDialog.Title>
+                <AlertDialog.Description class="leading-[1.45]">
                   Only do this <span class="font-semibold text-foreground"
                     >in front of a member of staff</span
                   >. It uses this one-time gift for good and can't be undone. Staff will want to see
@@ -268,7 +269,7 @@
               {/if}
 
               <!-- Stacked at every width: both are thumb-sized doors. -->
-              <AlertDialog.Footer class="sm:flex-col-reverse">
+              <AlertDialog.Footer class="gap-2 pt-0 sm:flex-col-reverse">
                 <AlertDialog.Cancel size="guest" variant="guest-outline" class="w-full">
                   Not yet
                 </AlertDialog.Cancel>

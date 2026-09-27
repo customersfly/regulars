@@ -36,7 +36,7 @@
         // A guest page's other door, with size `guest`: the restaurant's ink as
         // an outline, so the one filled thing on the screen stays the lamp.
         'guest-outline':
-          'border-2 border-primary bg-transparent text-primary-ink hover:bg-primary/10',
+          'border-2 border-primary bg-transparent text-primary-ink hover:bg-primary/10 hover:text-foreground',
         // The doors on a filled ticket, which is itself in the restaurant's ink.
         'guest-inverse': 'bg-primary-foreground text-primary hover:bg-primary-foreground/90',
         'guest-inverse-outline':
