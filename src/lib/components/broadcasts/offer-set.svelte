@@ -12,23 +12,7 @@
   import ChevronUpIcon from '@lucide/svelte/icons/chevron-up';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import UndoIcon from '@lucide/svelte/icons/undo-2';
-  import {
-    CARD,
-    CARD_TITLE,
-    CHARCOAL_BTN,
-    CODE_CHIP,
-    DIALOG,
-    DIALOG_FOOT,
-    DIALOG_HEAD,
-    DIALOG_TEXT,
-    DIALOG_TITLE,
-    HINT,
-    INPUT,
-    LABEL,
-    OUTLINE_BTN,
-    ROW,
-    TEXTAREA
-  } from './lamp';
+  import { CARD, CARD_TITLE, CODE_CHIP, HINT, INPUT, LABEL, ROW, TEXTAREA } from './lamp';
   import { hostOf } from '$lib/utils';
   import type { SubmitFunction } from '@sveltejs/kit';
   import type { AutomationTemplate } from '$lib/server/automations';
@@ -241,9 +225,8 @@
 
           <Button
             type="button"
-            variant="outline"
+            variant="cta-outline"
             size="cta-sm"
-            class={OUTLINE_BTN}
             aria-expanded={editing === offer.id}
             onclick={() => (editing = editing === offer.id ? null : offer.id)}
           >
@@ -259,22 +242,20 @@
             >
               <AlertDialog.Trigger>
                 {#snippet child({ props })}
-                  <Button {...props} variant="outline" size="cta-sm" class={OUTLINE_BTN}>
-                    Retire
-                  </Button>
+                  <Button {...props} variant="cta-outline" size="cta-sm">Retire</Button>
                 {/snippet}
               </AlertDialog.Trigger>
-              <AlertDialog.Content class={DIALOG}>
-                <AlertDialog.Header class={DIALOG_HEAD}>
-                  <AlertDialog.Title class={DIALOG_TITLE}>Retire this offer?</AlertDialog.Title>
-                  <AlertDialog.Description class={DIALOG_TEXT}>
+              <AlertDialog.Content>
+                <AlertDialog.Header>
+                  <AlertDialog.Title>Retire this offer?</AlertDialog.Title>
+                  <AlertDialog.Description>
                     Guests who join from now on get the other {offers.length - 1}, not this one.
                     Gifts already sent keep working, its figures stay on this page, and you can put
                     it back whenever you like.
                   </AlertDialog.Description>
                 </AlertDialog.Header>
-                <AlertDialog.Footer class={DIALOG_FOOT}>
-                  <AlertDialog.Cancel size="cta-sm" class={OUTLINE_BTN}>
+                <AlertDialog.Footer>
+                  <AlertDialog.Cancel variant="cta-outline" size="cta-sm">
                     Keep sending it
                   </AlertDialog.Cancel>
                   <form
@@ -285,12 +266,7 @@
                     })}
                   >
                     <input type="hidden" name="templateId" value={offer.id} />
-                    <AlertDialog.Action
-                      type="submit"
-                      variant="ghost"
-                      size="cta-sm"
-                      class={CHARCOAL_BTN}
-                    >
+                    <AlertDialog.Action type="submit" variant="cta-charcoal" size="cta-sm">
                       Retire it
                     </AlertDialog.Action>
                   </form>
@@ -312,14 +288,11 @@
             <input type="hidden" name="templateId" value={offer.id} />
             {@render fields(offer)}
             <div class="mt-4 flex gap-2.5">
-              <Button type="submit" variant="ghost" size="cta-sm" class={CHARCOAL_BTN}>
-                Save offer
-              </Button>
+              <Button type="submit" variant="cta-charcoal" size="cta-sm">Save offer</Button>
               <Button
                 type="button"
-                variant="outline"
+                variant="cta-outline"
                 size="cta-sm"
-                class={OUTLINE_BTN}
                 onclick={() => (editing = null)}
               >
                 Cancel
@@ -341,15 +314,15 @@
       >
         <Dialog.Trigger>
           {#snippet child({ props })}
-            <Button {...props} variant="outline" size="cta-sm" class={OUTLINE_BTN}>
+            <Button {...props} variant="cta-outline" size="cta-sm">
               Another {label.toLowerCase()}
             </Button>
           {/snippet}
         </Dialog.Trigger>
-        <Dialog.Content class={DIALOG}>
-          <Dialog.Header class={DIALOG_HEAD}>
-            <Dialog.Title class={DIALOG_TITLE}>Another {label.toLowerCase()}</Dialog.Title>
-            <Dialog.Description class={DIALOG_TEXT}>
+        <Dialog.Content>
+          <Dialog.Header>
+            <Dialog.Title>Another {label.toLowerCase()}</Dialog.Title>
+            <Dialog.Description>
               Guests who join from now on get this as well as the {offers.length} above. Guests already
               on your list keep what they were sent.
             </Dialog.Description>
@@ -362,23 +335,15 @@
               </Alert.Root>
             {/if}
             {@render fields(null)}
-            <Dialog.Footer class="{DIALOG_FOOT} mt-6">
+            <Dialog.Footer class="mt-6">
               <Dialog.Close>
                 {#snippet child({ props })}
-                  <Button
-                    {...props}
-                    type="button"
-                    variant="outline"
-                    size="cta-sm"
-                    class={OUTLINE_BTN}
-                  >
+                  <Button {...props} type="button" variant="cta-outline" size="cta-sm">
                     Cancel
                   </Button>
                 {/snippet}
               </Dialog.Close>
-              <Button type="submit" variant="ghost" size="cta-sm" class={CHARCOAL_BTN}>
-                Add offer
-              </Button>
+              <Button type="submit" variant="cta-charcoal" size="cta-sm">Add offer</Button>
             </Dialog.Footer>
           </form>
         </Dialog.Content>
@@ -395,7 +360,7 @@
             <span class="min-w-0 flex-1 truncate line-through">{offer.description}</span>
             <form method="post" action="?/restoreOffer" use:enhance={track('Offer restored.')}>
               <input type="hidden" name="templateId" value={offer.id} />
-              <Button type="submit" variant="outline" size="cta-sm" class={OUTLINE_BTN}>
+              <Button type="submit" variant="cta-outline" size="cta-sm">
                 <UndoIcon />
                 Send it again
               </Button>

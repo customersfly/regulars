@@ -11,8 +11,7 @@
     type RestaurantSectionId
   } from '$lib/components/admin/restaurant-fields.svelte';
   import SetupGaps from '$lib/components/admin/setup-gaps.svelte';
-  import Chip from '$lib/components/admin/chip.svelte';
-  import { INK_BUTTON, OUTLINE_BUTTON } from '$lib/components/admin/styles';
+  import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
@@ -238,7 +237,7 @@
     <section class="rounded-3xl bg-card p-6 shadow-hard">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-xl font-bold">Setup</h2>
-        <Chip class="tabular-nums">{settled} of {data.setupChecks.length} done</Chip>
+        <Badge class="tabular-nums">{settled} of {data.setupChecks.length} done</Badge>
       </div>
       <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
         Each of these still works without the missing piece. It just quietly does less.
@@ -295,9 +294,9 @@
               </div>
               <!-- Named per owner, or a screen reader hears "Remove" several times. -->
               <Button
-                variant="outline"
+                variant="cta-outline"
                 size="cta-sm"
-                class="shrink-0 {OUTLINE_BUTTON}"
+                class="shrink-0"
                 aria-label="Remove {owner.email}"
                 onclick={() => (removing = { id: owner.id, email: owner.email })}
               >
@@ -310,12 +309,7 @@
 
       <!-- The only place an owner can be invited from. -->
       <div class="mt-4">
-        <Button
-          variant="ghost"
-          size="cta-sm"
-          class={INK_BUTTON}
-          onclick={() => (inviteOpen = true)}
-        >
+        <Button variant="cta-charcoal" size="cta-sm" onclick={() => (inviteOpen = true)}>
           <MailPlusIcon />
           Invite owner
         </Button>
@@ -341,24 +335,13 @@
       <div class="mt-4">
         {#if paused}
           <form method="post" action="?/togglePause" use:enhance={track}>
-            <Button
-              type="submit"
-              variant="ghost"
-              size="cta-sm"
-              class={INK_BUTTON}
-              disabled={submitting}
-            >
+            <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={submitting}>
               {#if submitting}<Spinner />{/if}
               Resume sending
             </Button>
           </form>
         {:else}
-          <Button
-            variant="outline"
-            size="cta-sm"
-            class={OUTLINE_BUTTON}
-            onclick={() => (pauseDialogOpen = true)}
-          >
+          <Button variant="cta-outline" size="cta-sm" onclick={() => (pauseDialogOpen = true)}>
             Pause sending
           </Button>
         {/if}

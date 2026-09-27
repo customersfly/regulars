@@ -7,7 +7,7 @@
   import UserPlusIcon from '@lucide/svelte/icons/user-plus';
   import { sendsEmail, sendsSms } from '$lib/sms';
   import { SECTION_TEXT, SECTION_TITLE } from './lamp';
-  import StatusChip, { type ChipTone } from './status-chip.svelte';
+  import { Badge, type BadgeVariant } from '$lib/components/ui/badge';
 
   interface Automation {
     /** The first offer in the set. */
@@ -81,9 +81,9 @@
   }
 
   // Paused outranks active: `canEmail` and `canSms` refuse while paused.
-  function state(status: string): { label: string; tone: ChipTone } {
+  function state(status: string): { label: string; tone: BadgeVariant } {
     if (paused && status === 'active') return { label: 'Paused', tone: 'alert' };
-    return status === 'active' ? { label: 'Active', tone: 'live' } : { label: 'Off', tone: 'off' };
+    return status === 'active' ? { label: 'Active', tone: 'ink' } : { label: 'Off', tone: 'off' };
   }
 </script>
 
@@ -120,9 +120,9 @@
               >
                 {card.title}
               </a>
-              <StatusChip tone={status.tone} class="shrink-0 whitespace-nowrap">
+              <Badge variant={status.tone} lit={status.tone === 'ink'} class="shrink-0">
                 {status.label}
-              </StatusChip>
+              </Badge>
             </div>
             <p class="mt-1 text-[13px] leading-snug text-muted-foreground">{card.when}</p>
           </div>

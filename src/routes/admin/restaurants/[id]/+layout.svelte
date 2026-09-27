@@ -1,10 +1,9 @@
 <script lang="ts">
   import { signupPath } from '$lib/guest-links';
   import { page } from '$app/state';
-  import { OUTLINE_BUTTON } from '$lib/components/admin/styles';
-  import Chip from '$lib/components/admin/chip.svelte';
+  import { Badge } from '$lib/components/ui/badge';
   import MarkTile from '$lib/components/admin/mark-tile.svelte';
-  import TabRail, { type RailTab } from '$lib/components/admin/tab-rail.svelte';
+  import TabRail, { type RailTab } from '$lib/components/tab-rail.svelte';
   import RestaurantSwitcher from '$lib/components/restaurant-switcher.svelte';
   import { Button } from '$lib/components/ui/button';
   import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
@@ -58,15 +57,12 @@
         </h1>
         <p class="font-mono text-[13px] text-muted-foreground">/{data.restaurant.slug}</p>
         {#if data.restaurant.isDemo}
-          <Chip tone="ground">Demo</Chip>
+          <Badge variant="ground">Demo</Badge>
         {/if}
         {#if paused}
-          <Chip tone="alert">Messages paused</Chip>
+          <Badge variant="alert">Messages paused</Badge>
         {:else}
-          <Chip tone="ink">
-            <span class="size-[7px] shrink-0 rounded-full bg-primary" aria-hidden="true"></span>
-            Sending
-          </Chip>
+          <Badge variant="ink" lit>Sending</Badge>
         {/if}
       </div>
     </div>
@@ -77,9 +73,8 @@
         href="/dashboard/{data.restaurant.slug}"
         target="_blank"
         rel="noopener"
-        variant="outline"
+        variant="cta-outline"
         size="cta-sm"
-        class={OUTLINE_BUTTON}
       >
         Owner view
         <ExternalLinkIcon data-icon="inline-end" class="size-3 text-muted-foreground" />
@@ -88,9 +83,8 @@
         href={signupPath(data.restaurant.slug)}
         target="_blank"
         rel="noopener"
-        variant="outline"
+        variant="cta-outline"
         size="cta-sm"
-        class={OUTLINE_BUTTON}
       >
         Guest signup
         <ExternalLinkIcon data-icon="inline-end" class="size-3 text-muted-foreground" />
@@ -105,9 +99,8 @@
           {#snippet trigger(props)}
             <Button
               {...props}
-              variant="outline"
+              variant="cta-outline"
               size="cta-sm"
-              class={OUTLINE_BUTTON}
               aria-label="Switch restaurant, currently {data.restaurant.name}"
             >
               Switch restaurant

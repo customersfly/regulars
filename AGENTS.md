@@ -34,7 +34,7 @@ Use the **svelte-code-writer** and **svelte-core-bestpractices** skills for writ
 - CTAs use `Button` variants `cta` (the lamp) / `cta-inverse` (charcoal, lit text), sizes
   `cta` / `cta-sm`; guest doors use size `guest` in the restaurant's ink, and a second door
   uses variant `guest-outline`.
-- Scrolling tab rails use the `rail` action and `rail-fade`; the console's are `admin/tab-rail.svelte`.
+- Scrolling tab rails use the `rail` action and `rail-fade`; the console's are `tab-rail.svelte`.
   `CONTACT_EMAIL` in `$lib/constants.ts` is the sole address literal.
 
 ## Deployments

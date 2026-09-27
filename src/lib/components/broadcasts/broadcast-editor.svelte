@@ -21,22 +21,7 @@
   import LibraryOfferDialog from './library-offer-dialog.svelte';
   import EmailPreview from '$lib/components/messages/email-preview.svelte';
   import SmsPreview from '$lib/components/messages/sms-preview.svelte';
-  import {
-    CARD,
-    CARD_TITLE,
-    CHARCOAL_BTN,
-    DIALOG,
-    DIALOG_FOOT,
-    DIALOG_HEAD,
-    DIALOG_TEXT,
-    DIALOG_TITLE,
-    HINT,
-    INPUT,
-    LABEL,
-    OUTLINE_BTN,
-    SELECT,
-    TEXTAREA
-  } from './lamp';
+  import { CARD, CARD_TITLE, HINT, INPUT, LABEL, SELECT, TEXTAREA } from './lamp';
   import { hostOf } from '$lib/utils';
   import { dateTimeLocalInZone } from '$lib/wall-clock';
   import {
@@ -363,13 +348,7 @@
           {#if editable}
             <!-- Wrapped: a vertical `Field` puts `w-full` on every direct child. -->
             <div class="flex flex-wrap gap-2.5">
-              <Button
-                type="submit"
-                variant="ghost"
-                size="cta-sm"
-                disabled={submitting}
-                class={CHARCOAL_BTN}
-              >
+              <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={submitting}>
                 {#if submitting}<Spinner />{/if}
                 Save draft
               </Button>
@@ -383,13 +362,7 @@
               >
                 {#snippet trigger(props)}
                   <!-- type="button": a bare <button> inside the save form submits it. -->
-                  <Button
-                    {...props}
-                    type="button"
-                    variant="outline"
-                    size="cta-sm"
-                    class={OUTLINE_BTN}
-                  >
+                  <Button {...props} type="button" variant="cta-outline" size="cta-sm">
                     New offer
                   </Button>
                 {/snippet}
@@ -452,12 +425,12 @@
                 </Button>
               {/snippet}
             </AlertDialog.Trigger>
-            <AlertDialog.Content class={DIALOG}>
-              <AlertDialog.Header class={DIALOG_HEAD}>
-                <AlertDialog.Title class={DIALOG_TITLE}>
+            <AlertDialog.Content>
+              <AlertDialog.Header>
+                <AlertDialog.Title>
                   Send to {countOf(recipients, 'guest')}?
                 </AlertDialog.Title>
-                <AlertDialog.Description class={DIALOG_TEXT}>
+                <AlertDialog.Description>
                   This cannot be undone once it starts. You can stop it partway, but anyone already
                   reached stays reached.
                   {#if sendsText}
@@ -469,8 +442,8 @@
                   {/if}
                 </AlertDialog.Description>
               </AlertDialog.Header>
-              <AlertDialog.Footer class={DIALOG_FOOT}>
-                <AlertDialog.Cancel size="cta-sm" class={OUTLINE_BTN}>Cancel</AlertDialog.Cancel>
+              <AlertDialog.Footer>
+                <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Cancel</AlertDialog.Cancel>
                 <form id="start-form" method="post" action="?/start" use:enhance={track}>
                   <input type="hidden" name="scheduledFor" value={values.scheduledFor} />
                   <AlertDialog.Action
@@ -492,21 +465,21 @@
           <AlertDialog.Root bind:open={stopOpen}>
             <AlertDialog.Trigger>
               {#snippet child({ props })}
-                <Button {...props} variant="outline" size="cta-sm" class="w-full {OUTLINE_BTN}">
+                <Button {...props} variant="cta-outline" size="cta-sm" class="w-full">
                   Stop sending
                 </Button>
               {/snippet}
             </AlertDialog.Trigger>
-            <AlertDialog.Content class={DIALOG}>
-              <AlertDialog.Header class={DIALOG_HEAD}>
-                <AlertDialog.Title class={DIALOG_TITLE}>Stop this campaign?</AlertDialog.Title>
-                <AlertDialog.Description class={DIALOG_TEXT}>
+            <AlertDialog.Content>
+              <AlertDialog.Header>
+                <AlertDialog.Title>Stop this campaign?</AlertDialog.Title>
+                <AlertDialog.Description>
                   Nobody else will be reached. The
                   {formatCount(broadcast.progress.sent)} already sent cannot be recalled.
                 </AlertDialog.Description>
               </AlertDialog.Header>
-              <AlertDialog.Footer class={DIALOG_FOOT}>
-                <AlertDialog.Cancel size="cta-sm" class={OUTLINE_BTN}>
+              <AlertDialog.Footer>
+                <AlertDialog.Cancel variant="cta-outline" size="cta-sm">
                   Keep sending
                 </AlertDialog.Cancel>
                 <form method="post" action="?/cancel" use:enhance={track}>
@@ -559,13 +532,7 @@
                 />
               </Field.Field>
               <div>
-                <Button
-                  type="submit"
-                  variant="outline"
-                  size="cta-sm"
-                  disabled={submitting}
-                  class={OUTLINE_BTN}
-                >
+                <Button type="submit" variant="cta-outline" size="cta-sm" disabled={submitting}>
                   {#if submitting}<Spinner />{/if}
                   Send test
                 </Button>

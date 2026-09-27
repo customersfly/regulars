@@ -3,7 +3,6 @@
   import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
   import Notice from '$lib/components/admin/notice.svelte';
-  import { INK_BUTTON, OUTLINE_BUTTON } from '$lib/components/admin/styles';
   import CopyButton from '$lib/components/copy-button.svelte';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
@@ -123,7 +122,7 @@
           </p>
         </div>
         <div class="flex items-center gap-2">
-          <Button href={pdfHref} download variant="ghost" size="cta-sm" class={INK_BUTTON}>
+          <Button href={pdfHref} download variant="cta-charcoal" size="cta-sm">
             <DownloadIcon />
             Download PDF
           </Button>
@@ -190,13 +189,7 @@
         <ol class="flex flex-col">
           {#snippet downloadStep()}
             <div class="flex flex-wrap gap-2">
-              <Button
-                href={svgHref}
-                download
-                variant="outline"
-                size="cta-sm"
-                class={OUTLINE_BUTTON}
-              >
+              <Button href={svgHref} download variant="cta-outline" size="cta-sm">
                 <DownloadIcon />
                 QR code SVG
               </Button>
@@ -278,9 +271,8 @@
               />
               <Button
                 type="button"
-                variant="outline"
+                variant="cta-outline"
                 size="cta-sm"
-                class={OUTLINE_BUTTON}
                 onclick={() => fileInput?.click()}
               >
                 <UploadIcon />
@@ -290,9 +282,8 @@
                 <span class="max-w-56 truncate text-sm">{fileName}</span>
                 <Button
                   type="submit"
-                  variant="ghost"
+                  variant="cta-charcoal"
                   size="cta-sm"
-                  class={INK_BUTTON}
                   disabled={uploading || removing}
                 >
                   {#if uploading}<Spinner />{/if}

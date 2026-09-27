@@ -30,10 +30,17 @@
         // stays 10.69:1 in the dark, where `foreground` would be near-white.
         'cta-inverse':
           'bg-primary-foreground font-bold text-primary hover:bg-primary-foreground/90 [&_svg]:transition-transform hover:[&_svg:last-child]:translate-x-0.5',
+        // The quiet partner of the three above: a hairline, no fill.
+        'cta-outline':
+          'border-2 border-border bg-transparent font-bold text-foreground hover:bg-muted dark:border-input dark:hover:bg-input/50 aria-expanded:bg-muted',
         // A guest page's other door, with size `guest`: the restaurant's ink as
         // an outline, so the one filled thing on the screen stays the lamp.
         'guest-outline':
-          'border-2 border-primary bg-transparent text-primary-ink hover:bg-primary/10 hover:text-foreground'
+          'border-2 border-primary bg-transparent text-primary-ink hover:bg-primary/10',
+        // The doors on a filled ticket, which is itself in the restaurant's ink.
+        'guest-inverse': 'bg-primary-foreground text-primary hover:bg-primary-foreground/90',
+        'guest-inverse-outline':
+          'border-2 border-primary-foreground bg-transparent text-primary-foreground hover:bg-primary-foreground/10'
       },
       size: {
         // Sized for the call-to-action variants, and for any control a guest

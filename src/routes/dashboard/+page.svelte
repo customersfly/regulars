@@ -123,7 +123,7 @@
     it is the number an owner opens this page to see, and the only cell whose
     figure is still moving.
   -->
-  <Card.Root class="gap-0 overflow-hidden py-0 ring-0 shadow-hard">
+  <Card.Root class="gap-0 overflow-hidden py-0">
     <div class="grid sm:grid-cols-[1.2fr_1fr_1fr_1fr]">
       <div class="flex items-center px-6 py-5">
         <h2 class="text-lg font-bold">

@@ -80,7 +80,7 @@
   </div>
 {/snippet}
 
-<Card.Root class="h-full gap-3 ring-0 shadow-hard">
+<Card.Root class="h-full gap-3">
   <!-- Title and caption share a baseline on a wide card and stack on a narrow
        one; the plot below carries the series colour, so nothing here repeats it. -->
   <Card.Header

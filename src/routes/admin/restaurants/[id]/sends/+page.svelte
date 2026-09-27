@@ -8,14 +8,6 @@
   import Seo from '$lib/components/seo.svelte';
   import { zonedDateFormat } from '$lib/wall-clock';
   import Notice from '$lib/components/admin/notice.svelte';
-  import {
-    OUTLINE_BUTTON,
-    TABLE_CARD,
-    TABLE_CELL,
-    TABLE_HEAD,
-    TABLE_HEAD_ROW,
-    TABLE_ROW
-  } from '$lib/components/admin/styles';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
   import * as Table from '$lib/components/ui/table';
@@ -101,28 +93,28 @@
 {/if}
 
 {#if data.sends.rows.length}
-  <div class={TABLE_CARD}>
+  <div class="overflow-x-auto rounded-3xl bg-card shadow-hard">
     <Table.Root>
       <Table.Header>
-        <Table.Row class={TABLE_HEAD_ROW}>
-          <Table.Head class={TABLE_HEAD}>Guest</Table.Head>
-          <Table.Head class={TABLE_HEAD}>Message</Table.Head>
-          <Table.Head class={TABLE_HEAD}>Why it failed</Table.Head>
-          <Table.Head class="{TABLE_HEAD} w-40 text-right">
+        <Table.Row>
+          <Table.Head>Guest</Table.Head>
+          <Table.Head>Message</Table.Head>
+          <Table.Head>Why it failed</Table.Head>
+          <Table.Head class="w-40 text-right">
             <span class="sr-only">Retry</span>
           </Table.Head>
         </Table.Row>
       </Table.Header>
       <Table.Body>
         {#each data.sends.rows as row (row.id)}
-          <Table.Row class={TABLE_ROW}>
-            <Table.Cell class={TABLE_CELL}>
+          <Table.Row>
+            <Table.Cell>
               <div class="flex flex-col">
                 <span class="font-semibold">{row.name}</span>
                 <span class="font-mono text-[13px] text-muted-foreground">{row.recipient}</span>
               </div>
             </Table.Cell>
-            <Table.Cell class={TABLE_CELL}>
+            <Table.Cell>
               <div class="flex flex-col gap-1">
                 <span class="flex items-center gap-1.5">
                   {#if row.channel === 'sms'}
@@ -139,7 +131,7 @@
                 <span class="text-[13px] text-muted-foreground">{row.campaignName}</span>
               </div>
             </Table.Cell>
-            <Table.Cell class="{TABLE_CELL} max-w-sm">
+            <Table.Cell class="max-w-sm">
               <p class="text-sm">{row.error ?? 'Unknown'}</p>
               <p class="mt-1 text-[13px] text-muted-foreground">
                 {dateFormat.format(row.createdAt)}
@@ -152,7 +144,7 @@
                 {/if}
               </p>
             </Table.Cell>
-            <Table.Cell class="{TABLE_CELL} text-right">
+            <Table.Cell class="text-right">
               {#if row.blockedReason}
                 <span class="text-[13px] text-muted-foreground">
                   {BLOCKED_LABELS[row.blockedReason]}
@@ -162,9 +154,8 @@
                   <input type="hidden" name="messageId" value={row.id} />
                   <Button
                     type="submit"
-                    variant="outline"
+                    variant="cta-outline"
                     size="cta-sm"
-                    class={OUTLINE_BUTTON}
                     disabled={submitting !== ''}
                   >
                     {#if submitting === row.id}<Spinner />{/if}
@@ -188,9 +179,8 @@
     {#snippet action()}
       <Button
         href="/admin/restaurants/{data.restaurant.id}/sends"
-        variant="outline"
+        variant="cta-outline"
         size="cta-sm"
-        class={OUTLINE_BUTTON}
       >
         Back to the first page
       </Button>

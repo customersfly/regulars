@@ -21,7 +21,7 @@
   };
 </script>
 
-<Card.Root class="h-full gap-0 ring-0 shadow-hard">
+<Card.Root class="h-full gap-0">
   <Card.Header>
     <Card.Title class="text-lg font-bold">Recent activity</Card.Title>
   </Card.Header>

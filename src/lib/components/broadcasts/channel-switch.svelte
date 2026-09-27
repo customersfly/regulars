@@ -3,17 +3,7 @@
   import { toast } from 'svelte-sonner';
   import { Switch } from '$lib/components/ui/switch';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
-  import {
-    DIALOG,
-    DIALOG_FOOT,
-    DIALOG_HEAD,
-    DIALOG_TEXT,
-    DIALOG_TITLE,
-    HINT,
-    OUTLINE_BTN,
-    ROW,
-    SWITCH
-  } from './lamp';
+  import { HINT, ROW } from './lamp';
   import type { SubmitFunction } from '@sveltejs/kit';
 
   // One "also by text" switch, confirmed only when turning on (texts cost money).
@@ -72,7 +62,7 @@
       bind:checked={() => on, () => {}}
       aria-label={label}
       disabled={busy}
-      class={SWITCH}
+      size="lg"
       onCheckedChange={() => {
         // Read from `on`, not the callback's argument: the binding refuses writes.
         if (on) offForm?.requestSubmit();
@@ -83,20 +73,20 @@
 </div>
 
 <AlertDialog.Root bind:open>
-  <AlertDialog.Content class={DIALOG}>
-    <AlertDialog.Header class={DIALOG_HEAD}>
-      <AlertDialog.Title class={DIALOG_TITLE}>Turn on {label.toLowerCase()}?</AlertDialog.Title>
-      <AlertDialog.Description class={DIALOG_TEXT}>
+  <AlertDialog.Content>
+    <AlertDialog.Header>
+      <AlertDialog.Title>Turn on {label.toLowerCase()}?</AlertDialog.Title>
+      <AlertDialog.Description>
         {audience}
       </AlertDialog.Description>
-      <AlertDialog.Description class={DIALOG_TEXT}>
+      <AlertDialog.Description>
         Texts cost money to send, one message at a time, and reach only the guests who ticked the
         box for them. A guest who replies STOP stops hearing from every restaurant on our number, so
         this is not a switch to flip and forget.
       </AlertDialog.Description>
     </AlertDialog.Header>
-    <AlertDialog.Footer class={DIALOG_FOOT}>
-      <AlertDialog.Cancel size="cta-sm" class={OUTLINE_BTN}>Cancel</AlertDialog.Cancel>
+    <AlertDialog.Footer>
+      <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Cancel</AlertDialog.Cancel>
       <!-- Its own form: `AlertDialog.Content` is portalled, so a button in here is in no wrapping form. -->
       <form method="post" {action} use:enhance={announce(`${label} switched on.`, true)}>
         <!-- The lamp: turning texts on is the one lit action in this dialog. -->

@@ -6,7 +6,7 @@
   import { HANDBOOK_SECTIONS } from '$lib/components/admin/handbook/sections';
   import { setHandbookActive } from '$lib/components/admin/handbook/step.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
-  import TabRail from '$lib/components/admin/tab-rail.svelte';
+  import TabRail from '$lib/components/tab-rail.svelte';
   import Seo from '$lib/components/seo.svelte';
   import { cn } from '$lib/utils';
 

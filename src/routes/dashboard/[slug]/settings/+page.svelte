@@ -207,7 +207,7 @@
     {/snippet}
 
     <div class="flex flex-col gap-4">
-      <Card.Root class="gap-0 ring-0 shadow-hard">
+      <Card.Root class="gap-0">
         <Card.Content class="flex flex-col gap-4">
           {@render outcome(contactMessage, contactSaved)}
 
@@ -310,7 +310,7 @@
       recoloured.
     {/snippet}
 
-    <Card.Root class="gap-0 ring-0 shadow-hard">
+    <Card.Root class="gap-0">
       <Card.Content>
         <form method="post" action="?/saveAccent" use:enhance class="flex flex-col gap-4">
           {@render outcome(accentMessage, accentSaved)}
@@ -357,7 +357,7 @@
     {/snippet}
 
     <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_18.75rem] xl:items-start">
-      <Card.Root class="gap-0 ring-0 shadow-hard">
+      <Card.Root class="gap-0">
         <Card.Content class="flex flex-col gap-4">
           {@render outcome(message, saved)}
 
@@ -441,7 +441,7 @@
 
       <!-- Both panels render the same `BrandMark` the signup page renders, so
            this cannot show a logo the guest will not get. -->
-      <Card.Root class="gap-3 ring-0 shadow-hard">
+      <Card.Root class="gap-3">
         <Card.Header>
           <Card.Title class="text-base font-bold">Where it appears</Card.Title>
         </Card.Header>

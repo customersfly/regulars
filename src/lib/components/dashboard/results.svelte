@@ -237,7 +237,7 @@
 
   {#if sourceRows.length > 0}
     <!-- A table, not a chart: the chart ramp is one hue and cannot carry a series per partner. -->
-    <Card.Root class="h-full gap-3 ring-0 shadow-hard">
+    <Card.Root class="h-full gap-3">
       <Card.Header>
         <Card.Title class="text-lg font-bold">Signups by source</Card.Title>
         <Card.Description class="leading-relaxed">

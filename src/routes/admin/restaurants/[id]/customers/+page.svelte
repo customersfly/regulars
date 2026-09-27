@@ -2,20 +2,12 @@
   import { DIRECT_SOURCE } from '$lib/constants';
   import { countOf, formatCount } from '$lib/format';
   import { monogramLetter } from '$lib/monogram';
-  import Chip from '$lib/components/admin/chip.svelte';
+  import { Badge } from '$lib/components/ui/badge';
   import EmptyCard from '$lib/components/admin/empty-card.svelte';
   import GuestSearch from '$lib/components/admin/guest-search.svelte';
   import Pager from '$lib/components/admin/pager.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
   import Seo from '$lib/components/seo.svelte';
-  import {
-    OUTLINE_BUTTON,
-    TABLE_CARD,
-    TABLE_CELL,
-    TABLE_HEAD,
-    TABLE_HEAD_ROW,
-    TABLE_ROW
-  } from '$lib/components/admin/styles';
   import { Button } from '$lib/components/ui/button';
   import * as Table from '$lib/components/ui/table';
   import BanIcon from '@lucide/svelte/icons/ban';
@@ -67,7 +59,7 @@
 {/snippet}
 
 {#snippet backToList()}
-  <Button href={base} variant="outline" size="cta-sm" class={OUTLINE_BUTTON}>
+  <Button href={base} variant="cta-outline" size="cta-sm">
     {data.query ? 'Clear the search' : 'Back to the first page'}
   </Button>
 {/snippet}
@@ -88,9 +80,8 @@
     {#if data.customers.total && !data.restaurant.isDemo}
       <Button
         href="/admin/restaurants/{data.restaurant.id}/customers/export"
-        variant="outline"
+        variant="cta-outline"
         size="cta-sm"
-        class={OUTLINE_BUTTON}
         download
       >
         <DownloadIcon />
@@ -144,23 +135,23 @@
 
   <!-- `overflow-x-auto`, not `hidden`: between `md` and a wide desk the last
        column has to stay reachable rather than be clipped by the card. -->
-  <div class="{TABLE_CARD} hidden md:block">
+  <div class="hidden overflow-x-auto rounded-3xl bg-card shadow-hard md:block">
     <Table.Root>
       <Table.Header>
-        <Table.Row class={TABLE_HEAD_ROW}>
-          <Table.Head class={TABLE_HEAD}>Guest</Table.Head>
-          <Table.Head class={TABLE_HEAD}>Reachable on</Table.Head>
-          <Table.Head class={TABLE_HEAD}>Birthday</Table.Head>
-          <Table.Head class={TABLE_HEAD}>Joined</Table.Head>
-          <Table.Head class={TABLE_HEAD}>Joined via</Table.Head>
-          <Table.Head class="{TABLE_HEAD} text-right">Gifts used</Table.Head>
+        <Table.Row>
+          <Table.Head>Guest</Table.Head>
+          <Table.Head>Reachable on</Table.Head>
+          <Table.Head>Birthday</Table.Head>
+          <Table.Head>Joined</Table.Head>
+          <Table.Head>Joined via</Table.Head>
+          <Table.Head class="text-right">Gifts used</Table.Head>
         </Table.Row>
       </Table.Header>
       <Table.Body>
         {#each data.customers.rows as guest (guest.id)}
           {@const born = birthday(guest)}
-          <Table.Row class={TABLE_ROW}>
-            <Table.Cell class={TABLE_CELL}>
+          <Table.Row>
+            <Table.Cell>
               <div class="flex items-center gap-2.5">
                 <span
                   class="flex size-8 shrink-0 items-center justify-center rounded-full bg-background font-display text-sm"
@@ -171,7 +162,7 @@
                 <span class="font-semibold">{guest.name}</span>
               </div>
             </Table.Cell>
-            <Table.Cell class={TABLE_CELL}>
+            <Table.Cell>
               <!-- Each channel says its own state, because they opt out apart. -->
               <div class="flex flex-col gap-1">
                 <span class="flex items-center gap-2">
@@ -179,26 +170,26 @@
                     {guest.email}
                   </a>
                   {#if guest.emailOptedOutAt}
-                    <Chip size="sm" class="text-muted-foreground">
+                    <Badge size="sm" class="text-muted-foreground">
                       <BanIcon class="size-3" aria-hidden="true" />
                       Opted out
-                    </Chip>
+                    </Badge>
                   {/if}
                 </span>
                 <span class="flex items-center gap-2 text-sm text-muted-foreground">
                   <span class="font-mono text-[13px]">{guest.phone}</span>
                   {#if guest.smsOptedOutAt}
-                    <Chip size="sm" class="text-muted-foreground">
+                    <Badge size="sm" class="text-muted-foreground">
                       <BanIcon class="size-3" aria-hidden="true" />
                       Stopped
-                    </Chip>
+                    </Badge>
                   {:else if !guest.smsConsentAt}
                     <span class="text-[13px]">no SMS consent</span>
                   {/if}
                 </span>
               </div>
             </Table.Cell>
-            <Table.Cell class="{TABLE_CELL} whitespace-nowrap">
+            <Table.Cell class="whitespace-nowrap">
               {#if born}
                 <span class="flex items-center gap-1.5 text-muted-foreground">
                   <CakeIcon class="size-3.5" aria-hidden="true" />
@@ -208,18 +199,18 @@
                 <span class="text-muted-foreground">None</span>
               {/if}
             </Table.Cell>
-            <Table.Cell class="{TABLE_CELL} whitespace-nowrap text-muted-foreground">
+            <Table.Cell class="whitespace-nowrap text-muted-foreground">
               {dateFormat.format(guest.createdAt)}
             </Table.Cell>
             <!-- The partner code they scanned, or the restaurant's own tables. -->
-            <Table.Cell class="{TABLE_CELL} whitespace-nowrap">
+            <Table.Cell class="whitespace-nowrap">
               {#if guest.partnerName}
                 {guest.partnerName}
               {:else}
                 <span class="text-muted-foreground">{DIRECT_SOURCE}</span>
               {/if}
             </Table.Cell>
-            <Table.Cell class="{TABLE_CELL} text-right text-sm whitespace-nowrap">
+            <Table.Cell class="text-right text-sm whitespace-nowrap">
               {@render used(guest)}
             </Table.Cell>
           </Table.Row>

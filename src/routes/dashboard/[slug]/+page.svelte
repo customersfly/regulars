@@ -47,7 +47,7 @@
     outside the app and uploaded by an admin.
   -->
   <div class="mt-4 grid gap-4 lg:grid-cols-2">
-    <Card.Root class="h-full gap-0 ring-0 shadow-hard">
+    <Card.Root class="h-full gap-0">
       <Card.Content
         class="grid grid-cols-[6rem_minmax(0,1fr)] gap-5 sm:grid-cols-[7.5rem_minmax(0,1fr)]"
       >
@@ -106,7 +106,7 @@
       </Card.Content>
     </Card.Root>
 
-    <Card.Root class="h-full gap-0 ring-0 shadow-hard">
+    <Card.Root class="h-full gap-0">
       <Card.Content
         class="grid grid-cols-[6rem_minmax(0,1fr)] gap-5 sm:grid-cols-[7.5rem_minmax(0,1fr)]"
       >

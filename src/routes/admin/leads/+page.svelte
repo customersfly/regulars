@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { OUTLINE_BUTTON } from '$lib/components/admin/styles';
-  import Chip from '$lib/components/admin/chip.svelte';
+  import { Badge } from '$lib/components/ui/badge';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
   import Seo from '$lib/components/seo.svelte';
   import { Button } from '$lib/components/ui/button';
@@ -38,13 +37,7 @@
   {/snippet}
   {#snippet actions()}
     {#if data.leads.length}
-      <Button
-        href="/admin/leads/export"
-        variant="outline"
-        size="cta-sm"
-        class={OUTLINE_BUTTON}
-        download
-      >
+      <Button href="/admin/leads/export" variant="cta-outline" size="cta-sm" download>
         <DownloadIcon />
         Export CSV
       </Button>
@@ -96,10 +89,10 @@
               <div class="flex flex-wrap items-center gap-2">
                 <p class="truncate font-bold">{lead.name}</p>
                 {#if lead.notifiedAt === null}
-                  <Chip tone="alert" size="sm">
+                  <Badge variant="alert" size="sm">
                     <TriangleAlertIcon class="size-3 shrink-0" aria-hidden="true" />
                     No alert sent
-                  </Chip>
+                  </Badge>
                 {/if}
               </div>
               <p class="mt-1 text-[13px] text-muted-foreground">
@@ -113,13 +106,13 @@
 
           <div class="flex min-w-0 basis-full flex-wrap items-center gap-2 sm:basis-auto">
             <a href="mailto:{lead.email}" class="min-w-0 underline-offset-4 hover:underline">
-              <Chip class="max-w-full">
+              <Badge class="max-w-full">
                 <span class="truncate">{lead.email}</span>
-              </Chip>
+              </Badge>
             </a>
             {#if lead.phone}
               <a href="tel:{lead.phone}" class="underline-offset-4 hover:underline">
-                <Chip>{lead.phone}</Chip>
+                <Badge>{lead.phone}</Badge>
               </a>
             {:else}
               <span class="text-[13px] text-muted-foreground">No phone given</span>

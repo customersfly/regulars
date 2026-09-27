@@ -2,7 +2,7 @@
   import { countOf, formatCount, formatPercent } from '$lib/format';
   import { Button } from '$lib/components/ui/button';
   import QrCodeIcon from '@lucide/svelte/icons/qr-code';
-  import { CARD, OUTLINE_BTN, ROW, SECTION_TEXT, SECTION_TITLE } from './lamp';
+  import { CARD, ROW, SECTION_TEXT, SECTION_TITLE } from './lamp';
 
   // The owner's read-only view of live partner codes: the key is printed and the cards are
   // made by us, so there is nothing here to change. Retired codes are the admin's.
@@ -42,9 +42,8 @@
           <Button
             href="/dashboard/{slug}/qr/partners/{partner.key}"
             download
-            variant="outline"
+            variant="cta-outline"
             size="cta-sm"
-            class={OUTLINE_BTN}
           >
             QR code
           </Button>
@@ -52,9 +51,8 @@
             <Button
               href="/dashboard/{slug}/qr/partners/{partner.key}/pdf"
               download
-              variant="outline"
+              variant="cta-outline"
               size="cta-sm"
-              class={OUTLINE_BTN}
             >
               Window card
             </Button>

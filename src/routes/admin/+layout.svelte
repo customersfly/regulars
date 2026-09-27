@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import Chip from '$lib/components/admin/chip.svelte';
-  import TabRail, { type RailTab } from '$lib/components/admin/tab-rail.svelte';
+  import { Badge } from '$lib/components/ui/badge';
+  import TabRail, { type RailTab } from '$lib/components/tab-rail.svelte';
   import type { LayoutData } from './$types';
 
   // The admin console's opening: the title, who is signed in, and the segmented
@@ -48,9 +48,9 @@
     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
       <h1 class="font-display text-4xl">Admin console</h1>
       <!-- `max-w-full` so a long address wraps inside its pill instead of widening the line. -->
-      <Chip tone="ground" class="max-w-full">
+      <Badge variant="ground" class="max-w-full">
         <span class="truncate">{data.admin.email}</span>
-      </Chip>
+      </Badge>
     </div>
 
     <TabRail label="Admin sections" {tabs} class="mt-5 pb-1" />

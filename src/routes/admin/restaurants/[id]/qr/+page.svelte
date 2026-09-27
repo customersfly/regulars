@@ -6,11 +6,10 @@
   import { toast } from 'svelte-sonner';
   import Seo from '$lib/components/seo.svelte';
   import CardRecipe from '$lib/components/admin/card-recipe.svelte';
-  import Chip from '$lib/components/admin/chip.svelte';
+  import { Badge } from '$lib/components/ui/badge';
   import Notice from '$lib/components/admin/notice.svelte';
   import QrCodePanel from '$lib/components/admin/qr-code-panel.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
-  import { INK_BUTTON, OUTLINE_BUTTON } from '$lib/components/admin/styles';
   import CopyButton from '$lib/components/copy-button.svelte';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
@@ -79,9 +78,9 @@
       its own for each partner business that puts one in its window.
     {/snippet}
     {#snippet actions()}
-      <Chip tone="ground">
+      <Badge variant="ground">
         {data.pdf.uploaded ? 'Card ready to print' : 'No card yet'}
-      </Chip>
+      </Badge>
     {/snippet}
   </SectionHeading>
 
@@ -133,7 +132,7 @@
         <AlertDialog.Root bind:open={addOpen}>
           <AlertDialog.Trigger>
             {#snippet child({ props })}
-              <Button {...props} variant="ghost" size="cta-sm" class={INK_BUTTON}>
+              <Button {...props} variant="cta-charcoal" size="cta-sm">
                 <PlusIcon />
                 Add a partner
               </Button>
@@ -238,11 +237,11 @@
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <h3 class="text-lg font-bold">{partner.name}</h3>
                   {#if partner.retired}
-                    <Chip size="sm" class="bg-card text-muted-foreground">Retired</Chip>
+                    <Badge size="sm" class="bg-card text-muted-foreground">Retired</Badge>
                   {/if}
-                  <Chip size="sm" class="bg-card">
+                  <Badge size="sm" class="bg-card">
                     {partner.pdfReady ? 'Card ready' : 'No card yet'}
-                  </Chip>
+                  </Badge>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">
@@ -260,21 +259,16 @@
                 </p>
 
                 <div class="mt-1 flex flex-wrap items-center gap-2">
-                  <Button
-                    href="{base}/partners/{partner.key}"
-                    variant="ghost"
-                    size="cta-sm"
-                    class={INK_BUTTON}
-                  >
+                  <Button href="{base}/partners/{partner.key}" variant="cta-charcoal" size="cta-sm">
                     Card and code
                     <ArrowRightIcon />
                   </Button>
                   <Button
                     href="{base}/partners/{partner.key}/download"
                     download
-                    variant="outline"
+                    variant="cta-outline"
                     size="cta-sm"
-                    class="{OUTLINE_BUTTON} bg-card"
+                    class="bg-card"
                   >
                     <DownloadIcon />
                     SVG
@@ -282,9 +276,9 @@
                   <Button
                     href="{base}/partners/{partner.key}/download?format=png"
                     download
-                    variant="outline"
+                    variant="cta-outline"
                     size="cta-sm"
-                    class="{OUTLINE_BUTTON} bg-card"
+                    class="bg-card"
                   >
                     <DownloadIcon />
                     PNG

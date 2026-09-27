@@ -1,21 +1,13 @@
 <script lang="ts">
   import { formatCount, formatPercent } from '$lib/format';
   import { redeemsInStore } from '$lib/redemption';
-  import Chip from '$lib/components/admin/chip.svelte';
+  import { Badge } from '$lib/components/ui/badge';
   import EmptyCard from '$lib/components/admin/empty-card.svelte';
   import GuestSearch from '$lib/components/admin/guest-search.svelte';
   import Pager from '$lib/components/admin/pager.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
-  import TabRail from '$lib/components/admin/tab-rail.svelte';
+  import TabRail from '$lib/components/tab-rail.svelte';
   import Seo from '$lib/components/seo.svelte';
-  import {
-    OUTLINE_BUTTON,
-    TABLE_CARD,
-    TABLE_CELL,
-    TABLE_HEAD,
-    TABLE_HEAD_ROW,
-    TABLE_ROW
-  } from '$lib/components/admin/styles';
   import { zonedDateFormat } from '$lib/wall-clock';
   import { Button } from '$lib/components/ui/button';
   import * as Table from '$lib/components/ui/table';
@@ -59,8 +51,7 @@
 </script>
 
 {#snippet showAll()}
-  <Button href={base} variant="outline" size="cta-sm" class={OUTLINE_BUTTON}>Show all offers</Button
-  >
+  <Button href={base} variant="cta-outline" size="cta-sm">Show all offers</Button>
 {/snippet}
 
 <Seo title="Offers" description="Offers this restaurant has issued." noindex />
@@ -75,7 +66,7 @@
   {/snippet}
   {#snippet actions()}
     {#if data.totals.issued && !data.restaurant.isDemo}
-      <Button href="{base}/export" variant="outline" size="cta-sm" class={OUTLINE_BUTTON} download>
+      <Button href="{base}/export" variant="cta-outline" size="cta-sm" download>
         <DownloadIcon />
         Export CSV
       </Button>
@@ -103,27 +94,27 @@
 </div>
 
 {#if data.offers.rows.length}
-  <div class={TABLE_CARD}>
+  <div class="overflow-x-auto rounded-3xl bg-card shadow-hard">
     <Table.Root class="min-w-[44rem]">
       <Table.Header>
-        <Table.Row class={TABLE_HEAD_ROW}>
-          <Table.Head class={TABLE_HEAD}>Guest</Table.Head>
-          <Table.Head class={TABLE_HEAD}>Offer</Table.Head>
-          <Table.Head class={TABLE_HEAD}>Issued</Table.Head>
-          <Table.Head class={TABLE_HEAD}>Link</Table.Head>
+        <Table.Row>
+          <Table.Head>Guest</Table.Head>
+          <Table.Head>Offer</Table.Head>
+          <Table.Head>Issued</Table.Head>
+          <Table.Head>Link</Table.Head>
         </Table.Row>
       </Table.Header>
       <Table.Body>
         {#each data.offers.rows as row (row.id)}
-          <Table.Row class={TABLE_ROW}>
-            <Table.Cell class={TABLE_CELL}>
+          <Table.Row>
+            <Table.Cell>
               <div class="flex flex-col">
                 <span class="font-semibold">{row.name}</span>
                 <span class="text-[13px] text-muted-foreground">{row.email}</span>
               </div>
             </Table.Cell>
             <!-- `whitespace-normal`: the table primitive sets nowrap, and a description is prose. -->
-            <Table.Cell class="{TABLE_CELL} whitespace-normal">
+            <Table.Cell class="whitespace-normal">
               <div class="flex max-w-sm flex-col items-start gap-1">
                 {#if !row.picked && row.giftCount > 1}
                   <span class="font-semibold">{row.giftCount} gifts, none picked</span>
@@ -134,13 +125,13 @@
                   <span>{row.description}</span>
                 {/if}
                 <!-- Which campaign issued it: the follow-up rules differ by type. -->
-                <Chip size="sm" class="text-muted-foreground">{row.campaignName}</Chip>
+                <Badge size="sm" class="text-muted-foreground">{row.campaignName}</Badge>
               </div>
             </Table.Cell>
-            <Table.Cell class="{TABLE_CELL} whitespace-nowrap text-muted-foreground">
+            <Table.Cell class="whitespace-nowrap text-muted-foreground">
               {dateFormat.format(row.issuedAt)}
             </Table.Cell>
-            <Table.Cell class={TABLE_CELL}>
+            <Table.Cell>
               {#if row.clickedAt || row.redeemedAt}
                 <span class="flex flex-col gap-1">
                   {#if row.clickedAt}

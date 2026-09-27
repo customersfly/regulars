@@ -16,24 +16,8 @@
   import ChannelSwitch from './channel-switch.svelte';
   import OfferResults from './offer-results.svelte';
   import OfferSet from './offer-set.svelte';
-  import StatusChip from './status-chip.svelte';
-  import {
-    CARD,
-    CARD_TITLE,
-    CHARCOAL_BTN,
-    DIALOG,
-    DIALOG_FOOT,
-    DIALOG_HEAD,
-    DIALOG_TEXT,
-    DIALOG_TITLE,
-    HINT,
-    INPUT,
-    LABEL,
-    OUTLINE_BTN,
-    ROW,
-    SECTION_TEXT,
-    SWITCH_FIXED
-  } from './lamp';
+  import { Badge } from '$lib/components/ui/badge';
+  import { CARD, CARD_TITLE, HINT, INPUT, LABEL, ROW, SECTION_TEXT } from './lamp';
   import EmailPreview from '$lib/components/messages/email-preview.svelte';
   import SmsPreview from '$lib/components/messages/sms-preview.svelte';
   import StatTile from '$lib/components/dashboard/stat-tile.svelte';
@@ -180,9 +164,9 @@
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <!-- `h2`: the dashboard layout's header band is the page's `h1`. -->
         <h2 class="font-display text-3xl sm:text-4xl">{copy.title}</h2>
-        <StatusChip tone={paused ? 'alert' : active ? 'live' : 'off'}>
+        <Badge variant={paused ? 'alert' : active ? 'ink' : 'off'} lit={!paused && active}>
           {paused ? 'Paused' : active ? 'Active' : 'Off'}
-        </StatusChip>
+        </Badge>
       </div>
       <p class="mt-2 {SECTION_TEXT}">
         {copy.subtitle}
@@ -198,34 +182,28 @@
         <AlertDialog.Root bind:open={offOpen}>
           <AlertDialog.Trigger>
             {#snippet child({ props })}
-              <Button {...props} variant="outline" size="cta-sm" class={OUTLINE_BTN}>
-                Turn off
-              </Button>
+              <Button {...props} variant="cta-outline" size="cta-sm">Turn off</Button>
             {/snippet}
           </AlertDialog.Trigger>
-          <AlertDialog.Content class={DIALOG}>
-            <AlertDialog.Header class={DIALOG_HEAD}>
-              <AlertDialog.Title class={DIALOG_TITLE}>
+          <AlertDialog.Content>
+            <AlertDialog.Header>
+              <AlertDialog.Title>
                 Turn off the {copy.title.toLowerCase()}?
               </AlertDialog.Title>
-              <AlertDialog.Description class={DIALOG_TEXT}>
+              <AlertDialog.Description>
                 Guests who qualify from now on get nothing, and nobody is told. Offers already sent
                 keep working. You can turn it back on whenever you like.
               </AlertDialog.Description>
             </AlertDialog.Header>
-            <AlertDialog.Footer class={DIALOG_FOOT}>
-              <AlertDialog.Cancel size="cta-sm" class={OUTLINE_BTN}>Keep it on</AlertDialog.Cancel>
+            <AlertDialog.Footer>
+              <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Keep it on</AlertDialog.Cancel
+              >
               <form
                 method="post"
                 action="?/toggle"
                 use:enhance={announce(`${copy.title} turned off.`, true)}
               >
-                <AlertDialog.Action
-                  type="submit"
-                  variant="ghost"
-                  size="cta-sm"
-                  class={CHARCOAL_BTN}
-                >
+                <AlertDialog.Action type="submit" variant="cta-charcoal" size="cta-sm">
                   Turn it off
                 </AlertDialog.Action>
               </form>
@@ -234,7 +212,7 @@
         </AlertDialog.Root>
       {:else}
         <form method="post" action="?/toggle" use:enhance={announce(`${copy.title} is on.`)}>
-          <Button type="submit" variant="ghost" size="cta-sm" class={CHARCOAL_BTN}>Turn on</Button>
+          <Button type="submit" variant="cta-charcoal" size="cta-sm">Turn on</Button>
         </form>
       {/if}
     {/if}
@@ -274,12 +252,7 @@
               </p>
             </div>
             <!-- On and not switchable, so it is not the lamp. -->
-            <Switch
-              checked={emails}
-              disabled
-              aria-labelledby="email-channel-label"
-              class={SWITCH_FIXED}
-            />
+            <Switch checked={emails} disabled aria-labelledby="email-channel-label" size="lg" />
           </div>
 
           <ChannelSwitch
@@ -347,7 +320,7 @@
                 class={INPUT}
               />
             </Field.Field>
-            <Button type="submit" variant="ghost" size="cta-sm" class={CHARCOAL_BTN}>Save</Button>
+            <Button type="submit" variant="cta-charcoal" size="cta-sm">Save</Button>
           </form>
           {#if capMessage}
             <p id="reward-cap-error" class="text-[13px] text-destructive">{capMessage}</p>

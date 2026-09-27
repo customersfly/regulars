@@ -8,7 +8,6 @@
   } from '$lib/components/admin/restaurant-fields.svelte';
   import SignupPreview from '$lib/components/admin/signup-preview.svelte';
   import Notice from '$lib/components/admin/notice.svelte';
-  import { INK_BUTTON } from '$lib/components/admin/styles';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
   import * as Field from '$lib/components/ui/field';
@@ -273,7 +272,7 @@
 
           <!-- The lamp waits for the last step: Continue is charcoal, Create is lit. -->
           {#if step < steps.length - 1}
-            <Button type="button" variant="ghost" size="cta-sm" class={INK_BUTTON} onclick={next}>
+            <Button type="button" variant="cta-charcoal" size="cta-sm" onclick={next}>
               Continue
               <ArrowRightIcon data-icon="inline-end" />
             </Button>

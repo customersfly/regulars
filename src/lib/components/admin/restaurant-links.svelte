@@ -1,6 +1,5 @@
 <script lang="ts">
   import { signupPath } from '$lib/guest-links';
-  import { INK_BUTTON, OUTLINE_BUTTON } from '$lib/components/admin/styles';
   import { Button } from '$lib/components/ui/button';
   import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 
@@ -14,9 +13,8 @@
   <Button
     href="/admin/restaurants/{id}"
     aria-label="Manage: {name}"
-    variant="ghost"
+    variant="cta-charcoal"
     size="cta-sm"
-    class={INK_BUTTON}
   >
     Manage
   </Button>
@@ -25,9 +23,8 @@
     target="_blank"
     rel="noopener"
     aria-label="Owner view: {name}"
-    variant="outline"
+    variant="cta-outline"
     size="cta-sm"
-    class={OUTLINE_BUTTON}
   >
     Owner view
     <ExternalLinkIcon data-icon="inline-end" class="size-3 text-muted-foreground" />
@@ -37,9 +34,8 @@
     target="_blank"
     rel="noopener"
     aria-label="Guest signup: {name}"
-    variant="outline"
+    variant="cta-outline"
     size="cta-sm"
-    class={OUTLINE_BUTTON}
   >
     Guest signup
     <ExternalLinkIcon data-icon="inline-end" class="size-3 text-muted-foreground" />

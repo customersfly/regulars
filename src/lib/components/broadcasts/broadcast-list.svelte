@@ -9,7 +9,7 @@
   import SendIcon from '@lucide/svelte/icons/send';
   import BroadcastStatus from './broadcast-status.svelte';
   import CampaignRow from './campaign-row.svelte';
-  import { CARD, OUTLINE_BTN, SECTION_TEXT, SECTION_TITLE } from './lamp';
+  import { CARD, SECTION_TEXT, SECTION_TITLE } from './lamp';
   import { zonedDateFormat } from '$lib/wall-clock';
   import type { BroadcastSummary } from '$lib/server/broadcasts';
 
@@ -117,7 +117,7 @@
       <p class="max-w-md text-[15px] leading-relaxed text-muted-foreground">
         A slow Tuesday, a new menu, a holiday special. Write it once and every VIP hears about it.
       </p>
-      <Button href="{basePath}/new" variant="outline" size="cta-sm" class="mt-1 {OUTLINE_BTN}">
+      <Button href="{basePath}/new" variant="cta-outline" size="cta-sm" class="mt-1">
         Write your first
       </Button>
     </div>

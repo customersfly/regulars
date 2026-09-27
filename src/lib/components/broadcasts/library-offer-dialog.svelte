@@ -9,19 +9,7 @@
   import * as Dialog from '$lib/components/ui/dialog';
   import * as Field from '$lib/components/ui/field';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
-  import {
-    CHARCOAL_BTN,
-    DIALOG,
-    DIALOG_FOOT,
-    DIALOG_HEAD,
-    DIALOG_TEXT,
-    DIALOG_TITLE,
-    HINT,
-    INPUT,
-    LABEL,
-    OUTLINE_BTN,
-    TEXTAREA
-  } from './lamp';
+  import { HINT, INPUT, LABEL, TEXTAREA } from './lamp';
   import type { SubmitFunction } from '@sveltejs/kit';
   import type { Snippet } from 'svelte';
 
@@ -86,10 +74,10 @@
     {/snippet}
   </Dialog.Trigger>
   <!-- `Dialog.Content` is portalled, so this form is never nested in a form around the trigger. -->
-  <Dialog.Content class={DIALOG}>
-    <Dialog.Header class={DIALOG_HEAD}>
-      <Dialog.Title class={DIALOG_TITLE}>New offer</Dialog.Title>
-      <Dialog.Description class={DIALOG_TEXT}>{description}</Dialog.Description>
+  <Dialog.Content>
+    <Dialog.Header>
+      <Dialog.Title>New offer</Dialog.Title>
+      <Dialog.Description>{description}</Dialog.Description>
     </Dialog.Header>
     <form method="post" action="?/addTemplate" use:enhance={submit}>
       <Field.FieldGroup>
@@ -158,21 +146,13 @@
           </Field.Field>
         {/if}
       </Field.FieldGroup>
-      <Dialog.Footer class="{DIALOG_FOOT} mt-6">
+      <Dialog.Footer class="mt-6">
         <Dialog.Close>
           {#snippet child({ props })}
-            <Button {...props} type="button" variant="outline" size="cta-sm" class={OUTLINE_BTN}>
-              Cancel
-            </Button>
+            <Button {...props} type="button" variant="cta-outline" size="cta-sm">Cancel</Button>
           {/snippet}
         </Dialog.Close>
-        <Button
-          type="submit"
-          variant="ghost"
-          size="cta-sm"
-          disabled={submitting}
-          class={CHARCOAL_BTN}
-        >
+        <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={submitting}>
           {#if submitting}<Spinner />{/if}
           Add offer
         </Button>

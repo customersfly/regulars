@@ -1,25 +1,33 @@
 <script lang="ts" module>
   import { type VariantProps, tv } from 'tailwind-variants';
 
+  // The one status chip. A chip is a block in the other surface's colour, so
+  // `plain` (on a card) is the ground and `ground` (on the ground) is a card.
+  // `ink` is a running state, `alert` a stop or a pause, `off` the caption grey.
+  // None is ever the lamp; `lit` adds the lamp's disc to a chip instead.
   export const badgeVariants = tv({
-    base: 'h-5 gap-1 rounded-4xl border border-transparent px-2 py-0.5 text-xs font-medium transition-all has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&>svg]:size-3! focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive group/badge inline-flex w-fit shrink-0 items-center justify-center overflow-hidden whitespace-nowrap transition-colors focus-visible:ring-[3px] [&>svg]:pointer-events-none',
+    base: 'inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full whitespace-nowrap focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none [&>svg]:pointer-events-none [&>svg]:size-3',
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground [a]:hover:bg-primary/80',
-        secondary: 'bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80',
-        destructive:
-          'bg-destructive/10 [a]:hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 text-destructive dark:bg-destructive/20',
-        outline: 'border-border text-foreground [a]:hover:bg-muted [a]:hover:text-muted-foreground',
-        ghost: 'hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50',
-        link: 'text-primary underline-offset-4 hover:underline'
+        plain: 'bg-background text-foreground [a]:hover:bg-muted',
+        ground: 'bg-card text-foreground shadow-hard',
+        ink: 'bg-foreground text-background',
+        alert: 'bg-destructive/15 text-destructive',
+        off: 'bg-background text-muted-foreground'
+      },
+      size: {
+        sm: 'px-2.5 py-1 text-xs font-semibold',
+        md: 'px-3 py-1.5 text-[13px] font-bold'
       }
     },
     defaultVariants: {
-      variant: 'default'
+      variant: 'plain',
+      size: 'md'
     }
   });
 
   export type BadgeVariant = VariantProps<typeof badgeVariants>['variant'];
+  export type BadgeSize = VariantProps<typeof badgeVariants>['size'];
 </script>
 
 <script lang="ts">
@@ -30,11 +38,16 @@
     ref = $bindable(null),
     href,
     class: className,
-    variant = 'default',
+    variant = 'plain',
+    size = 'md',
+    lit = false,
     children,
     ...restProps
   }: WithElementRef<HTMLAnchorAttributes> & {
     variant?: BadgeVariant;
+    size?: BadgeSize;
+    /** The lamp's disc before the label: a restaurant that is live, a campaign that is on. */
+    lit?: boolean;
   } = $props();
 </script>
 
@@ -43,8 +56,9 @@
   bind:this={ref}
   data-slot="badge"
   {href}
-  class={cn(badgeVariants({ variant }), className)}
+  class={cn(badgeVariants({ variant, size }), className)}
   {...restProps}
 >
+  {#if lit}<span class="size-[7px] rounded-full bg-primary" aria-hidden="true"></span>{/if}
   {@render children?.()}
 </svelte:element>

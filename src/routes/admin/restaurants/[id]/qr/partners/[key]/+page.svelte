@@ -2,7 +2,7 @@
   import { countOf, formatCount } from '$lib/format';
   import Seo from '$lib/components/seo.svelte';
   import CardRecipe from '$lib/components/admin/card-recipe.svelte';
-  import Chip from '$lib/components/admin/chip.svelte';
+  import { Badge } from '$lib/components/ui/badge';
   import Notice from '$lib/components/admin/notice.svelte';
   import QrCodePanel from '$lib/components/admin/qr-code-panel.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
@@ -22,9 +22,9 @@
     gift{data.partner.retired ? ' · retired, still credited' : ''}.
   {/snippet}
   {#snippet actions()}
-    <Chip tone="ground">
+    <Badge variant="ground">
       {data.pdf.uploaded ? 'Card ready to print' : 'No card yet'}
-    </Chip>
+    </Badge>
   {/snippet}
 </SectionHeading>
 

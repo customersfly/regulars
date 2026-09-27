@@ -1,6 +1,6 @@
 <script lang="ts">
   import { countOf, formatCount } from '$lib/format';
-  import Chip from '$lib/components/admin/chip.svelte';
+  import { Badge } from '$lib/components/ui/badge';
   import MarkTile from '$lib/components/admin/mark-tile.svelte';
   import RestaurantLinks from '$lib/components/admin/restaurant-links.svelte';
   import SetupGaps from '$lib/components/admin/setup-gaps.svelte';
@@ -49,20 +49,17 @@
           <h3 class="truncate text-xl font-bold">{r.name}</h3>
         </a>
         {#if r.isDemo}
-          <Chip>Demo</Chip>
+          <Badge>Demo</Badge>
         {/if}
         {#if paused}
-          <Chip tone="alert">Paused</Chip>
+          <Badge variant="alert">Paused</Badge>
         {:else if live}
-          <Chip tone="ink">
-            <span class="size-[7px] shrink-0 rounded-full bg-primary" aria-hidden="true"></span>
-            Live
-          </Chip>
+          <Badge variant="ink" lit>Live</Badge>
         {/if}
         <!-- Zero-suppressed; links straight to the worklist. -->
         {#if r.failedSends}
           <a href="/admin/restaurants/{r.id}/sends" class="underline-offset-4 hover:underline">
-            <Chip tone="alert">{countOf(r.failedSends, 'failed send')}</Chip>
+            <Badge variant="alert">{countOf(r.failedSends, 'failed send')}</Badge>
           </a>
         {/if}
       </div>

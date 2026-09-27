@@ -2,8 +2,7 @@
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import CheckIcon from '@lucide/svelte/icons/check';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
-  import Chip from '$lib/components/admin/chip.svelte';
-  import { OUTLINE_BUTTON } from '$lib/components/admin/styles';
+  import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import type { SetupCheck, SetupCheckKey, SetupState } from '$lib/server/setup-state';
 
@@ -60,9 +59,9 @@
             aria-label={target.external
               ? `Fix in Owner view: ${check.label}`
               : `Fix: ${check.label}`}
-            variant="outline"
+            variant="cta-outline"
             size="cta-sm"
-            class="shrink-0 {OUTLINE_BUTTON}"
+            class="shrink-0"
           >
             {target.external ? 'Fix in Owner view' : 'Fix'}
             {#if target.external}<ArrowUpRightIcon class="size-3" />{/if}
@@ -72,18 +71,18 @@
     {/each}
   </ul>
 {:else if state.kind === 'ready'}
-  <Chip size="sm">
+  <Badge size="sm">
     <CheckIcon class="size-3.5 shrink-0" aria-hidden="true" />
     Nothing outstanding
-  </Chip>
+  </Badge>
 {:else}
   <ul class="flex flex-wrap gap-1.5">
     {#each state.gaps as gap (gap.key)}
       <li>
-        <Chip size="sm" class="text-muted-foreground">
+        <Badge size="sm" class="text-muted-foreground">
           <CircleAlertIcon class="size-3.5 shrink-0" aria-hidden="true" />
           {gap.label}
-        </Chip>
+        </Badge>
       </li>
     {/each}
   </ul>

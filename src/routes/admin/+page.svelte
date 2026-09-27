@@ -2,7 +2,6 @@
   import { countOf, listAnd } from '$lib/format';
   import EmptyCard from '$lib/components/admin/empty-card.svelte';
   import RestaurantCard from '$lib/components/admin/restaurant-card.svelte';
-  import { INK_BUTTON } from '$lib/components/admin/styles';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
   import Seo from '$lib/components/seo.svelte';
   import { Button } from '$lib/components/ui/button';
@@ -46,7 +45,7 @@
 <!-- The empty list's door. Charcoal, not the lamp: the Restaurants heading
      already carries the lit "New restaurant", and this is the same door again. -->
 {#snippet newRestaurant()}
-  <Button href="/admin/restaurants/new" variant="ghost" size="cta-sm" class={INK_BUTTON}>
+  <Button href="/admin/restaurants/new" variant="cta-charcoal" size="cta-sm">
     New restaurant
     <ArrowRightIcon />
   </Button>

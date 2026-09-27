@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { OUTLINE_BUTTON } from '$lib/components/admin/styles';
   import CopyButton from '$lib/components/copy-button.svelte';
   import { Button } from '$lib/components/ui/button';
   import DownloadIcon from '@lucide/svelte/icons/download';
@@ -48,23 +47,11 @@
       </div>
       <div class="flex flex-col gap-2 border-t border-background pt-4">
         <div class="flex flex-wrap gap-2">
-          <Button
-            href={downloadHref}
-            download
-            variant="outline"
-            size="cta-sm"
-            class={OUTLINE_BUTTON}
-          >
+          <Button href={downloadHref} download variant="cta-outline" size="cta-sm">
             <DownloadIcon />
             SVG
           </Button>
-          <Button
-            href="{downloadHref}?format=png"
-            download
-            variant="outline"
-            size="cta-sm"
-            class={OUTLINE_BUTTON}
-          >
+          <Button href="{downloadHref}?format=png" download variant="cta-outline" size="cta-sm">
             <DownloadIcon />
             PNG
           </Button>

@@ -7,19 +7,7 @@
   import TicketIcon from '@lucide/svelte/icons/ticket';
   import XIcon from '@lucide/svelte/icons/x';
   import LibraryOfferDialog from './library-offer-dialog.svelte';
-  import {
-    CARD,
-    CHARCOAL_BTN,
-    CODE_CHIP,
-    DIALOG,
-    DIALOG_FOOT,
-    DIALOG_HEAD,
-    DIALOG_TEXT,
-    DIALOG_TITLE,
-    OUTLINE_BTN,
-    SECTION_TEXT,
-    SECTION_TITLE
-  } from './lamp';
+  import { CARD, CODE_CHIP, SECTION_TEXT, SECTION_TITLE } from './lamp';
   import { hostOf } from '$lib/utils';
   import type { SubmitFunction } from '@sveltejs/kit';
 
@@ -57,7 +45,7 @@
       onadded={() => toast.success('Offer added to your library.')}
     >
       {#snippet trigger(props)}
-        <Button {...props} variant="ghost" size="cta-sm" class={CHARCOAL_BTN}>Add offer</Button>
+        <Button {...props} variant="cta-charcoal" size="cta-sm">Add offer</Button>
       {/snippet}
     </LibraryOfferDialog>
   </div>
@@ -98,16 +86,16 @@
                 </Button>
               {/snippet}
             </AlertDialog.Trigger>
-            <AlertDialog.Content class={DIALOG}>
-              <AlertDialog.Header class={DIALOG_HEAD}>
-                <AlertDialog.Title class={DIALOG_TITLE}>Delete “{t.name}”?</AlertDialog.Title>
-                <AlertDialog.Description class={DIALOG_TEXT}>
+            <AlertDialog.Content>
+              <AlertDialog.Header>
+                <AlertDialog.Title>Delete “{t.name}”?</AlertDialog.Title>
+                <AlertDialog.Description>
                   It stops being available to attach to a one-time campaign. Offers already sent to
                   guests are unaffected and still work.
                 </AlertDialog.Description>
               </AlertDialog.Header>
-              <AlertDialog.Footer class={DIALOG_FOOT}>
-                <AlertDialog.Cancel size="cta-sm" class={OUTLINE_BTN}>Keep it</AlertDialog.Cancel>
+              <AlertDialog.Footer>
+                <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Keep it</AlertDialog.Cancel>
                 <form method="post" action="?/removeTemplate" use:enhance={remove(t.name)}>
                   <input type="hidden" name="templateId" value={t.id} />
                   <AlertDialog.Action

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { formatCount, countOf } from '$lib/format';
   import { broadcastPerMinute } from '$lib/constants';
-  import StatusChip, { type ChipTone } from './status-chip.svelte';
+  import { Badge, type BadgeVariant } from '$lib/components/ui/badge';
   import type { BroadcastSummary } from '$lib/server/broadcasts';
 
   let {
@@ -14,16 +14,16 @@
   } = $props();
 
   // Keyed by the closed union like the list's icons; the fallback below is for the cast column.
-  const LABELS: Record<BroadcastSummary['status'], { text: string; tone: ChipTone }> = {
-    draft: { text: 'Draft', tone: 'quiet' },
-    scheduled: { text: 'Scheduled', tone: 'quiet' },
-    sending: { text: 'Sending', tone: 'live' },
-    sent: { text: 'Sent', tone: 'quiet' },
+  const LABELS: Record<BroadcastSummary['status'], { text: string; tone: BadgeVariant }> = {
+    draft: { text: 'Draft', tone: 'plain' },
+    scheduled: { text: 'Scheduled', tone: 'plain' },
+    sending: { text: 'Sending', tone: 'ink' },
+    sent: { text: 'Sent', tone: 'plain' },
     cancelled: { text: 'Stopped', tone: 'alert' }
   };
 
   let label = $derived(
-    LABELS[broadcast.status] ?? { text: broadcast.status, tone: 'quiet' as const }
+    LABELS[broadcast.status] ?? { text: broadcast.status, tone: 'plain' as const }
   );
   let total = $derived(broadcast.run?.plannedRecipients ?? 0);
   // `remaining` when the page has it, since `worked` is only a floor on a both-channel
@@ -39,7 +39,7 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-2">
-  <StatusChip tone={label.tone}>{label.text}</StatusChip>
+  <Badge variant={label.tone} lit={label.tone === 'ink'}>{label.text}</Badge>
 
   {#if broadcast.run}
     <span class="text-[13px] text-muted-foreground tabular-nums">
@@ -53,9 +53,9 @@
       {/if}
     </span>
     {#if broadcast.progress.failed > 0}
-      <StatusChip tone="alert">
+      <Badge variant="alert">
         {formatCount(broadcast.progress.failed)} couldn't be delivered
-      </StatusChip>
+      </Badge>
     {/if}
   {/if}
 </div>
