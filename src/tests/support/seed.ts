@@ -14,7 +14,7 @@ import {
   user
 } from '$lib/server/db/schema';
 import { generateToken } from '$lib/server/codes';
-import { DEFAULT_PER_PAGE, type PageRequest } from '$lib/server/paging';
+import { DEFAULT_PER_PAGE, type PageRequest } from '$lib/server/admin-lists';
 import { testDb } from './db';
 
 /**

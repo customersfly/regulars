@@ -4,7 +4,6 @@ import { db } from './db';
 import { customer, offer, partner } from './db/schema';
 import { historyStart, localDay } from './dashboard-history';
 import { REFERRAL_SOURCE, REFERRAL_SOURCE_ID } from './referrals';
-import { uniqueViolationConstraint } from './validation';
 import type { DayPoint } from '$lib/dashboard/series';
 import type { SourceStats } from '$lib/dashboard/stats';
 import type { Redemption } from '$lib/redemption';
@@ -57,26 +56,17 @@ export async function requirePartner(restaurantId: string, key: string): Promise
   return found;
 }
 
-export type CreatePartnerResult =
-  { ok: true; partner: Partner } | { ok: false; reason: 'key-taken' };
-
-/** Adds a partner. The key is already checked with `partnerKeyProblem`; the unique index decides a duplicate. */
+/** Adds a partner, or answers undefined when this restaurant already has the key. */
 export async function createPartner(
   restaurantId: string,
   values: { name: string; key: string }
-): Promise<CreatePartnerResult> {
-  try {
-    const [row] = await db
-      .insert(partner)
-      .values({ restaurantId, name: values.name.trim(), key: normalizePartnerKey(values.key) })
-      .returning();
-    return { ok: true, partner: row };
-  } catch (e) {
-    if (uniqueViolationConstraint(e)?.includes('partner_restaurant_key')) {
-      return { ok: false, reason: 'key-taken' };
-    }
-    throw e;
-  }
+): Promise<Partner | undefined> {
+  const [row] = await db
+    .insert(partner)
+    .values({ restaurantId, name: values.name.trim(), key: normalizePartnerKey(values.key) })
+    .onConflictDoNothing()
+    .returning();
+  return row;
 }
 
 /**

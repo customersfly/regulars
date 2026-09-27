@@ -6,7 +6,7 @@ import { db } from '$lib/server/db';
 import { customer, restaurant, restaurantMember, user } from '$lib/server/db/schema';
 import { sendEmail } from '$lib/server/email/resend';
 import { ownerInviteEmail } from '$lib/server/email/templates/owner-invite';
-import { offerTotals } from '$lib/server/offer-list';
+import { offerTotals } from '$lib/server/admin-lists';
 import { repairAutomations } from '$lib/server/automations';
 import { isPlacesConfigured } from '$lib/server/places';
 import { parseRestaurantSettings } from '$lib/server/restaurant-form';

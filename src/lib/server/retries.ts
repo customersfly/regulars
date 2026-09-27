@@ -6,7 +6,7 @@ import { deliver, sendBudget, SKIP_TEXT, UNSENT_TEXT, type Ledger } from './deli
 import { isEmailConfigured } from './email/resend';
 import type { Channel, MessageKind } from './ledger';
 import { giftsToShow, offerItemsJson, parseItems, type OfferItemSnapshot } from './offer-items';
-import { paged, type PageRequest, type Paged } from './paging';
+import { paged, type PageRequest, type Paged } from './admin-lists';
 import { compose, messageTypeOf, type Message } from './messages';
 import { firstActiveOfferText } from './automations';
 import { consumeRateLimit } from './rate-limit';

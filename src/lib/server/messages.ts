@@ -9,7 +9,7 @@ import type { GuestLetterhead } from './email/templates/layout';
 import { reminderEmail } from './email/templates/reminder';
 import { reviewRequestEmail } from './email/templates/review-request';
 import { welcomeOfferEmail } from './email/templates/welcome-offer';
-import { logoUrl } from './logos';
+import { logoUrl } from './uploads';
 import { birthdaySms } from './sms/templates/birthday';
 import { broadcastSms } from './sms/templates/broadcast';
 import { referralInviteSms } from './sms/templates/referral-invite';

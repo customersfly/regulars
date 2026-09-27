@@ -240,7 +240,7 @@
                     <Badge size="sm" class="bg-card text-muted-foreground">Retired</Badge>
                   {/if}
                   <Badge size="sm" class="bg-card">
-                    {partner.pdfReady ? 'Card ready' : 'No card yet'}
+                    {partner.hasCard ? 'Card ready' : 'No card yet'}
                   </Badge>
                 </div>
 

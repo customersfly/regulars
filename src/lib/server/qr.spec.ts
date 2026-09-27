@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { encode } from 'uqr';
-import { qrPng } from './qr-png';
+import { cardPrompt, qrPng } from './qr';
 
 // These specs decode the PNG back to a module matrix and compare it to uqr's.
 // They deliberately do not assert the bytes: deflate output is not a contract.
@@ -164,5 +164,58 @@ describe('qrPng', () => {
 
     expect(width % wide).toBe(0);
     expect(width).toBeGreaterThanOrEqual(1200);
+  });
+});
+
+describe('cardPrompt', () => {
+  const opts = {
+    restaurantName: 'Bella Vista Kitchen',
+    signupUrl: 'https://test.local/bella-vista-kitchen/vip',
+    offerDescription: 'A free Tiramisù on your next visit',
+    address: '12 Leonard St, Belmont, MA 02478'
+  };
+
+  it('carries the load-bearing lines an agent must not lose', () => {
+    const prompt = cardPrompt(opts);
+    expect(prompt).toContain('https://test.local/bella-vista-kitchen/vip');
+    expect(prompt).toContain('Bella Vista Kitchen');
+    // Lowercased, the way the VIP page renders it mid-sentence.
+    expect(prompt).toContain('"a free tiramisù on your next visit"');
+    expect(prompt).toContain('5.5 × 8.5 inches');
+    expect(prompt).toContain('Powered by CustomersFly');
+    // The SVG download has no baked-in quiet zone, so the prompt must demand one.
+    expect(prompt).toContain('attached SVG');
+    expect(prompt).toContain('clear white margin');
+    // Colour is deliberately the agent's: no hex codes in the prompt.
+    expect(prompt).not.toMatch(/#[0-9a-f]{6}/i);
+  });
+
+  it('is withheld without a welcome offer, rather than inventing one', () => {
+    expect(cardPrompt({ ...opts, offerDescription: undefined })).toBeNull();
+    expect(cardPrompt({ ...opts, offerDescription: '  ' })).toBeNull();
+  });
+
+  it('puts the address on the card, and omits the line entirely without one', () => {
+    expect(cardPrompt(opts)).toContain('12 Leonard St, Belmont, MA 02478');
+    // No blank for the agent to improvise into.
+    expect(cardPrompt({ ...opts, address: null })).not.toContain('address');
+  });
+
+  it('makes a partner’s card a window card that names the partner, and nothing else', () => {
+    // Two lines change for a partner code; the rest of the card's rules are the same.
+    const partnerUrl = 'https://test.local/bella-vista-kitchen/vip?via=main-street-barber';
+    const prompt = cardPrompt({
+      ...opts,
+      signupUrl: partnerUrl,
+      partner: { name: 'Main Street Barber' }
+    });
+
+    expect(prompt).toContain('Design a printed window card for Bella Vista Kitchen');
+    expect(prompt).toContain('in the window of Main Street Barber');
+    expect(prompt).toContain(partnerUrl);
+    expect(prompt).not.toContain('restaurant table');
+    expect(prompt).toContain('"a free tiramisù on your next visit"');
+    // And the restaurant's own card is still a table card.
+    expect(cardPrompt(opts)).toContain('It lives on a restaurant table');
   });
 });

@@ -1,6 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { restaurantOf } from '$lib/server/access';
-import { parsePage } from '$lib/server/paging';
+import { parsePage } from '$lib/server/admin-lists';
 import { listFailedSends, retryMessage, type RetryFailure } from '$lib/server/retries';
 import type { Actions, PageServerLoad } from './$types';
 import { formText } from '$lib/server/validation';

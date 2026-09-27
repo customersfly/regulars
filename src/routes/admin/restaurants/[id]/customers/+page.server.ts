@@ -1,6 +1,5 @@
 import { restaurantOf } from '$lib/server/access';
-import { listCustomers, parseQuery } from '$lib/server/customers';
-import { parsePage } from '$lib/server/paging';
+import { listCustomers, parsePage, parseQuery } from '$lib/server/admin-lists';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {

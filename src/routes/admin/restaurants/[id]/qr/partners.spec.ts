@@ -33,9 +33,10 @@ type Loaded = {
     url: string;
     signups: number;
     used: number;
-    pdfReady: boolean;
+    hasCard: boolean;
   }[];
   direct: { signups: number; used: number };
+  referred: { signups: number; used: number } | null;
 };
 
 type Failure = { status: number; data: { partnerMessage: string } };
@@ -60,10 +61,23 @@ describe('partner codes on the QR page', () => {
         url: `https://test.local/${rest.slug}/vip?via=barber`,
         signups: 1,
         used: 0,
-        pdfReady: false
+        hasCard: false
       }
     ]);
     expect(data.direct).toEqual({ signups: 1, used: 0 });
+  });
+
+  it('counts referred guests even before the restaurant has a partner code', async () => {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+    const friend = await makeCustomer(rest.id);
+    await makeCustomer(rest.id, { referredByCustomerId: friend.id });
+
+    const data = (await load(await eventFor(rest.id))) as unknown as Loaded;
+
+    expect(data.partners).toEqual([]);
+    expect(data.direct).toEqual({ signups: 1, used: 0 });
+    expect(data.referred).toEqual({ signups: 1, used: 0 });
   });
 
   it('adds a partner with its key normalised', async () => {

@@ -40,15 +40,9 @@ describe('creating and finding partners', () => {
       name: ' Main Street Barber ',
       key: 'Main-Street '
     });
-    expect(first).toMatchObject({
-      ok: true,
-      partner: { name: 'Main Street Barber', key: 'main-street' }
-    });
+    expect(first).toMatchObject({ name: 'Main Street Barber', key: 'main-street' });
 
-    expect(await createPartner(rest.id, { name: 'Another', key: 'main-street' })).toEqual({
-      ok: false,
-      reason: 'key-taken'
-    });
+    expect(await createPartner(rest.id, { name: 'Another', key: 'main-street' })).toBeUndefined();
   });
 
   it('lets two restaurants use the same key', async () => {
@@ -57,7 +51,7 @@ describe('creating and finding partners', () => {
     const b = await makeRestaurant();
     await createPartner(a.id, { name: 'Gym', key: 'gym' });
 
-    expect((await createPartner(b.id, { name: 'Gym', key: 'gym' })).ok).toBe(true);
+    expect(await createPartner(b.id, { name: 'Gym', key: 'gym' })).toBeDefined();
   });
 
   it('finds a key inside its own restaurant only, however it was typed', async () => {

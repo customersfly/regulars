@@ -14,7 +14,7 @@
   import DownloadIcon from '@lucide/svelte/icons/download';
   import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
   import StoreIcon from '@lucide/svelte/icons/store';
-  import type { OfferFilter } from '$lib/server/offer-list';
+  import type { OfferFilter } from '$lib/server/admin-lists';
   import type { PageData } from './$types';
 
   /** Every offer this restaurant has issued, and whether its link was used. */
