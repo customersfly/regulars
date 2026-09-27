@@ -6,7 +6,8 @@
   //
   // `tint` names the row's three surfaces: the card, then the peach and lilac
   // tokens, which have dark counterparts measured for the foreground.
-  // `text` marks the step the welcome text illustrates.
+  // `text` marks the step the welcome text illustrates: below the desktop
+  // width the hero drops it to stay quiet, and it is shown here instead.
   const steps = [
     {
       n: '1',
@@ -44,6 +45,8 @@
       </p>
     </div>
 
+    <!-- Three across only from `lg`: a block narrower than that cannot hold the
+         welcome text, and the hero only carries it from the same width. -->
     <ol class="grid gap-4 lg:grid-cols-3">
       {#each steps as { n, title, copy, tint, text } (n)}
         <li
@@ -59,7 +62,7 @@
             <h3 class="font-display text-4xl leading-[0.95]">{title}</h3>
             <p class="leading-relaxed text-pretty">{copy}</p>
             {#if text}
-              <WelcomeText class="mt-4" />
+              <WelcomeText class="mt-4 lg:hidden" />
             {/if}
           </div>
         </li>

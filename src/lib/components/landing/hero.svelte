@@ -1,17 +1,28 @@
 <script lang="ts">
   import { Button } from '$lib/components/ui/button';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
+  import WelcomeText from './welcome-text.svelte';
 </script>
 
-<!-- The charcoal block with one flat amber disc in a corner the headline starts below. -->
+<!--
+  The charcoal block with one flat amber disc. On a wide screen the welcome text
+  sits on the disc, which is why its captions take the lamp's own ink there.
+  Narrow, the hero says one thing: the disc stays a corner, the headline starts
+  below it, and the welcome text is shown in step two of the loop instead, where
+  it is what that step is about. Nothing is blurred, tinted or lifted.
+-->
 <section class="px-4 pb-10 sm:px-6 lg:px-10">
   <div
     class="relative mx-auto flex w-full max-w-7xl flex-col justify-end gap-8 overflow-hidden rounded-4xl bg-foreground px-6 py-10 text-background sm:px-10 sm:py-14 lg:min-h-[40rem] lg:px-16 lg:py-18"
   >
+    <!-- Narrow, the disc is a corner the headline starts below; wide, it is the
+         surface the welcome text sits on. Either way no line runs across its edge. -->
     <div
-      class="pointer-events-none absolute -top-20 -right-20 size-48 rounded-full bg-primary sm:-top-24 sm:-right-24 sm:size-64 lg:-top-32 lg:-right-32 lg:size-96"
+      class="pointer-events-none absolute -top-20 -right-20 size-48 rounded-full bg-primary sm:-top-24 sm:-right-24 sm:size-64 lg:-top-40 lg:-right-32 lg:size-[38rem]"
       aria-hidden="true"
     ></div>
+
+    <WelcomeText class="absolute top-24 right-18 hidden text-primary-foreground lg:flex" />
 
     <h1
       class="relative mt-24 max-w-3xl font-display text-[clamp(2.75rem,8.5vw,6.5rem)] leading-[0.88] text-balance sm:mt-32 lg:mt-0"

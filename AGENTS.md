@@ -23,7 +23,9 @@ Use the **svelte-code-writer** and **svelte-core-bestpractices** skills for writ
 - The lamp rule: `--primary` (amber) fills one control or tile per screen and is never a surface
   that text or other controls sit on. Amber as text is `--primary-ink` only, which is measured
   against the ground and the card. A charcoal block may carry one flat amber disc as decoration,
-  never under text. The mark takes `currentColor`: the lamp on charcoal, the ink on light grounds.
+  never under text; the one exception is the landing hero, whose welcome text sits on the disc at
+  desktop width by design. The mark takes `currentColor`: the lamp on charcoal, the ink on light
+  grounds.
 - One family, two ends: `font-display` is Rubik 800 with tight tracking for section titles and
   figures; body and card titles are Rubik 400 to 700. No serif anywhere. Tracked caps are only for
   printed objects and table heads, never a kicker above a heading.

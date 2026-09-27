@@ -13,7 +13,8 @@
 <script lang="ts">
   // The welcome text as a guest receives it: a received bubble with who sent it
   // above and what it proves below. The caption says it fits one text, which is
-  // only true at this length. The captions take the parent's ink.
+  // only true at this length. The captions take the parent's ink, so the same
+  // group reads on the hero's disc and on a step block.
   let { class: className = '' }: { class?: string } = $props();
 
   const welcomeSms = sampleWelcomeSms('Trattoria Sole');
