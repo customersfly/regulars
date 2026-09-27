@@ -13,7 +13,7 @@ import {
   makeWelcome
 } from '../../tests/support/seed';
 import { automationActions, automationPageData, automationTypeFrom } from './automation-routes';
-import { dashboardStats } from './dashboard-stats';
+import { dashboardStats } from './dashboard';
 import { campaign } from './db/schema';
 import { AUTOMATION_TYPES, findAutomation, type AutomationType } from './automations';
 

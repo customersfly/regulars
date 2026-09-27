@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { reviewChartState } from './review-chart';
-import {
-  addDays,
-  buildBuckets,
-  levelDelta,
-  rangeFor,
-  windowOpenedOn,
-  type DayPoint
-} from './series';
+import { addDays, buildBuckets, rangeFor, windowOpenedOn, type DayPoint } from './series';
 
 const TODAY = '2026-07-29';
 const week = rangeFor('7d');
@@ -30,13 +23,12 @@ describe('states that are not a chart', () => {
   });
 
   it('refuses the range when nothing is known at the window’s opening day', () => {
-    // Two readings inside the window, nothing before it: `levelDelta` is null here too.
+    // Two readings inside the window, nothing before it.
     const twoDaysIn = [
       { day: addDays(TODAY, -1), value: 40 },
       { day: TODAY, value: 42 }
     ];
     expect(state(twoDaysIn, null, true, month)).toEqual({ kind: 'baseline-only' });
-    expect(levelDelta(twoDaysIn, TODAY, month, null)).toBeNull();
   });
 
   it('draws the shorter range that the same restaurant can answer', () => {
@@ -74,20 +66,21 @@ describe('the chart', () => {
     expect(result.buckets.every((b) => b.value >= 0)).toBe(true);
   });
 
-  it('peaks at exactly the number the tile’s delta shows', () => {
-    // The assertion this module exists for: the chart and the tile's delta share an opening level.
-    for (const range of [week, month]) {
+  it('ends at the gain since the window opened, from the baseline when that is older', () => {
+    // 7 days opens on the 100 reading; 30 days opens before any, on the baseline of 90.
+    for (const [range, gained] of [
+      [week, 9],
+      [month, 19]
+    ] as const) {
       const result = reviewChartState({
         today: TODAY,
         range,
         points: climbing,
-        // So the 30-day window has an opening level too.
         baseline: 90,
         hasReadings: true
       });
       if (result.kind !== 'chart') throw new Error('expected a chart');
-      const delta = levelDelta(climbing, TODAY, range, 90)!;
-      expect(result.buckets.at(-1)!.value).toBe(delta.value);
+      expect(result.buckets.at(-1)!.value).toBe(gained);
     }
   });
 
@@ -107,21 +100,21 @@ describe('the chart', () => {
     expect(result.buckets.at(-1)!.value).toBe(8);
   });
 
-  it('always spans the whole range, and only draws when the tile has a delta', () => {
+  it('always spans the whole range, measured from the reading before it opened', () => {
     const readings = [
       { day: addDays(TODAY, -40), value: 90 },
       { day: addDays(TODAY, -20), value: 96 },
       { day: TODAY, value: 104 }
     ];
-    for (const range of [week, month]) {
+    for (const [range, gained] of [
+      [week, 8],
+      [month, 14]
+    ] as const) {
       const result = state(readings, null, true, range);
       if (result.kind !== 'chart') throw new Error(`expected a chart for ${range.key}`);
       expect(result.buckets).toHaveLength(buildBuckets(TODAY, range).length);
       expect(result.buckets[0].value).toBe(0);
-
-      const delta = levelDelta(readings, TODAY, range, null);
-      expect(delta).not.toBeNull();
-      expect(result.buckets.at(-1)!.value).toBe(delta!.value);
+      expect(result.buckets.at(-1)!.value).toBe(gained);
     }
   });
 
