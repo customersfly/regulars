@@ -355,8 +355,7 @@ export const offer = pgTable(
       .where(sql`chosen_item_id is not null`),
     // One offer per customer per send, forever: nothing frees the slot, so a re-drop needs a new
     // run. Keyed on the run rather than the campaign so a yearly automation's second year cannot
-    // collide with its first. The NAME is load-bearing: `issueOrAdopt` matches on
-    // `offer_customer_active` to tell this race from a token collision.
+    // collide with its first. `issueOrAdopt` inserts `on conflict do nothing` against it.
     uniqueIndex('offer_customer_active_uq').on(
       table.customerId,
       sql`coalesce(${table.runId}, ${table.campaignId})`

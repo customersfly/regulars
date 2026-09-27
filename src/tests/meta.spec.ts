@@ -152,14 +152,16 @@ describe('guest messages', () => {
     // `messages.ts` owns every guest message's links and both channels, for the
     // send, the retry, the preview and the demo alike. A caller that renders a
     // template itself is a second rendering path waiting to drift. The broadcast
-    // composer may ask its text template for the room left in a segment.
+    // composer may ask its text template for the room left in a segment, and
+    // signup sends the resubscribe confirmation, which is no campaign message.
     const guestTemplate =
-      /import\s*\{([^}]*)\}\s*from\s*'[^']*(?:sms\/templates\/[\w-]+|email\/templates\/(?:welcome-offer|reminder|birthday|broadcast|review-request|referral-invite|referral-reward))'/g;
+      /import\s*\{([^}]*)\}\s*from\s*'[^']*(?:sms\/templates|email\/templates\/guest)'/g;
+    const allowed = new Set(['smsBodyBudget', 'confirmResubscribeEmail']);
     const offenders = sourceFiles('src')
-      .filter((file) => file !== 'src/lib/server/messages.ts' && !file.includes('/templates/'))
+      .filter((file) => file !== 'src/lib/server/messages.ts')
       .filter((file) =>
-        [...codeOf(file).matchAll(guestTemplate)].some(
-          ([, names]) => names.trim() !== 'smsBodyBudget'
+        [...codeOf(file).matchAll(guestTemplate)].some(([, names]) =>
+          names.split(',').some((name) => name.trim() && !allowed.has(name.trim()))
         )
       );
 

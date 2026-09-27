@@ -1,25 +1,20 @@
-import { subscriptionFor, unsubscribe } from '$lib/server/email-subscription';
+import { error } from '@sveltejs/kit';
+import { unsubscribe, subscriptionFor } from '$lib/server/email-subscription';
 import type { Actions, PageServerLoad } from './$types';
 
-// The email opt-out only: texts are stopped by replying STOP, which Twilio
-// enforces, so there is deliberately no SMS button here. What the page reads
-// and writes is `email-subscription.ts`.
+// Email only: texts are stopped by replying STOP, which Twilio enforces. What
+// the page reads and writes is `email-subscription.ts`. Opening it only reads.
 export const load: PageServerLoad = async ({ url }) => {
   const found = await subscriptionFor(url.searchParams.get('token') ?? '');
-  if (!found) return { status: 'not-found' as const };
-  return {
-    status: found.emailOptedOutAt ? ('already' as const) : ('confirm' as const),
-    restaurantName: found.restaurantName,
-    logoKey: found.logoKey,
-    accent: found.accent
-  };
+  if (!found) error(404, 'This link doesn’t work');
+  return found;
 };
 
 export const actions: Actions = {
   default: async ({ url }) => {
-    // Token comes from the query string, never from the body.
+    // The token comes from the query string, never the body. Always reports
+    // success, so an unknown token gives no enumeration signal.
     await unsubscribe(url.searchParams.get('token') ?? '');
-    // Always reports success, so an unknown token gives no enumeration signal.
     return { done: true as const };
   }
 };

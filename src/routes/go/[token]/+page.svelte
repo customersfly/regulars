@@ -1,12 +1,11 @@
 <script lang="ts">
   import { reviewPath } from '$lib/guest-links';
-  import { tick } from 'svelte';
   import { page } from '$app/state';
   import { REDEEM_WINDOW_MS, isLive, type LiveAnchor } from '$lib/redeem-window';
   import Seo from '$lib/components/seo.svelte';
   import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
   import GuestPage from '$lib/components/guest/guest-page.svelte';
-  import BrandMark from '$lib/components/guest/brand-mark.svelte';
+  import GuestMasthead from '$lib/components/guest/guest-masthead.svelte';
   import GiftTicket from '$lib/components/guest/gift-ticket.svelte';
   import ReferFriend from '$lib/components/guest/refer-friend.svelte';
   import * as Alert from '$lib/components/ui/alert';
@@ -27,21 +26,13 @@
 
   // The redemption on this device's clock, with its gift id: between a redeem
   // landing and the re-fetch every ticket is still drawn, and only the tapped
-  // one may show the staff screen. Never cleared; only the live screen expires.
-  let live = $state<{ id: string; anchor: LiveAnchor } | null>(null);
-
-  // A recent redemption enters the live state from the load too, so the
-  // countdown survives a reload at the counter.
-  $effect(() => {
-    if (
-      live === null &&
-      gifts.length === 1 &&
-      data.redeemedAgoMs !== null &&
-      data.redeemedAgoMs < REDEEM_WINDOW_MS
-    ) {
-      live = { id: gifts[0].id, anchor: { clientMs: Date.now(), ageMs: data.redeemedAgoMs } };
-    }
-  });
+  // one may show the staff screen. Seeded from the load, so the countdown
+  // survives a reload at the counter; a redeem sets it before the re-fetch.
+  let live = $derived<{ id: string; anchor: LiveAnchor } | null>(
+    gifts.length === 1 && data.redeemedAgoMs !== null && data.redeemedAgoMs < REDEEM_WINDOW_MS
+      ? { id: gifts[0].id, anchor: { clientMs: Date.now(), ageMs: data.redeemedAgoMs } }
+      : null
+  );
 
   // Ticks every second while the screen is live; the cleanup stops it when the window closes.
   let now = $state(Date.now());
@@ -73,11 +64,11 @@
   // A redemption in flight stops the rows offering another gift until the re-fetch.
   let locked = $derived(live !== null);
 
-  // Moves focus with the selection, or it would fall to the body.
-  async function choose(id: string | null) {
-    selectedId = id;
-    await tick();
-    document.getElementById(id ? `gift-${id}` : 'gift-choice')?.focus();
+  // Undoing a selection removes the focused Change button, so focus returns to the heading.
+  let choiceHeading = $state<HTMLElement>();
+  function unchoose() {
+    selectedId = null;
+    choiceHeading?.focus();
   }
 
   /** Which doors the set has, for the one sentence that explains the choice. */
@@ -119,17 +110,7 @@
     </p>
   {/if}
 
-  <!-- Focus returns here when a selection is undone. -->
-  <header id="gift-choice" tabindex="-1" class="flex flex-col items-center gap-2.5 outline-none">
-    <BrandMark
-      name={data.restaurantName}
-      logoKey={data.logoKey}
-      size="xl"
-      tone="filled"
-      framed={false}
-    />
-    <p class="font-display text-lg -tracking-[0.02em]">{data.restaurantName}</p>
-  </header>
+  <GuestMasthead name={data.restaurantName} logoKey={data.logoKey} size="sm" />
 
   {#if pickRefused && failMessage}
     <Alert.Root variant="destructive" class="mt-6">
@@ -139,7 +120,13 @@
   {/if}
 
   {#if choosing}
-    <h1 class="mt-5 px-2 text-center font-display text-[2.5rem] text-balance">{heading}</h1>
+    <h1
+      bind:this={choiceHeading}
+      tabindex="-1"
+      class="mt-5 px-2 text-center font-display text-[2.5rem] text-balance outline-none"
+    >
+      {heading}
+    </h1>
     <p class="mt-2 mb-4 text-center text-sm text-muted-foreground">
       {gifts.length} gifts to choose from. Pick one, then use it {doors}.
     </p>
@@ -158,8 +145,8 @@
         number={choosing ? index + 1 : null}
         setSize={choosing ? gifts.length : null}
         choice={choosing ? (selected?.id === gift.id ? 'selected' : 'open') : null}
-        onChoose={() => choose(gift.id)}
-        onChange={() => choose(null)}
+        onChoose={() => (selectedId = gift.id)}
+        onChange={unchoose}
         heading={choosing ? null : heading}
         onRedeemed={(id, ageMs) => (live = { id, anchor: { clientMs: Date.now(), ageMs } })}
       />
@@ -177,12 +164,9 @@
   {/if}
 
   {#if data.hasReview && afterward}
-    <a
-      href={reviewHref}
-      class="mt-3 flex min-h-13 items-center justify-center rounded-xl border-2 border-primary px-6 text-base font-bold text-primary-ink"
-    >
+    <Button href={reviewHref} size="guest" variant="guest-outline" class="mt-3 w-full">
       Leave a Google review
-    </a>
+    </Button>
   {/if}
 
   <!-- The demo hands the reader on to the owner's side only once the gift is spent. -->

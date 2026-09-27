@@ -3,12 +3,12 @@ import { firstActiveOfferText } from './automations';
 import { db } from './db';
 import { customer, offer, offerItem, restaurant } from './db/schema';
 import { logError } from './log';
-import { chosenOf, giftsToShow, offerItemsJson, parseItems } from './offer-items';
+import { chosenOf, giftsToShow, offerItemsJson } from './offer-items';
 import { consumeRateLimit } from './rate-limit';
 import { rewardsEarned } from './referral-rewards';
 import { programmeRewardCap } from './referrals';
 import { inReferralProgrammeRow, isPaused, referralCampaign, referralJoin } from './sending';
-import { modeOf, redeemsInStore, redeemsOnline } from '$lib/redemption';
+import { redeemsInStore, redeemsOnline } from '$lib/redemption';
 
 /**
  * An offer's doors, behind its tracked `/go/{token}` link: what opening it
@@ -20,30 +20,44 @@ import { modeOf, redeemsInStore, redeemsOnline } from '$lib/redemption';
  * tap" and "A welcome offers several gifts".
  */
 
-/** The refusals' wording, once, for every door that gives them. */
 const REDEEM_REFUSED = 'This gift has already been redeemed.';
 const CHOICE_REFUSED = "You've already picked a different gift. It's the one shown here.";
 const TOO_MANY = 'Too many attempts. Please try again in a little while.';
 
-async function lookup(token: string) {
+/** What every door needs: the offer, its gifts and the restaurant's doors. */
+const DOOR = {
+  id: offer.id,
+  items: offerItemsJson(),
+  chosenItemId: offer.chosenItemId,
+  redemption: restaurant.redemption,
+  // The fallback for a gift with no link of its own.
+  restaurantOrderingUrl: restaurant.orderingUrl
+};
+
+/** The offer behind a door POST. An offer with no gifts (no issuer makes one) is an unknown token. */
+async function findDoor(token: string) {
+  const [row] = await db
+    .select(DOOR)
+    .from(offer)
+    .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
+    .where(eq(offer.token, token))
+    .limit(1);
+  return row?.items.length ? row : undefined;
+}
+
+/** The offer as the page draws it, with the refer-a-friend facts in the same round trip. */
+async function findPage(token: string) {
   const [row] = await db
     .select({
-      id: offer.id,
-      items: offerItemsJson(),
-      chosenItemId: offer.chosenItemId,
+      ...DOOR,
       redeemedAt: offer.redeemedAt,
       restaurantName: restaurant.name,
       logoKey: restaurant.logoKey,
       accent: restaurant.accent,
       timezone: restaurant.timezone,
-      // The fallback for a gift with no link of its own.
-      restaurantOrderingUrl: restaurant.orderingUrl,
-      redemption: restaurant.redemption,
       googleReviewUrl: restaurant.googleReviewUrl,
       isDemo: restaurant.isDemo,
       pausedAt: restaurant.pausedAt,
-      // The refer-a-friend button's facts, folded in here: one statement is one
-      // round trip over neon-http.
       partnerId: customer.partnerId,
       referralCode: customer.referralCode,
       referralStatus: referralCampaign.status,
@@ -57,27 +71,23 @@ async function lookup(token: string) {
     .leftJoin(referralCampaign, referralJoin())
     .where(eq(offer.token, token))
     .limit(1);
-  if (!row) return undefined;
-  const items = parseItems(row.items);
-  // No issuer can produce an offer with no gifts, so it is the same answer as an unknown token.
-  if (items.length === 0) return undefined;
-  return { ...row, items, mode: modeOf(row.redemption) };
+  return row?.items.length ? row : undefined;
 }
 
-type Found = NonNullable<Awaited<ReturnType<typeof lookup>>>;
+type Door = NonNullable<Awaited<ReturnType<typeof findDoor>>>;
+type Page = NonNullable<Awaited<ReturnType<typeof findPage>>>;
 
 /** Where one gift's online door lands: its own link, else the restaurant's. */
-const destinationOf = (item: { orderingUrl: string | null }, row: Found) =>
+const destinationOf = (item: { orderingUrl: string | null }, row: Door) =>
   item.orderingUrl ?? row.restaurantOrderingUrl;
 
 /**
  * What the refer-a-friend button needs, or null when this guest should not see
  * one: the restaurant is paused or the demo, the programme is off, they joined
  * through a partner's code, there is no reward to promise, or they have already
- * earned every reward they can. The code is public by design; it is not the
- * offer token and opens nothing.
+ * earned every reward they can. The code is public by design; it opens nothing.
  */
-function referFor(row: Found) {
+function referFor(row: Page) {
   if (row.isDemo || isPaused(row) || !row.reward) return null;
   if (!inReferralProgrammeRow(row.referralStatus, row)) return null;
   if (row.rewardsEarned >= row.rewardCap) return null;
@@ -91,17 +101,16 @@ const ageOf = (redeemedAt: Date) => Date.now() - redeemedAt.getTime();
  * The offer page, as the guest sees it. No customer name and no token: the
  * URL is a bearer credential that link scanners prefetch.
  */
-function viewOf(row: Found) {
-  const online = redeemsOnline(row.mode);
+function viewOf(row: Page) {
+  const online = redeemsOnline(row.redemption);
   return {
     restaurantName: row.restaurantName,
     logoKey: row.logoKey,
     accent: row.accent,
     timezone: row.timezone,
     isDemo: row.isDemo,
-    canRedeemInStore: redeemsInStore(row.mode),
-    /** Whether there is somewhere to send a spent gift's guest. The URL itself
-        stays out of the payload; /review/{token} resolves it. */
+    canRedeemInStore: redeemsInStore(row.redemption),
+    /** Whether to offer a review; /review/{token} resolves the URL, which stays out of the payload. */
     hasReview: Boolean(row.googleReviewUrl),
     /** The guest's own referral link and what it earns, shown once the gift is spent. */
     refer: referFor(row),
@@ -135,10 +144,10 @@ export type Opened = Gone | Redirect | { kind: 'page'; view: OfferView };
  * scanner, never the guest) is redirected without a stamp.
  */
 export async function openOffer(token: string, opts: { prefetch: boolean }): Promise<Opened> {
-  const row = await lookup(token);
+  const row = await findPage(token);
   if (!row) return { kind: 'gone' };
 
-  if (!redeemsInStore(row.mode)) {
+  if (!redeemsInStore(row.redemption)) {
     const chosen = chosenOf(row.items, row.chosenItemId);
     if (chosen) {
       const destination = destinationOf(chosen, row);
@@ -167,9 +176,9 @@ export type Refusal = {
  * shown, so a tap from a stale tab is refused with a reason rather than a dead end.
  */
 export async function useOnline(token: string, itemId: string): Promise<Gone | Redirect | Refusal> {
-  const row = await lookup(token);
+  const row = await findDoor(token);
   const item = row?.items.find((i) => i.id === itemId);
-  if (!row || !item || !redeemsOnline(row.mode)) return { kind: 'gone' };
+  if (!row || !item || !redeemsOnline(row.redemption)) return { kind: 'gone' };
   const destination = destinationOf(item, row);
   if (!destination) return { kind: 'gone' };
 
@@ -196,7 +205,7 @@ export async function redeemInStore(
   | { kind: 'redeemed'; item: string; redeemedAgoMs: number }
   | Refusal
 > {
-  const row = await lookup(token);
+  const row = await findDoor(token);
   if (!row) {
     if (!(await consumeRateLimit(`go-redeem:ip:${clientAddress}`, 60, 3600))) {
       return { kind: 'limited', message: TOO_MANY };
@@ -206,7 +215,7 @@ export async function redeemInStore(
 
   // An online-only restaurant has no in-store door; a POST to one is crafted.
   const item = row.items.find((i) => i.id === itemId);
-  if (!redeemsInStore(row.mode) || !item) return { kind: 'gone' };
+  if (!redeemsInStore(row.redemption) || !item) return { kind: 'gone' };
 
   if (!(await consumeRateLimit(`go-redeem:offer:${row.id}`, 10, 3600))) {
     return { kind: 'refused', item: item.id, reason: 'limited', message: TOO_MANY };
@@ -244,7 +253,7 @@ const pickAllows = (itemId: string) =>
  * database failure counts as accepted: our bookkeeping failing is not a reason
  * to stop the guest ordering.
  */
-export async function stampClick(offerId: string, itemId: string): Promise<boolean> {
+async function stampClick(offerId: string, itemId: string): Promise<boolean> {
   try {
     const updated = await db
       .update(offer)
@@ -258,8 +267,7 @@ export async function stampClick(offerId: string, itemId: string): Promise<boole
   }
 }
 
-export type RedeemOutcome =
-  { ok: true; redeemedAt: Date } | { ok: false; reason: 'redeemed' | 'chosen' };
+type RedeemOutcome = { ok: true; redeemedAt: Date } | { ok: false; reason: 'redeemed' | 'chosen' };
 
 /**
  * The in-store door's write: redeemed, exactly once, and the pick with it. It
@@ -267,7 +275,7 @@ export type RedeemOutcome =
  * else happens here; the review request is the hourly job's. On refusal the row
  * is re-read, since the caller's snapshot predates the race.
  */
-export async function redeemOffer(offerId: string, itemId: string): Promise<RedeemOutcome> {
+async function redeemOffer(offerId: string, itemId: string): Promise<RedeemOutcome> {
   // The app's clock: the page turns this into an age against the same clock.
   const redeemedAt = new Date();
   const updated = await db
