@@ -10,7 +10,7 @@
 <script lang="ts">
   import { formatCount } from '$lib/format';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
-  import { Button } from '$lib/components/ui/button';
+  import { Badge } from '$lib/components/ui/badge';
   import { Input } from '$lib/components/ui/input';
   import { Textarea } from '$lib/components/ui/textarea';
   import * as Field from '$lib/components/ui/field';
@@ -92,16 +92,16 @@
 
 <!-- One of the owner's pages for this restaurant, which is where settings sends the rest. -->
 {#snippet ownerLink(path: string, label: string)}
-  <Button
+  <Badge
     href="/dashboard/{values.slug}{path}"
     target="_blank"
     rel="noopener"
-    variant="cta-outline"
-    size="cta-sm"
+    variant="ground"
+    class="text-xs shadow-none hover:bg-accent"
   >
     {label}
-    <ArrowUpRightIcon data-icon="inline-end" />
-  </Button>
+    <ArrowUpRightIcon />
+  </Badge>
 {/snippet}
 
 {#if section === 'identity'}
@@ -109,7 +109,7 @@
   {#if placesEnabled && !settings}
     <Field.Field>
       <Field.FieldLabel for="place-search">Find on Google</Field.FieldLabel>
-      <PlaceSearch label="Search Google" onselect={applyPlace} />
+      <PlaceSearch label="Search Google for the restaurant…" onselect={applyPlace} />
       <Field.FieldDescription>
         Fills in the name, address, review link and timezone. Everything stays editable below.
       </Field.FieldDescription>
@@ -184,7 +184,7 @@
   {#if placesEnabled && settings}
     <Field.Field>
       <Field.FieldLabel for="place-search">Re-sync from Google</Field.FieldLabel>
-      <PlaceSearch label="Search Google" onselect={applyPlace} />
+      <PlaceSearch label="Search Google for the restaurant…" onselect={applyPlace} />
       <Field.FieldDescription>
         Refreshes the address, review link and timezone above from the listing. Nothing changes
         until you save.

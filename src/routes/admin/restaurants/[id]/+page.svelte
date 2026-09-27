@@ -5,7 +5,9 @@
   import { toast } from 'svelte-sonner';
   import { monogramLetter } from '$lib/monogram';
   import Seo from '$lib/components/seo.svelte';
-  import RestaurantFields from '$lib/components/admin/restaurant-fields.svelte';
+  import RestaurantFields, {
+    type RestaurantSectionId
+  } from '$lib/components/admin/restaurant-fields.svelte';
   import SetupGaps from '$lib/components/admin/setup-gaps.svelte';
   import * as Alert from '$lib/components/ui/alert';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
@@ -28,8 +30,27 @@
    */
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
-  // The provisioning facts; the owner's fields have no section here.
-  const SECTIONS = ['identity', 'offer', 'contact'] as const;
+  // The provisioning facts, one card each; the owner's fields have no section here.
+  const SECTIONS: readonly { id: RestaurantSectionId; title: string; blurb: string }[] = [
+    {
+      id: 'identity',
+      title: 'The restaurant',
+      blurb:
+        'Who this is, where its signup page lives, the clock its send times are read against, and the address the law puts in the footer of every guest email.'
+    },
+    {
+      id: 'offer',
+      title: 'How guests redeem',
+      blurb:
+        'Whether an offer link opens the ordering site, a page for staff, or both. Set by us, not the owner.'
+    },
+    {
+      id: 'contact',
+      title: 'Reviews',
+      blurb:
+        'A day or two after a guest uses their gift, the review request sends them here. Without it, no review request is ever sent.'
+    }
+  ];
 
   /** The stored restaurant, in the shape the form edits it in. */
   function saved() {
@@ -67,6 +88,7 @@
   });
 
   let paused = $derived(data.restaurant.pausedAt !== null);
+  let isDemo = $derived(data.setup.kind === 'demo');
   let settled = $derived(
     data.setupChecks.length - (data.setup.kind === 'gaps' ? data.setup.gaps.length : 0)
   );
@@ -156,14 +178,24 @@
   ]}
 >
   {#if data.setup.kind === 'gaps'}
-    <Card.Root>
-      <Card.Header>
-        <Card.Title class="text-lg font-bold">Setup</Card.Title>
-        <Card.Action>
-          <Badge class="tabular-nums">{settled} of {data.setupChecks.length} done</Badge>
-        </Card.Action>
-      </Card.Header>
-      <Card.Content>
+    <Card.Root class="gap-0 p-6">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-xl font-bold">Setup</h2>
+        <Badge class="tabular-nums">{settled} of {data.setupChecks.length} done</Badge>
+      </div>
+      <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+        Each of these still works without the missing piece. It just quietly does less.
+      </p>
+
+      <!-- Decoration: the count above and the rows below say the same in text. -->
+      <div class="mt-4 h-2 overflow-hidden rounded-full bg-background" aria-hidden="true">
+        <div
+          class="h-full bg-foreground transition-[width] duration-500"
+          style:width="{(settled / data.setupChecks.length) * 100}%"
+        ></div>
+      </div>
+
+      <div class="mt-4">
         <SetupGaps
           checks={data.setupChecks}
           gaps={data.setup.gaps}
@@ -181,25 +213,30 @@
             owner: { href: '#access' }
           }}
         />
-      </Card.Content>
+      </div>
     </Card.Root>
   {/if}
 
   <div class={[data.setup.kind === 'gaps' ? 'flex flex-col gap-4' : 'contents']}>
-    <Card.Root id="access" class="scroll-mt-24">
-      <Card.Header>
-        <Card.Title class="text-lg font-bold">Owner access</Card.Title>
-        {#if !data.owners.length}
-          <Card.Description>Nobody at the restaurant can see their results yet.</Card.Description>
+    <Card.Root id="access" class="scroll-mt-24 gap-0 p-6">
+      <h2 class="text-xl font-bold">Owner access</h2>
+      <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+        {#if data.owners.length}
+          {data.owners.length === 1 ? 'One owner sees' : `${data.owners.length} owners see`} this restaurant's
+          dashboard, its campaigns and these settings.
+        {:else}
+          Nobody at the restaurant can see their results yet.
         {/if}
-      </Card.Header>
-      <Card.Content class="flex flex-col gap-4">
+      </p>
+      <div class="mt-4 flex flex-col gap-4">
         {#if data.owners.length}
           <ul class="flex flex-col divide-y divide-background">
             {#each data.owners as owner (owner.id)}
               <li class="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
-                <Avatar.Root aria-hidden="true">
-                  <Avatar.Fallback>{monogramLetter(owner.name || owner.email)}</Avatar.Fallback>
+                <Avatar.Root aria-hidden="true" class="size-9 after:hidden">
+                  <Avatar.Fallback class="bg-background font-display text-foreground">
+                    {monogramLetter(owner.name || owner.email)}
+                  </Avatar.Fallback>
                 </Avatar.Root>
                 <div class="min-w-0 flex-1">
                   {#if owner.name}<p class="truncate text-sm font-semibold">{owner.name}</p>{/if}
@@ -228,21 +265,26 @@
           <MailPlusIcon data-icon="inline-start" />
           Invite owner
         </Button>
-      </Card.Content>
+      </div>
     </Card.Root>
 
-    <Card.Root>
-      <Card.Header>
-        <Card.Title class="text-lg font-bold">
-          {paused ? 'Messages are paused' : 'Pause messages'}
-        </Card.Title>
-        <Card.Description>
-          {paused
-            ? 'The signup page still records guests, their consent and their offers, but nothing is sent.'
-            : 'Stops every message while the signup page keeps recording guests.'}
-        </Card.Description>
-      </Card.Header>
-      <Card.Content>
+    <!-- Last: the only control here that changes what guests receive the moment it is clicked. -->
+    <Card.Root id="sending" class="scroll-mt-24 gap-0 p-6">
+      <h2 class="text-xl font-bold">{paused ? 'Paused' : 'Sending'}</h2>
+      <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+        {#if paused}
+          The signup page still records guests, their consent and their offers, but no welcome
+          message, no reminder and no review request goes out while this is set.
+        {:else}
+          Guests get their welcome offer as they sign up, and the follow-up automations run on
+          schedule behind it.
+        {/if}
+        {#if isDemo}
+          The demo is exempt from setup: its ordering link is deliberately our own, and CustomersFly
+          really is the advertiser behind its emails.
+        {/if}
+      </p>
+      <div class="mt-4">
         {#if paused}
           <form method="post" action="?/togglePause" use:enhance={togglePause}>
             <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={pausing}>
@@ -260,37 +302,35 @@
             Pause sending
           </Button>
         {/if}
-      </Card.Content>
+      </div>
     </Card.Root>
   </div>
 </div>
 
-<form method="post" action="?/save" use:enhance={save}>
-  <Card.Root>
-    <Card.Header>
-      <Card.Title class="text-lg font-bold">Restaurant</Card.Title>
-      <Card.Description>The facts set at provisioning.</Card.Description>
-    </Card.Header>
-    <Card.Content>
-      <!-- Keyed: the fields keep per-restaurant state (a Places match) that must not follow a switch. -->
-      {#key data.restaurant.id}
-        <Field.FieldGroup>
-          {#each SECTIONS as section (section)}
-            <RestaurantFields
-              bind:values
-              {section}
-              mode="settings"
-              timezones={data.timezones}
-              placesEnabled={data.placesEnabled}
-            />
-          {/each}
+<form method="post" action="?/save" use:enhance={save} class="flex flex-col gap-4">
+  <!-- Keyed: the fields keep per-restaurant state (a Places match) that must not follow a switch. -->
+  {#key data.restaurant.id}
+    {#each SECTIONS as section (section.id)}
+      <Card.Root id={section.id} class="scroll-mt-24 gap-0 p-6">
+        <h2 class="text-xl font-bold">{section.title}</h2>
+        <p class="mt-1.5 max-w-prose text-[13px] leading-relaxed text-muted-foreground">
+          {section.blurb}
+        </p>
+        <Field.FieldGroup class="mt-5">
+          <RestaurantFields
+            bind:values
+            section={section.id}
+            mode="settings"
+            timezones={data.timezones}
+            placesEnabled={data.placesEnabled}
+          />
         </Field.FieldGroup>
-      {/key}
-    </Card.Content>
-  </Card.Root>
+      </Card.Root>
+    {/each}
+  {/key}
 
   {#if form && 'message' in form && form.message}
-    <Alert.Root variant="destructive" class="mt-4">
+    <Alert.Root variant="destructive">
       <CircleAlertIcon />
       <Alert.Description>{form.message}</Alert.Description>
     </Alert.Root>
@@ -298,35 +338,39 @@
 
   <!-- Follows the scroll, and only while there is something to save. -->
   {#if dirty}
-    <Card.Root class="sticky bottom-4 z-20 mt-4">
-      <Card.Content class="flex flex-wrap items-center justify-between gap-3">
-        <p class="text-sm font-bold">Unsaved changes</p>
-        <div class="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="cta-outline"
-            size="cta-sm"
-            onclick={() => Object.assign(values, saved())}
-          >
-            Discard
-          </Button>
-          <Button type="submit" variant="cta" size="cta-sm" disabled={saving}>
-            {#if saving}<Spinner data-icon="inline-start" />{/if}
-            Save changes
-          </Button>
-        </div>
-      </Card.Content>
-    </Card.Root>
+    <div
+      class="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-foreground py-3 pr-3 pl-5 text-background"
+    >
+      <p class="text-sm font-bold">Unsaved changes</p>
+      <div class="flex items-center gap-2">
+        <!-- The outline is the bar's own ink at low alpha, so it reads on the
+             charcoal bar in the light and on its inverse in the dark. -->
+        <Button
+          type="button"
+          variant="cta-outline"
+          size="cta-sm"
+          class="border-background/40 text-background hover:bg-background/10 dark:border-background/40 dark:hover:bg-background/10"
+          onclick={() => Object.assign(values, saved())}
+        >
+          Discard
+        </Button>
+        <Button type="submit" variant="cta" size="cta-sm" disabled={saving}>
+          {#if saving}<Spinner data-icon="inline-start" />{/if}
+          Save changes
+        </Button>
+      </div>
+    </div>
   {/if}
 </form>
 
 <Dialog.Root bind:open={inviteOpen}>
   <Dialog.Content>
     <Dialog.Header>
-      <Dialog.Title>Invite an owner</Dialog.Title>
+      <Dialog.Title>Invite an owner to {data.restaurant.name}</Dialog.Title>
       <Dialog.Description>
-        We create their account and email them a link to sign in with an emailed code. An address
-        that already owns somewhere gains {data.restaurant.name}.
+        We'll create their account and email them a link to sign in. There's no password. They get a
+        code by email each time. An address that already owns somewhere gains this restaurant rather
+        than being refused.
       </Dialog.Description>
     </Dialog.Header>
     <!-- Inside the portalled content, so the submit button belongs to this form. -->
@@ -360,8 +404,9 @@
     <AlertDialog.Header>
       <AlertDialog.Title>Remove {removingEmail}?</AlertDialog.Title>
       <AlertDialog.Description>
-        They lose access to {data.restaurant.name} straight away. Their account stays, along with any
-        other restaurant it holds, and inviting them again gives this one back.
+        They lose access to {data.restaurant.name} straight away: the dashboard, its campaigns and its
+        settings. Their account stays, along with any other restaurant it holds, and inviting them again
+        gives this one back.
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
@@ -380,7 +425,8 @@
       <AlertDialog.Title>Pause {data.restaurant.name}?</AlertDialog.Title>
       <AlertDialog.Description>
         The signup page stays live and keeps recording guests, their consent and their offers, but
-        nothing is sent while paused: no welcome email or text, and no follow-ups.
+        nothing is sent while paused: no welcome email, no welcome text, and none of the follow-up
+        automation.
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
