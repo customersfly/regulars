@@ -30,9 +30,9 @@
         // stays 10.69:1 in the dark, where `foreground` would be near-white.
         'cta-inverse':
           'bg-primary-foreground font-bold text-primary hover:bg-primary-foreground/90 [&_svg]:transition-transform hover:[&_svg:last-child]:translate-x-0.5',
-        // The quiet partner of the three above: a hairline, no fill.
+        // The quiet partner of the three above: a heavier outline on the ground's fill.
         'cta-outline':
-          'border-2 border-border bg-transparent font-bold text-foreground hover:bg-muted dark:border-input dark:hover:bg-input/50 aria-expanded:bg-muted',
+          'border-2 border-border bg-background font-bold text-foreground hover:bg-muted hover:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50 aria-expanded:bg-muted aria-expanded:text-foreground',
         // A guest page's other door, with size `guest`: the restaurant's ink as
         // an outline, so the one filled thing on the screen stays the lamp.
         'guest-outline':

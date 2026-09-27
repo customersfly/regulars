@@ -134,9 +134,10 @@ counts. The guest's first use writes the pick and the stamp in one conditional u
 amber at ink weight; dark leads with the lamp. The lamp is 1.5:1 on a light card, so it never
 draws a series there. Recompute contrast before changing `--chart-*`.
 
-**One lamp per screen.** Amber is light: it fills the one control or tile a screen is about. Text
-on it is the charcoal foreground; grey never sits on it. On guest pages the restaurant's ink is
-the lamp and ours does not appear. The plane mark takes `currentColor`.
+**Amber is light, used as character.** One amber call to action leads each screen, and amber
+accents around it (discs, dots, steps, bars) are deliberate. Text on amber is the charcoal
+foreground; grey never sits on it. On guest pages the restaurant's ink plays the part and ours does
+not appear. The plane mark takes `currentColor`.
 
 **Printed objects keep their palette across themes.** Signup previews, sign-in art and the pitch
 deck represent paper. Guest inks are a measured set for legibility on cream; free colour input
