@@ -3,9 +3,8 @@
   import { DEMO_STEPS, type DemoStepNumber } from './steps';
   import CheckIcon from '@lucide/svelte/icons/check';
 
-  // The walkthrough's "you are here": one disc per beat, the current one charcoal,
-  // the finished ones carrying a check. Never the lamp: the page's own action is
-  // that, and on the guest paper the restaurant's ink. `paper` is the guest pages' look:
+  // The walkthrough's "you are here": one disc per beat, the current one lit,
+  // the finished ones charcoal with a check. `paper` is the guest pages' look:
   // those routes are bare, so the bar sits at the top; app pages sit under the
   // fixed header (`top-17`).
   let {
@@ -52,9 +51,9 @@
             class={cn(
               'flex size-8 items-center justify-center rounded-full font-display text-[0.8rem]',
               n === step
-                ? 'bg-foreground text-background'
+                ? 'bg-primary text-primary-foreground'
                 : n <= done
-                  ? 'bg-card text-foreground shadow-hard'
+                  ? 'bg-foreground text-background'
                   : 'bg-card text-muted-foreground shadow-hard'
             )}
             aria-current={n === step ? 'step' : undefined}

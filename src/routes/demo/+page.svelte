@@ -38,7 +38,7 @@
     data.progress === 'none' ? 'Sign up first' : 'Pick your gift first'
   ]);
 
-  // The pass repeats whichever card is `current`.
+  // The pass repeats whichever card is `current`; below `lg` it hides it.
   let primary = $derived({
     href: hrefs[done] ?? signupPath(data.demoSlug),
     label: ctas[done]

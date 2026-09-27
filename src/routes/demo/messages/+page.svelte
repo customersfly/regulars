@@ -60,7 +60,12 @@
           <p class="text-[13px] leading-relaxed text-pretty text-muted-foreground">{stage.when}</p>
           <h2 class="text-2xl font-bold tracking-tight">{stage.label}</h2>
           <!-- The demo sends the welcome pair and nothing else; each row says which. -->
-          <Badge variant={stage.live ? 'ink' : 'ground'}>
+          <Badge
+            class={[
+              'py-1 whitespace-normal',
+              stage.live ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'
+            ]}
+          >
             {stage.live
               ? data.sample
                 ? 'Really sent, at signup'
@@ -85,7 +90,9 @@
                 live={stage.sms.live}
               />
             {:else}
-              <p class="text-[13px] leading-relaxed text-pretty text-muted-foreground">
+              <p
+                class="rounded-3xl border-2 border-dashed border-border px-4 py-5 text-[13px] leading-relaxed text-pretty text-muted-foreground"
+              >
                 {stage.smsOff}
               </p>
             {/if}
