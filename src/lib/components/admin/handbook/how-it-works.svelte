@@ -88,7 +88,8 @@
 
   <Topic id="channels" title="Email and text">
     <p>
-      Email delivery, bounces and complaints update the send record. Text has no delivery callback:
+      Email delivery, bounces and complaints update the send record, and a complaint also
+      unsubscribes the guest from email. Text has no delivery callback:
       <strong>sent means Twilio accepted it</strong>, and a carrier may still drop it. Use Twilio's
       logs to investigate delivery.
     </p>

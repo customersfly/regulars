@@ -24,9 +24,10 @@
     </Callout>
     <p>
       The 7 / 30 / 90 day control scopes changes and charts. Shorter ranges group by day; 90 days
-      groups by week. Every chart has a View as table option. Restaurants with partner codes, or
-      with guests who joined through a friend's link, also have a Signups by source table for that
-      range, with Referrals as its own row.
+      groups by week. Every chart has a View as table option; the signups table also lists offer
+      clicks and redemptions per period. Restaurants with partner codes, or with guests who joined
+      through a friend's link, also have a Signups by source table for that range, with Referrals as
+      its own row.
     </p>
     <p>
       A Recent activity list beside the signups chart shows the last six real events: new signups
@@ -86,7 +87,7 @@
         <strong>Logo:</strong> upload, replace or remove. Without one, guest pages and emails show a monogram.
       </li>
       <li>
-        <strong>Ink:</strong> one of eight guest-page colours on cream paper. It does not recolour emails.
+        <strong>Ink:</strong> one of eight guest-page colours on cream paper. Guest emails use it too.
       </li>
     </ul>
     <p>
@@ -98,8 +99,9 @@
   <Topic id="owner-campaigns" title="Campaigns">
     <p>
       Owners and admins share the Campaigns page, reached through Owner view. Automation pages show
-      results, message previews, gifts and switches. A By offer table appears once multiple gifts
-      have been offered: Offered counts guests given the choice, Picked counts their selections.
+      a row of figures, message previews, gifts and switches; gifts are edited in a dialog. A By
+      offer table appears once multiple gifts have been offered: Offered counts guests given the
+      choice, Picked counts their selections.
     </p>
     <p>
       Owners can edit, add, reorder, retire or restore welcome gifts, with up to five active and at

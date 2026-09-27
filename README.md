@@ -9,6 +9,7 @@ receive offers, and use them online or in store. Owners see signups and offer ac
 | ---------------------------------------------------- | ------------------------------------------------------------- |
 | [Product](docs/product-spec.md)                      | Audience, service model and scope                             |
 | [Functional spec](docs/functional-spec.md)           | Current behavior                                              |
+| [Architecture](docs/architecture.md)                 | Modules, data model, how a send flows, authorization          |
 | [Provisioning](docs/provisioning.md)                 | Environment setup and restaurant handover checklist           |
 | [Decisions](docs/decisions.md)                       | Reasons behind constraints that are easy to undo accidentally |
 | [Admin handbook](src/lib/components/admin/handbook/) | Operator instructions, served at `/admin/handbook`            |
