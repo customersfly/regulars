@@ -12,7 +12,7 @@ import {
 import { sendEmail } from './email/resend';
 import { compose } from './messages';
 import { isPaused, notSentInRun, owedOn, reachableOn, sendsEmail } from './sending';
-import { consumeRateLimit } from './rate-limit';
+import { consumeRateLimit, refundRateLimit } from './rate-limit';
 
 /**
  * Broadcast campaigns: a composed message fanned out to a restaurant's VIP list.
@@ -492,7 +492,13 @@ export async function startBroadcast(
   if (recipients === 0) return { ok: false, reason: 'no-recipients' };
   if (recipients > MAX_RECIPIENTS_PER_RUN) return { ok: false, reason: 'too-many-recipients' };
 
-  // Compare-and-set first; the rate limit is consumed after, and only by the winner.
+  // The day's limit first, handed back if the compare-and-set loses: a refused start
+  // then leaves the campaign untouched, which a rollback write could not promise.
+  const limitKey = `broadcast:${restaurantId}:send`;
+  if (!(await consumeRateLimit(limitKey, SENDS_PER_DAY, 86_400))) {
+    return { ok: false, reason: 'rate-limited' };
+  }
+
   const target = scheduledFor
     ? { status: 'scheduled' as const, scheduledFor }
     : { status: 'sending' as const, scheduledFor: null };
@@ -509,20 +515,9 @@ export async function startBroadcast(
       )
     )
     .returning({ id: campaign.id });
-  if (started.length === 0) return { ok: false, reason: 'not-startable' };
-
-  const withinLimit = await consumeRateLimit(
-    `broadcast:${restaurantId}:send`,
-    SENDS_PER_DAY,
-    86_400
-  );
-  if (!withinLimit) {
-    // Compensating write: neon-http has no transactions, so the CAS above cannot be rolled back.
-    await db
-      .update(campaign)
-      .set({ status: 'draft', scheduledFor: null })
-      .where(and(eq(campaign.id, campaignId), eq(campaign.restaurantId, restaurantId)));
-    return { ok: false, reason: 'rate-limited' };
+  if (started.length === 0) {
+    await refundRateLimit(limitKey);
+    return { ok: false, reason: 'not-startable' };
   }
 
   if (scheduledFor) return { ok: true, scheduled: true };

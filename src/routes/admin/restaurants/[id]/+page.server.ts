@@ -70,8 +70,13 @@ export const actions: Actions = {
     }
 
     // A welcome left with nothing to issue, and a birthday or referral
-    // programme this restaurant never got: this save is the way back.
-    await ensureAutomations(row.id);
+    // programme this restaurant never got: this save is the way back. The save
+    // itself has landed, so a failed repair is logged, not reported.
+    try {
+      await ensureAutomations(row.id);
+    } catch (e) {
+      logError('admin: repairing automations failed', e);
+    }
 
     return { saved: true as const };
   },

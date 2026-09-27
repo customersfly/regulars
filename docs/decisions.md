@@ -33,7 +33,8 @@ specs needing `vi.resetModules()` run in the `isolated` project.
 
 **Authorization keys on the matched route.** Routing decodes the path, so a raw `url.pathname`
 check misses `/%61dmin/...`. `authorize` runs in the hook for pages, actions and endpoints alike,
-and a hook-thrown 403 renders `src/error.html`, not `+error.svelte`. Loads read the restaurant
+and a hook-thrown 403 or 404 renders `src/error.html`, not `+error.svelte`, so keep the two
+alike. Loads read the restaurant
 through `restaurantOf(event)`, which touches the route param: SvelteKit tracks params, not
 locals, and would otherwise reuse one restaurant's data for the next.
 

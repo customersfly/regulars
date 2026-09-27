@@ -39,7 +39,7 @@ A campaign is an automation (`welcome`, `birthday`, `referral`: at most one of e
 template. Sending a campaign creates a `campaign_run`; a run issues `offer`s (one per customer per
 run, one token each) whose `offer_item`s snapshot the gifts. Every guest message is a `message`
 row. `review_count_entry`, `rate_limit`, `job_run`, `demo_lead` and `restaurant_member` stand
-alone. The rebuild changed no table: `$type<>()` types fixed-value text columns in TypeScript.
+alone. Fixed-value text columns are typed with `$type<>()` and checked in SQL.
 
 ## A send, from trigger to ledger
 
