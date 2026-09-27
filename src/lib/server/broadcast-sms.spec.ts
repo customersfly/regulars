@@ -294,7 +294,7 @@ describe('a Twilio throttle mid-run', () => {
 
     const first = await runDueBroadcasts(ORIGIN);
 
-    expect(first.runs[0]).toMatchObject({ rateLimited: true, stopped: true, finished: false });
+    expect(first.runs[0]).toMatchObject({ emailThrottled: true, stopped: true, finished: false });
     expect(await rowsFor(run.id)).toHaveLength(0);
     for (const count of (await rateLimitCounts('sms:')).values()) expect(count).toBe(0);
   });
@@ -317,7 +317,7 @@ describe('a Twilio throttle mid-run', () => {
       sent: 1,
       sentSms: 0,
       failedSms: 0,
-      smsRateLimited: true,
+      smsThrottled: true,
       finished: false
     });
     expect((await rowsFor(run.id)).map((r) => r.channel)).toEqual(['email']);

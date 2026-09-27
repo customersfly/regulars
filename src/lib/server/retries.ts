@@ -2,9 +2,15 @@ import { and, count, desc, eq, exists, inArray, isNull, sql, type SQL } from 'dr
 import type { PgSelect } from 'drizzle-orm/pg-core';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offer, restaurant } from './db/schema';
-import { deliver, sendBudget, SKIP_TEXT, UNSENT_TEXT, type Ledger } from './delivery';
+import {
+  deliver,
+  retryLedger,
+  sendBudget,
+  type Channel,
+  type LegOutcome,
+  type MessageKind
+} from './delivery';
 import { isEmailConfigured } from './email/resend';
-import type { Channel, MessageKind } from './ledger';
 import { giftsToShow, offerItemsJson, parseItems, type OfferItemSnapshot } from './offer-items';
 import { paged, type PageRequest, type Paged } from './paging';
 import { compose, messageTypeOf, type Message } from './messages';
@@ -17,6 +23,7 @@ import {
   emailEligible,
   emailEligibleRow,
   isPaused,
+  offerAwaits,
   offerBlocksSend,
   smsEligible,
   smsEligibleRow
@@ -25,11 +32,8 @@ import { toE164 } from './sms/phone';
 import { isSmsConfigured } from './sms/twilio';
 
 /**
- * The failed-send worklist, and retrying one.
- *
- * A retry stays `failed` on the same row until the provider answers: `sweepStale`
- * matches `pending`, `finishIfDrained` counts `pending`, and the drain and cron
- * test whether a row exists. See docs/decisions.md, "A retry is the same row".
+ * The failed-send worklist, and retrying one on the same row (`retryLedger`).
+ * See docs/decisions.md, "A retry is the same row".
  */
 
 /** How a retry can decline, before anything is sent. */
@@ -215,50 +219,26 @@ export async function listFailedSends(
   );
 }
 
-/** How many sends are sitting failed, for the badge on the restaurant page. */
-export async function countFailedSends(restaurantId: string): Promise<number> {
-  const [row] = await db
-    .select({ total: count() })
-    .from(message)
-    .where(and(eq(message.restaurantId, restaurantId), eq(message.status, 'failed')));
-  return row.total;
-}
-
-/** Failed-send counts for every restaurant at once; restaurants with none are absent from the map. */
-export async function failedSendCounts(): Promise<Map<string, number>> {
+/**
+ * Failed-send counts by restaurant, for the console's badges: every
+ * restaurant's, or one's. Restaurants with none are absent from the map.
+ */
+export async function failedSendCounts(restaurantId?: string): Promise<Map<string, number>> {
   const rows = await db
     .select({ restaurantId: message.restaurantId, total: count() })
     .from(message)
-    .where(eq(message.status, 'failed'))
+    .where(
+      and(
+        eq(message.status, 'failed'),
+        restaurantId ? eq(message.restaurantId, restaurantId) : undefined
+      )
+    )
     .groupBy(message.restaurantId);
   return new Map(rows.map((row) => [row.restaurantId, row.total]));
 }
 
-type Joined = {
-  id: string;
-  channel: string;
-  kind: string;
-  runId: string | null;
-  campaignStatus: string;
-  runStatus: string | null;
-  phone: string;
-  emailOptedOutAt: Date | null;
-  smsConsentAt: Date | null;
-  smsOptedOutAt: Date | null;
-  campaignType: string;
-  campaignTemplateId: string | null;
-  offerId: string | null;
-  offerClickedAt: Date | null;
-  offerRedeemedAt: Date | null;
-  pausedAt: Date | null;
-  googleReviewUrl: string | null;
-  /** What an invite would promise now. Only an invite's retry reads it. */
-  rewardText: string | null;
-  /** See `supersededSql`. */
-  superseded: boolean;
-  /** Of those two cases, whether it is the delivered one. Copy only. */
-  siblingSent: boolean;
-};
+/** A row as `blockingReason` reads it: `blockingColumns` over `withRetryJoins`. */
+type Joined = Pick<RetryRow, keyof typeof blockingColumns>;
 
 /**
  * Whether this send needs a live offer behind it. Only a broadcast varies, and
@@ -311,15 +291,8 @@ function blockingReason(row: Joined): RetryFailure | null {
   return null;
 }
 
-/**
- * Sends one failed message again, on the same row. Claim-then-send: the
- * `attempts` bump is a compare-and-set, so two clicks produce one send.
- */
-export async function retryMessage(
-  restaurantId: string,
-  messageId: string,
-  origin: string
-): Promise<RetryResult> {
+/** A failed row with everything a retry re-checks and re-renders. Scoped to the restaurant, so another's id matches nothing. */
+async function readForRetry(restaurantId: string, messageId: string) {
   const [row] = await withRetryJoins(
     db
       .select({
@@ -352,10 +325,23 @@ export async function retryMessage(
       .from(message)
       .$dynamic()
   )
-    // Scoped in the query, so a message id from another restaurant's page matches nothing.
     .where(and(eq(message.id, messageId), eq(message.restaurantId, restaurantId)))
     .limit(1);
+  return row;
+}
 
+type RetryRow = NonNullable<Awaited<ReturnType<typeof readForRetry>>>;
+
+/**
+ * Sends one failed message again, on the same row. Claim-then-send: the
+ * `attempts` bump is a compare-and-set, so two clicks produce one send.
+ */
+export async function retryMessage(
+  restaurantId: string,
+  messageId: string,
+  origin: string
+): Promise<RetryResult> {
+  const row = await readForRetry(restaurantId, messageId);
   if (row?.status !== 'failed') return { ok: false, reason: 'not-failed' };
 
   const blocked = blockingReason(row);
@@ -375,7 +361,7 @@ export async function retryMessage(
     offerItems: giftsToShow(parseItems(row.offerItems), row.offerChosenItemId)
   };
   const composed = compose(messageFor(rendered), row.sender, row, origin);
-  const ledger = retryLedger(row, restaurantId);
+  const ledger = retryLedger(row.id, and(...claimGuards(row, restaurantId)));
   const outcome =
     row.channel === 'sms'
       ? await deliver({
@@ -388,17 +374,17 @@ export async function retryMessage(
           render: composed.sms,
           ledger
         })
-      : await deliver({
-          channel: 'email',
-          to: row.email,
-          render: composed.email,
-          ledger
-        });
+      : await deliver({ channel: 'email', to: row.email, render: composed.email, ledger });
+  return resultOf(outcome);
+}
 
+/** What the admin is told about a retry the provider answered. */
+function resultOf(outcome: LegOutcome): RetryResult {
   switch (outcome.status) {
     case 'sent':
       return { ok: true };
     case 'lost-claim':
+      // Another click, or a guard: something changed since the row was read.
       return { ok: false, reason: 'already-retrying' };
     case 'no-budget':
       return { ok: false, reason: 'rate-limited' };
@@ -415,76 +401,19 @@ export async function retryMessage(
   }
 }
 
-/** The failed row as `retryMessage` read it, with what its claim compares. */
-type ClaimedRow = Joined & { campaignId: string; customerId: string; attempts: number };
-
-/**
- * The retry's ledger adapter: the claim is a compare-and-set bumping `attempts`
- * on the failed row itself, which stays `failed` while the provider is called.
- * Every outcome is written back onto that row, with the recipient as dialled.
- */
-function retryLedger(row: ClaimedRow, restaurantId: string): Ledger {
-  const write = async (values: Partial<typeof message.$inferInsert>) => {
-    await db.update(message).set(values).where(eq(message.id, row.id));
-  };
-  return {
-    async claim() {
-      // Status stays `failed`, so the guards re-assert every volatile
-      // precondition: a cancel, pause or unsubscribe since the read leaves no
-      // trace on this row for the compare-and-set to catch.
-      const [claimed] = await db
-        .update(message)
-        .set({ attempts: sql`${message.attempts} + 1` })
-        .where(and(...claimGuards(row, restaurantId)))
-        .returning({ id: message.id });
-      return Boolean(claimed);
-    },
-    async settle(recipient, outcome) {
-      switch (outcome.status) {
-        case 'sent':
-          return write({
-            status: 'sent',
-            sentAt: new Date(),
-            // `provider_id` is the webhook's only lookup key: keeping the old one
-            // lets a late bounce for the previous send flip this row back to `failed`.
-            providerId: outcome.providerId,
-            error: null,
-            // The webhook guards these with `is null`; stale timestamps would
-            // discard this attempt's delivery and click events.
-            deliveredAt: null,
-            clickedAt: null,
-            recipient
-          });
-        case 'failed':
-          return write({ error: outcome.error, recipient });
-        case 'skipped':
-          // A STOP since the original send, in practice. Settled `skipped`: a row
-          // left `failed` would invite another billed call to a blocked number.
-          return write({ status: 'skipped', error: SKIP_TEXT[outcome.reason], recipient });
-        case 'unsent':
-          // Nothing went out and the row never left `failed`. The error is still
-          // rewritten, or it keeps describing the original failure.
-          return write({ error: UNSENT_TEXT[outcome.reason] });
-        case 'no-budget':
-          return;
-      }
-    }
-  };
-}
-
 /**
  * Everything the claim UPDATE must be true of, evaluated by the database as it
- * takes the row. The sibling check (`supersededSql`, as the list asks it) is
- * folded in because the compare-and-set only serialises retries of the same
- * row; two admins retrying two failed rows for one offer would otherwise both send.
+ * takes the row: the row stays `failed`, so a cancel, pause, unsubscribe or
+ * click since the read leaves no trace for the compare-and-set to catch. The
+ * sibling check (`supersededSql`, as the list asks it) is folded in because
+ * the compare-and-set only serialises retries of the same row; two admins
+ * retrying two failed rows for one offer would otherwise both send.
  */
-function claimGuards(row: ClaimedRow, restaurantId: string) {
+function claimGuards(row: RetryRow, restaurantId: string) {
   const one = { one: sql<number>`1` };
 
   return [
-    eq(message.id, row.id),
     eq(message.restaurantId, restaurantId),
-    eq(message.status, 'failed'),
     eq(message.attempts, row.attempts),
     // An announcement's null offer id matches no sibling.
     sql`not ${supersededSql}`,
@@ -523,7 +452,18 @@ function claimGuards(row: ClaimedRow, restaurantId: string) {
             row.channel === 'sms' ? smsEligible() : emailEligible()
           )
         )
-    )
+    ),
+
+    // A reminder retried after the guest used their gift, or a review request
+    // after the offer lost its visit, must not go.
+    row.offerId && needsOffer(row)
+      ? exists(
+          db
+            .select(one)
+            .from(offer)
+            .where(and(eq(offer.id, row.offerId), offerAwaits(row.kind)))
+        )
+      : undefined
   ];
 }
 

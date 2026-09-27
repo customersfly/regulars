@@ -215,7 +215,7 @@ describe('runDueBroadcasts', () => {
       .mockResolvedValueOnce({ ok: false, rateLimited: true, error: 'rate_limit_exceeded' });
 
     const first = await runDueBroadcasts(ORIGIN);
-    expect(first.runs[0].rateLimited).toBe(true);
+    expect(first.runs[0].emailThrottled).toBe(true);
     expect(first.runs[0].finished).toBe(false);
 
     const db = await testDb();
@@ -243,7 +243,7 @@ describe('runDueBroadcasts', () => {
       .mockResolvedValueOnce({ ok: false, rateLimited: true, error: 'rate_limit_exceeded' });
 
     const first = await runDueBroadcasts(ORIGIN);
-    expect(first.runs[0].rateLimited).toBe(true);
+    expect(first.runs[0].emailThrottled).toBe(true);
     expect(first.runs[0].finished).toBe(false);
 
     // Whom the limit refused, from the call rather than from row order.
@@ -374,8 +374,8 @@ describe('runDueBroadcasts', () => {
     expect(await sentTo()).toEqual([]);
   });
 
-  it('self-heals a sending campaign that has no run', async () => {
-    // A crash between promotion and ensureRun leaves this.
+  it('starts the run of a sending campaign that has none', async () => {
+    // Promoted by this tick, or a crash between promotion and `ensureRun`.
     const rest = await makeRestaurant();
     await makeCustomer(rest.id);
     const broadcast = await makeBroadcast(rest.id, { status: 'sending' });
@@ -383,65 +383,10 @@ describe('runDueBroadcasts', () => {
     const tick = await runDueBroadcasts(ORIGIN);
 
     expect(tick.runs[0].sent).toBe(1);
-    // This crash gets a run, not a repair.
-    expect(tick.repaired).toBe(0);
     const db = await testDb();
     const [run] = await db.select().from(campaignRun);
     expect(run.campaignId).toBe(broadcast.id);
     expect(run.plannedRecipients).toBe(1);
-  });
-
-  it('completes a crashed campaign flip instead of starting a second run', async () => {
-    // A Worker dying between the run's `done` CAS and the campaign's `sent`
-    // flip leaves `sending` with a `done` run; a second run would re-mail the list.
-    const { broadcast, run, customers, rest } = await sending(2);
-    const db = await testDb();
-    const finishedAt = new Date('2026-07-30T12:00:00Z');
-    await db
-      .update(campaignRun)
-      .set({ status: 'done', finishedAt })
-      .where(eq(campaignRun.id, run.id));
-    // Everyone was already mailed by run 1; only the campaign flip is missing.
-    for (const c of customers) {
-      await makeMessage(
-        {
-          restaurantId: rest.id,
-          customerId: c.id,
-          campaignId: broadcast.id,
-          runId: run.id,
-          recipient: c.email
-        },
-        { status: 'sent' }
-      );
-    }
-
-    const tick = await runDueBroadcasts(ORIGIN);
-
-    expect(tick.runs).toHaveLength(0);
-    expect(await sentTo()).toEqual([]);
-    expect(tick.repaired).toBe(1);
-    expect(await db.select().from(campaignRun)).toHaveLength(1);
-    const c = await findRow(campaign, broadcast.id);
-    expect(c.status).toBe('sent');
-    // Stamped with when the send actually completed, not when the repair ran.
-    expect(c.sentAt).toEqual(finishedAt);
-  });
-
-  it('completes a cancel that crashed between its two writes', async () => {
-    // A run left `running` under a `cancelled` campaign would block any future
-    // run through `campaign_run_live_uq`.
-    const { broadcast, run, customers } = await sending(1);
-    const db = await testDb();
-    await db.update(campaign).set({ status: 'cancelled' }).where(eq(campaign.id, broadcast.id));
-
-    const tick = await runDueBroadcasts(ORIGIN);
-
-    expect(tick.repaired).toBe(1);
-    const after = await findRow(campaignRun, run.id);
-    expect(after.status).toBe('cancelled');
-    expect(after.finishedAt).toBeInstanceOf(Date);
-    expect(await sentTo()).toEqual([]);
-    expect(customers).toHaveLength(1);
   });
 
   it('promotes a scheduled broadcast and drains it in the same tick', async () => {

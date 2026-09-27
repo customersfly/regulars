@@ -12,26 +12,26 @@ import {
   sql,
   type SQL
 } from 'drizzle-orm';
-import type { PgSelect } from 'drizzle-orm/pg-core';
+import type { PgColumn, PgSelect } from 'drizzle-orm/pg-core';
 import { db } from './db';
 import { campaign, customer, message, offer, restaurant } from './db/schema';
 import { firstActiveOfferText } from './automations';
-import type { Channel, ScheduledKind } from './ledger';
+import type { Channel, ScheduledKind } from './delivery';
 import type { Message } from './messages';
 import { giftsToShow, offerItemsJson, parseItems } from './offer-items';
-import { freshPass, owedThisPass, type Pass } from './pass';
 import { programmeRewardCap } from './referrals';
 import {
-  canRequestReview,
-  engaged,
-  engagedAt,
+  configuredChannels,
   inReferralProgramme,
-  inReferralProgrammeRow,
+  offerAwaits,
+  owedColumns,
+  owedOn,
   referralCampaign,
   referralJoin,
   smsEligible,
-  unengaged
+  type OpenChannels
 } from './sending';
+import { firstUsedAt } from './use-rule';
 import { DAY_MS, HOUR_MS } from '$lib/wall-clock';
 
 /**
@@ -43,7 +43,7 @@ import { DAY_MS, HOUR_MS } from '$lib/wall-clock';
  * See docs/decisions.md, "Each follow-up stage has its own channel column".
  */
 
-/** Page size per stage, per pass. The pass's budget bounds the run. */
+/** Rows per page of a stage. The pass's clock bounds the run. */
 export const SEQUENCE_PAGE = 15;
 
 /**
@@ -58,7 +58,7 @@ const INVITE_HOURS = { from: 9, to: 21 } as const;
 const ago = (now: Date, ms: number) => new Date(now.getTime() - ms);
 
 /** The reward a guest is promised: the programme's first active offer, as the owner's page reads it. */
-const rewardDescription = () => firstActiveOfferText(referralCampaign.id);
+const rewardDescription = firstActiveOfferText(referralCampaign.id);
 
 /** Whether it is daytime at the restaurant (`INVITE_HOURS`), as SQL. Needs `restaurant` joined. */
 function inviteHours(now: Date) {
@@ -67,19 +67,16 @@ function inviteHours(now: Date) {
   return sql<boolean>`(${hour} >= ${INVITE_HOURS.from} and ${hour} < ${INVITE_HOURS.to})`;
 }
 
-/** `lower < clock <= upper`, on either a column or an expression. */
+/** `lower < clock <= upper`. */
 const between = (clock: SQL, lower: Date, upper: Date) => and(gt(clock, lower), lte(clock, upper));
 
 interface StageRecord {
-  kind: ScheduledKind;
   /** The campaign types whose offers it follows up on. */
   follows: readonly string[];
   /** The column its text switch moves. The invite's is the programme's own, shared with the reward. */
-  knob: SQL;
+  knob: PgColumn;
   /** The clock its window runs on, which is also the page's order. */
-  clock: () => SQL;
-  /** Whether the guest has done what the stage follows: nothing yet, or used their gift. */
-  engagement: () => SQL | undefined;
+  clock: SQL;
   /**
    * The window at `now`, on the stage's clock. Plain UTC, no timezone
    * conversion: each window is anchored to something the guest did at a local
@@ -88,32 +85,24 @@ interface StageRecord {
    * gets that stage. See docs/decisions.md, "The reminder window is three days wide".
    */
   window: (now: Date) => { from: Date; to: Date };
-  /** What else the stage needs to apply at all, as SQL. */
-  applies: () => SQL | undefined;
+  /** What else the stage needs to apply at all. */
+  applies?: SQL;
   /** When a pass may send, beyond who is inside the window. */
   sendable?: (now: Date) => SQL;
-  /** `applies`, re-checked off a selected row: any of it can change before the send. */
-  stillApplies: (row: StageRow) => boolean;
   /** What the stage says to the guest. */
   message: (row: StageRow) => Message;
   /** The campaign the send is ledgered under: the offer's own, except the invite's. */
   ledgeredUnder: (row: StageRow) => string;
 }
 
-const always = () => true;
-
 export const STAGES: Record<ScheduledKind, StageRecord> = {
   /** Four to seven days after issue, while the gift is still unused. */
   reminder: {
-    kind: 'reminder',
     // A reward nobody has used is reminded of like any other gift.
     follows: ['welcome', 'birthday', 'referral'],
-    knob: sql`${campaign.reminderChannels}`,
-    clock: () => sql`${offer.issuedAt}`,
-    engagement: unengaged,
+    knob: campaign.reminderChannels,
+    clock: sql`${offer.issuedAt}`,
     window: (now) => ({ from: ago(now, 7 * DAY_MS), to: ago(now, 4 * DAY_MS) }),
-    applies: () => undefined,
-    stillApplies: always,
     message: (row) => ({
       type: 'reminder',
       offer: row.offer,
@@ -128,14 +117,11 @@ export const STAGES: Record<ScheduledKind, StageRecord> = {
    * guest, invited or not. Needs a Google review link to send them to.
    */
   'review-request': {
-    kind: 'review-request',
     follows: ['welcome'],
-    knob: sql`${campaign.reviewChannels}`,
-    clock: engagedAt,
-    engagement: engaged,
+    knob: campaign.reviewChannels,
+    clock: firstUsedAt,
     window: (now) => ({ from: ago(now, 3 * DAY_MS), to: ago(now, DAY_MS) }),
-    applies: () => isNotNull(restaurant.googleReviewUrl),
-    stillApplies: (row) => canRequestReview(row.restaurant),
+    applies: isNotNull(restaurant.googleReviewUrl),
     message: (row) => ({ type: 'review-request', offer: row.offer }),
     ledgeredUnder: (row) => row.offer.campaignId
   },
@@ -147,20 +133,17 @@ export const STAGES: Record<ScheduledKind, StageRecord> = {
    * under the programme, so its figures and its off switch are the programme's.
    */
   'referral-invite': {
-    kind: 'referral-invite',
     follows: ['welcome'],
-    knob: sql`${referralCampaign.channels}`,
-    clock: engagedAt,
-    engagement: engaged,
+    knob: referralCampaign.channels,
+    clock: firstUsedAt,
     // From an hour after the visit, which on an hourly job is one to two, and
     // closing where the review request opens, so one pass never owes a guest
     // both. See docs/decisions.md, "The referral invite ends where the review
     // request begins".
     window: (now) => ({ from: ago(now, DAY_MS), to: ago(now, HOUR_MS) }),
-    applies: () => and(inReferralProgramme(), isNotNull(rewardDescription())),
+    applies: and(inReferralProgramme(), isNotNull(rewardDescription)),
     // The hours say when this pass may send, not who is inside the window.
     sendable: inviteHours,
-    stillApplies: (row) => inReferralProgrammeRow(row.programmeStatus, row.customer),
     message: (row) => ({
       type: 'referral-invite',
       referralCode: row.customer.referralCode,
@@ -177,40 +160,34 @@ export function stageFollows(kind: ScheduledKind, type: string): boolean {
   return STAGES[kind].follows.includes(type);
 }
 
-/** No row for this stage on this channel yet, in any state. */
-function noRowOn(kind: ScheduledKind, channel: Channel) {
-  return notExists(
-    db
-      .select({ one: sql`1` })
-      .from(message)
-      .where(
-        and(eq(message.offerId, offer.id), eq(message.kind, kind), eq(message.channel, channel))
-      )
-  );
-}
-
 /**
- * Offers still owed this stage on a channel its switch sends it on, and that
- * this pass could actually send. Without it the age-ordered page is spent on
- * already-settled rows; settling a row is what takes it out of the next page,
- * which is what makes a drain terminate. Uses `message_offer_kind_idx` on
- * (offerId, kind).
+ * No row for this stage on this channel yet, in any state. A `failed` row is a
+ * claim too, and keeps its offer off every page by design: that guest belongs
+ * to the admin retry worklist. Uses `message_offer_kind_idx` on (offerId, kind).
  */
-function stillOwed(stage: StageRecord, pass: Pass) {
-  return owedThisPass(pass, stage.knob, (channel) => noRowOn(stage.kind, channel));
+function notSent(kind: ScheduledKind) {
+  return (channel: Channel) =>
+    notExists(
+      db
+        .select({ one: sql`1` })
+        .from(message)
+        .where(
+          and(eq(message.offerId, offer.id), eq(message.kind, kind), eq(message.channel, channel))
+        )
+    );
 }
 
 /**
  * What every question about a stage shares: the campaigns it follows, the
  * engagement it follows, what it needs to apply, and restaurants that send at
- * all. Demo restaurants are excluded: the demo never sends follow-ups. Needs
- * `withStageJoins`'s joins.
+ * all. The demo never sends follow-ups. Needs `withStageJoins`'s joins.
  */
-function stageWhere(stage: StageRecord) {
+function stageWhere(kind: ScheduledKind) {
+  const stage = STAGES[kind];
   return and(
     inArray(campaign.type, [...stage.follows]),
-    stage.engagement(),
-    stage.applies(),
+    offerAwaits(kind),
+    stage.applies,
     eq(restaurant.isDemo, false),
     isNull(restaurant.pausedAt)
   );
@@ -230,38 +207,39 @@ function withStageJoins<T extends PgSelect>(query: T) {
   );
 }
 
-const stageColumns = (stage: StageRecord) => ({
-  offer,
-  // One correlated subquery rather than a join, which would fan the page out.
-  items: offerItemsJson(),
-  customer,
-  restaurant,
-  // The switch's column. Non-null wherever `applies` holds.
-  stageChannels: sql<string>`${stage.knob}`,
-  programmeId: referralCampaign.id,
-  programmeStatus: referralCampaign.status,
-  reward: rewardDescription(),
-  cap: programmeRewardCap()
-});
-
 /**
- * One page of offers owed this stage now, oldest first on the stage's clock. A
- * `failed` row is a claim and keeps its offer off every page by design: that
- * guest belongs to the admin retry worklist.
+ * One page of offers owed this stage now on a channel that is `open`, oldest
+ * first on the stage's clock. Settling a row is what takes it out of the next
+ * page, which is what makes a drain terminate.
  */
-export async function dueFor(kind: ScheduledKind, now: Date, pass: Pass) {
+export async function dueFor(kind: ScheduledKind, now: Date, open: OpenChannels) {
   const stage = STAGES[kind];
   const { from, to } = stage.window(now);
-  const rows = await withStageJoins(db.select(stageColumns(stage)).from(offer).$dynamic())
+  const rows = await withStageJoins(
+    db
+      .select({
+        offer,
+        // One correlated subquery rather than a join, which would fan the page out.
+        items: offerItemsJson(),
+        customer,
+        restaurant,
+        ...owedColumns(stage.knob, notSent(kind)),
+        programmeId: referralCampaign.id,
+        reward: rewardDescription,
+        cap: programmeRewardCap()
+      })
+      .from(offer)
+      .$dynamic()
+  )
     .where(
       and(
-        stageWhere(stage),
-        between(stage.clock(), from, to),
+        stageWhere(kind),
+        between(stage.clock, from, to),
         stage.sendable?.(now),
-        stillOwed(stage, pass)
+        owedOn(stage.knob, notSent(kind), open)
       )
     )
-    .orderBy(asc(stage.clock()))
+    .orderBy(asc(stage.clock))
     .limit(SEQUENCE_PAGE);
   return rows.map((row) => ({ ...row, items: parseItems(row.items) }));
 }
@@ -280,8 +258,9 @@ export const AGE_OUT_BAND_MS = AGE_OUT_BAND_HOURS * HOUR_MS;
  * Offers that left this stage's window still owed it. An aged-out offer has no
  * `message` row at all, so it appears in no summary and no retry worklist; this
  * count is the only place it shows. The selection's own predicates, with only
- * the date range moved. Read it as a rate, not a total: the band overlaps
- * consecutive runs.
+ * the date range moved, and none of what a pass learned: a throttle drops a
+ * channel from a selection, which is wrong for counting loss. Read it as a
+ * rate, not a total: the band overlaps consecutive runs.
  */
 export async function countAgedOut(
   kind: ScheduledKind,
@@ -292,11 +271,9 @@ export async function countAgedOut(
   const { from } = stage.window(now);
   const [{ n }] = await withStageJoins(db.select({ n: count() }).from(offer).$dynamic()).where(
     and(
-      stageWhere(stage),
-      between(stage.clock(), new Date(from.getTime() - bandMs), from),
-      // A pristine pass: a throttle drops an arm, which is right for selecting
-      // work and wrong for counting loss.
-      stillOwed(stage, freshPass())
+      stageWhere(kind),
+      between(stage.clock, new Date(from.getTime() - bandMs), from),
+      owedOn(stage.knob, notSent(kind), configuredChannels())
     )
   );
   return n;
@@ -319,10 +296,10 @@ export async function countOwedTexts(
     and(
       eq(offer.restaurantId, scope.restaurantId),
       scope.campaignId ? eq(offer.campaignId, scope.campaignId) : undefined,
-      stageWhere(stage),
-      between(stage.clock(), from, to),
+      stageWhere(kind),
+      between(stage.clock, from, to),
       smsEligible(),
-      noRowOn(kind, 'sms')
+      notSent(kind)('sms')
     )
   );
   return n;

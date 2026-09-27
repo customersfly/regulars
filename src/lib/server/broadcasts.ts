@@ -1,12 +1,18 @@
-import { and, count, desc, eq, inArray, isNull, lte, ne, notExists, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull, lte, notExists, sql } from 'drizzle-orm';
 import { db } from './db';
-import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
+import {
+  campaign,
+  campaignRun,
+  customer,
+  message,
+  offerItem,
+  offerTemplate,
+  restaurant
+} from './db/schema';
 import { sendEmail } from './email/resend';
-import type { Channel } from './ledger';
 import { compose } from './messages';
-import { isPaused, owedOn, reachableOn, sendsEmail } from './sending';
+import { isPaused, notSentInRun, owedOn, reachableOn, sendsEmail } from './sending';
 import { consumeRateLimit } from './rate-limit';
-import { isForeignKeyViolation } from './validation';
 
 /**
  * Broadcast campaigns: a composed message fanned out to a restaurant's VIP list.
@@ -133,36 +139,15 @@ export interface LiveRun {
   startedAt: Date;
 }
 
-/**
- * The recipients this run still owes: its audience as of the run's start, less
- * whoever it has reached on every channel it sends on. One predicate for the
- * drain's batch and the progress page's remaining count, so progress cannot
- * disagree with what the drain still intends to send.
- */
-export function owedByRun(restaurantId: string, run: LiveRun, channels: string) {
-  const noRowOn = (channel: Channel) =>
-    notExists(
-      db
-        .select({ one: sql`1` })
-        .from(message)
-        .where(
-          and(
-            eq(message.runId, run.id),
-            eq(message.customerId, customer.id),
-            eq(message.channel, channel)
-          )
-        )
-    );
-
-  return and(
-    audienceWhere(restaurantId, { before: run.startedAt, channels }),
-    owedOn(channels, noRowOn)
-  );
+/** Everyone a run is for: the audience as it stood when the run started. */
+export function runAudience(restaurantId: string, run: LiveRun, channels: string) {
+  return audienceWhere(restaurantId, { before: run.startedAt, channels });
 }
 
 /**
- * Recipients of a running broadcast still owed something. `worked` cannot answer
- * this: a settled email marks the recipient worked while their text stays owed.
+ * Recipients of a running broadcast still owed something, by the rule the drain
+ * sends by. `worked` cannot answer this: a settled email marks the recipient
+ * worked while their text stays owed.
  */
 async function countRemainingRecipients(
   restaurantId: string,
@@ -172,7 +157,7 @@ async function countRemainingRecipients(
   const [row] = await db
     .select({ n: count() })
     .from(customer)
-    .where(owedByRun(restaurantId, run, channels));
+    .where(and(runAudience(restaurantId, run, channels), owedOn(channels, notSentInRun(run.id))));
   return row.n;
 }
 
@@ -373,27 +358,25 @@ export async function createTemplate(
 }
 
 /**
- * Deletes a library template nothing has used. The RESTRICT foreign keys do the
- * enforcing; this turns the violation, and only that, into a false. `campaign_id
+ * Deletes a library template nothing has used: no broadcast built on it, no
+ * gift issued from it (the RESTRICT foreign keys would refuse either). `campaign_id
  * is null` is load-bearing: an automation's offers are retired, never deleted.
  */
 export async function deleteTemplate(restaurantId: string, templateId: string): Promise<boolean> {
-  try {
-    const deleted = await db
-      .delete(offerTemplate)
-      .where(
-        and(
-          eq(offerTemplate.id, templateId),
-          eq(offerTemplate.restaurantId, restaurantId),
-          isNull(offerTemplate.campaignId)
-        )
+  const one = { one: sql`1` };
+  const deleted = await db
+    .delete(offerTemplate)
+    .where(
+      and(
+        eq(offerTemplate.id, templateId),
+        eq(offerTemplate.restaurantId, restaurantId),
+        isNull(offerTemplate.campaignId),
+        notExists(db.select(one).from(campaign).where(eq(campaign.templateId, templateId))),
+        notExists(db.select(one).from(offerItem).where(eq(offerItem.templateId, templateId)))
       )
-      .returning({ id: offerTemplate.id });
-    return deleted.length > 0;
-  } catch (e) {
-    if (isForeignKeyViolation(e)) return false;
-    throw e;
-  }
+    )
+    .returning({ id: offerTemplate.id });
+  return deleted.length > 0;
 }
 
 export type SaveFailure = 'not-editable';
@@ -548,27 +531,27 @@ export async function startBroadcast(
   return { ok: true, scheduled: false };
 }
 
-/** Stops a broadcast; recipients already mailed stay mailed. Stranded offers need no cleanup. */
+/**
+ * Stops a broadcast and its live run in one statement, so no crash can leave a
+ * run `running` under a cancelled campaign (it would block every later run
+ * through `campaign_run_live_uq`). Recipients already reached stay reached;
+ * stranded offers need no cleanup.
+ */
 export async function cancelBroadcast(restaurantId: string, campaignId: string): Promise<boolean> {
-  const updated = await db
-    .update(campaign)
-    .set({ status: 'cancelled' })
-    .where(
-      and(
-        eq(campaign.id, campaignId),
-        eq(campaign.restaurantId, restaurantId),
-        eq(campaign.type, 'broadcast'),
-        ne(campaign.status, 'sent')
-      )
+  const cancelled = await db.execute<{ n: number }>(sql`
+    with stopped as (
+      update ${campaign} set "status" = 'cancelled'
+      where ${campaign}."id" = ${campaignId} and ${campaign}."restaurant_id" = ${restaurantId}
+        and ${campaign}."type" = 'broadcast' and ${campaign}."status" <> 'sent'
+      returning ${campaign}."id"
+    ), run as (
+      update ${campaignRun} set "status" = 'cancelled', "finished_at" = now()
+      from stopped
+      where ${campaignRun}."campaign_id" = stopped."id" and ${campaignRun}."status" = 'running'
     )
-    .returning({ id: campaign.id });
-  if (updated.length === 0) return false;
-
-  await db
-    .update(campaignRun)
-    .set({ status: 'cancelled', finishedAt: new Date() })
-    .where(and(eq(campaignRun.campaignId, campaignId), eq(campaignRun.status, 'running')));
-  return true;
+    select count(*)::int as "n" from stopped
+  `);
+  return cancelled.rows[0].n > 0;
 }
 
 /** The composed email, built by the catalogue the drain sends through, so a preview cannot drift. */

@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, or, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, sql, type SQL } from 'drizzle-orm';
 import { customer, offer, restaurant } from './db/schema';
 import type { Redemption } from '$lib/redemption';
 
@@ -11,17 +11,28 @@ import type { Redemption } from '$lib/redemption';
  * "A referral reward follows the restaurant's doors".
  */
 
-/** Whether an offer counts as used at a restaurant whose doors are `mode`, as a `where` fragment over `offer`. */
-function usedWhere(mode: Redemption) {
+/**
+ * Whether an offer counts as used at a restaurant whose doors are `mode`, as a
+ * `where` fragment over `offer`. `'both'` is also "the guest has engaged at
+ * all", which the review request and the invite follow; it matches
+ * `offer_engaged_idx`'s predicate.
+ */
+export function usedWhere(mode: Redemption): SQL {
   switch (mode) {
     case 'online':
       return isNotNull(offer.clickedAt);
     case 'in-store':
       return isNotNull(offer.redeemedAt);
     case 'both':
-      return or(isNotNull(offer.clickedAt), isNotNull(offer.redeemedAt))!;
+      return sql`(${offer.clickedAt} is not null or ${offer.redeemedAt} is not null)`;
   }
 }
+
+/**
+ * When the guest first used the offer through either door: `least()` skips
+ * nulls, and is fixed once either stamp is set. The expression `offer_engaged_idx` is built on.
+ */
+export const firstUsedAt = sql<Date | null>`least(${offer.clickedAt}, ${offer.redeemedAt})`;
 
 /**
  * How many offers count as used, as an aggregate. Counts `offer.id`, so a LEFT
@@ -51,7 +62,7 @@ export function qualifiedAt() {
   return sql<Date | null>`case ${restaurant.redemption}
     when 'online' then ${offer.clickedAt}
     when 'in-store' then ${offer.redeemedAt}
-    else least(${offer.clickedAt}, ${offer.redeemedAt}) end`;
+    else ${firstUsedAt} end`;
 }
 
 /**

@@ -58,9 +58,6 @@ export async function sendSms(to: string, message: SmsMessage): Promise<SmsResul
     : { From: env.TWILIO_FROM_NUMBER! };
 
   const redacted = redactPhone(to);
-  // Timed because the drain's text-only batch size rests on an unmeasured
-  // assumption about Twilio's latency.
-  const startedAt = Date.now();
   try {
     // The SID in the path is the account's; the API key's SID is the Basic auth username.
     const response = await fetch(
@@ -101,8 +98,5 @@ export async function sendSms(to: string, message: SmsMessage): Promise<SmsResul
     const detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
     console.error(`sms: send to ${redacted} threw: ${detail}`);
     return { ok: false, error: e instanceof Error ? e.message : 'Unknown error' };
-  } finally {
-    // Every exit, not just success: logging only successes would censor the slow tail.
-    console.log(`sms: call to ${redacted} took ${Date.now() - startedAt}ms`);
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bearerToken, secretMatches } from './secrets';
+import { secretMatches } from './secrets';
 
 describe('secretMatches', () => {
   it('matches an identical secret', () => {
@@ -24,31 +24,5 @@ describe('secretMatches', () => {
   it('refuses a missing credential against a set expectation', () => {
     expect(secretMatches(undefined, 's3cret')).toBe(false);
     expect(secretMatches('', 's3cret')).toBe(false);
-  });
-});
-
-describe('bearerToken', () => {
-  const withHeader = (value?: string) =>
-    new Request('https://test.local/api/cron/messages', {
-      headers: value === undefined ? {} : { authorization: value }
-    });
-
-  it('reads the token out of a Bearer header', () => {
-    expect(bearerToken(withHeader('Bearer abc123'))).toBe('abc123');
-  });
-
-  it('accepts any casing of the scheme', () => {
-    expect(bearerToken(withHeader('bearer abc123'))).toBe('abc123');
-    expect(bearerToken(withHeader('BEARER abc123'))).toBe('abc123');
-  });
-
-  it('returns undefined rather than a blank token', () => {
-    expect(bearerToken(withHeader())).toBeUndefined();
-    expect(bearerToken(withHeader('Bearer'))).toBeUndefined();
-    expect(bearerToken(withHeader('Bearer   '))).toBeUndefined();
-  });
-
-  it('ignores a different scheme', () => {
-    expect(bearerToken(withHeader('Basic abc123'))).toBeUndefined();
   });
 });
