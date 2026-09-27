@@ -77,7 +77,7 @@
         href={app && user ? '/dashboard' : '/'}
         aria-label={app && user ? 'CustomersFly dashboard' : 'CustomersFly home'}
       >
-        <Logo class="size-7 text-foreground" />
+        <Logo class="size-7 text-primary" />
         CustomersFly
       </a>
 
