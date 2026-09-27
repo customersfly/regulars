@@ -1,74 +1,72 @@
 <script lang="ts">
-  import type { LibraryOffer } from '$lib/server/broadcasts';
   import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
+  import { hostOf } from '$lib/utils';
+  import type { Redemption } from '$lib/redemption';
   import { Button } from '$lib/components/ui/button';
+  import { Spinner } from '$lib/components/ui/spinner';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
+  import * as Card from '$lib/components/ui/card';
+  import * as Empty from '$lib/components/ui/empty';
   import TicketIcon from '@lucide/svelte/icons/ticket';
   import XIcon from '@lucide/svelte/icons/x';
-  import LibraryOfferDialog from './library-offer-dialog.svelte';
-  import { CARD, CODE_CHIP, SECTION_TEXT, SECTION_TITLE } from './lamp';
-  import { hostOf } from '$lib/utils';
-  import type { SubmitFunction } from '@sveltejs/kit';
+  import OfferDialog from './offer-dialog.svelte';
+  import type { LibraryOffer } from '$lib/server/broadcasts';
 
-  let { templates }: { templates: LibraryOffer[] } = $props();
+  let { templates, redemption }: { templates: LibraryOffer[]; redemption: Redemption } = $props();
 
-  // Which template's delete is being confirmed, by id: only one dialog can be open.
+  // Which offer's delete is being confirmed, and which is on its way, by id.
   let confirming = $state<string | null>(null);
-
-  // Dismisses the confirmation as the request goes out: an `AlertDialog.Action`
-  // given `type="submit"` no longer closes itself.
-  function remove(name: string): SubmitFunction {
-    return () => {
-      confirming = null;
-      return async ({ result, update }) => {
-        await update({ reset: true });
-        if (result.type === 'success') toast.success(`“${name}” deleted.`);
-      };
-    };
-  }
+  let removing = $state<string | null>(null);
 </script>
 
 <section class="flex flex-col gap-4">
   <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
     <div>
-      <h2 class={SECTION_TITLE}>Offer library</h2>
-      <p class="mt-2 {SECTION_TEXT}">
-        Offers a one-time campaign can attach. Your welcome and birthday offers aren't here; they
-        live with their campaigns.
+      <h2 class="font-display text-3xl">Offer library</h2>
+      <p class="mt-2 max-w-[62ch] text-[15px] leading-relaxed text-muted-foreground">
+        Offers a one-time campaign can attach. Your always-on offers live with their campaigns.
       </p>
     </div>
 
-    <LibraryOfferDialog
+    <OfferDialog
+      action="?/addTemplate"
+      title="New offer"
       description="Any one-time campaign can attach it, as many times as you like."
-      link
-      onadded={() => toast.success('Offer added to your library.')}
+      {redemption}
+      named
+      submitLabel="Add offer"
+      onsaved={() => toast.success('Offer added to your library.')}
     >
       {#snippet trigger(props)}
         <Button {...props} variant="cta-charcoal" size="cta-sm">Add offer</Button>
       {/snippet}
-    </LibraryOfferDialog>
+    </OfferDialog>
   </div>
 
   {#if templates.length}
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {#each templates as t (t.id)}
-        <div class="relative flex flex-col gap-2 rounded-2xl bg-card p-5 shadow-hard">
-          <p class="pr-8 text-[15px] font-bold">{t.name}</p>
-          <p class="text-sm leading-snug text-muted-foreground">{t.description}</p>
-          {#if t.promoCode}
-            <span class="{CODE_CHIP} self-start">{t.promoCode}</span>
-          {:else}
-            <span class="text-[13px] text-muted-foreground">No checkout code, link only</span>
-          {/if}
-          {#if t.orderingUrl}
-            <p class="text-[13px] leading-snug text-muted-foreground">
-              Opens {hostOf(t.orderingUrl)}
-            </p>
-          {/if}
+        <Card.Root class="relative">
+          <Card.Header>
+            <Card.Title class="pr-8 text-[15px] font-bold">{t.name}</Card.Title>
+            <Card.Description>{t.description}</Card.Description>
+          </Card.Header>
+          <Card.Content class="flex flex-col items-start gap-2 text-[13px] text-muted-foreground">
+            {#if t.promoCode}
+              <span
+                class="rounded-lg border-2 border-dashed border-border px-2 py-0.5 font-mono text-xs tracking-[0.1em] text-foreground uppercase"
+              >
+                {t.promoCode}
+              </span>
+            {:else}
+              <span>No code</span>
+            {/if}
+            {#if t.orderingUrl}
+              <span>Opens {hostOf(t.orderingUrl)}</span>
+            {/if}
+          </Card.Content>
 
-          <!-- The submit lives inside the dialog's own form: `AlertDialog.Content` is
-               portalled to the end of the document, so a button in there is in no form that wraps it. -->
           <AlertDialog.Root
             open={confirming === t.id}
             onOpenChange={(open) => (confirming = open ? t.id : null)}
@@ -78,9 +76,9 @@
                 <Button
                   {...props}
                   variant="ghost"
-                  size="icon"
-                  class="absolute top-3 right-3 text-muted-foreground hover:text-destructive"
-                  aria-label="Delete {t.name}"
+                  size="icon-lg"
+                  class="absolute top-2 right-2 text-muted-foreground hover:text-destructive"
+                  aria-label="Delete “{t.name}”"
                 >
                   <XIcon />
                 </Button>
@@ -96,36 +94,52 @@
               </AlertDialog.Header>
               <AlertDialog.Footer>
                 <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Keep it</AlertDialog.Cancel>
-                <form method="post" action="?/removeTemplate" use:enhance={remove(t.name)}>
+                <!-- Content is portalled, so the submit needs a form of its own in here. -->
+                <form
+                  method="post"
+                  action="?/removeTemplate"
+                  use:enhance={() => {
+                    removing = t.id;
+                    return async ({ result, update }) => {
+                      await update();
+                      removing = null;
+                      confirming = null;
+                      if (result.type === 'success') toast.success(`“${t.name}” deleted.`);
+                    };
+                  }}
+                >
                   <input type="hidden" name="templateId" value={t.id} />
                   <AlertDialog.Action
                     type="submit"
                     variant="destructive"
                     size="cta-sm"
                     class="font-bold"
+                    disabled={removing === t.id}
                   >
+                    {#if removing === t.id}<Spinner data-icon="inline-start" />{/if}
                     Delete it
                   </AlertDialog.Action>
                 </form>
               </AlertDialog.Footer>
             </AlertDialog.Content>
           </AlertDialog.Root>
-        </div>
+        </Card.Root>
       {/each}
     </div>
   {:else}
-    <div class="flex flex-col items-center gap-3 px-6 py-10 text-center {CARD}">
-      <span
-        class="flex size-12 items-center justify-center rounded-xl bg-foreground text-background"
-        aria-hidden="true"
-      >
-        <TicketIcon class="size-5" />
-      </span>
-      <p class="text-[15px] font-bold">No offers yet</p>
-      <p class="max-w-md text-[15px] leading-relaxed text-muted-foreground">
-        Add one to attach it to a one-time campaign: a free dessert, a second pizza, a drink on the
-        house.
-      </p>
-    </div>
+    <Card.Root>
+      <Empty.Root>
+        <Empty.Header>
+          <Empty.Media variant="icon">
+            <TicketIcon />
+          </Empty.Media>
+          <Empty.Title>No offers yet</Empty.Title>
+          <Empty.Description>
+            Add one to attach it to a one-time campaign: a free dessert, a second pizza, a drink on
+            the house.
+          </Empty.Description>
+        </Empty.Header>
+      </Empty.Root>
+    </Card.Root>
   {/if}
 </section>

@@ -46,7 +46,7 @@ export const load: PageServerLoad = async (event) => {
     prompt: qrPdfPrompt({
       restaurantName: rest.name,
       signupUrl: ownUrl,
-      offerDescription: welcome?.description,
+      offerDescription: welcome?.offers[0].description,
       address: rest.address
     }),
     pdfAccept: QR_PDF_ACCEPT_ATTR,

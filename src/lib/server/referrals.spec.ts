@@ -10,7 +10,7 @@ import {
   makeWelcome
 } from '../../tests/support/seed';
 import { campaign } from './db/schema';
-import { upsertAutomation, findAutomation } from './automations';
+import { findAutomation } from './automations';
 import { signupSources, sourceCounts } from './partners';
 import { DIRECT_SOURCE } from '$lib/constants';
 import { referralPath, referralUrl } from '$lib/guest-links';
@@ -81,25 +81,6 @@ describe('the reward limit', () => {
     expect(await setRewardCap(rest.id, 3)).toBe(false);
     await makeReferral(rest.id);
     expect(await setRewardCap(rest.id, 0)).toBe(false);
-  });
-});
-
-describe('upsertAutomation, for the referral programme', () => {
-  beforeEach(resetDb);
-
-  it('creates the programme switched off, once, with the reward it was given', async () => {
-    const rest = await makeRestaurant();
-
-    await upsertAutomation(rest.id, 'referral', { description: '$5 off $15' });
-    await upsertAutomation(rest.id, 'referral', { description: '$5 off $15' });
-
-    const found = await findAutomation(rest.id, 'referral');
-    expect(found).toMatchObject({ status: 'draft', channels: 'both', description: '$5 off $15' });
-    expect(found?.offers).toHaveLength(1);
-    const db = await testDb();
-    expect(await db.select().from(campaign).where(eq(campaign.restaurantId, rest.id))).toHaveLength(
-      1
-    );
   });
 });
 

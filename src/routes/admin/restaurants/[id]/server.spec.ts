@@ -2,12 +2,18 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { offerTemplate, restaurant, restaurantMember, user } from '$lib/server/db/schema';
-import { upsertAutomation, findAutomation } from '$lib/server/automations';
+import { findAutomation } from '$lib/server/automations';
 import { findRow, resetDb } from '../../../../tests/support/db';
 import { formEvent, routeEvent } from '../../../../tests/support/requests';
 import { thrownBy } from '../../../../tests/support/thrown';
 import { emailSpy, resetProviders, sentTo } from '../../../../tests/support/providers';
-import { makeMember, makeRestaurant, makeUser, makeWelcome } from '../../../../tests/support/seed';
+import {
+  makeAutomation,
+  makeMember,
+  makeRestaurant,
+  makeUser,
+  makeWelcome
+} from '../../../../tests/support/seed';
 import { actions } from './+page.server';
 
 // The invite's account-creation path (`auth.api.createUser`) is not covered:
@@ -253,7 +259,7 @@ describe('save', () => {
       contactEmail: 'hello@test.local',
       logoKey: 'logo-old.png'
     });
-    expect(await findAutomation(rest.id, 'welcome')).toMatchObject({
+    expect((await findAutomation(rest.id, 'welcome'))?.offers[0]).toMatchObject({
       description: 'A free starter',
       promoCode: 'START'
     });
@@ -268,21 +274,21 @@ describe('save', () => {
     await actions.save(await eventFor(rest.id, FIELDS));
 
     expect(await findAutomation(rest.id, 'birthday')).toMatchObject({
-      description: 'A free tiramisù on your next visit',
-      status: 'draft'
+      status: 'draft',
+      offers: [expect.objectContaining({ description: 'A free tiramisù on your next visit' })]
     });
   });
 
   it('leaves an existing birthday campaign alone, wording and switch both', async () => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id);
-    await upsertAutomation(rest.id, 'birthday', { description: 'Something the owner wrote' });
+    await makeAutomation(rest.id, 'birthday', {}, [{ description: 'Something the owner wrote' }]);
 
     await actions.save(await eventFor(rest.id, FIELDS));
 
     expect(await findAutomation(rest.id, 'birthday')).toMatchObject({
-      description: 'Something the owner wrote',
-      status: 'active'
+      status: 'active',
+      offers: [expect.objectContaining({ description: 'Something the owner wrote' })]
     });
   });
 

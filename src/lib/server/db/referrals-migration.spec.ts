@@ -3,7 +3,7 @@ import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../../tests/support/db';
 import { makeReferral, makeRestaurant } from '../../../tests/support/seed';
-import { upsertAutomation, findAutomation } from '../automations';
+import { ensureAutomations, findAutomation } from '../automations';
 import { campaign, offerTemplate } from './schema';
 
 // Migration 0037 gives every restaurant that exists when it runs the referral
@@ -41,8 +41,7 @@ describe('the referral migration’s seed', () => {
         status: 'draft',
         channels: 'both',
         rewardCap: 5,
-        description: '$5 off $15',
-        promoCode: null
+        offers: [expect.objectContaining({ description: '$5 off $15', promoCode: null })]
       });
     }
     expect(await findAutomation(demo.id, 'referral')).toBeUndefined();
@@ -60,7 +59,7 @@ describe('the referral migration’s seed', () => {
     expect(await findAutomation(rest.id, 'referral')).toMatchObject({
       status: 'active',
       rewardCap: 9,
-      description: 'A free dessert'
+      offers: [expect.objectContaining({ description: 'A free dessert' })]
     });
     const db = await testDb();
     expect(await db.select().from(campaign).where(eq(campaign.restaurantId, rest.id))).toHaveLength(
@@ -72,11 +71,11 @@ describe('the referral migration’s seed', () => {
     ).toHaveLength(1);
   });
 
-  it('seeds the offer under the id the app derives, so a later ensure adopts it', async () => {
+  it('seeds the offer under the id the app derives, and a later ensure adds nothing', async () => {
     const rest = await makeRestaurant();
     await runSeed();
 
-    await upsertAutomation(rest.id, 'referral', { description: '$10 off $30' });
+    await ensureAutomations(rest.id);
 
     const db = await testDb();
     const offers = await db
@@ -84,6 +83,6 @@ describe('the referral migration’s seed', () => {
       .from(offerTemplate)
       .where(eq(offerTemplate.restaurantId, rest.id));
     const found = await findAutomation(rest.id, 'referral');
-    expect(offers).toEqual([{ id: `${found!.campaignId}-offer-1`, description: '$10 off $30' }]);
+    expect(offers).toEqual([{ id: `${found!.campaignId}-offer-1`, description: '$5 off $15' }]);
   });
 });

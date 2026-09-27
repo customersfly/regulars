@@ -3,14 +3,11 @@
   import { toast } from 'svelte-sonner';
   import { Switch } from '$lib/components/ui/switch';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
-  import { HINT, ROW } from './lamp';
   import type { SubmitFunction } from '@sveltejs/kit';
 
   // One "also by text" switch, confirmed only when turning on (texts cost money).
-  // The switch never changes identity: rendering a plain switch when on and a
-  // dialog trigger when off means the click that switched it off lands on the
-  // freshly-mounted trigger. The switch submits no value; the server derives
-  // the next state from the stored row.
+  // It submits no value: the server flips the stored column. In charcoal, since
+  // a page can hold three of these and none of them is its one lamp.
   let {
     action,
     on,
@@ -46,23 +43,23 @@
   }
 </script>
 
-<div class="flex items-center gap-4 {ROW}">
+<div class="flex items-center gap-4 py-3.5">
   <div class="min-w-0 flex-1">
     <p class="text-[15px] font-bold">{label}</p>
-    <p class="mt-0.5 {HINT}" aria-live="polite">
+    <p class="mt-0.5 text-[13px] leading-snug text-muted-foreground" aria-live="polite">
       {busy ? 'Saving…' : hint}
     </p>
   </div>
 
   <form bind:this={offForm} method="post" {action} use:enhance={announce(`${label} switched off.`)}>
-    <!-- `Switch` is uncontrolled (bits-ui moves the thumb on click), so the
-         binding's setter drops the write and the thumb stays where the server
-         put it; cancelling the dialog would otherwise leave it reading "on". -->
+    <!-- Controlled with a function binding whose setter drops the write, so the
+         thumb stays where the server put it until the row comes back. -->
     <Switch
       bind:checked={() => on, () => {}}
       aria-label={label}
       disabled={busy}
       size="lg"
+      variant="ink"
       onCheckedChange={() => {
         // Read from `on`, not the callback's argument: the binding refuses writes.
         if (on) offForm?.requestSubmit();
@@ -89,7 +86,6 @@
       <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Cancel</AlertDialog.Cancel>
       <!-- Its own form: `AlertDialog.Content` is portalled, so a button in here is in no wrapping form. -->
       <form method="post" {action} use:enhance={announce(`${label} switched on.`, true)}>
-        <!-- The lamp: turning texts on is the one lit action in this dialog. -->
         <AlertDialog.Action type="submit" variant="cta" size="cta-sm">
           Turn texts on
         </AlertDialog.Action>
