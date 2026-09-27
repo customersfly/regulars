@@ -119,13 +119,12 @@ export async function demoVisit(cookies: Cookies) {
 /**
  * Deletes demo guests past the retention window (their offers cascade), and the
  * rate-limit counters nothing else prunes. Runs hourly and on demo requests,
- * since previews have no cron: one round trip, the guests in a data-modifying
- * CTE. Demo leads are never purged. Failures are swallowed: a purge hiccup
- * must never break the demo itself.
+ * since previews have no cron. Demo leads are never purged. Failures are
+ * swallowed: a purge hiccup must never break the demo itself.
  */
 export async function purgeDemoData(): Promise<void> {
-  const staleGuests = db.$with('stale_guests').as(
-    db
+  try {
+    await db
       .delete(customer)
       .where(
         and(
@@ -135,14 +134,8 @@ export async function purgeDemoData(): Promise<void> {
             db.select({ id: restaurant.id }).from(restaurant).where(eq(restaurant.isDemo, true))
           )
         )
-      )
-      .returning({ id: customer.id })
-  );
-  try {
-    await db
-      .with(staleGuests)
-      .delete(rateLimit)
-      .where(lt(rateLimit.windowStart, sql`now() - interval '2 days'`));
+      );
+    await db.delete(rateLimit).where(lt(rateLimit.windowStart, sql`now() - interval '2 days'`));
   } catch (e) {
     logError('demo: purge failed', e);
   }
