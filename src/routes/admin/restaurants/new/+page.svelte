@@ -109,7 +109,7 @@
 <h1 class="mb-6 font-display text-4xl">New restaurant</h1>
 
 <!-- Jumping between steps does not validate; Continue and Create do. -->
-<nav use:rail aria-label="Steps" class="-mx-4 mb-6 overflow-x-auto rail-fade px-4 py-1">
+<nav use:rail aria-label="Steps" class="-mx-4 mb-6 rail-fade overflow-x-auto px-4 py-1">
   <ol class="flex min-w-max items-center gap-2">
     {#each STEPS as s, i (s.label)}
       <li class="flex items-center gap-2">

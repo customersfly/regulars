@@ -36,7 +36,7 @@
   } = $props();
 </script>
 
-<nav use:rail aria-label={label} class={cn('-mx-4 overflow-x-auto rail-fade px-4', className)}>
+<nav use:rail aria-label={label} class={cn('-mx-4 rail-fade overflow-x-auto px-4', className)}>
   <div class="inline-flex gap-1 rounded-3xl bg-card p-1 shadow-hard">
     {#each tabs as tab (tab.href)}
       <a
