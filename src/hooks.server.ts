@@ -21,8 +21,10 @@ const within = (pathname: string, area: string) =>
 // `hooks.server.spec.ts`, since this is the only guard several /admin form
 // actions have; see docs/decisions.md, "A 403 from the hook renders src/error.html".
 // Do not narrow these to let a layout answer: endpoints and actions run no layout.
+// Keyed on the matched route, not `url.pathname`: routing decodes the path, so
+// `/%61dmin/...` reaches the /admin routes while its raw pathname does not.
 export const handleGuards: Handle = async ({ event, resolve }) => {
-  const { pathname } = event.url;
+  const pathname = event.route.id ?? '';
   if (within(pathname, '/admin')) adminAccount(event);
   // The role and nothing else. Which restaurant an owner may see is
   // `requireMembership`'s question, and every route and action under /dashboard

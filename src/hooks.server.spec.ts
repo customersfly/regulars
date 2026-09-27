@@ -7,10 +7,16 @@ import { thrownBy } from './tests/support/thrown';
 // `/admin`; nothing below it re-checks the role. These tests call it the way a
 // POST to a form action reaches it, with no layout load.
 
-function run(pathname: string, user: unknown) {
+/** `routeId` is the route the path matched; the guard reads it, not the raw URL. */
+function run(
+  pathname: string,
+  user: unknown,
+  routeId = new URL(`https://test.local${pathname}`).pathname
+) {
   const resolve = vi.fn(async () => new Response('resolved'));
   const event = {
     url: new URL(`https://test.local${pathname}`),
+    route: { id: routeId },
     locals: { user }
   } as unknown as RequestEvent;
   return {
@@ -51,6 +57,12 @@ describe('handleGuards: /admin', () => {
 
   it('guards the prefix, not the literal path', async () => {
     expect((await thrownBy(() => run('/admin/some/future/route', owner).result))?.status).toBe(403);
+  });
+
+  it('guards a percent-encoded path by the route it matched', async () => {
+    const { resolve, result } = run('/%61dmin/leads/export', undefined, '/admin/leads/export');
+    expect((await thrownBy(() => result))?.status).toBe(302);
+    expect(resolve).not.toHaveBeenCalled();
   });
 
   it('does not mistake a lookalike prefix for the admin area', async () => {
