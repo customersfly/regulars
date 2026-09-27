@@ -53,16 +53,19 @@
     return () => clearInterval(id);
   });
 
-  // Only a send that worked starts the clocks.
+  // Only a send that worked starts the clocks. The button stays busy through
+  // `update()`, which is where the step actually changes.
   const onSend: SubmitFunction = () => {
     submitting = true;
     return async ({ result, update }) => {
-      submitting = false;
       if (result.type === 'success') {
         sentAt = Date.now();
         code = '';
       }
-      await update();
+      // Nothing this page loads changes when a code goes out, so the step
+      // switches without a second round trip.
+      await update({ invalidateAll: false });
+      submitting = false;
     };
   };
 
@@ -70,9 +73,10 @@
   const onVerify: SubmitFunction = () => {
     submitting = true;
     return async ({ result, update }) => {
-      submitting = false;
       if (result.type === 'failure') code = '';
       await update();
+      // A good code leaves for the dashboard; the button stays busy until it is gone.
+      if (result.type !== 'redirect') submitting = false;
     };
   };
 
