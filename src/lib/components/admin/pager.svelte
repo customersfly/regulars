@@ -1,68 +1,85 @@
 <script lang="ts">
-  import { goto } from '$app/navigation';
-  import { page as currentPage } from '$app/state';
+  import { page as current } from '$app/state';
   import * as Pagination from '$lib/components/ui/pagination';
+  import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
+  import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
   import { cn } from '$lib/utils';
 
-  // Page state lives in the URL, so a `use:enhance` action on the same page
-  // re-runs `load` for the page the admin is on rather than dropping to page one.
-  let {
-    total,
-    page,
-    perPage
-  }: {
-    total: number;
-    page: number;
-    perPage: number;
-  } = $props();
+  // Page state lives in the URL, so each step is a plain link that keeps the
+  // search and filter, and an action on the page re-runs the same page's load.
+  let { total, page, perPage }: { total: number; page: number; perPage: number } = $props();
 
-  function open(next: number) {
-    const url = new URL(currentPage.url);
+  let pages = $derived(Math.max(1, Math.ceil(total / perPage)));
+
+  // The first and last page and one either side of this one. A gap of one page
+  // shows that page; a longer gap is an ellipsis.
+  let shown = $derived.by(() => {
+    const wanted = [...new Set([1, page - 1, page, page + 1, pages])]
+      .filter((n) => n >= 1 && n <= pages)
+      .sort((a, b) => a - b);
+    const out: (number | 'gap')[] = [];
+    for (const n of wanted) {
+      const last = out.at(-1);
+      if (typeof last === 'number' && n - last === 2) out.push(n - 1);
+      else if (typeof last === 'number' && n - last > 2) out.push('gap');
+      out.push(n);
+    }
+    return out;
+  });
+
+  function hrefFor(n: number): string {
+    const url = new URL(current.url);
     // Page one is the bare URL, so one view has one URL.
-    if (next <= 1) url.searchParams.delete('page');
-    else url.searchParams.set('page', String(next));
-    goto(url);
+    if (n <= 1) url.searchParams.delete('page');
+    else url.searchParams.set('page', String(n));
+    return `${url.pathname}${url.search}`;
   }
 
   // One square per page, the current one charcoal. Sized for a thumb rather
   // than for a mouse, since the console is read on a phone as often as a desk.
   const SQUARE =
-    'flex h-10 min-w-10 items-center justify-center rounded-xl px-2.5 text-sm font-semibold';
+    'flex h-10 min-w-10 items-center justify-center gap-1 rounded-xl px-2.5 text-sm font-semibold';
 </script>
 
-{#if total > perPage}
-  <Pagination.Root count={total} {perPage} {page} onPageChange={open}>
-    {#snippet children({ pages, currentPage: active })}
-      <Pagination.Content class="gap-1.5">
+{#if pages > 1 && page <= pages}
+  <nav aria-label="Pages" class="flex justify-center">
+    <Pagination.Content class="flex-wrap justify-center gap-1.5">
+      {#if page > 1}
         <Pagination.Item>
-          <Pagination.PrevButton class="{SQUARE} hover:bg-accent" />
+          <a href={hrefFor(page - 1)} rel="prev" class="{SQUARE} hover:bg-accent">
+            <ChevronLeftIcon class="size-4" aria-hidden="true" />
+            <span>Previous</span>
+          </a>
         </Pagination.Item>
-        {#each pages as p (p.key)}
-          {#if p.type === 'ellipsis'}
-            <Pagination.Item>
-              <Pagination.Ellipsis class={SQUARE} />
-            </Pagination.Item>
+      {/if}
+      {#each shown as n, i (n === 'gap' ? `gap-${i}` : n)}
+        <Pagination.Item>
+          {#if n === 'gap'}
+            <Pagination.Ellipsis class={SQUARE} />
           {:else}
-            <Pagination.Item>
-              <Pagination.Link
-                page={p}
-                isActive={active === p.value}
-                class={cn(
-                  SQUARE,
-                  active === p.value
-                    ? 'bg-foreground text-background hover:bg-foreground'
-                    : 'hover:bg-accent'
-                )}
-              >
-                {p.value}
-              </Pagination.Link>
-            </Pagination.Item>
+            <a
+              href={hrefFor(n)}
+              aria-current={n === page ? 'page' : undefined}
+              aria-label="Page {n}"
+              class={cn(
+                SQUARE,
+                'tabular-nums',
+                n === page ? 'bg-foreground text-background' : 'hover:bg-accent'
+              )}
+            >
+              {n}
+            </a>
           {/if}
-        {/each}
-        <Pagination.Item>
-          <Pagination.NextButton class="{SQUARE} hover:bg-accent" />
         </Pagination.Item>
-      </Pagination.Content>
-    {/snippet}
-  </Pagination.Root>
+      {/each}
+      {#if page < pages}
+        <Pagination.Item>
+          <a href={hrefFor(page + 1)} rel="next" class="{SQUARE} hover:bg-accent">
+            <span>Next</span>
+            <ChevronRightIcon class="size-4" aria-hidden="true" />
+          </a>
+        </Pagination.Item>
+      {/if}
+    </Pagination.Content>
+  </nav>
 {/if}

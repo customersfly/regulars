@@ -1,11 +1,10 @@
 import { generateToken } from '$lib/server/codes';
 import { giftsToShow } from '$lib/server/offer-items';
 import { DEMO_SLUG, demoVisit } from '$lib/server/demo';
-import { previewMessage, SAMPLE_GUEST } from '$lib/server/automation-preview';
 import type { Message } from '$lib/server/messages';
 import { sendsSms } from '$lib/sms';
 import { firstName } from '$lib/guest-name';
-import { findAutomation } from '$lib/server/automations';
+import { findAutomation, previewMessage, SAMPLE_GUEST } from '$lib/server/automations';
 import { demoProgress } from '$lib/components/demo/steps';
 import type { PageServerLoad } from './$types';
 

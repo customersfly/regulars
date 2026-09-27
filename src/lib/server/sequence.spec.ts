@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
-import { unpaced } from '../../tests/support/pacing';
+import { unpaced, virtuallyPaced } from '../../tests/support/pacing';
 import { emailSpy, resetProviders, sentTo } from '../../tests/support/providers';
 import {
   makeCustomer,
@@ -11,7 +11,7 @@ import {
   makeWelcomedOffer
 } from '../../tests/support/seed';
 import { message, offer } from './db/schema';
-import { GAP_MS } from './pass';
+import { SEQUENCE_GAP_MS as GAP } from './delivery';
 import { runSequence } from './sequence';
 import { AGE_OUT_BAND_MS, SEQUENCE_PAGE, countAgedOut } from './stages';
 
@@ -46,30 +46,6 @@ async function cohort(size: number, daysAgo = 4.5) {
     );
   }
   return { rest, welcome };
-}
-
-/**
- * Pacing that takes no real time but still moves the clock. Only `Date` is
- * faked; timers stay real for PGlite (see `unpaced`). Only sleeps of exactly
- * `GAP_MS` advance it: the stub is global, and PGlite's internal timers must
- * not move the clock.
- */
-function virtuallyPaced() {
-  const realSetTimeout = globalThis.setTimeout;
-  let clock = Date.now();
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(clock);
-  vi.stubGlobal('setTimeout', ((fn: () => void, ms?: number) => {
-    if (ms === GAP_MS) {
-      clock += ms;
-      vi.setSystemTime(clock);
-    }
-    return realSetTimeout(fn, 0);
-  }) as typeof setTimeout);
-  onTestFinished(() => {
-    vi.unstubAllGlobals();
-    vi.useRealTimers();
-  });
 }
 
 describe('the reminder stage', () => {
@@ -381,10 +357,12 @@ describe('draining the window', () => {
     expect(second.reminders.due).toBe(0);
   });
 
-  it('stops on the budget and picks up where it left off', async () => {
+  it('stops on its clock and picks up where it left off', async () => {
+    // Two sends' worth of clock: the third would start as the pass ends.
+    virtuallyPaced();
     await cohort(3);
 
-    const first = await runSequence(ORIGIN, NOW, { budgetUnits: 2 });
+    const first = await runSequence(ORIGIN, NOW, { deadlineMs: 2 * GAP });
     expect(first.reminders).toMatchObject({ sent: 2, stopped: true });
 
     const second = await runSequence(ORIGIN, NOW);
@@ -404,48 +382,32 @@ describe('draining the window', () => {
     expect(second.reminders.sent).toBe(1);
   });
 
-  it('holds a quarter of the run’s clock back too, not just its budget', async () => {
-    // Eight sends' worth of clock, so the reserve is the last two: reviews are
-    // cut off at 6 with budget to spare, reminders get 6 and 7.
+  it('holds a quarter of the clock back for reminders', async () => {
+    // Eight sends' worth of clock, so the reserve is the last two: reviews
+    // drain first and are cut off at 6, reminders get the 7th and 8th.
+    // Without the reserve a steady stream of reviews starves reminders.
     virtuallyPaced();
     for (let i = 0; i < 10; i++) {
       await offerAged(6, { clickedAt: new Date(NOW.getTime() - 1.5 * DAYS) });
     }
     await cohort(5);
 
-    const { reminders, reviewRequests } = await runSequence(ORIGIN, NOW, {
-      deadlineMs: 8 * GAP_MS
-    });
+    const { reminders, reviewRequests } = await runSequence(ORIGIN, NOW, { deadlineMs: 8 * GAP });
 
     expect(reviewRequests).toMatchObject({ sent: 6, stopped: true });
     expect(reminders).toMatchObject({ sent: 2, stopped: true });
   });
 
-  it('holds a quarter of the run back for reminders', async () => {
-    // Reviews drain first; without a floor a steady stream of them starves reminders.
-    unpaced();
-    await cohort(5);
-    for (let i = 0; i < 10; i++) {
-      await offerAged(6, { clickedAt: new Date(NOW.getTime() - 1.5 * DAYS) });
-    }
-
-    // A quarter of 8 is 2, so reviews may spend 6 and reminders keep the rest.
-    const { reminders, reviewRequests } = await runSequence(ORIGIN, NOW, { budgetUnits: 8 });
-
-    expect(reviewRequests).toMatchObject({ sent: 6, stopped: true });
-    expect(reminders.sent).toBe(2);
-  });
-
-  it('spends the run on review requests before reminders', async () => {
+  it('spends the clock on review requests before reminders', async () => {
     // The review window is a day, not three, so a reminder cohort must not go first.
-    unpaced();
+    virtuallyPaced();
     await cohort(4);
     await offerAged(6, { clickedAt: new Date(NOW.getTime() - 1.5 * DAYS) });
 
-    const { reminders, reviewRequests } = await runSequence(ORIGIN, NOW, { budgetUnits: 2 });
+    const { reminders, reviewRequests } = await runSequence(ORIGIN, NOW, { deadlineMs: 2 * GAP });
 
     expect(reviewRequests.sent).toBe(1);
-    expect(reminders.sent).toBe(1);
+    expect(reminders).toMatchObject({ sent: 1, stopped: true });
   });
 });
 

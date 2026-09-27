@@ -35,15 +35,10 @@ export function formatDuration(seconds: number): string {
   const units: [limit: number, size: number, name: string][] = [
     [60, 1, 'second'],
     [3600, 60, 'minute'],
-    [86_400, 3600, 'hour'],
-    [Infinity, 86_400, 'day']
+    [86_400, 3600, 'hour']
   ];
-  for (const [limit, size, name] of units) {
-    if (seconds >= limit) continue;
-    const n = Math.floor(seconds / size);
-    return countOf(n, name);
-  }
-  return '0 seconds'; // unreachable: the last limit is Infinity
+  const [, size, name] = units.find(([limit]) => seconds < limit) ?? [0, 86_400, 'day'];
+  return countOf(Math.floor(seconds / size), name);
 }
 
 /** A duration as prose, in the past — "just now", "14 minutes ago". */

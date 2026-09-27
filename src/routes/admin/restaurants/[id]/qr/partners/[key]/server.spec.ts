@@ -3,8 +3,13 @@ import { findPartner } from '$lib/server/partners';
 import { resetDb } from '../../../../../../../tests/support/db';
 import { thrownBy } from '../../../../../../../tests/support/thrown';
 import { fakeBucket, pdfFile, type FakeBucket } from '../../../../../../../tests/support/r2';
-import { formEvent } from '../../../../../../../tests/support/requests';
-import { makePartner, makeRestaurant, makeWelcome } from '../../../../../../../tests/support/seed';
+import { formEvent, routeEvent } from '../../../../../../../tests/support/requests';
+import {
+  makePartner,
+  makeRestaurant,
+  makeWelcome,
+  makeUser
+} from '../../../../../../../tests/support/seed';
 import { actions, load } from './+page.server';
 
 /**
@@ -13,13 +18,13 @@ import { actions, load } from './+page.server';
  * the `calls` log on the fake bucket is what proves it held.
  */
 
-const eventFor = (id: string, key: string, opts: { file?: File; bucket?: FakeBucket } = {}) =>
+const eventFor = async (id: string, key: string, opts: { file?: File; bucket?: FakeBucket } = {}) =>
   ({
-    params: { id, key },
-    ...formEvent(
-      `https://test.local/admin/restaurants/${id}/qr/partners/${key}`,
-      opts.file ? { pdf: opts.file } : {}
-    ),
+    ...(await routeEvent('/admin/restaurants/[id]/qr/partners/[key]', {
+      user: await makeUser({ role: 'admin' }),
+      params: { id, key },
+      fields: opts.file ? { pdf: opts.file } : {}
+    })),
     platform: { env: { UPLOADS: opts.bucket ?? fakeBucket() } }
   }) as unknown as Parameters<typeof load>[0] & Parameters<typeof actions.uploadPdf>[0];
 
@@ -38,7 +43,7 @@ describe('/admin/restaurants/[id]/qr/partners/[key]', () => {
     const other = await makeRestaurant();
     await makePartner(other.id, { key: 'gym' });
 
-    expect((await thrownBy(() => load(eventFor(rest.id, 'gym'))))?.status).toBe(404);
+    expect((await thrownBy(async () => load(await eventFor(rest.id, 'gym'))))?.status).toBe(404);
   });
 
   it('builds the prompt for this partner’s window, around its own URL', async () => {
@@ -46,7 +51,7 @@ describe('/admin/restaurants/[id]/qr/partners/[key]', () => {
     await makeWelcome(rest.id, {}, [{ description: 'A free tiramisù on your next visit' }]);
     await makePartner(rest.id, { key: 'barber', name: 'Main Street Barber' });
 
-    const data = (await load(eventFor(rest.id, 'barber'))) as unknown as Loaded;
+    const data = (await load(await eventFor(rest.id, 'barber'))) as unknown as Loaded;
 
     expect(data.signupUrl).toBe(`https://test.local/${rest.slug}/vip?via=barber`);
     expect(data.prompt).toContain('window of Main Street Barber');
@@ -58,7 +63,9 @@ describe('/admin/restaurants/[id]/qr/partners/[key]', () => {
     const rest = await makeRestaurant();
     await makePartner(rest.id, { key: 'barber' });
 
-    expect(((await load(eventFor(rest.id, 'barber'))) as unknown as Loaded).prompt).toBeNull();
+    expect(
+      ((await load(await eventFor(rest.id, 'barber'))) as unknown as Loaded).prompt
+    ).toBeNull();
   });
 
   it('stores a replacement card before pointing at it, and only then deletes the old one', async () => {
@@ -67,14 +74,14 @@ describe('/admin/restaurants/[id]/qr/partners/[key]', () => {
     const bucket = fakeBucket();
 
     expect(
-      await actions.uploadPdf(eventFor(rest.id, 'barber', { file: pdfFile(), bucket }))
+      await actions.uploadPdf(await eventFor(rest.id, 'barber', { file: pdfFile(), bucket }))
     ).toEqual({
       pdfSaved: true
     });
     const first = (await findPartner(rest.id, 'barber'))!.qrPdfKey!;
     expect(bucket.store.has(first)).toBe(true);
 
-    await actions.uploadPdf(eventFor(rest.id, 'barber', { file: pdfFile(), bucket }));
+    await actions.uploadPdf(await eventFor(rest.id, 'barber', { file: pdfFile(), bucket }));
     const second = (await findPartner(rest.id, 'barber'))!.qrPdfKey!;
 
     expect(second).not.toBe(first);
@@ -86,10 +93,10 @@ describe('/admin/restaurants/[id]/qr/partners/[key]', () => {
     const rest = await makeRestaurant();
     await makePartner(rest.id, { key: 'barber' });
     const bucket = fakeBucket();
-    await actions.uploadPdf(eventFor(rest.id, 'barber', { file: pdfFile(), bucket }));
+    await actions.uploadPdf(await eventFor(rest.id, 'barber', { file: pdfFile(), bucket }));
     const stored = (await findPartner(rest.id, 'barber'))!.qrPdfKey!;
 
-    expect(await actions.removePdf(eventFor(rest.id, 'barber', { bucket }))).toEqual({
+    expect(await actions.removePdf(await eventFor(rest.id, 'barber', { bucket }))).toEqual({
       pdfRemoved: true
     });
 

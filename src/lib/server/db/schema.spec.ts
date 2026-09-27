@@ -12,7 +12,6 @@ import {
   makeUser,
   makeWelcome
 } from '../../../tests/support/seed';
-import { uniqueViolationConstraint } from '../validation';
 import {
   campaign,
   campaignRun,
@@ -29,8 +28,9 @@ async function violation(fn: () => Promise<unknown>): Promise<string> {
   try {
     await fn();
   } catch (e) {
-    const constraint = uniqueViolationConstraint(e);
-    if (constraint !== null) return constraint;
+    // Drizzle wraps the driver's error; PGlite puts the constraint name on it.
+    const cause = (e as { cause?: { code?: string; constraint?: string } }).cause;
+    if (cause?.code === '23505') return cause.constraint ?? '';
     throw e;
   }
   throw new Error('expected a unique violation, but the statement succeeded');

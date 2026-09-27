@@ -1,43 +1,37 @@
 <script lang="ts">
-  import { formatCount, formatPercent } from '$lib/format';
-  import { monogramLetter } from '$lib/monogram';
   import { untrack } from 'svelte';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
-  import { page } from '$app/state';
+  import { toast } from 'svelte-sonner';
+  import { monogramLetter } from '$lib/monogram';
   import Seo from '$lib/components/seo.svelte';
-  import Notice from '$lib/components/admin/notice.svelte';
   import RestaurantFields, {
     type RestaurantSectionId
   } from '$lib/components/admin/restaurant-fields.svelte';
   import SetupGaps from '$lib/components/admin/setup-gaps.svelte';
-  import Chip from '$lib/components/admin/chip.svelte';
-  import { INK_BUTTON, OUTLINE_BUTTON } from '$lib/components/admin/styles';
-  import { Button } from '$lib/components/ui/button';
-  import { Spinner } from '$lib/components/ui/spinner';
+  import * as Alert from '$lib/components/ui/alert';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
+  import * as Avatar from '$lib/components/ui/avatar';
+  import { Badge } from '$lib/components/ui/badge';
+  import { Button } from '$lib/components/ui/button';
+  import * as Card from '$lib/components/ui/card';
   import * as Dialog from '$lib/components/ui/dialog';
   import * as Field from '$lib/components/ui/field';
   import { Input } from '$lib/components/ui/input';
+  import { Spinner } from '$lib/components/ui/spinner';
+  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import MailPlusIcon from '@lucide/svelte/icons/mail-plus';
-  import type { SetupCheckKey } from '$lib/server/setup-state';
-  import { cn } from '$lib/utils';
   import type { ActionData, PageData } from './$types';
 
   /**
-   * A restaurant's overview: setup, the provisioning facts, owner access and
-   * whether it sends. The owner-facing fields are edited on the owner
-   * dashboard, and navigation to the other pages is the band's job, not
-   * cards on this page.
+   * A restaurant's overview: what setup still needs, who owns it, whether it
+   * sends, and the provisioning facts. The owner's own fields are edited
+   * through Owner view; the band above is the navigation.
    */
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
-  /**
-   * The provisioning facts alone, since the owner fields are edited on the
-   * owner dashboard: no `brand`, and `offer` and `contact` reduced to one admin
-   * field each. The ids stay the create form's, and the setup checklist links to them.
-   */
-  const SETTINGS_SECTIONS: readonly { id: RestaurantSectionId; title: string; blurb: string }[] = [
+  // The provisioning facts, one card each; the owner's fields have no section here.
+  const SECTIONS: readonly { id: RestaurantSectionId; title: string; blurb: string }[] = [
     {
       id: 'identity',
       title: 'The restaurant',
@@ -48,25 +42,15 @@
       id: 'offer',
       title: 'How guests redeem',
       blurb:
-        'Whether an offer link opens the ordering site, a page for staff, or both. Set by us, because it changes what every link already in guests’ inboxes does.'
+        'Whether an offer link opens the ordering site, a page for staff, or both. Set by us, not the owner.'
     },
     {
       id: 'contact',
       title: 'Reviews',
       blurb:
-        'Where the review request sends a guest a day or two after they use their gift. Without it, no review request is ever sent.'
+        'A day or two after a guest uses their gift, the review request sends them here. Without it, no review request is ever sent.'
     }
   ];
-
-  let submitting = $state(false);
-  let pauseDialogOpen = $state(false);
-  let inviteOpen = $state(false);
-  // The owner whose removal is being confirmed; null closes the dialog.
-  let removing: { id: string; email: string } | null = $state(null);
-  const justCreated = page.url.searchParams.has('created');
-
-  // Seeded once, then owned by the form: re-deriving would wipe an in-progress edit.
-  let values = $state(untrack(() => saved()));
 
   /** The stored restaurant, in the shape the form edits it in. */
   function saved() {
@@ -81,8 +65,16 @@
     };
   }
 
-  // Compared through the trim `parseRestaurantSettings` applies, or a save
-  // comes back still claiming to be unsaved. The slug is shown, never submitted.
+  // Reseeded when the switcher opens another restaurant (SvelteKit reuses this
+  // component), but not when the same one reloads after a pause or an invite,
+  // which would wipe an edit in progress. `$state` inside, so fields can bind to it.
+  let values = $derived.by(() => {
+    void data.restaurant.id;
+    const fresh = $state(untrack(saved));
+    return fresh;
+  });
+
+  // Compared through the trim the server applies, or a save still reads as unsaved.
   let dirty = $derived.by(() => {
     const stored = saved();
     return (
@@ -95,150 +87,101 @@
     );
   });
 
-  function discard() {
-    values = saved();
-  }
-
   let paused = $derived(data.restaurant.pausedAt !== null);
-  let base = $derived(`/admin/restaurants/${data.restaurant.id}`);
+  let isDemo = $derived(data.setup.kind === 'demo');
   let settled = $derived(
     data.setupChecks.length - (data.setup.kind === 'gaps' ? data.setup.gaps.length : 0)
   );
 
-  let invited = $derived(form && 'invited' in form ? form : null);
-  let inviteMessage = $derived(form && 'inviteMessage' in form ? form.inviteMessage : null);
+  let saving = $state(false);
+  let pausing = $state(false);
+  let inviting = $state(false);
+  let pauseOpen = $state(false);
+  let inviteOpen = $state(false);
+  // The owner whose removal is being confirmed; null closes the dialog.
+  let removing: { id: string; email: string } | null = $state(null);
+  // Outlives `removing`, so the title does not empty while the dialog animates closed.
+  let removingEmail = $state('');
 
-  // Where each setup gap is repaired: the owner-owned ones open the owner's
-  // Settings in a new tab, the rest are sections of this page.
-  let setupTargets = $derived<Partial<Record<SetupCheckKey, { href: string; external?: boolean }>>>(
-    {
-      'ordering-url': {
-        href: `/dashboard/${data.restaurant.slug}/settings#ordering-site`,
-        external: true
-      },
-      address: { href: '#identity' },
-      'review-link': { href: '#contact' },
-      'contact-email': {
-        href: `/dashboard/${data.restaurant.slug}/settings#guest-replies`,
-        external: true
-      },
-      owner: { href: '#access' }
-    }
-  );
+  // An account made but its invite email not delivered: the one outcome the
+  // admin still has to act on after the dialog closes.
+  let unsentInvite = $derived(form && 'invited' in form && !form.emailSent ? form.email : null);
 
-  // The demo's rows are visitors' walkthroughs, purged after a week, so its counts say so.
-  let isDemo = $derived(data.setup.kind === 'demo');
-
-  let tiles = $derived([
-    {
-      href: `${base}/customers`,
-      label: 'On the VIP list',
-      value: formatCount(data.activity.guests),
-      detail: isDemo
-        ? 'demo visitors this week, purged after 7 days'
-        : data.activity.guests === 1
-          ? 'guest has signed up'
-          : 'guests have signed up',
-      alarm: false
-    },
-    {
-      href: `${base}/offers`,
-      // "All campaigns": the owner's Results counts welcome offers alone.
-      label: 'Ordering links, all campaigns',
-      value: `${formatCount(data.activity.clicked)}/${formatCount(data.activity.issued)}`,
-      detail: data.activity.issued
-        ? `${formatPercent(data.activity.clicked / data.activity.issued)} of every offer clicked`
-        : isDemo
-          ? 'no demo offers this week'
-          : 'no offers issued yet',
-      alarm: false
-    },
-    {
-      href: `${base}/sends`,
-      label: 'Failed sends',
-      value: formatCount(data.failedSends),
-      detail: data.failedSends ? 'never reached their guest' : 'everything was delivered',
-      alarm: data.failedSends > 0
-    }
-  ]);
-
-  // Also the settings form's: `reset: false` keeps what was typed on a refusal.
-  const track: SubmitFunction = () => {
-    submitting = true;
-    return async ({ update }) => {
-      submitting = false;
-      pauseDialogOpen = false;
-      removing = null;
+  const save: SubmitFunction = () => {
+    saving = true;
+    return async ({ result, update }) => {
+      saving = false;
       await update({ reset: false });
+      if (result.type === 'success') toast.success('Changes saved.');
     };
   };
 
-  // Unlike `track`, this must not close the dialog: the result renders inside
-  // it, and only a success clears the fields.
-  const trackInvite: SubmitFunction = () => {
-    submitting = true;
+  const togglePause: SubmitFunction = () => {
+    pausing = true;
+    pauseOpen = false;
+    return async ({ update }) => {
+      pausing = false;
+      await update();
+    };
+  };
+
+  const invite: SubmitFunction = () => {
+    inviting = true;
     return async ({ result, update }) => {
-      submitting = false;
+      inviting = false;
+      // A refusal renders inside the dialog, so only a success closes it.
       await update({ reset: result.type === 'success' });
+      if (result.type === 'success' && result.data) {
+        inviteOpen = false;
+        if (result.data.emailSent) {
+          toast.success(`${result.data.email} can now sign in with an emailed code.`);
+        }
+      }
+    };
+  };
+
+  const remove: SubmitFunction = () => {
+    removing = null;
+    return async ({ result, update }) => {
+      await update();
+      if (result.type === 'success') {
+        toast.success(
+          result.data?.email
+            ? `${result.data.email} no longer has access.`
+            : 'That owner was already removed.'
+        );
+      } else if (result.type === 'failure') {
+        toast.error(result.data?.removeMessage ?? "Couldn't remove that owner.");
+      }
     };
   };
 </script>
 
 <Seo title={data.restaurant.name} description="Restaurant settings." noindex />
 
-{#if justCreated}
-  <Notice class="mb-5" title="Restaurant created">
-    Invite the owner from the Owner access panel below, then open QR &amp; print to get the table
-    card made.
-  </Notice>
+{#if unsentInvite}
+  <Alert.Root variant="destructive" class="mb-5">
+    <CircleAlertIcon />
+    <Alert.Title>Invite email not sent</Alert.Title>
+    <Alert.Description>
+      {unsentInvite}'s account exists and they can sign in with an emailed code, but the invite
+      could not be delivered. Let them know directly, or invite again to retry.
+    </Alert.Description>
+  </Alert.Root>
 {/if}
 
-<!-- A failed invite email is the one outcome the admin still has to act on after dismissing. -->
-{#if invited && !invited.emailSent}
-  <Notice class="mb-5" tone="alert" title="Invite email not sent">
-    {invited.email}'s account exists and they can sign in with an emailed code, but the invite
-    itself could not be delivered. Let them know directly, or invite again to retry.
-  </Notice>
-{/if}
-
-{#if form && 'saved' in form}
-  <Notice class="mb-5">Changes saved.</Notice>
-{/if}
-
-{#if form && 'removed' in form}
-  <Notice class="mb-5">
-    {#if form.email}{form.email} no longer has access to this restaurant.{:else}That owner was
-      already removed.{/if}
-  </Notice>
-{/if}
-
-{#if form && 'removeMessage' in form}
-  <!-- Not the settings form's `message` slot: there it reads as a failed save. -->
-  <Notice class="mb-5" tone="alert">{form.removeMessage}</Notice>
-{/if}
-
-<div class="mb-5 grid gap-4 sm:grid-cols-3">
-  {#each tiles as tile (tile.href)}
-    <a
-      href={tile.href}
-      class="flex flex-col gap-1.5 rounded-3xl bg-card p-5 shadow-hard hover:bg-accent"
-    >
-      <span class="text-[13px] leading-relaxed text-muted-foreground">{tile.label}</span>
-      <span class={cn('font-display text-4xl', tile.alarm && 'text-destructive')}>
-        {tile.value}
-      </span>
-      <span class="text-[13px] leading-relaxed text-muted-foreground">{tile.detail}</span>
-    </a>
-  {/each}
-</div>
-
-<div class="mb-5 grid items-start gap-4 lg:grid-cols-[1.4fr_1fr]">
+<!-- Setup leads while it has gaps; without it, owner access and pausing sit side by side. -->
+<div
+  class={[
+    'mb-5 grid items-start gap-4',
+    data.setup.kind === 'gaps' ? 'lg:grid-cols-[1.4fr_1fr]' : 'md:grid-cols-2'
+  ]}
+>
   {#if data.setup.kind === 'gaps'}
-    <!-- Only when there is something to say; the demo draws no card either. -->
-    <section class="rounded-3xl bg-card p-6 shadow-hard">
+    <Card.Root class="gap-0 p-6">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-xl font-bold">Setup</h2>
-        <Chip class="tabular-nums">{settled} of {data.setupChecks.length} done</Chip>
+        <Badge class="tabular-nums">{settled} of {data.setupChecks.length} done</Badge>
       </div>
       <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
         Each of these still works without the missing piece. It just quietly does less.
@@ -248,23 +191,34 @@
       <div class="mt-4 h-2 overflow-hidden rounded-full bg-background" aria-hidden="true">
         <div
           class="h-full bg-foreground transition-[width] duration-500"
-          style="width: {(settled / data.setupChecks.length) * 100}%"
+          style:width="{(settled / data.setupChecks.length) * 100}%"
         ></div>
       </div>
 
       <div class="mt-4">
         <SetupGaps
-          state={data.setup}
-          variant="checklist"
           checks={data.setupChecks}
-          targets={setupTargets}
+          gaps={data.setup.gaps}
+          targets={{
+            'ordering-url': {
+              href: `/dashboard/${data.restaurant.slug}/settings#ordering-site`,
+              external: true
+            },
+            address: { href: '#address' },
+            'review-link': { href: '#googleReviewUrl' },
+            'contact-email': {
+              href: `/dashboard/${data.restaurant.slug}/settings#guest-replies`,
+              external: true
+            },
+            owner: { href: '#access' }
+          }}
         />
       </div>
-    </section>
+    </Card.Root>
   {/if}
 
-  <div class="flex flex-col gap-4">
-    <section id="access" class="scroll-mt-24 rounded-3xl bg-card p-6 shadow-hard">
+  <div class={[data.setup.kind === 'gaps' ? 'flex flex-col gap-4' : 'contents']}>
+    <Card.Root id="access" class="scroll-mt-24 gap-0 p-6">
       <h2 class="text-xl font-bold">Owner access</h2>
       <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
         {#if data.owners.length}
@@ -274,56 +228,48 @@
           Nobody at the restaurant can see their results yet.
         {/if}
       </p>
-
-      {#if data.owners.length}
-        <ul class="mt-4 flex flex-col divide-y divide-background">
-          {#each data.owners as owner (owner.id)}
-            <li class="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
-              <span
-                class="flex size-9 shrink-0 items-center justify-center rounded-full bg-background font-display text-sm"
-                aria-hidden="true"
-              >
-                {monogramLetter(owner.name || owner.email)}
-              </span>
-              <div class="min-w-0 flex-1">
-                {#if owner.name}
-                  <p class="truncate text-sm font-semibold">{owner.name}</p>
-                {/if}
-                <p class="truncate text-[13px] text-muted-foreground" title={owner.email}>
-                  {owner.email}
-                </p>
-              </div>
-              <!-- Named per owner, or a screen reader hears "Remove" several times. -->
-              <Button
-                variant="outline"
-                size="cta-sm"
-                class="shrink-0 {OUTLINE_BUTTON}"
-                aria-label="Remove {owner.email}"
-                onclick={() => (removing = { id: owner.id, email: owner.email })}
-              >
-                Remove
-              </Button>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-
-      <!-- The only place an owner can be invited from. -->
-      <div class="mt-4">
+      <div class="mt-4 flex flex-col gap-4">
+        {#if data.owners.length}
+          <ul class="flex flex-col divide-y divide-background">
+            {#each data.owners as owner (owner.id)}
+              <li class="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                <Avatar.Root aria-hidden="true" class="size-9 after:hidden">
+                  <Avatar.Fallback class="bg-background font-display text-foreground">
+                    {monogramLetter(owner.name || owner.email)}
+                  </Avatar.Fallback>
+                </Avatar.Root>
+                <div class="min-w-0 flex-1">
+                  {#if owner.name}<p class="truncate text-sm font-semibold">{owner.name}</p>{/if}
+                  <p class="truncate text-[13px] text-muted-foreground">{owner.email}</p>
+                </div>
+                <Button
+                  variant="cta-outline"
+                  size="cta-sm"
+                  onclick={() => {
+                    removing = { id: owner.id, email: owner.email };
+                    removingEmail = owner.email;
+                  }}
+                >
+                  Remove<span class="sr-only"> {owner.email}</span>
+                </Button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
         <Button
-          variant="ghost"
+          variant="cta-charcoal"
           size="cta-sm"
-          class={INK_BUTTON}
+          class="self-start"
           onclick={() => (inviteOpen = true)}
         >
-          <MailPlusIcon />
+          <MailPlusIcon data-icon="inline-start" />
           Invite owner
         </Button>
       </div>
-    </section>
+    </Card.Root>
 
     <!-- Last: the only control here that changes what guests receive the moment it is clicked. -->
-    <section id="sending" class="scroll-mt-24 rounded-3xl bg-card p-6 shadow-hard">
+    <Card.Root id="sending" class="scroll-mt-24 gap-0 p-6">
       <h2 class="text-xl font-bold">{paused ? 'Paused' : 'Sending'}</h2>
       <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
         {#if paused}
@@ -340,43 +286,37 @@
       </p>
       <div class="mt-4">
         {#if paused}
-          <form method="post" action="?/togglePause" use:enhance={track}>
-            <Button
-              type="submit"
-              variant="ghost"
-              size="cta-sm"
-              class={INK_BUTTON}
-              disabled={submitting}
-            >
-              {#if submitting}<Spinner />{/if}
+          <form method="post" action="?/togglePause" use:enhance={togglePause}>
+            <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={pausing}>
+              {#if pausing}<Spinner data-icon="inline-start" />{/if}
               Resume sending
             </Button>
           </form>
         {:else}
           <Button
-            variant="outline"
+            variant="cta-outline"
             size="cta-sm"
-            class={OUTLINE_BUTTON}
-            onclick={() => (pauseDialogOpen = true)}
+            disabled={pausing}
+            onclick={() => (pauseOpen = true)}
           >
             Pause sending
           </Button>
         {/if}
       </div>
-    </section>
+    </Card.Root>
   </div>
 </div>
 
-<!-- No table-of-contents rail beside the sections: the setup checklist jumps to them. -->
-<form method="post" action="?/save" use:enhance={track} class="flex flex-col gap-4">
-  {#each SETTINGS_SECTIONS as section (section.id)}
-    <section id={section.id} class="scroll-mt-24 rounded-3xl bg-card p-6 shadow-hard">
-      <h2 class="text-xl font-bold">{section.title}</h2>
-      <p class="mt-1.5 max-w-prose text-[13px] leading-relaxed text-muted-foreground">
-        {section.blurb}
-      </p>
-      <div class="mt-5">
-        <Field.FieldGroup>
+<form method="post" action="?/save" use:enhance={save} class="flex flex-col gap-4">
+  <!-- Keyed: the fields keep per-restaurant state (a Places match) that must not follow a switch. -->
+  {#key data.restaurant.id}
+    {#each SECTIONS as section (section.id)}
+      <Card.Root id={section.id} class="scroll-mt-24 gap-0 p-6">
+        <h2 class="text-xl font-bold">{section.title}</h2>
+        <p class="mt-1.5 max-w-prose text-[13px] leading-relaxed text-muted-foreground">
+          {section.blurb}
+        </p>
+        <Field.FieldGroup class="mt-5">
           <RestaurantFields
             bind:values
             section={section.id}
@@ -385,15 +325,18 @@
             placesEnabled={data.placesEnabled}
           />
         </Field.FieldGroup>
-      </div>
-    </section>
-  {/each}
+      </Card.Root>
+    {/each}
+  {/key}
 
-  {#if form?.message}
-    <Notice tone="alert">{form.message}</Notice>
+  {#if form && 'message' in form && form.message}
+    <Alert.Root variant="destructive">
+      <CircleAlertIcon />
+      <Alert.Description>{form.message}</Alert.Description>
+    </Alert.Root>
   {/if}
 
-  <!-- The Save follows the scroll, and only while there is something to save. -->
+  <!-- Follows the scroll, and only while there is something to save. -->
   {#if dirty}
     <div
       class="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-foreground py-3 pr-3 pl-5 text-background"
@@ -404,15 +347,15 @@
              charcoal bar in the light and on its inverse in the dark. -->
         <Button
           type="button"
-          variant="ghost"
+          variant="cta-outline"
           size="cta-sm"
-          class="border-2 border-background/40 font-bold text-background hover:bg-background/10 hover:text-background"
-          onclick={discard}
+          class="border-background/40 text-background hover:bg-background/10 dark:border-background/40 dark:hover:bg-background/10"
+          onclick={() => Object.assign(values, saved())}
         >
           Discard
         </Button>
-        <Button type="submit" variant="cta" size="cta-sm" disabled={submitting}>
-          {#if submitting}<Spinner />{/if}
+        <Button type="submit" variant="cta" size="cta-sm" disabled={saving}>
+          {#if saving}<Spinner data-icon="inline-start" />{/if}
           Save changes
         </Button>
       </div>
@@ -430,8 +373,8 @@
         than being refused.
       </Dialog.Description>
     </Dialog.Header>
-    <!-- Inside Dialog.Content: the dialog is portalled, so a form wrapping it would not contain this. -->
-    <form method="post" action="?/inviteOwner" use:enhance={trackInvite}>
+    <!-- Inside the portalled content, so the submit button belongs to this form. -->
+    <form method="post" action="?/inviteOwner" use:enhance={invite}>
       <Field.FieldGroup>
         <Field.Field>
           <Field.FieldLabel for="owner-name">Name</Field.FieldLabel>
@@ -441,18 +384,14 @@
           <Field.FieldLabel for="owner-email">Email</Field.FieldLabel>
           <Input id="owner-email" name="email" type="email" autocomplete="off" required />
         </Field.Field>
-        {#if inviteMessage}
-          <Notice tone="alert">{inviteMessage}</Notice>
-        {:else if invited}
-          <Notice>
-            {invited.email} can now sign in with an emailed code.
-            {#if !invited.emailSent}
-              The invite email couldn't be sent. Let them know directly.
-            {/if}
-          </Notice>
+        {#if form && 'inviteMessage' in form}
+          <Alert.Root variant="destructive">
+            <CircleAlertIcon />
+            <Alert.Description>{form.inviteMessage}</Alert.Description>
+          </Alert.Root>
         {/if}
-        <Button type="submit" variant="cta" size="cta-sm" disabled={submitting}>
-          {#if submitting}<Spinner />{/if}
+        <Button type="submit" variant="cta" size="cta-sm" disabled={inviting}>
+          {#if inviting}<Spinner data-icon="inline-start" />{/if}
           Create account and send invite
         </Button>
       </Field.FieldGroup>
@@ -463,7 +402,7 @@
 <AlertDialog.Root open={removing !== null} onOpenChange={(open) => !open && (removing = null)}>
   <AlertDialog.Content>
     <AlertDialog.Header>
-      <AlertDialog.Title>Remove {removing?.email}?</AlertDialog.Title>
+      <AlertDialog.Title>Remove {removingEmail}?</AlertDialog.Title>
       <AlertDialog.Description>
         They lose access to {data.restaurant.name} straight away: the dashboard, its campaigns and its
         settings. Their account stays, along with any other restaurant it holds, and inviting them again
@@ -472,16 +411,15 @@
     </AlertDialog.Header>
     <AlertDialog.Footer>
       <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-      <!-- Inside Content: the dialog is portalled, so a form wrapping it would not contain this. -->
-      <form method="post" action="?/removeOwner" use:enhance={track}>
+      <form method="post" action="?/removeOwner" use:enhance={remove}>
         <input type="hidden" name="userId" value={removing?.id ?? ''} />
-        <AlertDialog.Action type="submit">Remove owner</AlertDialog.Action>
+        <AlertDialog.Action type="submit" variant="destructive">Remove owner</AlertDialog.Action>
       </form>
     </AlertDialog.Footer>
   </AlertDialog.Content>
 </AlertDialog.Root>
 
-<AlertDialog.Root bind:open={pauseDialogOpen}>
+<AlertDialog.Root bind:open={pauseOpen}>
   <AlertDialog.Content>
     <AlertDialog.Header>
       <AlertDialog.Title>Pause {data.restaurant.name}?</AlertDialog.Title>
@@ -493,7 +431,7 @@
     </AlertDialog.Header>
     <AlertDialog.Footer>
       <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-      <form method="post" action="?/togglePause" use:enhance={track}>
+      <form method="post" action="?/togglePause" use:enhance={togglePause}>
         <AlertDialog.Action type="submit">Pause sending</AlertDialog.Action>
       </form>
     </AlertDialog.Footer>

@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { OUTLINE_BUTTON } from '$lib/components/admin/styles';
   import CopyButton from '$lib/components/copy-button.svelte';
   import { Button } from '$lib/components/ui/button';
+  import * as Card from '$lib/components/ui/card';
   import DownloadIcon from '@lucide/svelte/icons/download';
 
   /**
-   * A signup QR code on its card: the code, the URL it opens, and its SVG and
-   * PNG downloads. Shared by the restaurant's QR page and each partner code's.
+   * A signup QR code: the code, the URL it opens, and its downloads. Shared by
+   * the restaurant's QR page and each partner code's.
    */
   let {
     qrSvg,
@@ -18,7 +18,7 @@
     /** Server-rendered by `qrSvg`, which pins the code dark on white. */
     qrSvg: string;
     signupUrl: string;
-    /** The download endpoint; `?format=png` is appended for the raster. */
+    /** The PNG download; `?format=svg` is the SVG. */
     downloadHref: string;
     description: string;
     /** A line under the downloads, where there is something to say about them. */
@@ -26,7 +26,7 @@
   } = $props();
 </script>
 
-<section class="rounded-3xl bg-card p-6 shadow-hard">
+<Card.Root class="gap-0 p-6">
   <h2 class="text-xl font-bold">The QR code</h2>
   <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">{description}</p>
   <div class="mt-5 flex flex-wrap items-start gap-6">
@@ -48,24 +48,12 @@
       </div>
       <div class="flex flex-col gap-2 border-t border-background pt-4">
         <div class="flex flex-wrap gap-2">
-          <Button
-            href={downloadHref}
-            download
-            variant="outline"
-            size="cta-sm"
-            class={OUTLINE_BUTTON}
-          >
-            <DownloadIcon />
+          <Button href="{downloadHref}?format=svg" download variant="cta-outline" size="cta-sm">
+            <DownloadIcon data-icon="inline-start" />
             SVG
           </Button>
-          <Button
-            href="{downloadHref}?format=png"
-            download
-            variant="outline"
-            size="cta-sm"
-            class={OUTLINE_BUTTON}
-          >
-            <DownloadIcon />
+          <Button href={downloadHref} download variant="cta-outline" size="cta-sm">
+            <DownloadIcon data-icon="inline-start" />
             PNG
           </Button>
         </div>
@@ -75,4 +63,4 @@
       </div>
     </div>
   </div>
-</section>
+</Card.Root>

@@ -1,8 +1,8 @@
 import { createHmac } from 'node:crypto';
 
 /**
- * Mints the signature Resend's webhook would send. Re-implemented with
- * node:crypto rather than reusing `svix.ts`: a verifier tested against its own
+ * Mints the signature Resend's webhook would send, with node:crypto rather
+ * than the route's own WebCrypto code: a verifier tested against its own
  * signer agrees with itself no matter how wrong both are.
  */
 export function signSvix(args: {

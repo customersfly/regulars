@@ -1,7 +1,7 @@
 <script lang="ts" module>
   const SIZES = {
     md: 'size-12 rounded-xl text-xl',
-    lg: 'size-14 rounded-[1rem] text-2xl'
+    lg: 'size-14 rounded-xl text-2xl'
   } as const;
 
   export type MarkTileSize = keyof typeof SIZES;

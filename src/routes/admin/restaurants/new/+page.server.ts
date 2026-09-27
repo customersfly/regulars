@@ -2,12 +2,10 @@ import { fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
-import { LOGO_ACCEPT_ATTR } from '$lib/server/logos';
-import { provisionAutomations } from '$lib/server/automations';
+import { ensureAutomations } from '$lib/server/automations';
 import { isPlacesConfigured } from '$lib/server/places';
 import { parseRestaurantForm } from '$lib/server/restaurant-form';
-import { deleteUpload, putUpload } from '$lib/server/uploads';
-import { uniqueViolationConstraint } from '$lib/server/validation';
+import { deleteUpload, LOGO_ACCEPT_ATTR, putUpload } from '$lib/server/uploads';
 import { logError } from '$lib/server/log';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -19,62 +17,61 @@ export const load: PageServerLoad = () => ({
 
 export const actions: Actions = {
   default: async (event) => {
-    const formData = await event.request.formData();
-    const form = parseRestaurantForm(formData);
+    const form = parseRestaurantForm(await event.request.formData());
     if (form.message) return fail(400, { message: form.message });
 
     const bucket = event.platform?.env.UPLOADS;
-    if (form.logo.status === 'ok' && !bucket) {
-      return fail(500, { message: 'Uploads are not configured.' });
-    }
+    const logo = form.logo.status === 'ok' ? form.logo : null;
+    if (logo && !bucket) return fail(500, { message: 'Uploads are not configured.' });
 
-    // Upload before the insert, so a saved row never points at a logo that was never stored.
-    const newLogo = form.logo.status === 'ok' ? form.logo : null;
-    if (newLogo && bucket) {
+    // Stored before the insert, so a saved row never points at a logo that was never stored.
+    if (logo && bucket) {
       try {
-        await putUpload(bucket, newLogo);
+        await putUpload(bucket, logo);
       } catch (e) {
         logError('admin: uploading logo failed', e);
         return fail(500, { message: "Couldn't upload that logo." });
       }
     }
+    // No transactions on neon-http: each later failure undoes what landed by hand.
+    const discardLogo = async () => {
+      if (logo && bucket) await deleteUpload(bucket, logo.key);
+    };
 
     // The welcome text and promo code belong to the welcome campaign, not the restaurant row.
-    const { offerDescription, welcomePromoCode, ...restaurantColumns } = form.parsed;
+    const { offerDescription, welcomePromoCode, ...columns } = form.parsed;
 
-    let created;
+    let created: { id: string } | undefined;
     try {
       [created] = await db
         .insert(restaurant)
-        .values({ ...restaurantColumns, logoKey: newLogo?.key ?? null })
+        .values({ ...columns, logoKey: logo?.key ?? null })
+        .onConflictDoNothing()
         .returning({ id: restaurant.id });
     } catch (e) {
-      // No row will reference this upload; nothing else would ever collect it.
-      if (newLogo && bucket) await deleteUpload(bucket, newLogo.key);
-
-      if (uniqueViolationConstraint(e) !== null) {
-        return fail(409, {
-          message: 'That signup URL is already taken. Choose another.'
-        });
-      }
       logError('admin: creating restaurant failed', e);
+      await discardLogo();
       return fail(500, { message: "Couldn't create that restaurant." });
+    }
+    // The slug is the only unique column a new row can collide on.
+    if (!created) {
+      await discardLogo();
+      return fail(409, { message: 'That signup URL is already taken. Choose another.' });
     }
 
     try {
-      await provisionAutomations(created.id, {
+      await ensureAutomations(created.id, {
         description: offerDescription,
         promoCode: welcomePromoCode
       });
     } catch (e) {
-      // A restaurant without a welcome offer 500s its signup page. No
-      // transactions here, so undo the parts that did land.
+      // A restaurant without a welcome offer 500s its signup page.
       logError('admin: creating automations failed', e);
       await db.delete(restaurant).where(eq(restaurant.id, created.id));
-      if (newLogo && bucket) await deleteUpload(bucket, newLogo.key);
+      await discardLogo();
       return fail(500, { message: "Couldn't create that restaurant." });
     }
 
-    redirect(303, `/admin/restaurants/${created.id}?created=1`);
+    redirect(303, `/admin/restaurants/${created.id}`);
   }
 };

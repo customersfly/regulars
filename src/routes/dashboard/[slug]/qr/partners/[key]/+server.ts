@@ -1,19 +1,11 @@
-import { requireMembership } from '$lib/server/membership';
+import { restaurantOf } from '$lib/server/access';
 import { requirePartner } from '$lib/server/partners';
-import { signupQrFile } from '$lib/server/qr-files';
+import { signupQrFile } from '$lib/server/qr';
 import type { RequestHandler } from './$types';
 
-/**
- * One partner code's QR, as the owner's PNG: the owner's own signup QR
- * (`../../+server.ts`) pointed at the partner's `?via=` URL.
- *
- * `requireMembership` is repeated here because an endpoint runs no parent load:
- * the slug is untrusted input and this call is the whole authorization. The key
- * is looked up inside the restaurant it returned, so another restaurant's key
- * matches nothing.
- */
+/** One partner code's QR, pointed at its `?via=` URL. A retired code still downloads: it still credits. */
 export const GET: RequestHandler = async (event) => {
-  const rest = await requireMembership(event);
+  const rest = restaurantOf(event);
   const partner = await requirePartner(rest.id, event.params.key);
-  return signupQrFile(event.url.origin, rest.slug, 'png', partner.key);
+  return signupQrFile(event.url, rest.slug, partner.key);
 };

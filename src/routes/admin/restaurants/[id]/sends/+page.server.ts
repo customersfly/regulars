@@ -1,15 +1,12 @@
 import { fail } from '@sveltejs/kit';
-import { restaurantFromParams } from '$lib/server/admin-routes';
-import { parsePage } from '$lib/server/paging';
+import { restaurantOf } from '$lib/server/access';
+import { parsePage } from '$lib/server/admin-lists';
 import { listFailedSends, retryMessage, type RetryFailure } from '$lib/server/retries';
 import type { Actions, PageServerLoad } from './$types';
 import { formText } from '$lib/server/validation';
 
-// Wiring only. Authorization is the /admin guard in hooks.server.ts: the retry
-// action runs no layout load, so the admin layout's repeat of it does not cover it.
-
 export const load: PageServerLoad = async (event) => {
-  const rest = await restaurantFromParams(event);
+  const rest = restaurantOf(event);
   return { sends: await listFailedSends(rest.id, parsePage(event.url)) };
 };
 
@@ -39,7 +36,7 @@ export const actions: Actions = {
   // The message id comes from the form, and retryMessage re-scopes it to this
   // restaurant inside its own WHERE, so an id from elsewhere matches nothing.
   retry: async (event) => {
-    const rest = await restaurantFromParams(event);
+    const rest = restaurantOf(event);
     const id = formText(await event.request.formData(), 'messageId');
     const result = await retryMessage(rest.id, id, event.url.origin);
     if (!result.ok) return fail(400, { message: RETRY_MESSAGES[result.reason] });

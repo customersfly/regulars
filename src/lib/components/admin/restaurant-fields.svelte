@@ -10,6 +10,7 @@
 <script lang="ts">
   import { formatCount } from '$lib/format';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
+  import { Badge } from '$lib/components/ui/badge';
   import { Input } from '$lib/components/ui/input';
   import { Textarea } from '$lib/components/ui/textarea';
   import * as Field from '$lib/components/ui/field';
@@ -91,15 +92,16 @@
 
 <!-- One of the owner's pages for this restaurant, which is where settings sends the rest. -->
 {#snippet ownerLink(path: string, label: string)}
-  <a
+  <Badge
     href="/dashboard/{values.slug}{path}"
     target="_blank"
     rel="noopener"
-    class="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-xs font-bold hover:bg-accent"
+    variant="ground"
+    class="text-xs shadow-none hover:bg-accent"
   >
     {label}
-    <ArrowUpRightIcon class="size-3" />
-  </a>
+    <ArrowUpRightIcon />
+  </Badge>
 {/snippet}
 
 {#if section === 'identity'}
@@ -107,7 +109,7 @@
   {#if placesEnabled && !settings}
     <Field.Field>
       <Field.FieldLabel for="place-search">Find on Google</Field.FieldLabel>
-      <PlaceSearch onselect={applyPlace} />
+      <PlaceSearch label="Search Google for the restaurant…" onselect={applyPlace} />
       <Field.FieldDescription>
         Fills in the name, address, review link and timezone. Everything stays editable below.
       </Field.FieldDescription>
@@ -133,7 +135,7 @@
   <Field.Field>
     <Field.FieldLabel for="slug">Signup URL</Field.FieldLabel>
     {#if settings}
-      <p class="font-mono text-sm">{signupPath(values.slug)}</p>
+      <p id="slug" class="font-mono text-sm">{signupPath(values.slug)}</p>
       <Field.FieldDescription>
         Fixed after creation. The printed QR codes point here.
       </Field.FieldDescription>
@@ -182,7 +184,7 @@
   {#if placesEnabled && settings}
     <Field.Field>
       <Field.FieldLabel for="place-search">Re-sync from Google</Field.FieldLabel>
-      <PlaceSearch onselect={applyPlace} />
+      <PlaceSearch label="Search Google for the restaurant…" onselect={applyPlace} />
       <Field.FieldDescription>
         Refreshes the address, review link and timezone above from the listing. Nothing changes
         until you save.

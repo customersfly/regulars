@@ -1,13 +1,12 @@
 import { error, redirect } from '@sveltejs/kit';
 import { isAdmin } from '$lib/server/auth';
-import { ownerAccount, restaurantChoicesFor } from '$lib/server/membership';
-import { EMPTY_ACTIVITY, restaurantActivity } from '$lib/server/restaurant-activity';
+import { restaurantChoicesFor } from '$lib/server/access';
+import { EMPTY_ACTIVITY, restaurantActivity } from '$lib/server/dashboard';
 import type { PageServerLoad } from './$types';
 
-// The chooser: one restaurant redirects straight through; an admin always has
-// the choice, since `restaurantChoicesFor` lists every restaurant for them.
-export const load: PageServerLoad = async (event) => {
-  const user = ownerAccount(event);
+// The chooser. One restaurant, owner's or admin's, goes straight through.
+export const load: PageServerLoad = async ({ locals }) => {
+  const user = locals.user!;
   const admin = isAdmin(user);
 
   const restaurants = await restaurantChoicesFor(user);
@@ -18,9 +17,7 @@ export const load: PageServerLoad = async (event) => {
   }
   if (restaurants.length === 1) redirect(302, `/dashboard/${restaurants[0].slug}`);
 
-  // After the redirects, deliberately: this summarises every restaurant, and
-  // most accounts only pass through here.
-  const activity = await restaurantActivity();
+  const activity = await restaurantActivity({ ids: restaurants.map((r) => r.id) });
 
   return {
     admin,
@@ -36,7 +33,6 @@ export const load: PageServerLoad = async (event) => {
         vips: seen.vips,
         clicks: seen.clicks,
         lastSignup: seen.lastSignup,
-        // The week's total is summed in the template from this series, not sent beside it.
         signupDays: seen.signupDays
       };
     })

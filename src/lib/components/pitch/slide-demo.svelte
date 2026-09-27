@@ -48,10 +48,7 @@
       {#each roles as { icon: Icon, label, copy, surface }, i (label)}
         <li
           use:reveal={200 + i * 100}
-          class={[
-            'flex flex-col justify-between gap-6 rounded-[2rem] p-6 sm:min-h-[15rem]',
-            surface
-          ]}
+          class={['flex flex-col justify-between gap-6 rounded-4xl p-6 sm:min-h-[15rem]', surface]}
         >
           <div class="flex items-start justify-between">
             <Icon class="size-6" />

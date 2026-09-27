@@ -17,7 +17,7 @@ import {
   makeWelcomedOffer,
   FIRST_PAGE
 } from '../../tests/support/seed';
-import { customer, message } from './db/schema';
+import { customer, message, offer } from './db/schema';
 import { listFailedSends, retryMessage, sendStopped, type RetryFailure } from './retries';
 
 const ORIGIN = 'https://test.local';
@@ -316,6 +316,24 @@ describe('retryMessage', () => {
     const { sendEmail } = await emailSpy();
     expect(sendEmail).toHaveBeenCalledTimes(1);
     expect((await rowById(row.id)).attempts).toBe(2);
+  });
+
+  it('does not send a reminder whose guest used their gift after the list was read', async () => {
+    // The row stays `failed`, so the click leaves nothing on it for the
+    // compare-and-set to catch; the claim re-asserts the offer's state itself.
+    // The read, then the click, then the claim: the interleaving two requests resolve into.
+    const { rest, off, row } = await failedWelcome({ kind: 'reminder' });
+    const db = await testDb();
+
+    const [result] = await Promise.all([
+      retryMessage(rest.id, row.id, ORIGIN),
+      db.update(offer).set({ clickedAt: new Date() }).where(eq(offer.id, off.id))
+    ]);
+
+    expect(result).toEqual({ ok: false, reason: 'already-retrying' });
+    const { sendEmail } = await emailSpy();
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect((await rowById(row.id)).attempts).toBe(1);
   });
 
   it('spends no daily budget on a retry it was always going to refuse', async () => {

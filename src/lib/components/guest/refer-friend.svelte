@@ -1,13 +1,14 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import { Button } from '$lib/components/ui/button';
   import { referralUrl } from '$lib/guest-links';
   import CheckIcon from '@lucide/svelte/icons/check';
   import ShareIcon from '@lucide/svelte/icons/share-2';
 
   /**
-   * The guest's own referral link, offered once their gift is spent. The phone's
-   * share sheet where there is one, the clipboard where there is not. Guest
-   * routes carry no toaster, so the outcome is said on the button and under it.
+   * The guest's own referral link, offered once their gift is spent: the
+   * phone's share sheet where there is one, the clipboard where there is not.
+   * Guest pages carry no toaster, so the outcome is said on the button and under it.
    */
   let {
     code,
@@ -25,14 +26,9 @@
   let copied = $state(false);
   let failed = $state(false);
 
-  // The "Link copied" reset, cleared if the page goes before it fires.
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  $effect(() => () => clearTimeout(timer));
-
   async function share() {
     failed = false;
-    // Feature-tested here, not at render: the server has no navigator, and the
-    // answer would differ between the two passes.
+    // Asked on tap: the server has no navigator.
     if (typeof navigator.share === 'function') {
       try {
         await navigator.share({
@@ -40,17 +36,12 @@
           text: `Join the ${restaurantName} VIP list and get a welcome gift.`,
           url
         });
+        return;
       } catch (e) {
         // Closing the sheet is not a failure; anything else falls through to the copy.
         if (e instanceof DOMException && e.name === 'AbortError') return;
-        await copy();
       }
-      return;
     }
-    await copy();
-  }
-
-  async function copy() {
     try {
       await navigator.clipboard.writeText(url);
     } catch {
@@ -58,28 +49,23 @@
       return;
     }
     copied = true;
-    clearTimeout(timer);
-    timer = setTimeout(() => (copied = false), 2000);
+    setTimeout(() => (copied = false), 2000);
   }
 </script>
 
 <div class="mt-3 flex flex-col gap-2">
-  <button
-    type="button"
-    onclick={share}
-    class="flex min-h-13 w-full items-center justify-center gap-2 rounded-xl border-2 border-primary px-6 text-base font-bold text-primary-ink"
-  >
+  <Button size="guest" variant="guest-outline" class="w-full" onclick={share}>
     {#if copied}
-      <CheckIcon class="size-5" aria-hidden="true" />
+      <CheckIcon class="size-5" data-icon="inline-start" />
       Link copied
     {:else}
-      <ShareIcon class="size-5" aria-hidden="true" />
+      <ShareIcon class="size-5" data-icon="inline-start" />
       Refer a friend
     {/if}
-  </button>
+  </Button>
   <p class="px-3 text-center text-[13px] leading-snug text-muted-foreground" aria-live="polite">
     {#if failed}
-      Could not copy. Your link is {url}
+      Could not copy. Your link is <span class="break-all">{url}</span>
     {:else}
       Share your link. When a friend uses their welcome gift, you get {reward}.
     {/if}

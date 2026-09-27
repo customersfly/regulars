@@ -84,7 +84,7 @@
      purpose: the demo's ordering page mounts on this paper too. */
   .guest-page :global(.paper-card) {
     background-color: var(--card);
-    border-radius: 1.5rem;
+    border-radius: var(--radius-3xl);
     box-shadow: 0 2px 0 var(--border);
   }
 </style>

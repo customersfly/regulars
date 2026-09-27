@@ -37,11 +37,8 @@
     'December'
   ];
   const days = Array.from({ length: 31 }, (_, i) => i + 1);
-
-  // The fields at a thumb's size. 16px text keeps iOS Safari from zooming on focus.
-  const FIELD = 'h-12 rounded-xl border-2 border-input bg-card px-3.5 text-base md:text-base';
-  const SELECT =
-    'w-full [&>select]:h-12 [&>select]:rounded-xl [&>select]:border-2 [&>select]:border-input [&>select]:bg-card [&>select]:pl-3.5 [&>select]:text-base';
+  // Printed under the gifts: the list card's last row, or a line of its own.
+  const TREAT = 'Plus the occasional treat, only for VIPs.';
 
   let submitting = $state(false);
   let consentError = $state(false);
@@ -150,7 +147,7 @@
             {anySent
               ? `Check ${inbox} for your complimentary gift.`
               : continueToken
-                ? 'Your welcome gift is ready below.'
+                ? "We couldn't send your gift just now. Open it right here instead."
                 : "We couldn't send your gift just now. Please try again in a few minutes."}
           </p>
         {:else if succeeded.status === 'confirm'}
@@ -197,18 +194,14 @@
 
       <div class="flex w-full flex-col items-center gap-3">
         {#if continueToken}
-          {#if !anySent}
-            <p class="text-sm text-muted-foreground">
-              We couldn't send it just now. No problem, your offer is saved and waiting right here.
-            </p>
-          {:else if data.restaurant.isDemo}
+          {#if anySent && data.restaurant.isDemo}
             <p class="text-sm text-muted-foreground">
               In real life your guest opens the message on their phone. To keep the demo moving,
               continue right here.
             </p>
           {/if}
           <!-- The same tracked link the message carries. An outline door: the
-               gift block above it is the screen's one filled thing. -->
+               gift's tab above it is the screen's one filled thing. -->
           <Button
             href={offerPath(continueToken)}
             size="guest"
@@ -216,7 +209,7 @@
             class="w-full"
           >
             Open your gift
-            <ArrowRightIcon />
+            <ArrowRightIcon data-icon="inline-end" />
           </Button>
           {#if data.restaurant.isDemo}
             <!-- Without this the demo's second beat is only reachable from the hub. -->
@@ -234,7 +227,7 @@
         {:else if data.restaurant.isDemo}
           <Button href="/demo/dashboard" size="guest" variant="guest-outline" class="w-full">
             See the owner dashboard
-            <ArrowRightIcon />
+            <ArrowRightIcon data-icon="inline-end" />
           </Button>
         {/if}
       </div>
@@ -258,13 +251,11 @@
           </li>
         {/each}
         <li class="border-t border-border px-4 pt-2.5 pb-3 text-[13px] text-muted-foreground">
-          Plus the occasional treat, only for VIPs.
+          {TREAT}
         </li>
       </ul>
     {:else}
-      <p class="mt-3 text-center text-[13px] text-muted-foreground">
-        Plus the occasional treat, only for VIPs.
-      </p>
+      <p class="mt-3 text-center text-[13px] text-muted-foreground">{TREAT}</p>
     {/if}
 
     <section class="mt-7">
@@ -305,9 +296,10 @@
         )}
           <Field.Field data-invalid={invalid(field)}>
             <Field.FieldLabel for={field}>{label}</Field.FieldLabel>
+            <!-- White on the cream paper, as the printed card is. -->
             <Input
               id={field}
-              class={FIELD}
+              class="bg-card md:text-base"
               name={field}
               {type}
               {autocomplete}
@@ -336,7 +328,8 @@
               <NativeSelect.Root
                 id="birthdayMonth"
                 name="birthdayMonth"
-                class={SELECT}
+                size="lg"
+                class="w-full [&>select]:bg-card"
                 aria-invalid={invalid('birthday')}
                 aria-describedby={invalid('birthday') && errorId('birthday')}
                 value={form?.values?.birthdayMonth ?? ''}
@@ -349,7 +342,8 @@
               <NativeSelect.Root
                 name="birthdayDay"
                 aria-label="Birthday day"
-                class={SELECT}
+                size="lg"
+                class="w-full [&>select]:bg-card"
                 value={form?.values?.birthdayDay ?? ''}
               >
                 <NativeSelect.Option value="">Day</NativeSelect.Option>
@@ -371,7 +365,7 @@
             <Checkbox
               id="consent"
               name="consent"
-              class="size-6 rounded-[6px] border-2"
+              size="lg"
               aria-invalid={consentError || invalid('consent')}
               aria-describedby={(consentError || invalid('consent')) && errorId('consent')}
               onCheckedChange={(checked) => {

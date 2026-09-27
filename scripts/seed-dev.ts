@@ -76,7 +76,7 @@ const {
 
 /* ------------------------------------------------------------------ values */
 
-/** FNV-1a over a day string and a salt: `hashDay` in demo-stats.ts, without its avalanche. */
+/** FNV-1a over a day string and a salt: `hashDay` in dashboard.ts, without its avalanche. */
 function hashDay(day: string, salt: string): number {
   let h = 2166136261;
   for (const ch of `${day}:${salt}`) {

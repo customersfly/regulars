@@ -6,11 +6,7 @@
   import StarIcon from '@lucide/svelte/icons/star';
   import UserIcon from '@lucide/svelte/icons/user';
 
-  /**
-   * The last few real things that happened, newest first. Every row is a row
-   * in the database: nothing here is generated, so an empty list is drawn as
-   * an empty list rather than filled with a sample.
-   */
+  /** The last few things that happened, newest first, already worded on the server. */
   let { items }: { items: readonly ActivityItem[] } = $props();
 
   const ICONS = {
@@ -21,7 +17,7 @@
   };
 </script>
 
-<Card.Root class="h-full gap-0 ring-0 shadow-hard">
+<Card.Root class="h-full gap-0">
   <Card.Header>
     <Card.Title class="text-lg font-bold">Recent activity</Card.Title>
   </Card.Header>

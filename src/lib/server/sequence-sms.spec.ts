@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { findRow, resetDb, testDb } from '../../tests/support/db';
-import { unpaced } from '../../tests/support/pacing';
+import { unpaced, virtuallyPaced } from '../../tests/support/pacing';
 import { exhaustRateLimit, rateLimitCounts } from '../../tests/support/rate-limit';
 import { resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
 import {
@@ -15,6 +15,7 @@ import {
   makeWelcomedOffer
 } from '../../tests/support/seed';
 import { customer, message } from './db/schema';
+import { SEQUENCE_GAP_MS } from './delivery';
 import { runSequence } from './sequence';
 import { SEQUENCE_PAGE, countAgedOut } from './stages';
 
@@ -228,12 +229,13 @@ describe('the reminder stage by text', () => {
     expect((await rowsFor(off.id)).map((r) => r.channel)).toEqual(['email']);
   });
 
-  it('does not start a leg the run cannot afford', async () => {
-    // Affordability is decided per leg on its worst-case cost, not per recipient:
-    // a both-channel guest costs three units, and two must not buy all three.
+  it('does not start a leg the clock has no room for', async () => {
+    // Decided per leg against the pacer's next slot: the text would start as
+    // the pass ends, so it is left owed rather than claimed.
+    virtuallyPaced();
     const { off } = await reminderDue();
 
-    const { reminders } = await runSequence(ORIGIN, NOW, { budgetUnits: 2 });
+    const { reminders } = await runSequence(ORIGIN, NOW, { deadlineMs: SEQUENCE_GAP_MS });
 
     expect(reminders).toMatchObject({ sent: 1, sentSms: 0, stopped: true });
     const { sendSms } = await smsSpy();
@@ -244,14 +246,18 @@ describe('the reminder stage by text', () => {
     expect(second.reminders).toMatchObject({ sent: 0, sentSms: 1 });
   });
 
-  it('does not hold back the units of a text the guest never consented to', async () => {
-    // Only a leg the guest can receive is weighed against the budget: the
-    // email alone fits, and the stage is not cut short for a text it owes nobody.
-    await reminderDue({}, {});
+  it('texts nothing, and spends nothing, where Twilio is not configured', async () => {
+    // Every preview. The texts stay owed rather than collecting rows nobody can settle.
+    const { off } = await reminderDue();
+    const { isSmsConfigured, sendSms } = await smsSpy();
+    isSmsConfigured.mockReturnValue(false);
 
-    const { reminders } = await runSequence(ORIGIN, NOW, { budgetUnits: 1 });
+    const { reminders } = await runSequence(ORIGIN, NOW);
 
     expect(reminders).toMatchObject({ sent: 1, sentSms: 0, stopped: false });
+    expect(sendSms).not.toHaveBeenCalled();
+    expect((await rowsFor(off.id)).map((r) => r.channel)).toEqual(['email']);
+    expect((await rateLimitCounts('sms:')).size).toBe(0);
   });
 
   it('stops texting on a throttle, without re-selecting the released claim', async () => {

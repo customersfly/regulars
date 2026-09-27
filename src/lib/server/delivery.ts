@@ -1,38 +1,32 @@
+import { and, eq, isNull, sql, type SQL } from 'drizzle-orm';
+import { db } from './db';
+import { customer, message } from './db/schema';
 import { sendEmail, type EmailMessage } from './email/resend';
-import {
-  claimRunMessage,
-  claimScheduledMessage,
-  recordMessage,
-  releaseClaim,
-  settleMessage,
-  type RunClaim,
-  type ScheduledClaim,
-  type MessageRecord
-} from './ledger';
-import { cacheSmsOptOut } from './sending';
-import {
-  consumeSendSmsBudget,
-  consumeSignupSmsBudget,
-  refundSendSmsBudget,
-  type SmsRefusal
-} from './sms/limits';
+import { consumeRateLimit, refundRateLimit } from './rate-limit';
 import { toE164 } from './sms/phone';
 import { SMS_ERROR_OPTED_OUT, sendSms, type SmsMessage } from './sms/twilio';
+import { logError } from './log';
 
 /**
- * One leg: one message, to one guest, on one channel. Every campaign send goes
- * through `deliver`, so what a provider's answer means (an opt-out to cache, a
- * throttle to give back, a failure to keep for the admin) is decided here once.
- *
- * What varies between callers is how the ledger row is held, and that is the
- * seam: a scheduled send claims a row before the provider call, a retry
- * compare-and-sets the failed row it is retrying, and the welcome writes its row
- * afterwards. See docs/decisions.md, "Every send is one leg through `deliver`" and
- * "A retry is the same row".
+ * One message to one guest on one channel: the SMS spend, the ledger claim,
+ * the provider call and the settled row. Every campaign send goes through
+ * `deliver`, so what a provider's answer means is decided here once; only how
+ * the row is held varies (`claimLedger`, `retryLedger`, `recordLedger`). This
+ * is the only module that writes a send's `message` row.
+ * See docs/decisions.md, "Every send is one leg through `deliver`".
  */
 
+/** One row per channel, so a guest reached on both holds two. */
+export type Channel = 'email' | 'sms';
+
+/** The stages the hourly sequence sends about an offer. Each is one row per offer per channel. */
+export type ScheduledKind = 'reminder' | 'review-request' | 'referral-invite';
+
+/** Which message in the campaign's sequence; see `message.kind`. */
+export type MessageKind = 'initial' | ScheduledKind;
+
 /** Why a leg ended without sending, having taken its claim. */
-export type SkipReason =
+type SkipReason =
   /** Twilio's 21610: the guest replied STOP. The call was billed. */
   | 'opted-out'
   /** The phone on file does not parse to E.164. A retry would not improve it. */
@@ -41,11 +35,18 @@ export type SkipReason =
   | 'ineligible';
 
 /** Why a provider sent nothing, so the guest is still owed the message. */
-export type UnsentReason =
+type UnsentReason =
   /** The provider declined on our own limits. */
   | 'throttled'
   /** Never reached: no credentials. */
   | 'not-configured';
+
+/** Which SMS cap turned a text down: they mean opposite things, and demand opposite records. */
+export type SmsRefusal =
+  /** The day's spend is gone: a real guest is owed a text. */
+  | 'exhausted'
+  /** The signup form's per-phone or per-IP cap: someone is hammering it. No record. */
+  | 'abuse';
 
 export type LegOutcome =
   | { status: 'sent'; providerId: string | null }
@@ -59,15 +60,17 @@ export type LegOutcome =
   /** Another sender holds this leg. Nothing was done. */
   | { status: 'lost-claim' };
 
+type Settled = Exclude<LegOutcome, { status: 'lost-claim' }>;
+
 /** The ledger's `error` text for a skip, as the admin reads it. */
-export const SKIP_TEXT: Record<SkipReason, string> = {
+const SKIP_TEXT: Record<SkipReason, string> = {
   'opted-out': `${SMS_ERROR_OPTED_OUT}: recipient opted out`,
   'unusable-number': 'unusable phone number',
   ineligible: 'offer state changed before send'
 };
 
 /** The ledger's `error` text for a provider that sent nothing. */
-export const UNSENT_TEXT: Record<UnsentReason, string> = {
+const UNSENT_TEXT: Record<UnsentReason, string> = {
   throttled: 'Provider rate limit reached; not sent.',
   'not-configured': 'Provider not configured; not sent.'
 };
@@ -75,30 +78,99 @@ export const UNSENT_TEXT: Record<UnsentReason, string> = {
 /** A row's `error` is bounded; provider messages are not. */
 const bounded = (text: string) => text.slice(0, 200);
 
-/**
- * How one leg's ledger row is held. An adapter instance serves one leg and may
- * keep the row it claimed between the calls.
- */
-export interface Ledger {
+/** What a job's legs came to, by channel. */
+export interface SendCounts {
+  /** Emails. */
+  sent: number;
+  failed: number;
+  sentSms: number;
+  failedSms: number;
+  /** Recipients abandoned because something threw. The rest of the job continues. */
+  errors: number;
+  /** The job ended with work left: its clock, its limit, or a provider's. */
+  stopped: boolean;
+}
+
+export const noSends = (): SendCounts => ({
+  sent: 0,
+  failed: 0,
+  sentSms: 0,
+  failedSms: 0,
+  errors: 0,
+  stopped: false
+});
+
+/** Counts one leg that went out, or failed on its merits. */
+export function countLeg(counts: SendCounts, channel: Channel, outcome: LegOutcome): void {
+  if (outcome.status === 'sent') {
+    if (channel === 'email') counts.sent++;
+    else counts.sentSms++;
+  } else if (outcome.status === 'failed') {
+    if (channel === 'email') counts.failed++;
+    else counts.failedSms++;
+  }
+}
+
+/** Adds `part` into `total`. */
+export function addSends(total: SendCounts, part: SendCounts): void {
+  total.sent += part.sent;
+  total.failed += part.failed;
+  total.sentSms += part.sentSms;
+  total.failedSms += part.failedSms;
+  total.errors += part.errors;
+  total.stopped ||= part.stopped;
+}
+
+// ---------------------------------------------------------------------------
+// The ledger: one row per campaign send, per channel.
+
+/** Whose row a leg writes. A run's recipient carries `runId`; a follow-up stage, `offerId`. */
+export interface LedgerRow {
+  channel: Channel;
+  kind: MessageKind;
+  restaurantId: string;
+  customerId: string;
+  campaignId: string;
+  /** Null for an announcement broadcast, which carries no offer. */
+  offerId?: string | null;
+  runId?: string | null;
+}
+
+/** How one leg's row is held. An instance serves one leg and keeps the row it claimed. */
+interface Ledger {
   /** Takes the right to send to `recipient`. False when another sender holds it. */
   claim(recipient: string): Promise<boolean>;
-  /**
-   * Writes down what came of the leg. Called once for every outcome except
-   * `lost-claim`, including a budget refusal that never reached `claim`.
-   */
-  settle(recipient: string, outcome: Exclude<LegOutcome, { status: 'lost-claim' }>): Promise<void>;
+  /** Writes down what came of the leg: every outcome but a lost claim, a budget refusal included. */
+  settle(recipient: string, outcome: Settled): Promise<void>;
+}
+
+/** Settles a claimed row. Never throws: a stuck `pending` row is the safer failure, and the sweep settles it. */
+async function settleRow(id: string, values: Partial<typeof message.$inferInsert>): Promise<void> {
+  try {
+    await db.update(message).set(values).where(eq(message.id, id));
+  } catch (e) {
+    logError(`message: could not settle ${id}`, e);
+  }
 }
 
 /**
- * Claim-before-send, for anything the cron sends. The claim is the ledger row
- * written `pending`; a provider that sent nothing gives it back, so the guest
- * stays owed and a later pass picks them up.
+ * Claim before send, for everything the cron sends. The claim is the row
+ * written `pending`, and `message_scheduled_send_uq` (a stage about one offer)
+ * or `message_broadcast_claim_uq` (a run's recipient) refuses a second. Any row
+ * blocks, a failed one included: re-sending a failure is the admin's call. A
+ * provider that sent nothing gives the claim back, so the guest stays owed.
  */
-function claimedLedger(take: (recipient: string) => Promise<string | null>): Ledger {
+export function claimLedger(row: LedgerRow): Ledger {
   let id: string | null = null;
   return {
     async claim(recipient) {
-      id = await take(recipient);
+      // Throws on a database error: a claim we could not write is a send we must not make.
+      const [claimed] = await db
+        .insert(message)
+        .values({ ...row, recipient, status: 'pending' })
+        .onConflictDoNothing()
+        .returning({ id: message.id });
+      id = claimed?.id ?? null;
       return id !== null;
     },
     async settle(_recipient, outcome) {
@@ -106,65 +178,145 @@ function claimedLedger(take: (recipient: string) => Promise<string | null>): Led
       if (id === null) return;
       switch (outcome.status) {
         case 'sent':
-          return settleMessage(id, { status: 'sent', providerId: outcome.providerId });
+          return settleRow(id, {
+            status: 'sent',
+            providerId: outcome.providerId,
+            sentAt: new Date()
+          });
         case 'failed':
-          return settleMessage(id, { status: 'failed', error: outcome.error });
+          return settleRow(id, { status: 'failed', error: outcome.error });
         case 'skipped':
           // Settled rather than deleted: an unsettled row is owed again every tick.
-          return settleMessage(id, { status: 'skipped', error: SKIP_TEXT[outcome.reason] });
+          return settleRow(id, { status: 'skipped', error: SKIP_TEXT[outcome.reason] });
         case 'unsent':
-          return releaseClaim(id);
+          try {
+            await db.delete(message).where(eq(message.id, id));
+          } catch (e) {
+            // Leaves a `pending` row the stale sweep settles as failed.
+            logError(`message: could not release claim ${id}`, e);
+          }
+          return;
       }
     }
   };
 }
 
-/** A follow-up stage about one offer (`message_scheduled_send_uq`). */
-export function scheduledLedger(claim: Omit<ScheduledClaim, 'recipient'>): Ledger {
-  return claimedLedger((recipient) => claimScheduledMessage({ ...claim, recipient }));
-}
-
-/** One recipient of one campaign run (`message_broadcast_claim_uq`). */
-export function runLedger(claim: Omit<RunClaim, 'recipient'>): Ledger {
-  return claimedLedger((recipient) => claimRunMessage({ ...claim, recipient }));
-}
-
 /**
  * Record-after, for the welcome: the guest is waiting on the response, so the
- * send goes first and the row is written with its outcome. There is no "still
- * owed" state to return to, so a provider that declined is written `failed` for
- * the admin, and so is a text the day's budget refused. An opt-out, an unusable
+ * send goes first and the row is written with its outcome. There is no owed
+ * state to return to, so a provider that declined is written `failed` for the
+ * admin, and so is a text the day's budget refused. An opt-out, an unusable
  * number and an abuse refusal write nothing: none of them is a send we owed.
+ * Never throws: a message that went out is a fact whether or not we wrote it down.
  */
-export function recordLedger(record: Omit<MessageRecord, 'recipient' | 'status'>): Ledger {
-  const write = (recipient: string, status: 'sent' | 'failed', rest: Partial<MessageRecord>) =>
-    recordMessage({ ...record, recipient, status, ...rest });
+export function recordLedger(row: LedgerRow): Ledger {
+  const write = async (
+    recipient: string,
+    values: { status: 'sent' | 'failed'; providerId?: string | null; error?: string; sentAt?: Date }
+  ) => {
+    try {
+      await db.insert(message).values({ ...row, recipient, ...values });
+    } catch (e) {
+      logError(`message: could not record ${row.channel} ${row.kind}`, e);
+    }
+  };
+  const failed = (error: string) => ({ status: 'failed' as const, error });
   return {
     claim: async () => true,
     async settle(recipient, outcome) {
       switch (outcome.status) {
         case 'sent':
-          return write(recipient, 'sent', { providerId: outcome.providerId });
+          return write(recipient, {
+            status: 'sent',
+            providerId: outcome.providerId,
+            sentAt: new Date()
+          });
         case 'failed':
-          return write(recipient, 'failed', { error: outcome.error });
+          return write(recipient, failed(outcome.error));
         case 'unsent':
           if (outcome.reason === 'throttled') {
-            return write(recipient, 'failed', { error: outcome.detail ?? UNSENT_TEXT.throttled });
+            return write(recipient, failed(outcome.detail ?? UNSENT_TEXT.throttled));
           }
           return;
         case 'no-budget':
           if (outcome.reason === 'exhausted') {
-            return write(recipient, 'failed', {
-              error: 'daily SMS budget exhausted before this text'
-            });
+            return write(recipient, failed('daily SMS budget exhausted before this text'));
           }
-          return;
-        case 'skipped':
           return;
       }
     }
   };
 }
+
+/**
+ * The admin retry: the claim is a compare-and-set bumping `attempts` on the
+ * failed row itself, under `guards` (the caller's re-assertion of whatever
+ * could have changed since it read the row). The row stays `failed` while the
+ * provider is called, so neither the stale sweep nor a run's completion check
+ * sees it. See docs/decisions.md, "A retry is the same row".
+ */
+export function retryLedger(messageId: string, guards: SQL | undefined): Ledger {
+  const write = async (values: Partial<typeof message.$inferInsert>) => {
+    await db.update(message).set(values).where(eq(message.id, messageId));
+  };
+  return {
+    async claim() {
+      const [claimed] = await db
+        .update(message)
+        .set({ attempts: sql`${message.attempts} + 1` })
+        .where(and(eq(message.id, messageId), eq(message.status, 'failed'), guards))
+        .returning({ id: message.id });
+      return Boolean(claimed);
+    },
+    async settle(recipient, outcome) {
+      switch (outcome.status) {
+        case 'sent':
+          return write({
+            status: 'sent',
+            sentAt: new Date(),
+            // The webhook's only lookup key: keeping the old one lets a late
+            // bounce for the previous send flip this row back to `failed`.
+            providerId: outcome.providerId,
+            error: null,
+            // The webhook guards these with `is null`; stale timestamps would
+            // discard this attempt's delivery and click events.
+            deliveredAt: null,
+            clickedAt: null,
+            recipient
+          });
+        case 'failed':
+          return write({ error: outcome.error, recipient });
+        case 'skipped':
+          // A STOP since the original send, in practice. Left `failed`, the row
+          // would invite another billed call to a blocked number.
+          return write({ status: 'skipped', error: SKIP_TEXT[outcome.reason], recipient });
+        case 'unsent':
+          // The row never left `failed`, but its error must stop describing the original failure.
+          return write({ error: UNSENT_TEXT[outcome.reason] });
+      }
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The SMS spend. The admin retry cap (`retry:{channel}:{restaurantId}`) is not
+// here: it bounds clicks, and a retried text still spends from these.
+
+/** Abuse caps, not spend: consumed on the public signup path alone. */
+const SIGNUP_PER_PHONE_PER_HOUR = 3;
+const SIGNUP_PER_IP_PER_HOUR = 5;
+
+/**
+ * The spend ceilings, charged by every path that texts. Per restaurant first so
+ * one broadcast cannot starve the others; the global is the blast radius. The
+ * demo's public form keeps its far tighter cap.
+ */
+const RESTAURANT_PER_DAY = 500;
+const DEMO_RESTAURANT_PER_DAY = 100;
+const GLOBAL_PER_DAY = 1500;
+
+const HOUR = 3600;
+const DAY = 86_400;
 
 /**
  * The tokens one text spends. Taken before the claim, so a refusal leaves no
@@ -175,34 +327,74 @@ export interface SmsBudget {
   refund(): Promise<void>;
 }
 
+/** Both ceilings. The restaurant's is refunded when the global refuses, or it loses a day it never spent. */
+async function takeSpend(restaurantId: string, demo = false): Promise<boolean> {
+  const cap = demo ? DEMO_RESTAURANT_PER_DAY : RESTAURANT_PER_DAY;
+  if (!(await consumeRateLimit(`sms:rest:${restaurantId}`, cap, DAY))) return false;
+  if (!(await consumeRateLimit('sms:global', GLOBAL_PER_DAY, DAY))) {
+    await refundRateLimit(`sms:rest:${restaurantId}`);
+    return false;
+  }
+  return true;
+}
+
+/** Gives both tokens back after a take that led to no Twilio call. A billed failure is never refunded. */
+async function refundSpend(restaurantId: string): Promise<void> {
+  await refundRateLimit(`sms:rest:${restaurantId}`);
+  await refundRateLimit('sms:global');
+}
+
 /** The spend ceilings every scheduled and retried text is charged against. */
 export function sendBudget(restaurantId: string, opts: { demo?: boolean } = {}): SmsBudget {
   return {
-    take: async () => ((await consumeSendSmsBudget(restaurantId, opts)) ? true : 'exhausted'),
-    refund: () => refundSendSmsBudget(restaurantId)
+    take: async () => ((await takeSpend(restaurantId, opts.demo)) ? true : 'exhausted'),
+    refund: () => refundSpend(restaurantId)
   };
 }
 
-/** The public signup's chain: the abuse caps, then the same spend ceilings. */
+/**
+ * The public signup's chain: the abuse caps first, each short-circuiting so one
+ * hammering number cannot burn a restaurant's day, then the same ceilings.
+ */
 export function signupBudget(
   clientAddress: string,
   restaurantId: string,
   opts: { demo?: boolean } = {}
 ): SmsBudget {
   return {
-    take: (to) => consumeSignupSmsBudget(to, clientAddress, restaurantId, opts),
-    refund: () => refundSendSmsBudget(restaurantId)
+    async take(to) {
+      if (!(await consumeRateLimit(`sms:phone:${to}`, SIGNUP_PER_PHONE_PER_HOUR, HOUR))) {
+        return 'abuse';
+      }
+      if (!(await consumeRateLimit(`sms:ip:${clientAddress}`, SIGNUP_PER_IP_PER_HOUR, HOUR))) {
+        return 'abuse';
+      }
+      return (await takeSpend(restaurantId, opts.demo)) ? true : 'exhausted';
+    },
+    refund: () => refundSpend(restaurantId)
   };
 }
 
 /**
  * A budget the caller has already taken, for a sender that must know before it
- * mints anything (a fan-out issues the offer only once the text is affordable).
+ * mints anything (a run issues the offer only once the text is affordable).
  * `deliver` still owns the refund.
  */
 export function heldBudget(budget: SmsBudget): SmsBudget {
   return { take: async () => true, refund: () => budget.refund() };
 }
+
+// ---------------------------------------------------------------------------
+// Pacing and the send itself.
+
+/**
+ * Spacing between provider calls. A run (a broadcast, a birthday) paces at 8/s,
+ * under Resend's 10 requests/second per team. The hourly sequence goes far
+ * slower on purpose: it shares that limit with the broadcast drain, and a 429
+ * ends its email for the pass.
+ */
+export const RUN_GAP_MS = 125;
+export const SEQUENCE_GAP_MS = 500;
 
 /** Spaces provider calls: each send may start no sooner than `gapMs` after the last one started. */
 export class Pacer {
@@ -233,13 +425,13 @@ interface LegCommon {
   pacer?: Pacer;
 }
 
-export interface EmailLeg extends LegCommon {
+interface EmailLeg extends LegCommon {
   channel: 'email';
   to: string;
   render: () => EmailMessage;
 }
 
-export interface SmsLeg extends LegCommon {
+interface SmsLeg extends LegCommon {
   channel: 'sms';
   /** As the guest typed it; parsed to E.164 here, and ledgered as dialled. */
   phone: string;
@@ -306,7 +498,7 @@ async function deliverSms(leg: SmsLeg): Promise<LegOutcome> {
       if (texted.rateLimited) return { status: 'unsent', reason: 'throttled', detail: error };
       held = false;
       if (texted.code === SMS_ERROR_OPTED_OUT) {
-        // A STOP we did not know about. Cached, and skipped rather than failed,
+        // A STOP we did not know about: cached, and skipped rather than failed
         // so it never reaches the retry worklist.
         await cacheSmsOptOut(leg.customerId);
         return { status: 'skipped', reason: 'opted-out' };
@@ -322,7 +514,7 @@ async function deliverSms(leg: SmsLeg): Promise<LegOutcome> {
 async function sendClaimed(
   leg: LegCommon,
   recipient: string,
-  call: () => Promise<Exclude<LegOutcome, { status: 'lost-claim' | 'no-budget' }>>
+  call: () => Promise<Exclude<Settled, { status: 'no-budget' }>>
 ): Promise<LegOutcome> {
   if (leg.recheck && !(await leg.recheck())) {
     const outcome = { status: 'skipped', reason: 'ineligible' } as const;
@@ -333,4 +525,16 @@ async function sendClaimed(
   const outcome = await call();
   await leg.ledger.settle(recipient, outcome);
   return outcome;
+}
+
+/**
+ * Caches Twilio's own opt-out on the customer, guarded on `isNull` so a
+ * concurrent send cannot clobber the first stamp. The column is a cache of
+ * Twilio's block list, never the authority.
+ */
+async function cacheSmsOptOut(customerId: string): Promise<void> {
+  await db
+    .update(customer)
+    .set({ smsOptedOutAt: new Date() })
+    .where(and(eq(customer.id, customerId), isNull(customer.smsOptedOutAt)));
 }

@@ -19,10 +19,7 @@
   noindex
 />
 
-<!-- Sections, spaced like sections rather than stacked like cards: an owner
-     reads down this page looking for one of them, and a uniform six-unit gap
-     made them one undifferentiated column of boxes. -->
-<div class="mx-auto flex w-full max-w-5xl flex-col gap-9 px-4 pt-7 pb-14 sm:pb-20">
+<div class="mx-auto flex w-full max-w-6xl flex-col gap-9 px-4 pt-7 pb-14 sm:px-6 sm:pb-20">
   {#if message}
     <Alert.Root variant="destructive">
       <CircleAlertIcon />
@@ -31,15 +28,12 @@
   {/if}
 
   <AlwaysOn
-    welcome={data.welcome}
-    birthday={data.birthday}
-    referral={data.referral}
+    automations={data.automations}
     paused={data.restaurant.paused}
     redemption={data.redemption}
     {basePath}
   />
-  <!-- Only once there is a partner code: a section explaining a feature the
-       restaurant has not used is a section every owner scrolls past. -->
+  <!-- Only once there is a partner code: a section about an unused feature is one to scroll past. -->
   {#if data.partners.length > 0}
     <PartnerCodes partners={data.partners} slug={data.restaurant.slug} />
   {/if}
@@ -50,5 +44,5 @@
     paused={data.restaurant.paused}
     {basePath}
   />
-  <OfferLibrary templates={data.templates} />
+  <OfferLibrary templates={data.templates} redemption={data.redemption} />
 </div>

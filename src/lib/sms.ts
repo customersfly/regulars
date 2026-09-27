@@ -46,9 +46,8 @@ export const BRAND_MAX = 24;
 export const MIN_DESCRIPTION = 12;
 
 /**
- * Whether this campaign emails at all, read off `campaign.channels`. Here
- * rather than in `$lib/server/sending.ts` because the composer asks the same
- * question in the browser; sending.ts re-exports them.
+ * Whether this campaign emails at all, read off `campaign.channels`. Shared
+ * with the browser, where the composer asks the same question.
  */
 export function sendsEmail(channels: string): boolean {
   return channels === 'email' || channels === 'both';

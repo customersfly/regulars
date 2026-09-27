@@ -6,6 +6,7 @@
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
   import { Spinner } from '$lib/components/ui/spinner';
+  import * as Field from '$lib/components/ui/field';
   import * as InputOTP from '$lib/components/ui/input-otp';
   import Seo from '$lib/components/seo.svelte';
   import SignInArt from '$lib/components/login/sign-in-art.svelte';
@@ -33,6 +34,8 @@
 
   let onCodeStep = $derived(form?.step === 'code');
   let redirectTo = $derived(page.url.searchParams.get('redirect') ?? '');
+  // `true` or absent, as `data-invalid` and `aria-invalid` want it.
+  let refused = $derived(form?.message ? true : undefined);
 
   let elapsed = $derived(sentAt ? now - sentAt : 0);
   let remaining = $derived(sentAt ? Math.max(0, expiryMs - elapsed) : expiryMs);
@@ -77,9 +80,10 @@
   // themes, so the slots are pinned too: `bg-card` would turn them charcoal on
   // charcoal in the dark. The literals are the light palette's `--card` and
   // `--foreground`. `border` beats the joined group's `border-y border-r`, and
-  // the radius is restated for the first and last cell.
+  // the radius is restated for the first and last cell. Narrower on a phone,
+  // so the tile fits 375px.
   const SLOT =
-    'h-14 w-11 rounded-xl border-2 border-primary-foreground/25 font-display text-2xl ' +
+    'h-13 w-10 rounded-xl border-2 border-primary-foreground/25 font-display text-2xl ' +
     'bg-[oklch(0.99_0.005_80)] text-[oklch(0.24_0.012_60)] first:rounded-l-xl ' +
     'last:rounded-r-xl data-[active=true]:border-primary-foreground ' +
     'sm:h-17 sm:w-14 sm:text-3xl dark:bg-[oklch(0.99_0.005_80)]';
@@ -88,7 +92,7 @@
 <Seo title="Sign in" description="Sign in to your CustomersFly dashboard." noindex />
 
 <div class="flex flex-1 flex-col lg:flex-row">
-  <SignInArt step={onCodeStep ? 'code' : 'email'} />
+  <SignInArt step={onCodeStep ? 'code' : 'email'} {expiryMinutes} />
 
   <div class="flex flex-1 flex-col bg-background px-6 pt-10 pb-8 sm:px-10 lg:px-14 lg:py-12">
     <!-- Top-aligned on a phone, where the panel above already took the top of
@@ -107,15 +111,15 @@
             action="?/verifyOtp"
             bind:this={codeForm}
             use:enhance={onVerify}
-            class="mt-8"
+            class="mt-8 flex flex-col gap-6"
           >
             <input type="hidden" name="email" value={form?.email ?? ''} />
             <input type="hidden" name="redirect" value={redirectTo} />
 
             <!-- The one lit thing on this screen: the code itself. -->
-            <div class="rounded-xl bg-primary p-5 text-primary-foreground sm:p-6">
+            <div class="rounded-xl bg-primary p-4 text-primary-foreground sm:p-6">
               <div class="flex items-baseline justify-between gap-3 text-[0.8125rem] font-bold">
-                <span>Sign-in code</span>
+                <label for="login-code">Sign-in code</label>
                 <span class="tabular-nums">
                   {expired ? 'Expired' : `Expires in ${clock}`}
                 </span>
@@ -125,16 +129,18 @@
                 <InputOTP.Root
                   maxlength={6}
                   name="otp"
+                  inputId="login-code"
                   bind:value={code}
                   autocomplete="one-time-code"
                   inputmode="numeric"
-                  aria-label="Six-digit sign-in code"
                   disabled={submitting}
+                  aria-invalid={refused}
+                  aria-describedby={refused ? 'login-code-error' : 'login-code-hint'}
                   onComplete={() => codeForm?.requestSubmit()}
-                  class="gap-2"
+                  class="gap-1.5 sm:gap-2"
                 >
                   {#snippet children({ cells })}
-                    <InputOTP.Group class="gap-2">
+                    <InputOTP.Group class="gap-1.5 sm:gap-2">
                       {#each cells.slice(0, 3) as cell (cell)}
                         <InputOTP.Slot {cell} class={SLOT} />
                       {/each}
@@ -142,7 +148,7 @@
                     <InputOTP.Separator>
                       <span class="block h-1 w-3 rounded-full bg-primary-foreground"></span>
                     </InputOTP.Separator>
-                    <InputOTP.Group class="gap-2">
+                    <InputOTP.Group class="gap-1.5 sm:gap-2">
                       {#each cells.slice(3, 6) as cell (cell)}
                         <InputOTP.Slot {cell} class={SLOT} />
                       {/each}
@@ -151,19 +157,20 @@
                 </InputOTP.Root>
               </div>
 
-              <p class="mt-4 text-[0.8125rem]">Paste it and it fills itself</p>
+              <p id="login-code-hint" class="mt-4 text-[0.8125rem]">Paste it and it fills itself</p>
             </div>
 
             {#if form?.message}
               <p
-                class="mt-5 flex items-start gap-2.5 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive"
+                id="login-code-error"
+                class="flex items-start gap-2.5 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive"
               >
                 <CircleAlertIcon class="mt-0.5 size-4 shrink-0" />
                 {form.message}
               </p>
             {/if}
 
-            <div class="mt-6 flex flex-wrap items-center gap-3">
+            <div class="flex flex-wrap items-center gap-3">
               <!-- Charcoal, not the lamp: the card above is already lit. -->
               <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={submitting}>
                 {#if submitting}
@@ -175,9 +182,8 @@
               <Button
                 type="submit"
                 form="resend-code"
-                variant="outline"
+                variant="cta-outline"
                 size="cta-sm"
-                class="border-2 font-bold"
                 disabled={submitting || resendIn > 0}
               >
                 <RotateCcwIcon />
@@ -198,33 +204,36 @@
             six-digit code. There's no password to remember.
           </p>
 
-          <form method="post" action="?/sendOtp" use:enhance={onSend} class="mt-8 max-w-md">
-            <label for="owner-email" class="text-sm font-medium">Email</label>
-            <Input
-              id="owner-email"
-              name="email"
-              type="email"
-              autocomplete="email"
-              placeholder="you@yourrestaurant.com"
-              required
-              value={form?.email ?? ''}
-              aria-invalid={form?.message ? 'true' : undefined}
-              class="mt-2 min-h-12 rounded-xl border-2 border-card bg-card px-3.5 text-base
-              aria-invalid:border-destructive md:text-base"
-            />
-
-            {#if form?.message}
-              <p class="mt-2 flex items-start gap-2 text-sm text-destructive">
-                <CircleAlertIcon class="mt-0.5 size-4 shrink-0" />
-                {form.message}
-              </p>
-            {/if}
+          <form
+            method="post"
+            action="?/sendOtp"
+            use:enhance={onSend}
+            class="mt-8 flex max-w-md flex-col gap-5"
+          >
+            <Field.Field data-invalid={refused}>
+              <Field.FieldLabel for="owner-email">Email</Field.FieldLabel>
+              <Input
+                id="owner-email"
+                name="email"
+                type="email"
+                autocomplete="email"
+                placeholder="you@yourrestaurant.com"
+                required
+                value={form?.email ?? ''}
+                aria-invalid={refused}
+                aria-describedby={refused ? 'owner-email-error' : undefined}
+                class="border-card bg-card"
+              />
+              {#if form?.message}
+                <Field.FieldError id="owner-email-error">{form.message}</Field.FieldError>
+              {/if}
+            </Field.Field>
 
             <Button
               type="submit"
               variant="cta"
               size="cta"
-              class="mt-5 w-full sm:w-auto"
+              class="w-full sm:w-auto sm:self-start"
               disabled={submitting}
             >
               {#if submitting}

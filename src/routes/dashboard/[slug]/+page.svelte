@@ -12,8 +12,7 @@
 
   let { data }: { data: PageData } = $props();
 
-  // The restaurant's zone, like every other date on this page: an owner
-  // checking in from another timezone should still read their own calendar.
+  // The restaurant's calendar, whatever zone the owner is reading from.
   let day = $derived(
     zonedDateFormat(data.stats.timezone, { month: 'short', day: 'numeric', year: 'numeric' })
   );
@@ -22,13 +21,9 @@
 <Seo title="Your results" description="How your VIP club is performing." noindex />
 
 <div class="mx-auto w-full max-w-6xl px-4 pb-14 sm:px-6 sm:pb-20">
-  <!-- The restaurant is named in the layout's header band; what belongs here
-       is the one thing that changes what this page means. A pause is stated
-       twice on purpose — as a status up there, as its consequence down here —
-       because "paused" beside the name does not say that the numbers below
-       have stopped moving. -->
+  <!-- The band says "paused"; this says what it means for the numbers. -->
   {#if data.restaurant.paused}
-    <Alert.Root class="mt-7 rounded-xl">
+    <Alert.Root class="mt-7">
       <CirclePauseIcon />
       <Alert.Title>Automated messages are paused</Alert.Title>
       <Alert.Description>
@@ -41,22 +36,13 @@
 
   <Results stats={data.stats} activity={data.activity} />
 
-  <!--
-    The two printed things, side by side: the card an owner puts on a table and
-    the code it is made from. Download only, because the card is designed
-    outside the app and uploaded by an admin.
-  -->
+  <!-- The two printed things. Download only: an admin uploads the card, designed outside the app. -->
   <div class="mt-4 grid gap-4 lg:grid-cols-2">
-    <Card.Root class="h-full gap-0 ring-0 shadow-hard">
+    <Card.Root class="h-full gap-0">
       <Card.Content
         class="grid grid-cols-[6rem_minmax(0,1fr)] gap-5 sm:grid-cols-[7.5rem_minmax(0,1fr)]"
       >
-        <!--
-          The sheet's shape, not its artwork. A PDF cannot be rendered here (no
-          PDF library runs on workerd, the constraint the whole feature is built
-          around), and a mocked-up front would be a picture of a card nobody
-          designed. Half-Letter is 5.5 × 8.5in, which is the aspect ratio drawn.
-        -->
+        <!-- The sheet's half-Letter shape, not its artwork: no PDF renderer runs on workerd. -->
         <div
           class="flex aspect-[5.5/8.5] flex-col items-center justify-center gap-2 self-start rounded-xl border-2 border-dashed border-border"
           aria-hidden="true"
@@ -94,9 +80,8 @@
               Want a new offer or a different look on it? Ask us and we'll make a new one.
             </p>
           {:else}
-            <!-- No upload slot on purpose: an owner has nothing to upload, and
-                 offering one would promise a design step that happens outside
-                 the app. Asking us is the real next action. -->
+            <!-- No upload slot: an owner has nothing to upload, and the design
+                 happens outside the app. Asking us is the real next action. -->
             <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
               Ask us and we'll design one. The QR code beside this works on anything you print in
               the meantime.
@@ -106,12 +91,11 @@
       </Card.Content>
     </Card.Root>
 
-    <Card.Root class="h-full gap-0 ring-0 shadow-hard">
+    <Card.Root class="h-full gap-0">
       <Card.Content
         class="grid grid-cols-[6rem_minmax(0,1fr)] gap-5 sm:grid-cols-[7.5rem_minmax(0,1fr)]"
       >
-        <!-- White backing, whatever the theme: the code is pinned dark-on-white
-             and many scanners reject an inverted one. -->
+        <!-- Dark on white whatever the theme: many scanners reject an inverted code. -->
         <div class="self-start rounded-xl bg-white p-2.5 [&_svg]:block [&_svg]:size-full">
           {@html data.qrSvg}
         </div>
@@ -133,9 +117,8 @@
           <Button
             href="/dashboard/{data.restaurant.slug}/qr"
             download
-            variant="outline"
+            variant="cta-outline"
             size="cta-sm"
-            class="border-2 font-bold"
           >
             <DownloadIcon />
             Download PNG

@@ -20,7 +20,7 @@
 
   function onkeydown(e: KeyboardEvent) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const target = e.target as HTMLElement | null;
+    const target = e.target instanceof Element ? e.target : null;
     if (target?.closest('input, textarea, select, [contenteditable]')) return;
 
     if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) goTo(current + 1);
@@ -31,41 +31,33 @@
     e.preventDefault();
   }
 
-  // The most-visible slide is `current`. Multiple thresholds keep this correct when a
-  // slide is taller than the viewport; reading `slides` re-creates the observer for a new deck.
+  // The most-visible slide is `current`, and the URL hash follows it. Multiple thresholds
+  // keep this right when a slide is taller than the viewport; reading `slides` re-creates
+  // the observer for a new deck. The hash is written only on a change of slide, so a
+  // deep link is never overwritten before the browser has scrolled to it.
   $effect(() => {
-    const count = slides.length;
+    const deck = slides;
     const ratios = new Map<Element, number>();
     const io = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) ratios.set(entry.target, entry.intersectionRatio);
-        let best = Math.min(current, count - 1);
+        let best = Math.min(current, deck.length - 1);
         let bestRatio = 0;
         for (const [el, ratio] of ratios) {
           if (ratio > bestRatio) {
             bestRatio = ratio;
-            best = sections.indexOf(el as HTMLElement);
+            best = sections.findIndex((section) => section === el);
           }
         }
+        if (best === current) return;
         current = best;
-        if (best > 0) navigated = true;
+        navigated = true;
+        replaceState(`#${deck[best].id}`, {});
       },
       { threshold: [0.15, 0.35, 0.55, 0.75] }
     );
-    for (const el of sections.slice(0, count)) if (el) io.observe(el);
+    for (const el of sections.slice(0, deck.length)) if (el) io.observe(el);
     return () => io.disconnect();
-  });
-
-  // Keep the URL hash on the current slide. The mount run is skipped: the router is not
-  // initialized yet, and it would clobber a deep-linked hash before the observer catches up.
-  let hashSyncReady = false;
-  $effect(() => {
-    const hash = `#${slides[Math.min(current, slides.length - 1)].id}`;
-    if (!hashSyncReady) {
-      hashSyncReady = true;
-      return;
-    }
-    if (location.hash !== hash) replaceState(hash, {});
   });
 </script>
 

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { routeEvent } from '../../../tests/support/requests';
 import { resetDb } from '../../../tests/support/db';
 import { makeMember, makeRestaurant, makeUser } from '../../../tests/support/seed';
 import { load } from './+layout.server';
@@ -6,12 +7,11 @@ import { load } from './+layout.server';
 // The child pages (results, settings, campaigns) read the restaurant from here,
 // not from their own loads, so what they draw is this load's to get right.
 
-function eventFor(user: unknown, slug: string) {
-  return {
-    locals: { user },
-    params: { slug },
-    url: new URL(`https://test.local/dashboard/${slug}`)
-  } as unknown as Parameters<typeof load>[0];
+async function eventFor(user: unknown, slug: string) {
+  return (await routeEvent('/dashboard/[slug]', {
+    user,
+    params: { slug }
+  })) as unknown as Parameters<typeof load>[0];
 }
 
 type Loaded = {
@@ -26,7 +26,7 @@ describe('/dashboard/[slug] layout', () => {
     const owner = await makeUser();
     await makeMember(owner.id, rest.id);
 
-    const data = (await load(eventFor(owner, rest.slug))) as Loaded;
+    const data = (await load(await eventFor(owner, rest.slug))) as Loaded;
 
     expect(data.restaurant).toMatchObject({
       slug: rest.slug,
@@ -41,7 +41,7 @@ describe('/dashboard/[slug] layout', () => {
     const owner = await makeUser();
     await makeMember(owner.id, rest.id);
 
-    const data = (await load(eventFor(owner, rest.slug))) as Loaded;
+    const data = (await load(await eventFor(owner, rest.slug))) as Loaded;
 
     expect(data.restaurant.paused).toBe(true);
   });

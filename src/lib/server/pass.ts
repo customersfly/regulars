@@ -1,48 +1,57 @@
-import { and, inArray, notInArray, or, sql, type SQL } from 'drizzle-orm';
+import { notInArray } from 'drizzle-orm';
 import { restaurant } from './db/schema';
+import {
+  countLeg,
+  deliver,
+  noSends,
+  Pacer,
+  SEQUENCE_GAP_MS,
+  type Channel,
+  type Leg,
+  type LegOutcome,
+  type SendCounts
+} from './delivery';
 import { isEmailConfigured } from './email/resend';
-import type { Channel } from './ledger';
-import { emailEligible, smsEligible } from './sending';
+import type { OpenChannels } from './sending';
 import { isSmsConfigured } from './sms/twilio';
+import { logError } from './log';
 
 /**
- * One hourly run of the message sequence: what it may still spend, when it
- * must stop, and what it has learned about its providers. Every stage and the
- * referral rewards spend from the same pass, in the same units, so none can
- * take the whole run. See docs/decisions.md, "The reminder window is three days
- * wide and every stage drains under a budget".
+ * One hourly run of the message sequence: the clock it must stop by, the pacer
+ * every provider call waits on, and what it has learned about its providers.
+ * The referral rewards and every stage work under the same pass, each leaving
+ * the ones behind it a share of the clock, so none can take the whole run.
  */
 
-/**
- * What each piece of work costs, in units shared by every stage. An email leg
- * is a claim, a call and a settle; a text adds two budget upserts. A reward's
- * run claim is one. A leg is charged after it runs; affordability is decided
- * on its worst case, or the budget is not a ceiling.
- */
-export const UNIT = { email: 1, sms: 2, claim: 1 } as const;
-
-/**
- * The spacing between the pass's provider calls. Far below Resend's 10 rps on
- * purpose: the sequence shares the account with the broadcast drain, and a 429
- * ends the pass's email.
- */
-export const GAP_MS = 500;
-
-/** Where one stage has to hand over, in both currencies. */
-export interface StageLimit {
-  /** Units this stage may not touch. */
-  floor: number;
-  /** Wall clock at which it must stop, whatever it has left to spend. */
-  until: number;
+/** What one part of the pass did. */
+export interface StageSummary extends SendCounts {
+  /** Rows selected, summed over pages; a row a page could not progress is counted again. */
+  due: number;
+  /** Legs claimed, each once. */
+  claimed: number;
+  /** Claimed, then settled without a send: an opt-out, an unusable number, a re-check. */
+  skipped: number;
+  /**
+   * A provider refused on its own rate limit. `stopped` cannot report this: a
+   * throttled pass stops selecting what that provider is owed, so the stage
+   * finishes clean while those guests are still owed it.
+   */
+  throttled: boolean;
 }
 
+export const emptyStage = (): StageSummary => ({
+  ...noSends(),
+  due: 0,
+  claimed: 0,
+  skipped: 0,
+  throttled: false
+});
+
 export class Pass {
-  /** Units left to spend. */
-  units: number;
-  /** Wall clock at which the whole run stops. */
+  /** Wall clock at which the whole pass stops. */
   readonly deadline: number;
-  private readonly start: number;
   private readonly span: number;
+  readonly pacer = new Pacer(SEQUENCE_GAP_MS);
 
   /** Restaurants whose day of texts ran out this pass. */
   readonly smsExhausted = new Set<string>();
@@ -51,86 +60,102 @@ export class Pass {
   /** Resend declined on our limits: no more email this pass. */
   emailThrottled = false;
 
-  constructor(opts: { units: number; spanMs: number }) {
-    this.start = opts.units;
-    this.span = opts.spanMs;
-    this.units = opts.units;
-    this.deadline = Date.now() + opts.spanMs;
+  constructor(spanMs: number) {
+    this.span = spanMs;
+    this.deadline = Date.now() + spanMs;
   }
 
-  /**
-   * A stage's limit that leaves `reserve` of the run, in both currencies, to
-   * the stages behind it: reserving one is reserving neither, since an
-   * email-only run spends the clock long before the budget.
-   */
-  leaving(reserve: number): StageLimit {
+  /** When a stage must hand over, leaving `reserve` of the pass's clock to the stages behind it. */
+  leaving(reserve: number): number {
+    return this.deadline - Math.floor(this.span * reserve);
+  }
+
+  /** Whether a leg can still start before `until`: the pacer's next slot, not the clock, or it would start after the handover. */
+  before(until: number): boolean {
+    return this.pacer.readyAt() < until;
+  }
+
+  /** `owedOn`'s channels as this pass stands: a closed channel's rows would head every page. */
+  open(): OpenChannels {
     return {
-      floor: Math.floor(this.start * reserve),
-      until: this.deadline - Math.floor(this.span * reserve)
+      email: !this.emailThrottled && isEmailConfigured(),
+      // An empty list is `true` in drizzle, not an error.
+      sms:
+        !this.smsThrottled && isSmsConfigured() && notInArray(restaurant.id, [...this.smsExhausted])
     };
-  }
-
-  /** Whether `cost` fits above the limit's floor, before its clock runs out at `at`. */
-  affords(limit: StageLimit, cost: number, at = Date.now()): boolean {
-    return this.units - limit.floor >= cost && at < limit.until;
-  }
-
-  /** Whether a stage under this limit is out of room altogether. */
-  spent(limit: StageLimit): boolean {
-    return this.units <= limit.floor || Date.now() >= limit.until;
-  }
-
-  charge(units: number): void {
-    this.units -= units;
-  }
-
-  /** Whether this pass may still send email: a provider to call, and not throttled. */
-  mails(): boolean {
-    return !this.emailThrottled && isEmailConfigured();
-  }
-
-  /** Whether this pass may still text, and text this restaurant when one is named. */
-  texts(restaurantId?: string): boolean {
-    if (this.smsThrottled || !isSmsConfigured()) return false;
-    return restaurantId === undefined || !this.smsExhausted.has(restaurantId);
   }
 
   /** How much it has learned that narrows what is owed; it only ever grows. */
   learned(): number {
     return this.smsExhausted.size + Number(this.smsThrottled) + Number(this.emailThrottled);
   }
-}
 
-/**
- * `owedOn` for a knob read in SQL, on the channels this pass can still send. An
- * arm it cannot send (no provider, throttled, the restaurant's texts spent) is
- * dropped, or its rows win every page and hold it against everything behind
- * them. Needs `customer` and `restaurant` in scope.
- */
-export function owedThisPass(pass: Pass, knob: SQL, noRowOn: (channel: Channel) => SQL): SQL {
-  return (
-    or(
-      // 'sms' is a legal value of the column, so the email arm consults the knob too.
-      pass.mails()
-        ? and(inArray(knob, ['email', 'both']), emailEligible(), noRowOn('email'))
-        : undefined,
-      pass.texts()
-        ? and(
-            inArray(knob, ['sms', 'both']),
-            smsEligible(),
-            noRowOn('sms'),
-            // An empty list is `true` in drizzle, not an error.
-            notInArray(restaurant.id, [...pass.smsExhausted])
-          )
-        : undefined
-    ) ??
-    // No arm at all is nothing owed, not everything.
-    sql`false`
-  );
-}
+  /** Whether this pass still sends on `channel`, to this restaurant. */
+  sendsOn(channel: Channel, restaurantId: string): boolean {
+    if (channel === 'email') return !this.emailThrottled && isEmailConfigured();
+    return !this.smsThrottled && isSmsConfigured() && !this.smsExhausted.has(restaurantId);
+  }
 
-/**
- * A pass that knows nothing yet, for a count that must not be narrowed by what
- * a run has learned (an age-out count is about loss, not about work).
- */
-export const freshPass = () => new Pass({ units: 0, spanMs: 0 });
+  /**
+   * Sends one leg for `summary`'s stage, unless its channel is shut. False only
+   * when the stage's clock (`until`) has run out, so the caller hands over. A
+   * throw is kept to this leg: it goes unclaimed and a later pass picks it up.
+   */
+  async send(
+    summary: StageSummary,
+    until: number,
+    restaurantId: string,
+    leg: Leg
+  ): Promise<boolean> {
+    // Before the budget, so an environment with no Twilio secrets cannot spend
+    // a restaurant's daily texts proving it cannot text.
+    if (!this.sendsOn(leg.channel, restaurantId)) {
+      // Per stage as well as per pass, or a stage inheriting a throttle would finish looking untroubled.
+      if (leg.channel === 'email' ? this.emailThrottled : this.smsThrottled)
+        summary.throttled = true;
+      return true;
+    }
+    if (!this.before(until)) return false;
+
+    try {
+      const outcome = await deliver({ ...leg, pacer: this.pacer });
+      this.record(summary, leg.channel, restaurantId, outcome);
+    } catch (e) {
+      summary.errors++;
+      logError('sequence: send failed', e);
+    }
+    return true;
+  }
+
+  /** Counts one leg into its stage, and learns what it says about the provider. */
+  private record(
+    summary: StageSummary,
+    channel: Channel,
+    restaurantId: string,
+    outcome: LegOutcome
+  ) {
+    countLeg(summary, channel, outcome);
+    switch (outcome.status) {
+      case 'sent':
+      case 'failed':
+        summary.claimed++;
+        return;
+      case 'skipped':
+        summary.claimed++;
+        summary.skipped++;
+        return;
+      case 'unsent':
+        // Claimed and given back, so the row stays owed; the pass stops asking.
+        summary.claimed++;
+        if (outcome.reason === 'throttled') {
+          summary.throttled = true;
+          if (channel === 'email') this.emailThrottled = true;
+          else this.smsThrottled = true;
+        }
+        return;
+      case 'no-budget':
+        this.smsExhausted.add(restaurantId);
+        return;
+    }
+  }
+}

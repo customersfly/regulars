@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { findRow, resetDb } from '../../tests/support/db';
+import { thrownBy } from '../../tests/support/thrown';
 import { makeCustomer, makeRestaurant } from '../../tests/support/seed';
 import { customer } from '$lib/server/db/schema';
 import { actions, load } from './+page.server';
@@ -7,11 +8,8 @@ import { actions, load } from './+page.server';
 const url = (token?: string) =>
   new URL(`https://test.local/unsubscribe${token !== undefined ? `?token=${token}` : ''}`);
 
-// Narrowed past the generated type's `void` so assertions can read `.status`.
 const loadWith = (token?: string) =>
-  load({ url: url(token) } as Parameters<typeof load>[0]) as Promise<
-    Exclude<Awaited<ReturnType<typeof load>>, void>
-  >;
+  load({ url: url(token) } as Parameters<typeof load>[0]) as Promise<Record<string, unknown>>;
 const optOut = (token?: string) =>
   actions.default({ url: url(token) } as Parameters<(typeof actions)['default']>[0]);
 
@@ -29,8 +27,8 @@ describe('the unsubscribe page', () => {
 
   it('asks for confirmation, naming the restaurant the guest is leaving', async () => {
     const cust = await guest();
-    expect(await loadWith(cust.unsubscribeToken)).toEqual({
-      status: 'confirm',
+    expect(await loadWith(cust.unsubscribeToken)).toMatchObject({
+      subscribed: true,
       restaurantName: 'Testaurant',
       logoKey: null,
       accent: null
@@ -46,12 +44,12 @@ describe('the unsubscribe page', () => {
 
   it('says so when the guest is already opted out', async () => {
     const cust = await guest({ emailOptedOutAt: new Date() });
-    expect((await loadWith(cust.unsubscribeToken)).status).toBe('already');
+    expect(await loadWith(cust.unsubscribeToken)).toMatchObject({ subscribed: false });
   });
 
-  it('treats a missing or unknown token as not found', async () => {
-    expect((await loadWith()).status).toBe('not-found');
-    expect((await loadWith('no-such-token')).status).toBe('not-found');
+  it('answers 404 for a missing or unknown token', async () => {
+    expect(await thrownBy(() => loadWith())).toMatchObject({ status: 404 });
+    expect(await thrownBy(() => loadWith('no-such-token'))).toMatchObject({ status: 404 });
   });
 });
 

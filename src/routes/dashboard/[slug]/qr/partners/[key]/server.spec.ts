@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { routeEvent } from '../../../../../../tests/support/requests';
 import { resetDb } from '../../../../../../tests/support/db';
 import { thrownBy } from '../../../../../../tests/support/thrown';
 import {
@@ -7,21 +8,16 @@ import {
   makeRestaurant,
   makeUser
 } from '../../../../../../tests/support/seed';
+import { qrSvg } from '$lib/server/qr';
+import { setPartnerRetired } from '$lib/server/partners';
 import { GET } from './+server';
 
-/**
- * An endpoint runs no parent load, so the dashboard layout's guard does not
- * cover this route: `requireMembership` inside it is the only thing between an
- * owner and another restaurant's partner codes, and the key is looked up inside
- * the restaurant that call returned.
- */
-
-const eventFor = (user: unknown, slug: string, key: string) =>
-  ({
-    locals: { user },
+const eventFor = async (user: unknown, slug: string, key: string, query = '') =>
+  (await routeEvent('/dashboard/[slug]/qr/partners/[key]', {
+    user,
     params: { slug, key },
-    url: new URL(`https://test.local/dashboard/${slug}/qr/partners/${key}`)
-  }) as unknown as Parameters<typeof GET>[0];
+    path: `/dashboard/${slug}/qr/partners/${key}${query}`
+  })) as unknown as Parameters<typeof GET>[0];
 
 describe('GET /dashboard/[slug]/qr/partners/[key]', () => {
   beforeEach(resetDb);
@@ -32,7 +28,7 @@ describe('GET /dashboard/[slug]/qr/partners/[key]', () => {
     await makeMember(owner.id, rest.id);
     await makePartner(rest.id, { key: 'barber' });
 
-    const res = await GET(eventFor(owner, rest.slug, 'barber'));
+    const res = await GET(await eventFor(owner, rest.slug, 'barber'));
     const body = new Uint8Array(await res.arrayBuffer());
 
     expect(res.status).toBe(200);
@@ -44,6 +40,23 @@ describe('GET /dashboard/[slug]/qr/partners/[key]', () => {
     expect([...body.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
   });
 
+  it('serves the SVG under ?format=svg, encoding the partner’s key, retired or not', async () => {
+    // A retired code still credits its partner, so its file still downloads.
+    const rest = await makeRestaurant();
+    const admin = await makeUser({ role: 'admin' });
+    await makePartner(rest.id, { key: 'main-street-barber' });
+    await setPartnerRetired(rest.id, 'main-street-barber', true);
+
+    const res = await GET(await eventFor(admin, rest.slug, 'main-street-barber', '?format=svg'));
+
+    expect(res.headers.get('content-disposition')).toBe(
+      `attachment; filename="${rest.slug}-main-street-barber-signup-qr.svg"`
+    );
+    expect(await res.text()).toBe(
+      qrSvg(`https://test.local/${rest.slug}/vip?via=main-street-barber`)
+    );
+  });
+
   it('404s another restaurant’s key, even for a member of this one', async () => {
     const mine = await makeRestaurant();
     const theirs = await makeRestaurant();
@@ -51,7 +64,9 @@ describe('GET /dashboard/[slug]/qr/partners/[key]', () => {
     await makeMember(owner.id, mine.id);
     await makePartner(theirs.id, { key: 'gym' });
 
-    expect((await thrownBy(() => GET(eventFor(owner, mine.slug, 'gym'))))?.status).toBe(404);
+    expect((await thrownBy(async () => GET(await eventFor(owner, mine.slug, 'gym'))))?.status).toBe(
+      404
+    );
   });
 
   it('refuses an owner of a different restaurant', async () => {
@@ -61,7 +76,7 @@ describe('GET /dashboard/[slug]/qr/partners/[key]', () => {
     await makeMember(stranger.id, elsewhere.id);
     await makePartner(rest.id, { key: 'barber' });
 
-    const thrown = await thrownBy(() => GET(eventFor(stranger, rest.slug, 'barber')));
+    const thrown = await thrownBy(async () => GET(await eventFor(stranger, rest.slug, 'barber')));
 
     expect(thrown).not.toBeNull();
     expect(thrown?.status).toBeGreaterThanOrEqual(300);

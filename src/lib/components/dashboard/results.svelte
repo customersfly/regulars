@@ -1,6 +1,8 @@
 <script lang="ts">
   import { countOf, formatCount, formatPercent } from '$lib/format';
+  import { Badge } from '$lib/components/ui/badge';
   import * as Card from '$lib/components/ui/card';
+  import * as Table from '$lib/components/ui/table';
   import ActivityCard from './activity-card.svelte';
   import Segmented from './segmented.svelte';
   import StatTile from './stat-tile.svelte';
@@ -22,16 +24,11 @@
   import type { DashboardStats } from '$lib/dashboard/stats';
 
   /**
-   * The whole results block, rendered by both the owner dashboard and the demo.
-   * `stats.redemption` decides which engagement tiles are drawn. The tiles' big
-   * numbers are all-time; their deltas, sparklines and the charts follow the
-   * range, which runs no query: every day of the longest window is already here.
-   *
-   * `activity` is optional and real: the demo passes none, and an empty list is
-   * drawn as an empty list rather than filled with a sample.
+   * The results block of the owner dashboard and the demo. The tiles' big
+   * numbers are all-time; everything else follows the range, which runs no
+   * query: every day of the longest window is already here.
    */
-  let { stats, activity = [] }: { stats: DashboardStats; activity?: readonly ActivityItem[] } =
-    $props();
+  let { stats, activity }: { stats: DashboardStats; activity: readonly ActivityItem[] } = $props();
 
   let rangeKey = $state<RangeKey>(DEFAULT_RANGE);
   let range = $derived(rangeFor(rangeKey));
@@ -66,9 +63,7 @@
   let clickSpark = $derived(clickBuckets.map((b) => b.value));
   let redemptionSpark = $derived(redemptionBuckets.map((b) => b.value));
 
-  // Stated in words beside the chart's title, because the plot is `aria-hidden`
-  // furniture until the table under it is opened. The busiest bucket is a week
-  // on the 90-day range, which groups by week.
+  // The plot's shape in words; the busiest bucket is a week on the 90-day range.
   let signupsCaption = $derived.by(() => {
     const busiest = formatCount(Math.max(...signupSpark, 0));
     const peak =
@@ -211,7 +206,12 @@
   <ActivityCard items={activity} />
 </div>
 
-<div class="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+<div
+  class={[
+    'mt-4 grid gap-4',
+    sourceRows.length > 0 && 'lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]'
+  ]}
+>
   <TrendCard
     title="New Google reviews"
     description="Reviews gained since this window opened. A review request follows a day or two after a guest {engagement}."
@@ -237,7 +237,7 @@
 
   {#if sourceRows.length > 0}
     <!-- A table, not a chart: the chart ramp is one hue and cannot carry a series per partner. -->
-    <Card.Root class="h-full gap-3 ring-0 shadow-hard">
+    <Card.Root class="h-full gap-3">
       <Card.Header>
         <Card.Title class="text-lg font-bold">Signups by source</Card.Title>
         <Card.Description class="leading-relaxed">
@@ -246,50 +246,55 @@
         </Card.Description>
       </Card.Header>
       <Card.Content class="overflow-x-auto">
-        <table class="w-full text-sm">
-          <thead>
-            <tr class="border-b-2 border-muted text-xs font-bold text-muted-foreground">
-              <th scope="col" class="py-2.5 pr-3 text-start">Source</th>
-              <th scope="col" class="px-3 py-2.5 text-end">Signups</th>
-              <th scope="col" class="px-3 py-2.5 text-end">Used</th>
-              <th scope="col" class="py-2.5 pl-3 text-end">Rate</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-muted">
+        <Table.Root>
+          <Table.Header class="[&_tr]:border-muted">
+            <Table.Row>
+              <Table.Head class="py-2.5 pr-3 pl-0">Source</Table.Head>
+              <Table.Head class="px-3 py-2.5 text-end">Signups</Table.Head>
+              <Table.Head class="px-3 py-2.5 text-end">Used</Table.Head>
+              <Table.Head class="py-2.5 pr-0 pl-3 text-end">Rate</Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
             {#each sourceRows as row (row.key)}
-              <tr>
-                <th scope="row" class="py-2.5 pr-3 text-start font-normal">
+              <Table.Row class="border-muted hover:bg-transparent">
+                <Table.Head
+                  scope="row"
+                  class="py-2.5 pr-3 pl-0 text-sm font-normal whitespace-normal text-foreground"
+                >
                   {row.name}
                   {#if row.retired}
-                    <span
-                      class="ms-1.5 rounded-full bg-muted px-2 py-0.5 align-middle text-xs font-bold text-muted-foreground"
+                    <Badge variant="off" size="sm" class="ms-1.5 bg-muted align-middle font-bold"
+                      >Retired</Badge
                     >
-                      Retired
-                    </span>
                   {/if}
-                </th>
-                <td class="px-3 py-2.5 text-end tabular-nums">{formatCount(row.signups)}</td>
-                <td class="px-3 py-2.5 text-end tabular-nums">{formatCount(row.used)}</td>
-                <td class="py-2.5 pl-3 text-end tabular-nums">
+                </Table.Head>
+                <Table.Cell class="px-3 py-2.5 text-end align-middle tabular-nums"
+                  >{formatCount(row.signups)}</Table.Cell
+                >
+                <Table.Cell class="px-3 py-2.5 text-end align-middle tabular-nums"
+                  >{formatCount(row.used)}</Table.Cell
+                >
+                <Table.Cell class="py-2.5 pr-0 pl-3 text-end align-middle tabular-nums">
                   {#if row.rate === null}
                     <span class="text-muted-foreground">Not yet</span>
                   {:else}
                     {formatPercent(row.rate)}
                   {/if}
-                </td>
-              </tr>
+                </Table.Cell>
+              </Table.Row>
             {/each}
-          </tbody>
-        </table>
+          </Table.Body>
+        </Table.Root>
       </Card.Content>
     </Card.Root>
   {/if}
 </div>
 
 <!--
-  Not in the mock, and kept anyway: a sparkline is `aria-hidden` and has no
-  table under it, so without these two cards the day-by-day clicks and
-  redemptions are reachable by hovering a tile's drawing and no other way.
+  A sparkline is `aria-hidden` and has no table under it, so without these two
+  cards the day-by-day clicks and redemptions are reachable by hovering a
+  tile's drawing and no other way.
 -->
 {#if showClicks || showRedemptions}
   <div class={['mt-4 grid gap-4', showClicks && showRedemptions && 'lg:grid-cols-2']}>

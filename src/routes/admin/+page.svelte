@@ -1,17 +1,21 @@
 <script lang="ts">
   import { countOf, listAnd } from '$lib/format';
-  import EmptyCard from '$lib/components/admin/empty-card.svelte';
   import RestaurantCard from '$lib/components/admin/restaurant-card.svelte';
-  import { INK_BUTTON } from '$lib/components/admin/styles';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
   import Seo from '$lib/components/seo.svelte';
   import { Button } from '$lib/components/ui/button';
+  import * as Card from '$lib/components/ui/card';
+  import * as Empty from '$lib/components/ui/empty';
+  import * as InputGroup from '$lib/components/ui/input-group';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import SearchIcon from '@lucide/svelte/icons/search';
   import type { PageData } from './$types';
 
-  // Display only: everything done to a restaurant belongs on its own page.
   let { data }: { data: PageData } = $props();
+
+  // Healthy is one quiet line; a job that is overdue or never ran opens the list.
+  let jobsHealthy = $derived(data.jobs.every((job) => job.status === 'ok'));
+  let lastRuns = $derived(listAnd(data.jobs.map((job) => `${job.label} ${job.ageLabel}`)));
 
   const AGED_OUT_NOUNS = [
     ['reminders', 'reminder'],
@@ -19,14 +23,15 @@
     ['referralInvites', 'referral invite']
   ] as const;
 
-  // Zero and `null` (a count that could not be taken, not zero) both say nothing.
-  let agedOutParts = $derived(
-    AGED_OUT_NOUNS.flatMap(([field, noun]) => {
-      const n = data.agedOut[field];
-      return n ? [countOf(n, noun)] : [];
-    })
+  // Zero and `null` (a count that could not be taken) both say nothing.
+  let agedOut = $derived(
+    listAnd(
+      AGED_OUT_NOUNS.flatMap(([field, noun]) => {
+        const n = data.agedOut[field];
+        return n ? [countOf(n, noun)] : [];
+      })
+    )
   );
-  let agedOutSentence = $derived(listAnd(agedOutParts));
 
   let needAttention = $derived(data.restaurants.filter((r) => r.setup.kind === 'gaps').length);
 
@@ -35,7 +40,7 @@
   let showFilter = $derived(data.restaurants.length > 6);
   let needle = $derived(query.trim().toLowerCase());
   let shown = $derived(
-    showFilter && needle
+    needle
       ? data.restaurants.filter(
           (r) => r.name.toLowerCase().includes(needle) || r.slug.includes(needle)
         )
@@ -43,69 +48,62 @@
   );
 </script>
 
-<!-- The empty list's door. Charcoal, not the lamp: the Restaurants heading
-     already carries the lit "New restaurant", and this is the same door again. -->
-{#snippet newRestaurant()}
-  <Button href="/admin/restaurants/new" variant="ghost" size="cta-sm" class={INK_BUTTON}>
-    New restaurant
-    <ArrowRightIcon />
-  </Button>
-{/snippet}
-
 <Seo title="Admin" description="CustomersFly administration." noindex />
 
-<!-- The health strip leads: this page is the last trigger in the job-health
-     ring, the only one that fires when all three schedules have stopped together. -->
-<section class="mb-6 rounded-3xl bg-card p-6 shadow-hard">
-  <h2 class="text-xl font-bold">Scheduled jobs</h2>
-  <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
-    The <span class="font-mono">customersfly-cron</span> worker drives all three. Each records itself
-    here on every successful run, so silence is the only sign one has stopped. Nothing else would show
-    it.
-  </p>
+<!-- First: this page is the last alert trigger, the one that fires when every schedule has stopped. -->
+<section aria-labelledby="jobs-heading" class="mb-8">
+  {#if jobsHealthy}
+    <p class="flex items-start gap-2 text-sm text-muted-foreground">
+      <span class="mt-[0.4rem] size-2 shrink-0 rounded-full bg-primary" aria-hidden="true"></span>
+      <span>
+        <span id="jobs-heading" class="font-bold text-foreground">Scheduled jobs ran on time:</span>
+        {lastRuns}.
+      </span>
+    </p>
+  {:else}
+    <Card.Root class="gap-0 p-6">
+      <h2 id="jobs-heading" class="text-xl font-bold">Scheduled jobs</h2>
+      <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+        Each job records every successful run. Silence is the only sign one has stopped.
+      </p>
+      <ul class="mt-4 grid gap-x-5 gap-y-4 sm:grid-cols-3 sm:divide-x sm:divide-background">
+        {#each data.jobs as job (job.job)}
+          <li class="flex flex-col gap-1.5 sm:not-first:pl-5">
+            <div class="flex items-start gap-2">
+              <!-- The dot is decoration; the line beneath it carries the state. -->
+              <span
+                class={[
+                  'mt-[0.4rem] size-2 shrink-0 rounded-full',
+                  job.status === 'stale' && 'bg-destructive',
+                  job.status === 'never' && 'border border-muted-foreground/60',
+                  job.status === 'ok' && 'bg-primary'
+                ]}
+                aria-hidden="true"
+              ></span>
+              <p class="text-sm font-bold first-letter:uppercase">{job.label}</p>
+            </div>
+            <p class="text-[13px] leading-relaxed">
+              {#if job.status === 'stale'}
+                <span class="font-medium text-destructive">Overdue</span>
+                <span class="text-muted-foreground">· last success {job.ageLabel}</span>
+              {:else if job.status === 'never'}
+                <!-- Not red: on a fresh database this is the state before the first run. -->
+                <span class="text-muted-foreground">No run recorded yet</span>
+              {:else}
+                <span class="text-muted-foreground">Ran {job.ageLabel}</span>
+              {/if}
+            </p>
+          </li>
+        {/each}
+      </ul>
+    </Card.Root>
+  {/if}
 
-  <div class="mt-4 grid gap-x-5 gap-y-4 sm:grid-cols-3 sm:divide-x sm:divide-background">
-    {#each data.jobs as job (job.job)}
-      <div class="flex flex-col gap-1.5 sm:not-first:pl-5">
-        <div class="flex items-start gap-2">
-          <!-- The dot is decoration; the line beneath it carries the state. -->
-          {#if job.status === 'stale'}
-            <span class="mt-[0.4rem] size-2 shrink-0 rounded-full bg-destructive" aria-hidden="true"
-            ></span>
-          {:else if job.status === 'never'}
-            <span
-              class="mt-[0.4rem] size-2 shrink-0 rounded-full border border-muted-foreground/60"
-              aria-hidden="true"
-            ></span>
-          {:else}
-            <span class="mt-[0.4rem] size-2 shrink-0 rounded-full bg-primary" aria-hidden="true"
-            ></span>
-          {/if}
-          <p class="text-sm font-bold first-letter:uppercase">{job.label}</p>
-        </div>
-        <p class="text-[13px] leading-relaxed">
-          {#if job.status === 'stale'}
-            <span class="font-medium text-destructive">Overdue</span>
-            <span class="text-muted-foreground">· last success {job.ageLabel}</span>
-          {:else if job.status === 'never'}
-            <!-- Not red: on a fresh database this is the state before the first run. -->
-            <span class="text-muted-foreground">No run recorded yet</span>
-          {:else}
-            <span class="text-muted-foreground">Ran {job.ageLabel}</span>
-          {/if}
-        </p>
-      </div>
-    {/each}
-  </div>
-
-  <!-- Zero-suppressed: silence means healthy. Not red either, since nothing has failed. -->
-  {#if agedOutParts.length}
-    <p
-      class="mt-5 border-t border-background pt-4 text-[13px] leading-relaxed text-muted-foreground"
-    >
-      <span class="font-bold text-foreground">{agedOutSentence}</span> reached the end of the sending
-      window unsent in the last 24 hours. Offers are entering the window faster than the sequence drains
-      it. These guests have no failed row to retry, because no send was ever attempted.
+  {#if agedOut}
+    <!-- Not red: nothing failed, and there is no row to retry. -->
+    <p class="mt-3 text-sm text-muted-foreground">
+      <span class="font-bold text-foreground">{agedOut}</span> reached the end of the sending window unsent
+      in the last 24 hours. Offers are entering the window faster than the sequence drains it.
     </p>
   {/if}
 </section>
@@ -123,45 +121,54 @@
   {#snippet actions()}
     <Button href="/admin/restaurants/new" variant="cta" size="cta">
       New restaurant
-      <ArrowRightIcon />
+      <ArrowRightIcon data-icon="inline-end" />
     </Button>
   {/snippet}
 </SectionHeading>
 
 {#if showFilter}
-  <div class="mb-4 max-w-sm">
-    <div
-      class="flex min-h-12 items-center gap-2.5 rounded-3xl border-2 border-card bg-card px-3.5 focus-within:border-ring"
-    >
-      <SearchIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <input
-        bind:value={query}
-        type="search"
-        placeholder="Filter by name or slug"
-        aria-label="Filter restaurants"
-        class="min-w-0 flex-1 bg-transparent text-[15px] outline-none"
-      />
-    </div>
-    <p class="sr-only" role="status">
-      {shown.length} of {data.restaurants.length} restaurants shown
-    </p>
-  </div>
+  <InputGroup.Root class="mb-4 min-h-12 rounded-xl border-2 border-card bg-card sm:max-w-xs">
+    <InputGroup.Addon>
+      <SearchIcon />
+    </InputGroup.Addon>
+    <InputGroup.Input
+      bind:value={query}
+      type="search"
+      placeholder="Filter by name or slug"
+      aria-label="Filter restaurants"
+    />
+  </InputGroup.Root>
+  <p class="sr-only" role="status">{shown.length} of {data.restaurants.length} restaurants shown</p>
 {/if}
 
-<div class="grid gap-4 md:grid-cols-2">
-  {#each shown as restaurant (restaurant.id)}
-    <RestaurantCard {restaurant} />
-  {:else}
-    <EmptyCard
-      title={data.restaurants.length ? 'Nothing matches that' : 'No restaurants yet'}
-      action={data.restaurants.length ? undefined : newRestaurant}
-      class="md:col-span-2"
-    >
-      {#if data.restaurants.length}
-        Try part of the name, or the slug printed on the restaurant's QR code.
-      {:else}
-        The first one you create gets a signup page, a QR code and a welcome campaign.
+{#if shown.length}
+  <div class="grid gap-4 md:grid-cols-2">
+    {#each shown as restaurant (restaurant.id)}
+      <RestaurantCard {restaurant} />
+    {/each}
+  </div>
+{:else}
+  <Card.Root>
+    <Empty.Root>
+      <Empty.Header>
+        <Empty.Title class="text-xl font-bold">
+          {data.restaurants.length ? 'Nothing matches that' : 'No restaurants yet'}
+        </Empty.Title>
+        <Empty.Description class="text-[15px]">
+          {data.restaurants.length
+            ? "Try part of the name, or the slug printed on the restaurant's QR code."
+            : 'The first one you create gets a signup page, a QR code and a welcome campaign.'}
+        </Empty.Description>
+      </Empty.Header>
+      {#if !data.restaurants.length}
+        <!-- Charcoal, not the lamp: the heading already carries the lit "New restaurant". -->
+        <Empty.Content>
+          <Button href="/admin/restaurants/new" variant="cta-charcoal" size="cta-sm">
+            New restaurant
+            <ArrowRightIcon data-icon="inline-end" />
+          </Button>
+        </Empty.Content>
       {/if}
-    </EmptyCard>
-  {/each}
-</div>
+    </Empty.Root>
+  </Card.Root>
+{/if}

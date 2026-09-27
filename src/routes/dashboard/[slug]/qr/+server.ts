@@ -1,12 +1,9 @@
-import { requireMembership } from '$lib/server/membership';
-import { signupQrFile } from '$lib/server/qr-files';
+import { restaurantOf } from '$lib/server/access';
+import { signupQrFile } from '$lib/server/qr';
 import type { RequestHandler } from './$types';
 
-/**
- * The owner's own signup QR, as a PNG. An endpoint runs no parent load, so
- * `requireMembership` here is the entire authorization.
- */
+/** The signup QR: a PNG, or the SVG under `?format=svg`. Owners and admins alike. */
 export const GET: RequestHandler = async (event) => {
-  const rest = await requireMembership(event);
-  return signupQrFile(event.url.origin, rest.slug, 'png');
+  const rest = restaurantOf(event);
+  return signupQrFile(event.url, rest.slug);
 };

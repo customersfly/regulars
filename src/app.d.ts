@@ -1,23 +1,23 @@
 import type { SessionUser } from '$lib/server/auth';
-import type { R2Bucket } from '@cloudflare/workers-types';
+import type { Restaurant } from '$lib/server/db/schema';
+import type { UploadBucket } from '$lib/server/uploads';
 
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
 declare global {
   namespace App {
     interface Locals {
-      // Inferred from our own auth instance so `role` is visible. Which
-      // restaurants the account reaches is a `restaurant_member` lookup, not a
-      // field on the session.
       user?: SessionUser;
+      /** The route's restaurant, loaded and authorized by `authorize` in the hook. */
+      restaurant?: Restaurant;
     }
 
     interface Platform {
       env: {
-        UPLOADS: R2Bucket;
+        UPLOADS: UploadBucket;
         // Preview deployments only, read through `getUpload` alone and never
         // written to. See $lib/server/uploads.
-        UPLOADS_FALLBACK?: R2Bucket;
+        UPLOADS_FALLBACK?: UploadBucket;
       };
     }
   }

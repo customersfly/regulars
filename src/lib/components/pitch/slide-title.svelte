@@ -1,6 +1,7 @@
 <script lang="ts">
   import { reveal } from '$lib/actions/reveal';
   import Logo from '$lib/assets/logo.svelte';
+  import { Badge } from '$lib/components/ui/badge';
   import SlideEyebrow from './slide-eyebrow.svelte';
   import type { SlideProps } from './slides';
 
@@ -54,11 +55,8 @@
       <div use:reveal={280} class="flex flex-wrap items-center gap-4">
         {#if badge}
           <!-- The one lit thing on the opener. -->
-          <span
-            class="inline-flex items-center rounded-full bg-primary px-3 py-1.5 text-[0.8125rem] leading-none font-bold text-primary-foreground"
+          <Badge class="bg-primary leading-none text-primary-foreground">Prepared for {badge}</Badge
           >
-            Prepared for {badge}
-          </span>
         {/if}
         <span class="text-[0.9375rem] text-card/70">{month}</span>
       </div>

@@ -1,25 +1,20 @@
+import { error } from '@sveltejs/kit';
 import { resubscribe, subscriptionFor } from '$lib/server/email-subscription';
 import type { Actions, PageServerLoad } from './$types';
 
-// The mirror of /unsubscribe, and the only way back onto the email list. What
-// the page reads and writes is `email-subscription.ts`.
+// Email only: texts are stopped by replying STOP, which Twilio enforces. What
+// the page reads and writes is `email-subscription.ts`. Opening it only reads.
 export const load: PageServerLoad = async ({ url }) => {
   const found = await subscriptionFor(url.searchParams.get('token') ?? '');
-  if (!found) return { status: 'not-found' as const };
-  return {
-    status: found.emailOptedOutAt ? ('confirm' as const) : ('already' as const),
-    restaurantName: found.restaurantName,
-    restaurantSlug: found.restaurantSlug,
-    logoKey: found.logoKey,
-    accent: found.accent
-  };
+  if (!found) error(404, 'This link doesn’t work');
+  return found;
 };
 
 export const actions: Actions = {
   default: async ({ url }) => {
-    // Token comes from the query string, never from the body.
+    // The token comes from the query string, never the body. Always reports
+    // success, so an unknown token gives no enumeration signal.
     await resubscribe(url.searchParams.get('token') ?? '');
-    // Always reports success, so an unknown token gives no enumeration signal.
     return { done: true as const };
   }
 };

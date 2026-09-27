@@ -1,19 +1,17 @@
-import { ownerActivity } from '$lib/server/dashboard-activity';
-import { dashboardStats } from '$lib/server/dashboard-stats';
-import { requireMembership } from '$lib/server/membership';
+import { dashboardStats, recentActivity } from '$lib/server/dashboard';
+import { restaurantOf } from '$lib/server/access';
 import { signupUrl } from '$lib/guest-links';
 import { qrSvg } from '$lib/server/qr';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
-  const rest = await requireMembership(event);
+  const rest = restaurantOf(event);
 
-  // The demo restaurant's view draws the same numbers `/demo/dashboard` does.
-  // Its activity list is empty rather than invented: every row in that card is
-  // a real row.
+  // The demo restaurant's figures are the ones `/demo/dashboard` draws; its
+  // activity list is empty, since every row there is a real row.
   const [stats, activity] = await Promise.all([
     dashboardStats(rest),
-    rest.isDemo ? [] : ownerActivity(rest)
+    rest.isDemo ? [] : recentActivity(rest.id)
   ]);
 
   const url = signupUrl(event.url.origin, rest.slug);

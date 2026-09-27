@@ -10,15 +10,13 @@ import {
 } from '../../tests/support/seed';
 import { load } from './+page.server';
 import { thrownBy } from '../../tests/support/thrown';
+import { routeEvent } from '../../tests/support/requests';
 
 // The chooser is a fork (through, chooser, or refusal) and the empty case
 // forks again by role. Once it renders, the load owes every card its figures.
 
-const eventFor = (user: unknown) =>
-  ({
-    locals: { user },
-    url: new URL('https://test.local/dashboard')
-  }) as unknown as Parameters<typeof load>[0];
+const eventFor = async (user: unknown) =>
+  (await routeEvent('/dashboard', { user })) as unknown as Parameters<typeof load>[0];
 
 describe('/dashboard chooser', () => {
   beforeEach(resetDb);
@@ -28,7 +26,7 @@ describe('/dashboard chooser', () => {
     const owner = await makeUser();
     await makeMember(owner.id, rest.id);
 
-    const thrown = await thrownBy(() => load(eventFor(owner)));
+    const thrown = await thrownBy(async () => load(await eventFor(owner)));
 
     expect(thrown?.status).toBe(302);
     expect(thrown?.location).toBe(`/dashboard/${rest.slug}`);
@@ -39,7 +37,7 @@ describe('/dashboard chooser', () => {
     await makeRestaurant();
     const admin = await makeUser({ role: 'admin' });
 
-    const data = (await load(eventFor(admin))) as { restaurants: unknown[]; admin: boolean };
+    const data = (await load(await eventFor(admin))) as { restaurants: unknown[]; admin: boolean };
 
     expect(data.restaurants).toHaveLength(2);
     expect(data.admin).toBe(true);
@@ -56,7 +54,7 @@ describe('/dashboard chooser', () => {
     );
     const admin = await makeUser({ role: 'admin' });
 
-    const data = (await load(eventFor(admin))) as {
+    const data = (await load(await eventFor(admin))) as {
       restaurants: {
         name: string;
         logoKey: string | null;
@@ -89,14 +87,14 @@ describe('/dashboard chooser', () => {
 
   it('still refuses an owner with no restaurants', async () => {
     const owner = await makeUser();
-    expect((await thrownBy(() => load(eventFor(owner))))?.status).toBe(403);
+    expect((await thrownBy(async () => load(await eventFor(owner))))?.status).toBe(403);
   });
 
   it('sends an admin on an empty system to /admin, not a 403 about linking', async () => {
     // An admin can sign in before the first restaurant exists; /admin is where they are created.
     const admin = await makeUser({ role: 'admin' });
 
-    const thrown = await thrownBy(() => load(eventFor(admin)));
+    const thrown = await thrownBy(async () => load(await eventFor(admin)));
 
     expect(thrown?.status).toBe(302);
     expect(thrown?.location).toBe('/admin');

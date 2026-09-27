@@ -5,21 +5,21 @@ import { restaurant } from '$lib/server/db/schema';
 import { resetDb } from '../../../../../tests/support/db';
 import { thrownBy } from '../../../../../tests/support/thrown';
 import { fakeBucket, PDF_TEXT, pdfFile, type FakeBucket } from '../../../../../tests/support/r2';
-import { formEvent } from '../../../../../tests/support/requests';
-import { makeRestaurant, makeWelcome } from '../../../../../tests/support/seed';
+import { formEvent, routeEvent } from '../../../../../tests/support/requests';
+import { makeRestaurant, makeWelcome, makeUser } from '../../../../../tests/support/seed';
 import { actions, load } from './+page.server';
 
 /** The QR page's PDF slot. The fake bucket's `calls` log proves the store-new, point-row, delete-old order. */
 
-function eventFor(id: string, opts: { file?: File; bucket?: FakeBucket | null } = {}) {
+async function eventFor(id: string, opts: { file?: File; bucket?: FakeBucket | null } = {}) {
   const platform =
     opts.bucket === null ? undefined : { env: { UPLOADS: opts.bucket ?? fakeBucket() } };
   return {
-    params: { id },
-    ...formEvent(
-      `https://test.local/admin/restaurants/${id}/qr`,
-      opts.file ? { pdf: opts.file } : {}
-    ),
+    ...(await routeEvent('/admin/restaurants/[id]/qr', {
+      user: await makeUser({ role: 'admin' }),
+      params: { id },
+      fields: opts.file ? { pdf: opts.file } : {}
+    })),
     platform
   } as unknown as Parameters<typeof load>[0] & Parameters<typeof actions.uploadPdf>[0];
 }
@@ -48,7 +48,7 @@ describe('/admin/restaurants/[id]/qr load', () => {
     const rest = await makeRestaurant({ address: '100 Main St, Testville, MA 02100' });
     await makeWelcome(rest.id);
 
-    const data = await loadData(eventFor(rest.id));
+    const data = await loadData(await eventFor(rest.id));
 
     expect(data.signupUrl).toBe(`https://test.local/${rest.slug}/vip`);
     expect(data.prompt).toContain(`https://test.local/${rest.slug}/vip`);
@@ -63,13 +63,13 @@ describe('/admin/restaurants/[id]/qr load', () => {
   it('offers no prompt when the welcome campaign is missing', async () => {
     // The signup page 500s in this state; the prompt is withheld, the QR stays.
     const rest = await makeRestaurant();
-    const data = await loadData(eventFor(rest.id));
+    const data = await loadData(await eventFor(rest.id));
     expect(data.prompt).toBeNull();
     expect(data.qrSvg).toContain('<svg');
   });
 
   it('404s for a restaurant that does not exist', async () => {
-    const thrown = await thrownBy(() => loadData(eventFor('no-such-id')));
+    const thrown = await thrownBy(async () => loadData(await eventFor('no-such-id')));
     expect(thrown?.status).toBe(404);
   });
 });
@@ -81,7 +81,7 @@ describe('uploadPdf', () => {
     const rest = await makeRestaurant();
     const bucket = fakeBucket();
 
-    const result = await actions.uploadPdf(eventFor(rest.id, { file: pdfFile(), bucket }));
+    const result = await actions.uploadPdf(await eventFor(rest.id, { file: pdfFile(), bucket }));
 
     expect(result).toEqual({ pdfSaved: true });
     const row = await pdfColumnsOf(rest.id);
@@ -90,16 +90,16 @@ describe('uploadPdf', () => {
     const stored = bucket.store.get(row.qrPdfKey!);
     expect(stored?.contentType).toBe('application/pdf');
     expect(new TextDecoder().decode(stored?.bytes)).toBe(PDF_TEXT);
-    expect((await loadData(eventFor(rest.id, { bucket }))).pdf.uploaded).toBe(true);
+    expect((await loadData(await eventFor(rest.id, { bucket }))).pdf.uploaded).toBe(true);
   });
 
   it('replaces: stores the new file before deleting the old one', async () => {
     const rest = await makeRestaurant();
     const bucket = fakeBucket();
-    await actions.uploadPdf(eventFor(rest.id, { file: pdfFile(), bucket }));
+    await actions.uploadPdf(await eventFor(rest.id, { file: pdfFile(), bucket }));
     const oldKey = (await pdfColumnsOf(rest.id)).qrPdfKey!;
 
-    await actions.uploadPdf(eventFor(rest.id, { file: pdfFile(), bucket }));
+    await actions.uploadPdf(await eventFor(rest.id, { file: pdfFile(), bucket }));
 
     const newKey = (await pdfColumnsOf(rest.id)).qrPdfKey!;
     expect(newKey).not.toBe(oldKey);
@@ -118,7 +118,7 @@ describe('uploadPdf', () => {
       type: 'application/pdf'
     });
 
-    const result = (await actions.uploadPdf(eventFor(rest.id, { file: fake, bucket }))) as {
+    const result = (await actions.uploadPdf(await eventFor(rest.id, { file: fake, bucket }))) as {
       status: number;
       data: Record<string, string>;
     };
@@ -131,7 +131,7 @@ describe('uploadPdf', () => {
 
   it('asks for a file when none was chosen', async () => {
     const rest = await makeRestaurant();
-    const result = (await actions.uploadPdf(eventFor(rest.id))) as {
+    const result = (await actions.uploadPdf(await eventFor(rest.id))) as {
       status: number;
       data: Record<string, string>;
     };
@@ -142,15 +142,15 @@ describe('uploadPdf', () => {
   it('fails plainly when the bucket is not bound', async () => {
     const rest = await makeRestaurant();
     const result = (await actions.uploadPdf(
-      eventFor(rest.id, { file: pdfFile(), bucket: null })
+      await eventFor(rest.id, { file: pdfFile(), bucket: null })
     )) as { status: number; data: Record<string, string> };
     expect(result.status).toBe(500);
     expect(result.data.pdfMessage).toContain('not configured');
   });
 
   it('404s for a restaurant that does not exist', async () => {
-    const thrown = await thrownBy(() =>
-      actions.uploadPdf(eventFor('no-such-id', { file: pdfFile() }))
+    const thrown = await thrownBy(async () =>
+      actions.uploadPdf(await eventFor('no-such-id', { file: pdfFile() }))
     );
     expect(thrown?.status).toBe(404);
   });
@@ -162,10 +162,10 @@ describe('removePdf', () => {
   it('clears the columns and deletes the object', async () => {
     const rest = await makeRestaurant();
     const bucket = fakeBucket();
-    await actions.uploadPdf(eventFor(rest.id, { file: pdfFile(), bucket }));
+    await actions.uploadPdf(await eventFor(rest.id, { file: pdfFile(), bucket }));
     const key = (await pdfColumnsOf(rest.id)).qrPdfKey!;
 
-    const result = await actions.removePdf(eventFor(rest.id, { bucket }));
+    const result = await actions.removePdf(await eventFor(rest.id, { bucket }));
 
     expect(result).toEqual({ pdfRemoved: true });
     expect(await pdfColumnsOf(rest.id)).toEqual({ qrPdfKey: null, qrPdfUploadedAt: null });
@@ -175,7 +175,7 @@ describe('removePdf', () => {
   it('treats an already-removed PDF as done rather than failed', async () => {
     const rest = await makeRestaurant();
     const bucket = fakeBucket();
-    const result = await actions.removePdf(eventFor(rest.id, { bucket }));
+    const result = await actions.removePdf(await eventFor(rest.id, { bucket }));
     expect(result).toEqual({ pdfRemoved: true });
     expect(bucket.calls).toEqual([]);
   });

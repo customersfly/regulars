@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { user } from './auth.schema';
+import type { Redemption } from '../../redemption';
+import { user } from './auth.schema.ts';
 import {
   boolean,
   check,
@@ -38,9 +39,8 @@ export const restaurant = pgTable(
     // Where the online door lands unless the offer carries its own link. Required on the form
     // whenever `redemption` includes online; /go answers 404 for an online-only restaurant without it.
     orderingUrl: text('ordering_url'),
-    // 'online' | 'in-store' | 'both'. Admin-set; owners see it read-only, since it changes what
-    // every link already in an inbox does. `$lib/redemption` is its type.
-    redemption: text('redemption').notNull().default('online'),
+    // Admin-set; owners see it read-only, since it changes what every link already in an inbox does.
+    redemption: text('redemption').$type<Redemption>().notNull().default('online'),
     // Reply-To on guest-facing email; the sending address is send-only.
     contactEmail: text('contact_email'),
     // Key into GUEST_ACCENTS (`$lib/guest-accent`), never a free colour. Null is the house amber.
@@ -251,7 +251,6 @@ export const campaign = pgTable(
     uniqueIndex('campaign_welcome_uq')
       .on(table.restaurantId)
       .where(sql`type = 'welcome'`),
-    // The arbiter `upsertAutomation`'s ON CONFLICT infers.
     uniqueIndex('campaign_birthday_uq')
       .on(table.restaurantId)
       .where(sql`type = 'birthday'`),
@@ -339,7 +338,7 @@ export const offer = pgTable(
     // The hourly sequence's global scans, ordered to match the `order by` so a page is a range
     // seek. Partial on the state each query requires. `offer_unclicked_issued_idx` is a superset
     // of the reminder's predicate; tighten it if the reminder scan slows. `offer_engaged_idx`
-    // keys on the same expression `engagedAt()` in sending.ts renders.
+    // keys on `firstUsedAt` in use-rule.ts.
     index('offer_unclicked_issued_idx')
       .on(table.issuedAt)
       .where(sql`clicked_at is null`),
@@ -355,8 +354,7 @@ export const offer = pgTable(
       .where(sql`chosen_item_id is not null`),
     // One offer per customer per send, forever: nothing frees the slot, so a re-drop needs a new
     // run. Keyed on the run rather than the campaign so a yearly automation's second year cannot
-    // collide with its first. The NAME is load-bearing: `issueOrAdopt` matches on
-    // `offer_customer_active` to tell this race from a token collision.
+    // collide with its first. `issueOrAdopt` inserts `on conflict do nothing` against it.
     uniqueIndex('offer_customer_active_uq').on(
       table.customerId,
       sql`coalesce(${table.runId}, ${table.campaignId})`
@@ -529,7 +527,7 @@ export const rateLimit = pgTable('rate_limit', {
  * alerts; only a job that has succeeded once can raise the alarm.
  */
 export const jobRun = pgTable('job_run', {
-  // 'sequence' | 'birthdays' | 'broadcast-drain'; see JOBS in job-health.ts.
+  // 'sequence' | 'birthdays' | 'broadcast-drain'; see JOBS in jobs.ts.
   job: text('job').primaryKey(),
   lastSuccessAt: ts('last_success_at').notNull(),
   // Non-null while an outage alert is open; the value is when the last one went out.
@@ -561,4 +559,4 @@ export const restaurantMember = pgTable(
   ]
 );
 
-export * from './auth.schema';
+export * from './auth.schema.ts';

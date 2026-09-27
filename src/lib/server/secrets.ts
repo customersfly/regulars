@@ -13,13 +13,3 @@ export function secretMatches(provided: string | undefined, expected: string | u
   }
   return diff === 0;
 }
-
-/** Reads a `Bearer <token>` Authorization header, or undefined if absent. */
-export function bearerToken(request: Request): string | undefined {
-  const header = request.headers.get('authorization');
-  if (!header) return undefined;
-  const [scheme, ...rest] = header.split(' ');
-  if (scheme.toLowerCase() !== 'bearer') return undefined;
-  const token = rest.join(' ').trim();
-  return token || undefined;
-}

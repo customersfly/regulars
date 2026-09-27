@@ -1,5 +1,5 @@
 import { fail } from '@sveltejs/kit';
-import { restaurantFromParams } from '$lib/server/admin-routes';
+import { restaurantOf } from '$lib/server/access';
 import { findAutomation } from '$lib/server/automations';
 import {
   countsFor,
@@ -11,46 +11,32 @@ import {
   sourceCounts
 } from '$lib/server/partners';
 import { REFERRAL_SOURCE_ID } from '$lib/server/referrals';
-import { qrSvg } from '$lib/server/qr';
-import {
-  QR_PDF_ACCEPT_ATTR,
-  qrPdfPrompt,
-  removeCardPdf,
-  restaurantCard,
-  uploadCardPdf
-} from '$lib/server/qr-pdf';
+import { cardPrompt, qrSvg } from '$lib/server/qr';
+import { CARD_ACCEPT_ATTR, removeCard, restaurantCard, uploadCard } from '$lib/server/uploads';
 import { formText, partnerKeyProblem } from '$lib/server/validation';
 import { signupUrl } from '$lib/guest-links';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
-// The signup QR page: the code and its downloads, the PDF prompt and upload
-// slot, and the restaurant's partner codes. The /admin guard in hooks is the
-// whole authorization.
-
 export const load: PageServerLoad = async (event) => {
-  const rest = await restaurantFromParams(event);
+  const rest = restaurantOf(event);
   const [welcome, partners] = await Promise.all([
     findAutomation(rest.id, 'welcome'),
     listPartners(rest.id)
   ]);
-
-  const ownUrl = signupUrl(event.url.origin, rest.slug);
-
-  const counts = partners.length
-    ? await sourceCounts(rest.id, welcome?.campaignId, rest.redemption)
-    : new Map();
+  const counts = await sourceCounts(rest.id, welcome?.campaignId, rest.redemption);
   const referred = countsFor(counts, REFERRAL_SOURCE_ID);
+  const ownUrl = signupUrl(event.url.origin, rest.slug);
 
   return {
     signupUrl: ownUrl,
     qrSvg: qrSvg(ownUrl),
-    prompt: qrPdfPrompt({
+    prompt: cardPrompt({
       restaurantName: rest.name,
       signupUrl: ownUrl,
-      offerDescription: welcome?.description,
+      offerDescription: welcome?.offers[0].description,
       address: rest.address
     }),
-    pdfAccept: QR_PDF_ACCEPT_ATTR,
+    pdfAccept: CARD_ACCEPT_ATTR,
     pdf: { uploaded: rest.qrPdfKey !== null, uploadedAt: rest.qrPdfUploadedAt },
     partners: partners.map((p) => {
       const url = partnerSignupUrl(event.url.origin, rest.slug, p.key);
@@ -60,7 +46,7 @@ export const load: PageServerLoad = async (event) => {
         retired: p.retiredAt !== null,
         url,
         qrSvg: qrSvg(url),
-        pdfReady: p.qrPdfKey !== null,
+        hasCard: p.qrPdfKey !== null,
         ...countsFor(counts, p.id)
       };
     }),
@@ -74,7 +60,7 @@ export const load: PageServerLoad = async (event) => {
 const NAME_MAX = 80;
 
 async function retire(event: RequestEvent, retired: boolean) {
-  const rest = await restaurantFromParams(event);
+  const rest = restaurantOf(event);
   const key = formText(await event.request.formData(), 'key');
   const found = await setPartnerRetired(rest.id, key, retired);
   if (!found) return fail(404, { partnerMessage: 'There is no partner code with that name.' });
@@ -83,35 +69,34 @@ async function retire(event: RequestEvent, retired: boolean) {
 
 export const actions: Actions = {
   uploadPdf: async (event) => {
-    const rest = await restaurantFromParams(event);
-    return uploadCardPdf(event, rest.qrPdfKey, restaurantCard(rest.id));
+    const rest = restaurantOf(event);
+    return uploadCard(event, rest.qrPdfKey, restaurantCard(rest.id));
   },
 
   removePdf: async (event) => {
-    const rest = await restaurantFromParams(event);
-    return removeCardPdf(event, rest.qrPdfKey, restaurantCard(rest.id));
+    const rest = restaurantOf(event);
+    return removeCard(event, rest.qrPdfKey, restaurantCard(rest.id));
   },
 
   /** The key is printed on the code, so there is deliberately no rename action. */
   addPartner: async (event) => {
-    const rest = await restaurantFromParams(event);
+    const rest = restaurantOf(event);
     const form = await event.request.formData();
     const name = formText(form, 'name');
     const key = normalizePartnerKey(formText(form, 'key'));
 
-    // No echo of what was typed: the dialog keeps its own fields open on a refusal.
     if (!name) return fail(400, { partnerMessage: 'Give the partner a name.' });
     if (name.length > NAME_MAX) return fail(400, { partnerMessage: 'That name is too long.' });
     const problem = partnerKeyProblem(key);
     if (problem) return fail(400, { partnerMessage: problem });
 
-    const result = await createPartner(rest.id, { name, key });
-    if (!result.ok) {
+    const created = await createPartner(rest.id, { name, key });
+    if (!created) {
       return fail(409, {
         partnerMessage: 'This restaurant already has a partner code by that name. Pick another.'
       });
     }
-    return { partnerAdded: result.partner.name };
+    return { partnerAdded: created.name };
   },
 
   /** Retired, never deleted: the code in the window still credits the partner. */

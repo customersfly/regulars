@@ -20,10 +20,7 @@
       stats: [
         // BrightLocal Local Consumer Review Survey 2026, n=1,002 US adults.
         { value: '68%', label: 'need 4 stars or better before they try you' },
-        { value: '74%', label: 'want a review from the last three months' },
-        // Luca, "Reviews, Reputation, and Revenue", HBS working paper 12-016:
-        // the effect exists for independents and not for chains.
-        { value: '+5–9%', label: 'revenue per extra star, independents only' }
+        { value: '74%', label: 'want a review from the last three months' }
       ]
     },
     {
@@ -65,7 +62,6 @@
 
   <p use:reveal={560} class="mt-6 text-xs leading-[1.5] text-muted-foreground">
     Sources: Toast, how guests discover new restaurants (2025) · BrightLocal Local Consumer Review
-    Survey (2026) · Harvard Business School, Luca · Bikky first-visit cohort data (Dave's Hot
-    Chicken).
+    Survey (2026) · Bikky first-visit cohort data (Dave's Hot Chicken).
   </p>
 </SlideShell>

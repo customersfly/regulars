@@ -1,22 +1,27 @@
 import { offerUrl, referralUrl, reviewUrl, unsubscribeUrl } from '$lib/guest-links';
 import { smsOfferText, type OfferLike } from '$lib/offer-text';
+import type { Redemption } from '$lib/redemption';
 import type { EmailMessage } from './email/resend';
-import { birthdayEmail } from './email/templates/birthday';
-import { broadcastEmail } from './email/templates/broadcast';
-import { referralInviteEmail } from './email/templates/referral-invite';
-import { referralRewardEmail } from './email/templates/referral-reward';
+import {
+  birthdayEmail,
+  broadcastEmail,
+  referralInviteEmail,
+  referralRewardEmail,
+  reminderEmail,
+  reviewRequestEmail,
+  welcomeOfferEmail
+} from './email/templates/guest';
 import type { GuestLetterhead } from './email/templates/layout';
-import { reminderEmail } from './email/templates/reminder';
-import { reviewRequestEmail } from './email/templates/review-request';
-import { welcomeOfferEmail } from './email/templates/welcome-offer';
-import { logoUrl } from './logos';
-import { birthdaySms } from './sms/templates/birthday';
-import { broadcastSms } from './sms/templates/broadcast';
-import { referralInviteSms } from './sms/templates/referral-invite';
-import { referralRewardSms } from './sms/templates/referral-reward';
-import { reminderSms } from './sms/templates/reminder';
-import { reviewRequestSms } from './sms/templates/review-request';
-import { welcomeOfferSms } from './sms/templates/welcome-offer';
+import { logoUrl } from './uploads';
+import {
+  birthdaySms,
+  broadcastSms,
+  referralInviteSms,
+  referralRewardSms,
+  reminderSms,
+  reviewRequestSms,
+  welcomeOfferSms
+} from './sms/templates';
 import type { SmsMessage } from './sms/twilio';
 
 /**
@@ -64,8 +69,8 @@ export interface Sender {
   accent: string | null;
   contactEmail: string | null;
   address: string | null;
-  /** `restaurant.redemption`, which words the offer's buttons. */
-  redemption: string;
+  /** Which doors the restaurant has, which words the offer's buttons. */
+  redemption: Redemption;
   googleReviewUrl: string | null;
 }
 
@@ -113,32 +118,29 @@ export function compose(message: Message, from: Sender, to: Recipient, origin: s
   switch (message.type) {
     case 'welcome':
     case 'reminder': {
-      const url = offerUrl(origin, message.offer.token);
+      const offer = {
+        gifts: message.gifts,
+        offerUrl: offerUrl(origin, message.offer.token),
+        redemption: from.redemption
+      };
       const email = message.type === 'welcome' ? welcomeOfferEmail : reminderEmail;
       const sms = message.type === 'welcome' ? welcomeOfferSms : reminderSms;
       return {
-        email: () =>
-          email({
-            ...letterhead,
-            offers: message.gifts,
-            offerUrl: url,
-            redemption: from.redemption
-          }),
+        email: () => email({ ...letterhead, ...offer }),
         // Several gifts carry no code in a text; see `smsOfferText`.
-        sms: () => sms({ restaurantName, ...smsOfferText(message.gifts), offerUrl: url })
+        sms: () => sms({ restaurantName, ...smsOfferText(message.gifts), offerUrl: offer.offerUrl })
       };
     }
 
     case 'birthday': {
-      const url = offerUrl(origin, message.offer.token);
-      const gift = {
-        offerDescription: message.gift.description,
-        promoCode: message.gift.promoCode
+      const offer = {
+        gift: message.gift,
+        offerUrl: offerUrl(origin, message.offer.token),
+        redemption: from.redemption
       };
       return {
-        email: () =>
-          birthdayEmail({ ...letterhead, ...gift, offerUrl: url, redemption: from.redemption }),
-        sms: () => birthdaySms({ restaurantName, name: to.name, ...gift, offerUrl: url })
+        email: () => birthdayEmail({ ...letterhead, ...offer }),
+        sms: () => birthdaySms({ restaurantName, name: to.name, ...smsGift(offer) })
       };
     }
 
@@ -153,37 +155,32 @@ export function compose(message: Message, from: Sender, to: Recipient, origin: s
 
     case 'referral-invite': {
       const link = referralUrl(origin, message.referralCode);
+      const { reward, cap } = message;
       return {
-        email: () =>
-          referralInviteEmail({
-            ...letterhead,
-            referralUrl: link,
-            reward: message.reward,
-            cap: message.cap
-          }),
-        sms: () => referralInviteSms({ restaurantName, reward: message.reward, referralUrl: link })
+        email: () => referralInviteEmail({ ...letterhead, referralUrl: link, reward, cap }),
+        sms: () => referralInviteSms({ restaurantName, reward, referralUrl: link })
       };
     }
 
     case 'referral-reward': {
-      const reward = {
-        friendName: message.friendName,
-        offerDescription: message.gift.description,
-        promoCode: message.gift.promoCode,
-        offerUrl: offerUrl(origin, message.offer.token)
+      const offer = {
+        gift: message.gift,
+        offerUrl: offerUrl(origin, message.offer.token),
+        redemption: from.redemption
       };
+      const { friendName } = message;
       return {
-        email: () => referralRewardEmail({ ...letterhead, ...reward, redemption: from.redemption }),
-        sms: () => referralRewardSms({ restaurantName, ...reward })
+        email: () => referralRewardEmail({ ...letterhead, ...offer, friendName }),
+        sms: () => referralRewardSms({ restaurantName, friendName, ...smsGift(offer) })
       };
     }
 
     case 'broadcast': {
       const { copy, offer: issued } = message;
       const offer = issued && {
-        description: issued.gift.description,
-        promoCode: issued.gift.promoCode,
-        url: offerUrl(origin, issued.token)
+        gift: issued.gift,
+        offerUrl: offerUrl(origin, issued.token),
+        redemption: from.redemption
       };
       return {
         email: () =>
@@ -191,18 +188,25 @@ export function compose(message: Message, from: Sender, to: Recipient, origin: s
             ...letterhead,
             subject: copy.subject,
             body: copy.body,
-            offer: offer ? { ...offer, redemption: from.redemption } : undefined
+            offer: offer ?? undefined
           }),
         sms: () =>
           broadcastSms({
             restaurantName,
             body: copy.smsBody,
-            offer: offer ? { promoCode: offer.promoCode, url: offer.url } : undefined
+            offer: offer ? { promoCode: offer.gift.promoCode, url: offer.offerUrl } : undefined
           })
       };
     }
   }
 }
+
+/** One gift as a text carries it. */
+const smsGift = (offer: { gift: Gift; offerUrl: string }) => ({
+  offerDescription: offer.gift.description,
+  promoCode: offer.gift.promoCode,
+  offerUrl: offer.offerUrl
+});
 
 /**
  * Which message a ledger row carried. The stage decides first; an `initial`

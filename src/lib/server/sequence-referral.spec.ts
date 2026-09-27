@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
+import { virtuallyPaced } from '../../tests/support/pacing';
 import { emailSpy, resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
 import {
   makeCustomer,
@@ -11,6 +12,7 @@ import {
   makeWelcome
 } from '../../tests/support/seed';
 import { campaign, message } from './db/schema';
+import { SEQUENCE_GAP_MS } from './delivery';
 import { runSequence } from './sequence';
 import { countAgedOut } from './stages';
 
@@ -333,13 +335,16 @@ describe('referral age-out and order', () => {
     expect(reviewRequests).toMatchObject({ due: 1, sent: 1 });
   });
 
-  it('spends the run on invites before review requests', async () => {
+  it('spends the clock on invites before review requests', async () => {
+    virtuallyPaced();
     const scope = await restaurantWithProgramme();
     await redeemedGuest(scope, THIS_MORNING);
     await redeemedGuest(scope, TWO_DAYS);
 
-    // Room for exactly one email in the whole run.
-    const { referralInvites, reviewRequests } = await runSequence(ORIGIN, NOW, { budgetUnits: 1 });
+    // Room for exactly one email in the whole pass.
+    const { referralInvites, reviewRequests } = await runSequence(ORIGIN, NOW, {
+      deadlineMs: SEQUENCE_GAP_MS
+    });
 
     expect(referralInvites.sent).toBe(1);
     expect(reviewRequests).toMatchObject({ sent: 0, stopped: true });

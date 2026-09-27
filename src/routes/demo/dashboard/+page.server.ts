@@ -1,29 +1,24 @@
 import { DEMO_SLUG, demoVisit, purgeDemoData } from '$lib/server/demo';
-import { dashboardStats } from '$lib/server/dashboard-stats';
+import { dashboardStats, demoActivity } from '$lib/server/dashboard';
 import { demoProgress } from '$lib/components/demo/steps';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ cookies }) => {
   await purgeDemoData();
-  const { rest, visitor: own } = await demoVisit(cookies);
+  const { rest, visitor } = await demoVisit(cookies);
 
-  // Live demo activity (everything is at most a week old thanks to the purge),
-  // with the generated baseline laid over it.
-  const stats = await dashboardStats(rest);
-
-  // The visitor's own activity, for the "That's you" rows. Picked field by
-  // field: the row also carries the unsubscribe token, a credential.
-  const visitor = own
-    ? { name: own.name, clickedAt: own.clickedAt, redeemedAt: own.redeemedAt }
-    : null;
+  const [stats, activity] = await Promise.all([
+    dashboardStats(rest),
+    demoActivity(rest.id, visitor?.token)
+  ]);
 
   return {
     restaurantName: rest.name,
-    // The replay link is a route, so it comes from the constant the route is
-    // built from rather than being written out again.
     demoSlug: DEMO_SLUG,
     stats,
-    visitor,
+    activity,
+    // Field by field: the visitor row also carries the unsubscribe token, a credential.
+    visitor: visitor ? { clickedAt: visitor.clickedAt, redeemedAt: visitor.redeemedAt } : null,
     progress: demoProgress(visitor)
   };
 };
