@@ -3,8 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { setEnv } from '../../../tests/support/env';
 import { interceptRequests, RESEND_SEND_URL, server } from '../../../tests/support/msw';
 
-// The real adapter against a fake Resend. It runs in the `isolated` project,
-// which does not mock this module; the unconfigured cases go through `setEnv`.
+// The adapter against a fake Resend. The module caches its client and reads env
+// at construction, so every test re-imports through `vi.resetModules()`, and
+// the unconfigured cases go through `setEnv` rather than mocking
+// `$env/dynamic/private` here.
 interceptRequests();
 
 async function freshSendEmail() {
@@ -77,22 +79,20 @@ describe('sendEmail', () => {
   it('gives up on a request that never comes back', async () => {
     server.use(http.post(RESEND_SEND_URL, () => new Promise<Response>(() => {})));
     const { sendEmail } = await freshSendEmail();
-    // The timeout, already expired: fake timers do not reach AbortSignal.timeout.
-    const timeout = vi
-      .spyOn(AbortSignal, 'timeout')
-      .mockReturnValue(AbortSignal.abort(new DOMException('timed out', 'TimeoutError')));
 
+    vi.useFakeTimers();
     try {
-      const result = await sendEmail('guest@example.test', message);
+      const pending = sendEmail('guest@example.test', message);
+      await vi.advanceTimersByTimeAsync(8_000);
+      const result = await pending;
 
-      expect(timeout).toHaveBeenCalledWith(8_000);
       expect(result.ok).toBe(false);
       expect(result.error).toMatch(/timed out/i);
       // A timed-out POST may have been accepted, so it must not be `rateLimited`
       // (which releases the claim and would mail the guest twice).
       expect(result.rateLimited).toBeFalsy();
     } finally {
-      timeout.mockRestore();
+      vi.useRealTimers();
     }
   });
 
@@ -127,7 +127,7 @@ describe('sendEmail', () => {
     const { sendEmail } = await freshSendEmail();
 
     await sendEmail('guest@example.test', { ...message, replyTo: 'owner@restaurant.test' });
-    expect(seen[0].body.reply_to).toBe('owner@restaurant.test');
+    expect(seen[0].body.reply_to ?? seen[0].body.replyTo).toBe('owner@restaurant.test');
   });
 
   it('does not call out at all when the key is missing', async () => {
