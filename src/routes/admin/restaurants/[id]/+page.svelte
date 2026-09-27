@@ -146,7 +146,13 @@
   </Alert.Root>
 {/if}
 
-<div class="mb-5 grid items-start gap-4 lg:grid-cols-[1.4fr_1fr]">
+<!-- Setup leads while it has gaps; without it, owner access and pausing sit side by side. -->
+<div
+  class={[
+    'mb-5 grid items-start gap-4',
+    data.setup.kind === 'gaps' ? 'lg:grid-cols-[1.4fr_1fr]' : 'md:grid-cols-2'
+  ]}
+>
   {#if data.setup.kind === 'gaps'}
     <Card.Root>
       <Card.Header>
@@ -177,7 +183,7 @@
     </Card.Root>
   {/if}
 
-  <div class="flex flex-col gap-4">
+  <div class={[data.setup.kind === 'gaps' ? 'flex flex-col gap-4' : 'contents']}>
     <Card.Root id="access" class="scroll-mt-24">
       <Card.Header>
         <Card.Title class="text-lg font-bold">Owner access</Card.Title>
@@ -258,10 +264,7 @@
   <Card.Root>
     <Card.Header>
       <Card.Title class="text-lg font-bold">Restaurant</Card.Title>
-      <Card.Description>
-        The facts set at provisioning. The welcome offers, ordering site, reply-to address and logo
-        are the owner's, edited in Owner view.
-      </Card.Description>
+      <Card.Description>The facts set at provisioning.</Card.Description>
     </Card.Header>
     <Card.Content>
       <Field.FieldGroup>

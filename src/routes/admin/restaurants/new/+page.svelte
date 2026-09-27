@@ -87,18 +87,14 @@
   ]);
 
   /**
-   * The browser fires `invalid` on every failing field, in order, before it
-   * reports the first. Opening that field's step synchronously lets the
-   * browser focus it and show its message, on Continue and on Create alike.
+   * The browser fires `invalid` on each failing field, in document order,
+   * before it reports the first. Stepping back to that field's step,
+   * synchronously, lets the browser focus it and show its message. Only ever
+   * back: Continue checks the current step, and Create sits on the last.
    */
-  let opened = false;
   function openInvalidStep(event: Event) {
-    if (opened) return;
-    opened = true;
-    // One validation pass is one task; the next pass starts fresh.
-    queueMicrotask(() => (opened = false));
-    const index = fieldsets.findIndex((f) => f.contains(event.target as Node));
-    if (index >= 0) flushSync(() => (step = index));
+    const index = fieldsets.findIndex((fieldset) => fieldset.contains(event.target as Node));
+    if (index >= 0 && index < step) flushSync(() => (step = index));
   }
 
   // A fieldset is barred from validation itself, so its fields are asked in order.

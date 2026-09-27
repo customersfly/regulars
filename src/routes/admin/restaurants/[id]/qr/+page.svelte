@@ -114,12 +114,6 @@
         The same signup page with a key on the end, so guests who join from a partner's window are
         credited to it. The key is printed, so it never changes.
       </Card.Description>
-      <Card.Action>
-        <Button variant="cta-charcoal" size="cta-sm" onclick={() => (addOpen = true)}>
-          <PlusIcon data-icon="inline-start" />
-          Add a partner
-        </Button>
-      </Card.Action>
     </Card.Header>
     <Card.Content class="flex flex-col gap-4">
       {#if data.partners.length || data.referred}
@@ -183,6 +177,15 @@
           </Empty.Header>
         </Empty.Root>
       {/if}
+      <Button
+        variant="cta-charcoal"
+        size="cta-sm"
+        class="self-start"
+        onclick={() => (addOpen = true)}
+      >
+        <PlusIcon data-icon="inline-start" />
+        Add a partner
+      </Button>
     </Card.Content>
   </Card.Root>
 </div>
