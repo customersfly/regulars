@@ -41,7 +41,7 @@
 <!-- Above the z-50 header; the status line under it says the same thing in words. -->
 {#if loading}
   <div class="fixed inset-x-0 top-0 z-60 h-0.5 overflow-hidden" aria-hidden="true">
-    <div class="nav-progress h-full bg-primary"></div>
+    <div class="nav-progress h-full bg-foreground"></div>
   </div>
 {/if}
 <div class="sr-only" role="status">{loading ? 'Loading' : ''}</div>

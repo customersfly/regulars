@@ -13,8 +13,7 @@
 <script lang="ts">
   // The welcome text as a guest receives it: a received bubble with who sent it
   // above and what it proves below. The caption says it fits one text, which is
-  // only true at this length. The captions take the parent's ink, so the same
-  // group reads on the hero's disc and on a step block.
+  // only true at this length. The captions take the parent's ink.
   let { class: className = '' }: { class?: string } = $props();
 
   const welcomeSms = sampleWelcomeSms('Trattoria Sole');
@@ -32,7 +31,7 @@
       <path d="M14 0v14C8 14 3 12 0 8c6 0 11-3 14-8z" />
     </svg>
     <p
-      class="rounded-[1.25rem] rounded-bl-md bg-card px-4 py-3.5 text-[0.9375rem] leading-relaxed text-card-foreground shadow-hard"
+      class="rounded-3xl rounded-bl-md bg-card px-4 py-3.5 text-[0.9375rem] leading-relaxed text-card-foreground shadow-hard"
     >
       {welcomeSms}
     </p>

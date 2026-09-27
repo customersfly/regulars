@@ -5,7 +5,7 @@
   // Which of the two sign-in steps the reader is on. Only the caption changes
   // with it: the panel itself stays put, because a picture that re-shuffles
   // under someone typing a code pulls the eye off the field they are in.
-  let { step }: { step: 'email' | 'code' } = $props();
+  let { step, expiryMinutes }: { step: 'email' | 'code'; expiryMinutes: number } = $props();
 </script>
 
 <!--
@@ -52,8 +52,8 @@
         A code on a ticket, the same kind of paper your guests are handed.
       </p>
       <p class="caption mt-3 hidden text-[0.9375rem] leading-relaxed lg:block">
-        No password to lose, and none for anyone else to steal. The code expires in ten minutes and
-        works once.
+        No password to lose, and none for anyone else to steal. The code expires in {expiryMinutes}
+        minutes and works once.
       </p>
     {:else}
       <p class="font-display text-2xl text-balance lg:text-[2.125rem]">

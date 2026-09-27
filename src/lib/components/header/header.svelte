@@ -5,7 +5,7 @@
   import { Button, buttonVariants } from '$lib/components/ui/button';
   import { page } from '$app/state';
   import { invalidateAll } from '$app/navigation';
-  import { mode, userPrefersMode } from 'mode-watcher';
+  import { userPrefersMode } from 'mode-watcher';
   import { authClient } from '$lib/auth-client';
   import { toast } from 'svelte-sonner';
   import SunIcon from '@lucide/svelte/icons/sun';
@@ -25,12 +25,13 @@
 
   const AVATAR_FALLBACK = 'bg-foreground font-display text-sm text-background';
 
-  let mobileMenuOpen = $state(false);
   let signOutDialogOpen = $state(false);
   let scrollY = $state(0);
   let scrolled = $derived(scrollY > 12);
-  // The landing section the scroll-spy marks current.
-  let activeSection = $state('');
+  // The landing section the scroll-spy last reported, shown only on the landing page.
+  let onLanding = $derived(!app && page.url.pathname === '/');
+  let seen = $state('');
+  let activeSection = $derived(onLanding ? seen : '');
 
   // Layout data is the only source of truth: sign-in is a form action, which the
   // client-side useSession store never hears about.
@@ -39,20 +40,16 @@
 
   // Scroll-spy over the landing sections, on a thin band across the middle of the viewport.
   $effect(() => {
-    if (app || page.url.pathname !== '/') {
-      activeSection = '';
-      return;
-    }
+    if (!onLanding) return;
     return spyOn(
       LANDING_SECTIONS.map(({ id }) => id),
       '-45% 0px -50% 0px',
-      (id) => (activeSection = id)
+      (id) => (seen = id)
     );
   });
 
   async function signOut() {
     signOutDialogOpen = false;
-    mobileMenuOpen = false;
     const { error } = await authClient.signOut();
     if (error) {
       toast.error('Failed to sign out. Please try again.');
@@ -70,8 +67,8 @@
        on the chrome. No blur: the Lamp surfaces are flat. -->
   <div
     class={[
-      'relative mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 rounded-2xl px-3 pl-4 transition-colors duration-200',
-      !mobileMenuOpen && scrolled ? 'bg-card shadow-hard' : 'bg-transparent'
+      'relative mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 rounded-3xl px-3 pl-4 transition-colors duration-200',
+      scrolled ? 'bg-card shadow-hard' : 'bg-transparent'
     ]}
   >
     <div class="flex items-center gap-7">
@@ -123,14 +120,13 @@
           <DropdownMenu.Trigger
             class={[
               buttonVariants({ variant: 'ghost', size: 'icon' }),
-              'size-10 rounded-xl text-muted-foreground'
+              'size-10 text-muted-foreground'
             ]}
           >
-            {#if mode.current === 'light'}
-              <SunIcon />
-            {:else if mode.current === 'dark'}
-              <MoonIcon />
-            {/if}
+            <!-- Chosen by the `dark` class mode-watcher sets before paint, so the server
+                 renders the right icon without knowing the mode. -->
+            <SunIcon class="dark:hidden" />
+            <MoonIcon class="hidden dark:block" />
             <span class="sr-only">Toggle theme</span>
           </DropdownMenu.Trigger>
           <DropdownMenu.Content align="end">
@@ -179,14 +175,7 @@
             </DropdownMenu.Content>
           </DropdownMenu.Root>
         {:else if !app}
-          <Button
-            href="/login"
-            variant="outline"
-            size="cta-sm"
-            class="border-2 border-border bg-transparent font-bold dark:bg-transparent"
-          >
-            Log in
-          </Button>
+          <Button href="/login" variant="cta-outline" size="cta-sm">Log in</Button>
           <Button href="/demo" variant="cta-charcoal" size="cta-sm">
             Try the demo
             <ArrowRightIcon />
@@ -194,45 +183,10 @@
         {/if}
       </div>
 
-      <Button
-        variant="ghost"
-        size="icon"
-        class="size-10 rounded-xl lg:hidden"
-        aria-expanded={mobileMenuOpen}
-        aria-controls="mobile-menu"
-        onclick={() => (mobileMenuOpen = !mobileMenuOpen)}
-      >
-        <div class="relative size-4">
-          <span
-            class={[
-              'absolute inset-s-0 block h-0.5 w-4 bg-foreground transition-all duration-100',
-              mobileMenuOpen ? 'top-[0.4rem] -rotate-45' : 'top-1'
-            ]}
-          ></span>
-          <span
-            class={[
-              'absolute inset-s-0 block h-0.5 w-4 bg-foreground transition-all duration-100',
-              mobileMenuOpen ? 'top-[0.4rem] rotate-45' : 'top-2.5'
-            ]}
-          ></span>
-        </div>
-        <span class="sr-only">Toggle Menu</span>
-      </Button>
+      <MobileMenu {app} {user} onsignout={() => (signOutDialogOpen = true)} />
     </div>
   </div>
 </header>
-
-{#if mobileMenuOpen}
-  <MobileMenu
-    {app}
-    {user}
-    onclose={() => (mobileMenuOpen = false)}
-    onsignout={() => {
-      mobileMenuOpen = false;
-      signOutDialogOpen = true;
-    }}
-  />
-{/if}
 
 <AlertDialog.Root bind:open={signOutDialogOpen}>
   <AlertDialog.Content>
