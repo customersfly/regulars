@@ -9,7 +9,9 @@
   import * as Field from '$lib/components/ui/field';
   import * as Alert from '$lib/components/ui/alert';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
+  import CheckIcon from '@lucide/svelte/icons/check';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+  import MailIcon from '@lucide/svelte/icons/mail';
   import SendIcon from '@lucide/svelte/icons/send';
   import type { SubmitFunction } from '@sveltejs/kit';
   import type { ActionData } from './$types';
@@ -75,15 +77,25 @@
         plainly, whether this is worth your time.
       </p>
 
-      <div class="flex flex-col gap-2 rounded-3xl bg-foreground p-6 text-background">
-        <p class="text-[0.8125rem] font-bold">Or write to us directly</p>
+      <!-- The address on the charcoal block, with the one flat disc in the
+           corner the text is padded clear of. -->
+      <div
+        class="relative flex flex-col gap-2 overflow-hidden rounded-3xl bg-foreground px-6 pt-13 pb-6 text-background sm:py-5.5"
+      >
+        <!-- Narrow, the address needs the whole measure, so the block opens
+             below the disc rather than beside it. -->
+        <div
+          class="pointer-events-none absolute -top-12 -right-12 size-28 rounded-full bg-primary sm:size-40"
+          aria-hidden="true"
+        ></div>
+        <p class="relative text-[0.8125rem] font-bold">Or write to us directly</p>
         <a
-          class="w-fit font-display text-2xl break-words sm:text-[1.75rem]"
+          class="relative w-fit font-display text-2xl break-words sm:pr-24 sm:text-[1.75rem]"
           href="mailto:{CONTACT_EMAIL}"
         >
           {CONTACT_EMAIL}
         </a>
-        <p class="text-[0.8125rem] leading-relaxed opacity-85">
+        <p class="relative text-[0.8125rem] leading-relaxed opacity-85">
           Same inbox as the form. Belmont, Massachusetts. Happy to come to you if you are nearby.
         </p>
       </div>
@@ -106,9 +118,27 @@
 
     <div class="flex flex-col gap-4">
       <div class="flex flex-col gap-4 rounded-3xl bg-card p-6 shadow-hard sm:p-7">
+        <div
+          class="flex items-center justify-between gap-4 border-b-2 border-dashed border-border pb-3 text-[0.8125rem] font-bold text-muted-foreground"
+        >
+          <p>{sent === null ? 'New message' : 'Sent'}</p>
+          <span class="flex items-center gap-2">
+            {#if sent === null}
+              <MailIcon class="size-3.5" />
+              Goes to a person
+            {:else}
+              <CheckIcon class="size-3.5" />
+              On its way
+            {/if}
+          </span>
+        </div>
+
         {#if sent !== null}
           <!-- Not a toast: this is the only receipt there is, since nothing is emailed back. -->
           <div class="flex flex-col items-start gap-4 py-2">
+            <span class="grid size-12 place-items-center rounded-full bg-primary">
+              <SendIcon class="size-5 text-primary-foreground" />
+            </span>
             <h2 class="font-display text-3xl text-balance">
               {sent ? `Thanks, ${sent}.` : 'Thanks.'} It's in.
             </h2>
@@ -240,7 +270,9 @@
                 </Alert.Root>
               {/if}
 
-              <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div
+                class="flex flex-col gap-4 border-t-2 border-dashed border-border pt-4 sm:flex-row sm:items-center sm:justify-between"
+              >
                 <p class="max-w-xs text-[0.8125rem] leading-relaxed text-muted-foreground">
                   No list, no drip sequence. Your address is used to answer you and nothing else.
                 </p>
