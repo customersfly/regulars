@@ -31,7 +31,7 @@ const REST = {
   timezone: 'America/New_York',
   pausedAt: null as Date | null,
   googleReviewUrl: null as string | null,
-  redemption: 'online'
+  redemption: 'online' as const
 };
 
 // `resolve` is a closure because one test needs it to throw, as requireMembership does.

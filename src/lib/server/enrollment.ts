@@ -6,7 +6,7 @@ import { generateToken } from './codes';
 import { deliver, recordLedger, signupBudget, type LegOutcome } from './delivery';
 import { purgeDemoData } from './demo';
 import { sendEmail } from './email/resend';
-import { confirmResubscribeEmail } from './email/templates/confirm-resubscribe';
+import { confirmResubscribeEmail } from './email/templates/guest';
 import { logError } from './log';
 import { compose, senderLetterhead } from './messages';
 import {
@@ -22,15 +22,15 @@ import { findReferrer, type Referrer } from './referrals';
 import { canEmail, canSms, isPaused, sendsEmail, sendsSms } from './sending';
 import { toE164 } from './sms/phone';
 import { isSmsConfigured } from './sms/twilio';
-import { EMAIL_RE, uniqueViolationConstraint } from './validation';
+import { EMAIL_RE } from './validation';
 import { resubscribeUrl } from '$lib/guest-links';
 
 /**
- * A guest joining a restaurant's list: the rules for who they are, what may
- * change about a guest already on the list, who gets the credit, which offer
- * they hold and what they are sent. The signup route parses the form and turns
- * the outcome into a response; everything between is here. See docs/decisions.md,
- * "Re-subscribing needs proof of inbox ownership".
+ * A guest joining a restaurant's list: who they are, what may change about a
+ * guest already on it, who gets the credit, which offer they hold and what
+ * they are sent. The signup route parses the form and answers; everything
+ * between is here. See docs/decisions.md, "Re-subscribing needs proof of inbox
+ * ownership".
  */
 
 /** A validated signup form. */
@@ -38,7 +38,7 @@ export interface SignupInput {
   name: string;
   /** Lowercased. */
   email: string;
-  /** E.164, as the parser produced it: what the row stores and the phone match compares. */
+  /** E.164: what the row stores and the phone match compares. */
   phone: string;
   birthdayMonth: number | null;
   birthdayDay: number | null;
@@ -56,11 +56,7 @@ export interface SignupProblem {
 // Max day per month with no year, so Feb allows 29 (mirrors the DB CHECK).
 const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
-/**
- * Both parts of a birthday or neither, on a day the month has. The integer
- * checks are required: Number('abc') is NaN and every NaN comparison is false,
- * so non-numeric input would slip past the ranges and 500.
- */
+/** Both parts of a birthday or neither, on a day the month has. Non-numeric input is NaN, not an integer. */
 function validBirthday(month: number | null, day: number | null): boolean {
   if (month === null || day === null) return month === null && day === null;
   return (
@@ -93,7 +89,7 @@ export function parseSignup(form: {
     return { problem: { field: 'email', message: 'Please enter a valid email address.' } };
   }
   if (!phone) return { problem: { field: 'phone', message: 'Please enter your phone number.' } };
-  // Validated, not just present. The parser is US-first.
+  // The parser is US-first.
   const e164 = toE164(phone);
   if (!e164) {
     return {
@@ -115,8 +111,7 @@ export function parseSignup(form: {
       }
     };
   }
-  // One tick records consent for both channels; the welcome campaign's
-  // `channels` decides whether a text goes out.
+  // One tick is consent on both channels; the welcome's `channels` decides what goes out.
   if (!form.consent) {
     return {
       problem: { field: 'consent', message: 'Please tick the box so we can send you your gift.' }
@@ -128,10 +123,7 @@ export function parseSignup(form: {
   };
 }
 
-/**
- * Where the demo's public list differs from a restaurant's. Two adapters: the
- * demo's list is shared by every prospect and purged after a week.
- */
+/** Where the demo's public list differs from a restaurant's: it is shared by every prospect and purged after a week. */
 export interface SignupPolicy {
   /** Called before the guest is looked up. */
   prepare(): Promise<void>;
@@ -145,13 +137,17 @@ export interface SignupPolicy {
   attributes: boolean;
   /** Send caps: per inbox mailed per hour, per client address per hour, and per day overall. */
   caps: { scope: string; perInbox: number; perAddress: number; perDay: number };
-  /** Whether a new guest's offer token may be handed back to the browser. */
+  /**
+   * Whether a new guest's offer token may be handed back to the browser. Never
+   * for a real restaurant: the token spends the gift, so a public form handing
+   * it over would let anyone redeem without controlling the inbox.
+   */
   showsToken: boolean;
   /** The SMS spend's demo ceiling applies. */
   demo: boolean;
 }
 
-export function signupPolicy(rest: Restaurant): SignupPolicy {
+function signupPolicy(rest: Restaurant): SignupPolicy {
   if (rest.isDemo) {
     return {
       prepare: purgeDemoData,
@@ -167,25 +163,22 @@ export function signupPolicy(rest: Restaurant): SignupPolicy {
     matchesPhone: true,
     attributes: true,
     caps: { scope: rest.id, perInbox: 5, perAddress: 30, perDay: 5000 },
-    // For a real restaurant the token is the whole credential for the in-store
-    // door, and a public form that handed it over would let anyone redeem a
-    // gift without controlling the inbox it went to.
     showsToken: false,
     demo: false
   };
 }
 
-/** Who a signup link credits. A friend's link beats a partner's code. */
+/** Who a signup link credits. */
 export interface Attribution {
   referrer: Referrer | undefined;
   partner: Partner | undefined;
 }
 
 /**
- * The partner key and friend's code a link carries, resolved. An unknown or
- * mistyped one signs the guest up as direct, never an error. A friend's link
- * beats a partner's code: it is the more specific cause, and it leaves the
- * friend a direct guest, who is invited to refer in turn.
+ * The partner key and friend's code a link carries, resolved. An unknown one
+ * signs the guest up as direct, never an error. A friend's link beats a
+ * partner's code: it is the more specific cause, and it leaves the friend a
+ * direct guest, who is invited to refer in turn.
  */
 export async function attributionFor(
   rest: Restaurant,
@@ -230,6 +223,8 @@ export interface SignupContext {
   clientAddress: string;
 }
 
+type Guest = typeof customer.$inferSelect;
+
 /**
  * Enrolls a guest: matches them against the list (by email, then by number),
  * applies what a public form may change about a guest already on it, credits a
@@ -247,16 +242,13 @@ export async function enroll(
   const welcome = await welcomeFor(rest);
   if (!welcome) return { status: 'unavailable' };
 
-  const { existing, byPhone } = await match(rest, input, policy);
+  const existing = await match(rest.id, input, policy);
 
   // The address on file, never the one typed: for a phone match this is what
-  // keeps the form from being an oracle.
+  // keeps the form from being an oracle, and what the cap is keyed on, so
+  // rotating typed addresses against one number cannot fan re-sends at its
+  // owner. Every path below sends an email, so the caps come before any write.
   const inbox = existing?.email ?? input.email;
-
-  // Every restaurant, not just the demo, or a public signup POST is an uncapped
-  // mail cannon. Keyed on the inbox actually mailed, so rotating typed
-  // addresses against one phone cannot fan re-sends at its owner. Every path
-  // below sends an email, so the caps are spent before any work.
   const { scope, perInbox, perAddress, perDay } = policy.caps;
   const allowed =
     (await consumeRateLimit(`send:${scope}:email:${inbox}`, perInbox, 3600)) &&
@@ -271,11 +263,10 @@ export async function enroll(
     return { status: 'confirm' };
   }
 
-  const guest = await admit(rest, input, existing, byPhone);
+  const guest = existing ? await readmit(existing, input) : await admit(rest, input, policy);
   if (!guest) return { status: 'conflict' };
 
   const held = await welcomeOffer(rest.id, guest.id, welcome, Boolean(existing));
-  const isNewCustomer = !existing;
   const { emailSent, smsSent } = await sendWelcome({
     rest,
     welcome,
@@ -283,58 +274,46 @@ export async function enroll(
     inbox,
     offer: held.offer,
     gifts: held.gifts,
-    // First signup only: for an existing email we cannot prove the submitter
-    // owns it, so texting the number on file would hand the code to whoever
-    // posted the form.
-    texts: isNewCustomer,
+    // First signup only: for a guest already on the list we cannot prove the
+    // submitter owns the number on file, so a text would hand them the code.
+    texts: !existing,
     policy,
     ctx
   });
 
   return {
     status: held.adopted ? 'resent' : 'new',
-    token: policy.showsToken && isNewCustomer ? held.offer.token : null,
+    token: policy.showsToken && !existing ? held.offer.token : null,
     emailSent,
     smsSent
   };
 }
 
-type Guest = typeof customer.$inferSelect;
-
-/**
- * By email first, then by number. A phone match is an existing guest in every
- * respect, but nothing about them is updated: the submitter supplied neither
- * the address on the row nor proof of the number.
- */
-async function match(rest: Restaurant, input: SignupInput, policy: SignupPolicy) {
+/** The guest already on this list, by email first, then by number where the policy matches numbers. Reads only. */
+async function match(
+  restaurantId: string,
+  input: SignupInput,
+  policy: SignupPolicy
+): Promise<Guest | undefined> {
   const [byEmail] = await db
     .select()
     .from(customer)
-    .where(and(eq(customer.restaurantId, rest.id), eq(customer.email, input.email)))
+    .where(and(eq(customer.restaurantId, restaurantId), eq(customer.email, input.email)))
     .limit(1);
-  if (byEmail) return { existing: byEmail, byPhone: undefined };
-
-  if (!policy.matchesPhone) {
-    // The number starts over rather than being matched.
-    await db
-      .delete(customer)
-      .where(and(eq(customer.restaurantId, rest.id), eq(customer.phone, input.phone)));
-    return { existing: undefined, byPhone: undefined };
-  }
+  if (byEmail || !policy.matchesPhone) return byEmail;
 
   const [byPhone] = await db
     .select()
     .from(customer)
-    .where(and(eq(customer.restaurantId, rest.id), eq(customer.phone, input.phone)))
+    .where(and(eq(customer.restaurantId, restaurantId), eq(customer.phone, input.phone)))
     .limit(1);
-  return { existing: byPhone, byPhone };
+  return byPhone;
 }
 
 /**
- * The resubscribe confirmation. Deliberately not gated on `canEmail`: that is
- * the opt-out this message asks about. A pause still applies. Not written to
- * the ledger (campaign mail only), so the log line is the only trace a failed
- * confirmation leaves; a customer id rather than an address, so no PII in logs.
+ * The resubscribe confirmation. Not gated on `canEmail`: that is the opt-out
+ * this message asks about. A pause still applies. Outside the ledger, so the
+ * log line (a customer id, no address) is the only trace of a failure.
  */
 async function confirmResubscribe(rest: Restaurant, guest: Guest, origin: string) {
   if (isPaused(rest)) return;
@@ -354,78 +333,72 @@ async function confirmResubscribe(rest: Restaurant, guest: Guest, origin: string
 }
 
 /**
- * What a re-submitted form may change about an existing guest. The form is
- * public and keyed on an address anyone might know, so: no `phone` (a messaging
- * destination), no `emailOptedOutAt` (that needs /resubscribe's proof of inbox
- * ownership), no re-dating a birthday already set. `smsOptedOutAt` is cleared
+ * A guest already on the list, as this signup leaves them. Matched by number,
+ * nothing changes: the submitter supplied neither the address on the row nor
+ * proof of the number. Matched by email, the form is public and keyed on an
+ * address anyone might know, so it may refresh the name and consent but never
+ * the phone (a messaging destination), never the email opt-out (that needs
+ * /resubscribe's proof of inbox ownership) and never a birthday already set (a
+ * movable birthday is a repeatable birthday offer). `smsOptedOutAt` is cleared
  * because it only caches Twilio's block list, which re-caches on the next 21610.
  */
-function resubmittedFields(existing: Guest, input: SignupInput) {
-  return {
-    name: input.name,
-    // Fill-once: a movable birthday is a repeatable birthday offer. Both columns
-    // key off the month alone, since the CHECK holds them null together.
-    birthdayMonth: existing.birthdayMonth ?? input.birthdayMonth,
-    birthdayDay: existing.birthdayMonth === null ? input.birthdayDay : existing.birthdayDay,
-    // A fresh opt-in on both channels; a stale smsOptedOutAt beside it would be
-    // consent we then refuse to act on.
-    emailConsentAt: new Date(),
-    smsConsentAt: new Date(),
-    smsOptedOutAt: null
-  };
+async function readmit(existing: Guest, input: SignupInput): Promise<Guest | undefined> {
+  if (existing.email !== input.email) return existing;
+
+  const hasBirthday = existing.birthdayMonth !== null;
+  const [refreshed] = await db
+    .update(customer)
+    .set({
+      name: input.name,
+      birthdayMonth: hasBirthday ? existing.birthdayMonth : input.birthdayMonth,
+      birthdayDay: hasBirthday ? existing.birthdayDay : input.birthdayDay,
+      emailConsentAt: new Date(),
+      smsConsentAt: new Date(),
+      smsOptedOutAt: null
+    })
+    .where(eq(customer.id, existing.id))
+    .returning();
+  return refreshed;
 }
 
 /**
- * The guest as they stand after this signup: matched by number and untouched,
- * matched by email and refreshed, or inserted and credited. Credit is written
- * on the insert only: a guest already on the list who scans a partner's code,
- * or opens a friend's link, is nobody's new guest. A guest who joins again
- * under new details is a new guest; the reward limit bounds that. Undefined
- * when a double submit won the race to insert.
+ * A new guest, credited to whoever brought them. Credit is written on the
+ * insert only, so a guest already on the list is nobody's new guest; one who
+ * joins again under new details is a new guest, and the reward limit bounds
+ * that. Undefined when a double submit won the race on the email or phone
+ * index (or, vanishingly, a referral-code collision: a resubmit draws a new one).
  */
 async function admit(
   rest: Restaurant,
   input: SignupInput,
-  existing: Guest | undefined,
-  byPhone: Guest | undefined
+  policy: SignupPolicy
 ): Promise<Guest | undefined> {
-  if (byPhone) return byPhone;
-  if (existing) {
-    // Re-read through `.returning()` so the send guards see the row as it now stands.
-    const [refreshed] = await db
-      .update(customer)
-      .set(resubmittedFields(existing, input))
-      .where(eq(customer.id, existing.id))
-      .returning();
-    return refreshed;
+  if (!policy.matchesPhone) {
+    // The number starts over rather than being matched.
+    await db
+      .delete(customer)
+      .where(and(eq(customer.restaurantId, rest.id), eq(customer.phone, input.phone)));
   }
 
   const { referrer, partner } = await attributionFor(rest, input);
-  try {
-    const [created] = await db
-      .insert(customer)
-      .values({
-        restaurantId: rest.id,
-        name: input.name,
-        email: input.email,
-        phone: input.phone,
-        birthdayMonth: input.birthdayMonth,
-        birthdayDay: input.birthdayDay,
-        emailConsentAt: new Date(),
-        smsConsentAt: new Date(),
-        unsubscribeToken: generateToken(),
-        partnerId: partner?.id ?? null,
-        referredByCustomerId: referrer?.id ?? null
-      })
-      .returning();
-    return created;
-  } catch (e) {
-    // A double submit racing on the email or phone index. A referral-code
-    // collision (48 random bits) lands here too and reads the same: the guest
-    // resubmits and draws a fresh code.
-    if (uniqueViolationConstraint(e) !== null) return undefined;
-    throw e;
-  }
+  const [created] = await db
+    .insert(customer)
+    .values({
+      restaurantId: rest.id,
+      name: input.name,
+      email: input.email,
+      phone: input.phone,
+      birthdayMonth: input.birthdayMonth,
+      birthdayDay: input.birthdayDay,
+      emailConsentAt: new Date(),
+      smsConsentAt: new Date(),
+      unsubscribeToken: generateToken(),
+      partnerId: partner?.id ?? null,
+      referredByCustomerId: referrer?.id ?? null
+    })
+    .onConflictDoNothing()
+    .returning();
+  return created;
 }
 
 /**
@@ -443,8 +416,7 @@ async function welcomeOffer(
   returning: boolean
 ): Promise<{ offer: { id: string; token: string }; gifts: OfferItemSnapshot[]; adopted: boolean }> {
   const planned = plannedItemsFor(welcome.offers);
-  // Scoped to the welcome campaign: a broadcast or birthday offer must not
-  // stand in for the welcome one. Whatever its state, this is the offer re-sent.
+  // The welcome campaign's own: a broadcast or birthday offer must not stand in for it.
   const held = async () => {
     const [found] = await db
       .select({ id: offer.id, token: offer.token, chosenItemId: offer.chosenItemId })
@@ -477,9 +449,8 @@ async function welcomeOffer(
 /**
  * The welcome, on the channels its campaign sends and the guest can receive.
  * Each leg records its own row once the provider has answered; a re-send is a
- * new row, not an edit of the first. A failed send on either channel is not a
- * failed signup: the offer exists, and the guest is waiting on the response,
- * so the legs run together and never throw.
+ * new row. A failed leg is not a failed signup: the offer exists and the guest
+ * is waiting, so the legs run together and never throw.
  */
 async function sendWelcome(args: {
   rest: Restaurant;
@@ -509,39 +480,38 @@ async function sendWelcome(args: {
 
   // 'sms' is a legal `channels` value, so email is gated on the column too.
   const emails = sendsEmail(welcome.channels) && canEmail(rest, guest);
-  // Not gated on the email opt-out: the channels opt out independently.
-  // Configuration is asked before the signup budget, so an environment without
-  // Twilio cannot burn the SMS quota.
+  // Not gated on the email opt-out: the channels opt out independently. Asked
+  // before the signup budget, so an environment without Twilio burns no quota.
   const texts =
     args.texts && sendsSms(welcome.channels) && canSms(rest, guest) && isSmsConfigured();
 
   const [emailed, texted] = await Promise.all([
-    emails
-      ? safely(() =>
-          deliver({
-            channel: 'email',
-            to: args.inbox,
-            render: message.email,
-            ledger: recordLedger({ ...ledger, channel: 'email' })
-          })
-        )
-      : null,
-    texts
-      ? safely(() =>
-          deliver({
-            channel: 'sms',
-            phone: guest.phone,
-            customerId: guest.id,
-            // The abuse caps first, then the spend: an exhausted SMS budget can
-            // never block the email.
-            budget: signupBudget(args.ctx.clientAddress, rest.id, { demo: args.policy.demo }),
-            render: message.sms,
-            ledger: recordLedger({ ...ledger, channel: 'sms' })
-          })
-        )
-      : null
+    emails &&
+      safely(() =>
+        deliver({
+          channel: 'email',
+          to: args.inbox,
+          render: message.email,
+          ledger: recordLedger({ ...ledger, channel: 'email' })
+        })
+      ),
+    texts &&
+      safely(() =>
+        deliver({
+          channel: 'sms',
+          phone: guest.phone,
+          customerId: guest.id,
+          // The abuse caps first, then the spend: an exhausted SMS budget never blocks the email.
+          budget: signupBudget(args.ctx.clientAddress, rest.id, { demo: args.policy.demo }),
+          render: message.sms,
+          ledger: recordLedger({ ...ledger, channel: 'sms' })
+        })
+      )
   ]);
-  return { emailSent: emailed?.status === 'sent', smsSent: texted?.status === 'sent' };
+  return {
+    emailSent: emailed ? emailed.status === 'sent' : false,
+    smsSent: texted ? texted.status === 'sent' : false
+  };
 }
 
 /** Runs one welcome leg, turning a throw into a logged non-send. */

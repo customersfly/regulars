@@ -1,7 +1,7 @@
 import { gsm7, septets } from '$lib/sms';
 import { BROADCAST_CHANNELS, type BroadcastChannels, type BroadcastInput } from './broadcasts';
 import { sendsEmail, sendsSms } from './sending';
-import { smsBodyBudget } from './sms/templates/broadcast';
+import { smsBodyBudget } from './sms/templates';
 import { parseDateTimeLocalInZone } from './time';
 import { formText } from './validation';
 

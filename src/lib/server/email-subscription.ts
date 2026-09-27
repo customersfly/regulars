@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, isNull } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { db } from './db';
 import { customer, restaurant } from './db/schema';
 
@@ -10,12 +10,12 @@ import { customer, restaurant } from './db/schema';
  * See docs/decisions.md, "Re-subscribing needs proof of inbox ownership".
  */
 
-/** The token's guest, as far as the two pages need them: opted out or not, and whose list it is. */
+/** The token's guest, as far as the two pages need them: whether they are on the list, and whose list it is. */
 export async function subscriptionFor(token: string) {
   if (!token) return undefined;
   const [row] = await db
     .select({
-      emailOptedOutAt: customer.emailOptedOutAt,
+      subscribed: sql<boolean>`${customer.emailOptedOutAt} is null`,
       restaurantName: restaurant.name,
       restaurantSlug: restaurant.slug,
       logoKey: restaurant.logoKey,

@@ -2,7 +2,7 @@ import { modeOf } from '$lib/redemption';
 import { countsFor, listPartners, sourceCounts } from './partners';
 import { error, fail, redirect, type Actions, type RequestEvent } from '@sveltejs/kit';
 import { parseBroadcastForm, parseScheduledFor } from './broadcast-form';
-import { smsBodyBudget } from './sms/templates/broadcast';
+import { smsBodyBudget } from './sms/templates';
 import {
   cancelBroadcast,
   countRecipients,
