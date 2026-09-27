@@ -425,14 +425,14 @@
         <Card.Content class="flex flex-col gap-3">
           <div
             class="flex flex-col items-center gap-2 rounded-xl bg-background p-4.5 text-center"
-            style:--primary={accent.fill}
-            style:--primary-foreground={accent.onFill}
+            style:--primary-ink={accent.ink}
+            style:--mark-soft={accent.soft}
           >
+            <!-- The signup page's masthead: the soft disc in the saved ink, as `guest-page` sets it. -->
             <BrandMark
               name={data.restaurant.name}
               logoKey={data.restaurant.logoKey}
               size="md"
-              tone="filled"
               framed={false}
             />
             <p class="mt-1 font-bold">{data.restaurant.name}</p>
