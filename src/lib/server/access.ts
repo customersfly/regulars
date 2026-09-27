@@ -10,7 +10,9 @@ import { restaurant, restaurantMember, type Restaurant } from './db/schema';
  * guarded alike and read the restaurant from `locals` instead of the URL.
  */
 
-type Guarded = Pick<RequestEvent, 'locals' | 'url' | 'params'> & { route: { id: string | null } };
+type Guarded = Pick<RequestEvent, 'locals' | 'url' | 'params' | 'request'> & {
+  route: { id: string | null };
+};
 
 /** The area and everything under it, never a lookalike such as `/administrivia`. */
 const within = (routeId: string, area: string) =>
@@ -23,15 +25,28 @@ export async function authorize(event: Guarded): Promise<void> {
 
   if (within(routeId, '/admin')) {
     signedIn(event, isAdmin, 'This area is for CustomersFly administrators.');
-    if (event.params.id) event.locals.restaurant = await restaurantById(event.params.id);
+    if (event.params.id) setRestaurant(event, await restaurantById(event.params.id));
   } else if (within(routeId, '/dashboard')) {
     const user = signedIn(
       event,
       (u) => isAdmin(u) || u.role === 'owner',
       'This area is for restaurant owners.'
     );
-    if (event.params.slug)
-      event.locals.restaurant = await memberRestaurant(user, event.params.slug);
+    if (event.params.slug) setRestaurant(event, await memberRestaurant(user, event.params.slug));
+  }
+}
+
+/**
+ * A missing restaurant (or one that is not theirs) stops a post or an endpoint
+ * here. A page read goes on to `restaurantOf` in its load, which throws the same
+ * 404 inside the app, so it renders `+error.svelte` rather than the bare
+ * `src/error.html` a hook error gets. Every load and endpoint under those routes
+ * calls `restaurantOf` (`meta.spec.ts` checks).
+ */
+function setRestaurant(event: Guarded, found: Restaurant | undefined) {
+  if (found) event.locals.restaurant = found;
+  else if (event.request.method !== 'GET' && event.request.method !== 'HEAD') {
+    error(404, 'That restaurant was not found.');
   }
 }
 
@@ -62,14 +77,13 @@ function signedIn(
   return user;
 }
 
-async function restaurantById(id: string): Promise<Restaurant> {
+async function restaurantById(id: string): Promise<Restaurant | undefined> {
   const [row] = await db.select().from(restaurant).where(eq(restaurant.id, id)).limit(1);
-  if (!row) error(404, 'That restaurant no longer exists.');
   return row;
 }
 
 /** For an owner the membership is the authorization; an admin reaches every restaurant. */
-async function memberRestaurant(user: SessionUser, slug: string): Promise<Restaurant> {
+async function memberRestaurant(user: SessionUser, slug: string): Promise<Restaurant | undefined> {
   const [row] = isAdmin(user)
     ? await db.select().from(restaurant).where(eq(restaurant.slug, slug)).limit(1)
     : await db
@@ -79,8 +93,7 @@ async function memberRestaurant(user: SessionUser, slug: string): Promise<Restau
         .where(and(eq(restaurantMember.userId, user.id), eq(restaurant.slug, slug)))
         .limit(1)
         .then((rows) => rows.map((r) => r.rest));
-  // The same 404 whether the restaurant does not exist or is not theirs.
-  if (!row) error(404, 'That restaurant was not found.');
+  // Undefined, and so the same 404, whether it does not exist or is not theirs.
   return row;
 }
 

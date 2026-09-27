@@ -231,6 +231,21 @@ describe('the preview uploads fallback', () => {
   });
 });
 
+describe('restaurant routes', () => {
+  it('read their restaurant through restaurantOf, so a missing one always 404s', () => {
+    // `authorize` lets a GET for a missing restaurant through so the load's 404
+    // renders inside the app; a load or endpoint that skipped `restaurantOf`
+    // would then run with no restaurant, and no authorization, at all.
+    const roots = ['src/routes/admin/restaurants/[id]', 'src/routes/dashboard/[slug]'];
+    const serverFile = /[\\/]\+(page\.server|layout\.server|server)\.ts$/;
+    const files = roots.flatMap((root) => sourceFiles(root)).filter((f) => serverFile.test(f));
+    const offenders = files.filter((file) => !/\brestaurantOf\(/.test(codeOf(file)));
+
+    expect(files.length).toBeGreaterThan(10);
+    expect(offenders).toEqual([]);
+  });
+});
+
 describe('reserved slugs', () => {
   it('cover every top-level route, so no restaurant can shadow one', () => {
     // A static first segment outranks `[slug]`, so a restaurant slugged after a

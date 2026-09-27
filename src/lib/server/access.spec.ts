@@ -3,7 +3,13 @@ import { resetDb } from '../../tests/support/db';
 import { routeEvent } from '../../tests/support/requests';
 import { makeMember, makeRestaurant, makeUser } from '../../tests/support/seed';
 import { thrownBy } from '../../tests/support/thrown';
-import { landingPath, loginUrlFor, restaurantChoicesFor, safeRedirect } from './access';
+import {
+  landingPath,
+  loginUrlFor,
+  restaurantChoicesFor,
+  restaurantOf,
+  safeRedirect
+} from './access';
 
 // `authorize` runs in the hook for every request, actions and endpoints
 // included, so these cases are the whole boundary between an owner and
@@ -54,10 +60,14 @@ describe('authorize: /admin', () => {
     });
     expect(event.locals.restaurant?.id).toBe(rest.id);
 
-    const missing = await thrownBy(() =>
-      routeEvent('/admin/restaurants/[id]', { user, params: { id: 'nope' } })
+    // A page read reaches its load, whose restaurantOf 404s inside the app...
+    const read = await routeEvent('/admin/restaurants/[id]', { user, params: { id: 'nope' } });
+    expect((await thrownBy(() => restaurantOf(read)))?.status).toBe(404);
+    // ...while a post stops in the hook.
+    const post = await thrownBy(() =>
+      routeEvent('/admin/restaurants/[id]', { user, params: { id: 'nope' }, fields: {} })
     );
-    expect(missing?.status).toBe(404);
+    expect(post?.status).toBe(404);
   });
 });
 
@@ -83,10 +93,14 @@ describe('authorize: /dashboard', () => {
     const user = await owner();
 
     for (const slug of [theirs.slug, 'no-such-slug', theirs.id]) {
-      const thrown = await thrownBy(() =>
-        routeEvent('/dashboard/[slug]/qr', { user, params: { slug } })
+      const read = await routeEvent('/dashboard/[slug]/qr', { user, params: { slug } });
+      expect(read.locals.restaurant, slug).toBeUndefined();
+      expect((await thrownBy(() => restaurantOf(read)))?.status, slug).toBe(404);
+
+      const post = await thrownBy(() =>
+        routeEvent('/dashboard/[slug]/settings', { user, params: { slug }, fields: {} })
       );
-      expect(thrown?.status, slug).toBe(404);
+      expect(post?.status, slug).toBe(404);
     }
   });
 

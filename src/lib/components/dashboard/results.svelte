@@ -269,13 +269,13 @@
                     >
                   {/if}
                 </Table.Head>
-                <Table.Cell class="px-3 py-2.5 text-end tabular-nums"
+                <Table.Cell class="px-3 py-2.5 text-end align-middle tabular-nums"
                   >{formatCount(row.signups)}</Table.Cell
                 >
-                <Table.Cell class="px-3 py-2.5 text-end tabular-nums"
+                <Table.Cell class="px-3 py-2.5 text-end align-middle tabular-nums"
                   >{formatCount(row.used)}</Table.Cell
                 >
-                <Table.Cell class="py-2.5 pr-0 pl-3 text-end tabular-nums">
+                <Table.Cell class="py-2.5 pr-0 pl-3 text-end align-middle tabular-nums">
                   {#if row.rate === null}
                     <span class="text-muted-foreground">Not yet</span>
                   {:else}
