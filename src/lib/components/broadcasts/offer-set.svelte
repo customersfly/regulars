@@ -2,7 +2,7 @@
   import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
   import { hostOf } from '$lib/utils';
-  import { redeemsOnline, type Redemption } from '$lib/redemption';
+  import { redeemsInStore, redeemsOnline, type Redemption } from '$lib/redemption';
   import { Button } from '$lib/components/ui/button';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
   import * as Card from '$lib/components/ui/card';
@@ -37,6 +37,7 @@
   } = $props();
 
   let plural = $derived(maxOffers > 1);
+  let online = $derived(redeemsOnline(redemption));
   // Which offer's retirement is being confirmed, by id.
   let retiring = $state<string | null>(null);
 
@@ -70,15 +71,17 @@
   </form>
 {/snippet}
 
-<Card.Root>
+<Card.Root class="gap-4 [--card-spacing:--spacing(6)]">
   <Card.Header>
-    <Card.Title class="text-lg font-bold">{plural ? 'The offers' : 'The offer'}</Card.Title>
-    <Card.Description>
+    <Card.Title class="text-xl font-bold tracking-tight">
+      {plural ? 'The offers' : 'The offer'}
+    </Card.Title>
+    <Card.Description class="text-[13px] leading-snug">
       {#if plural}
-        Every guest who joins picks one of these, shown in this order. Up to {maxOffers}; retire one
-        to make room.
+        Every guest who joins picks one of these: a ticket each, in this order, until they choose.
+        Up to {maxOffers}; retire one to make room.
       {:else}
-        What every message below hands the guest.
+        What every message below hands the guest. It is the same offer in all of them.
       {/if}
     </Card.Description>
   </Card.Header>
@@ -86,10 +89,10 @@
   <Card.Content class="flex flex-col gap-4">
     <ol class="flex flex-col divide-y divide-muted">
       {#each offers as offer, index (offer.id)}
-        <li class="flex flex-wrap items-center gap-x-3.5 gap-y-3 py-3.5 first:pt-0 last:pb-0">
+        <li class="flex flex-wrap items-center gap-x-3.5 gap-y-3 py-3.5">
           {#if plural}
             <span
-              class="w-6 shrink-0 font-display text-2xl text-muted-foreground"
+              class="w-8 shrink-0 font-display text-3xl text-muted-foreground"
               aria-hidden="true"
             >
               {index + 1}
@@ -101,15 +104,17 @@
             <p class="mt-1.5 flex flex-wrap items-center gap-2.5 text-[13px] text-muted-foreground">
               {#if offer.promoCode}
                 <span
-                  class="rounded-lg border-2 border-dashed border-border px-2 py-0.5 font-mono text-xs tracking-[0.1em] text-foreground uppercase"
+                  class="rounded-lg border-2 border-dashed border-border px-2 py-1 font-mono text-xs tracking-[0.1em] text-foreground uppercase"
                 >
                   {offer.promoCode}
                 </span>
               {:else}
-                <span>No code</span>
+                <span>No checkout code, link only</span>
               {/if}
-              {#if redeemsOnline(redemption) && offer.orderingUrl}
+              {#if online && offer.orderingUrl}
                 <span>Opens {hostOf(offer.orderingUrl)}</span>
+              {:else if !online && redeemsInStore(redemption)}
+                <span>Opens the in-store ticket</span>
               {/if}
             </p>
           </div>

@@ -1,6 +1,5 @@
 <script lang="ts">
   import * as Card from '$lib/components/ui/card';
-  import * as Empty from '$lib/components/ui/empty';
   import type { ActivityItem } from '$lib/dashboard/activity';
   import GiftIcon from '@lucide/svelte/icons/gift';
   import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
@@ -46,15 +45,10 @@
         {/each}
       </ul>
     {:else}
-      <Empty.Root class="py-6">
-        <Empty.Header>
-          <Empty.Title class="text-sm">Nothing yet</Empty.Title>
-          <Empty.Description>
-            Signups, offer taps, in-store redemptions and new Google reviews land here as they
-            happen.
-          </Empty.Description>
-        </Empty.Header>
-      </Empty.Root>
+      <p class="border-t border-muted pt-3 text-sm text-muted-foreground">
+        Nothing yet. Signups, offer taps, in-store redemptions and new Google reviews land here as
+        they happen.
+      </p>
     {/if}
   </Card.Content>
 </Card.Root>

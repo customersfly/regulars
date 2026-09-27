@@ -9,7 +9,6 @@
   import { dateTimeLocalInZone, zonedDateFormat } from '$lib/wall-clock';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
-  import { Separator } from '$lib/components/ui/separator';
   import { Spinner } from '$lib/components/ui/spinner';
   import { Textarea } from '$lib/components/ui/textarea';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
@@ -151,14 +150,14 @@
 </script>
 
 <div class="grid gap-4 lg:grid-cols-[1.5fr_1fr] lg:items-start">
-  <Card.Root>
+  <Card.Root class="gap-4 [--card-spacing:--spacing(6)]">
     <Card.Header>
-      <Card.Title class="text-lg font-bold">Message</Card.Title>
-      <Card.Description>
+      <Card.Title class="text-xl font-bold tracking-tight">Message</Card.Title>
+      <Card.Description class="text-[13px] leading-snug">
         {#if editable}
           Written as plain text. Blank lines become paragraphs.
         {:else}
-          This campaign has been sent, so this is a record of what went out.
+          This campaign has been sent, so its message is now a record of what went out.
         {/if}
       </Card.Description>
     </Card.Header>
@@ -169,7 +168,9 @@
           <Field.Field>
             <Field.FieldLabel for="name">Name</Field.FieldLabel>
             <Input id="name" name="name" bind:value={values.name} disabled={!editable} required />
-            <Field.FieldDescription>Yours, for finding it later.</Field.FieldDescription>
+            <Field.FieldDescription class="text-[13px] leading-snug"
+              >Yours, for finding it later.</Field.FieldDescription
+            >
           </Field.Field>
 
           <Field.Field>
@@ -185,8 +186,9 @@
               <NativeSelect.Option value="both">Email and text</NativeSelect.Option>
               <NativeSelect.Option value="sms">Text only</NativeSelect.Option>
             </NativeSelect.Root>
-            <Field.FieldDescription>
-              Each guest hears from you on the channels they agreed to.
+            <Field.FieldDescription class="text-[13px] leading-snug">
+              Guests hear from you on the channels they agreed to: everyone gets the email, and the
+              text goes to those who ticked the box for it.
             </Field.FieldDescription>
           </Field.Field>
 
@@ -212,8 +214,9 @@
                 disabled={!editable}
                 required
               />
-              <Field.FieldDescription>
-                Guests see their first name above this. An unsubscribe link is added for you.
+              <Field.FieldDescription class="text-[13px] leading-snug">
+                Guests see their first name above this. Don't add a sign-off with an unsubscribe
+                link. One is added for you.
               </Field.FieldDescription>
             </Field.Field>
           {:else}
@@ -234,7 +237,7 @@
                 required
                 aria-invalid={smsOver ? true : undefined}
               />
-              <Field.FieldDescription>
+              <Field.FieldDescription class="text-[13px] leading-snug">
                 {#if smsOver}
                   <span class="flex items-center gap-1.5 font-medium text-destructive">
                     <CircleAlertIcon class="size-3.5 shrink-0" />
@@ -245,7 +248,8 @@
                 {/if}
                 Your name, the {values.templateId
                   ? `${linkWord}${selected?.promoCode ? ', the code' : ''} `
-                  : ''}and "Reply STOP to opt out" are added for you.
+                  : ''}and "Reply STOP to opt out" are added for you, and take the rest of the one
+                message a text can be.
               </Field.FieldDescription>
               {#if values.smsBody}
                 <!-- No segment count: the link here is a placeholder. -->
@@ -272,7 +276,7 @@
                 <NativeSelect.Option value={t.id}>{t.name} · {t.description}</NativeSelect.Option>
               {/each}
             </NativeSelect.Root>
-            <Field.FieldDescription>
+            <Field.FieldDescription class="text-[13px] leading-snug">
               With an offer, every guest gets their own tracked link {linkOpens}{selected?.promoCode
                 ? ` and the code ${selected.promoCode}`
                 : ''}. Without one, this is an announcement.
@@ -313,217 +317,233 @@
   </Card.Root>
 
   <!-- top-24 clears the fixed site header. -->
-  <Card.Root class="lg:sticky lg:top-24">
-    <Card.Header>
-      <Card.Title class="text-lg font-bold">Send</Card.Title>
-      <Card.Description>
-        {#if broadcast.status === 'sent'}
-          <span class="font-bold text-foreground tabular-nums">
-            {countOf(broadcast.progress.sent, 'guest')}
-          </span> reached
-        {:else}
-          <span class="font-bold text-foreground tabular-nums">
-            {countOf(recipients, 'guest')}
-          </span> on your list right now
-        {/if}
-      </Card.Description>
-    </Card.Header>
+  <div class="flex flex-col gap-4 lg:sticky lg:top-24">
+    <Card.Root class="gap-4 [--card-spacing:--spacing(6)]">
+      <Card.Header>
+        <Card.Title class="text-xl font-bold tracking-tight">Send</Card.Title>
+        <Card.Description class="text-[13px] leading-snug">
+          {#if broadcast.status === 'sent'}
+            <span class="font-bold text-foreground tabular-nums">
+              {countOf(broadcast.progress.sent, 'guest')}
+            </span> reached
+          {:else}
+            <span class="font-bold text-foreground tabular-nums">
+              {countOf(recipients, 'guest')}
+            </span> on your list right now
+          {/if}
+        </Card.Description>
+      </Card.Header>
 
-    <Card.Content class="flex flex-col gap-4">
-      {#if editable}
-        <Field.Field>
-          <Field.FieldLabel for="scheduledFor">Send at</Field.FieldLabel>
-          <!-- Posted hidden by the confirmation's own form; `form` ties its `min`
+      <Card.Content class="flex flex-col gap-4">
+        {#if editable}
+          <Field.Field>
+            <Field.FieldLabel for="scheduledFor">Send at</Field.FieldLabel>
+            <!-- Posted hidden by the confirmation's own form; `form` ties its `min`
                to that form, so a past time is refused before it submits. -->
-          <Input
-            id="scheduledFor"
-            type="datetime-local"
-            min={nowLocal}
-            bind:value={values.scheduledFor}
-            form="start-form"
-          />
-          <Field.FieldDescription>
-            Leave blank to send now. Times are in the restaurant's timezone ({timezone}).
-          </Field.FieldDescription>
-        </Field.Field>
+            <Input
+              id="scheduledFor"
+              type="datetime-local"
+              min={nowLocal}
+              bind:value={values.scheduledFor}
+              form="start-form"
+            />
+            <Field.FieldDescription class="text-[13px] leading-snug">
+              Leave blank to send now. Times are in the restaurant's timezone ({timezone}).
+            </Field.FieldDescription>
+          </Field.Field>
 
-        <AlertDialog.Root bind:open={sendOpen}>
-          <AlertDialog.Trigger>
-            {#snippet child({ props })}
-              <!-- The one lit control on this page. -->
-              <Button
-                {...props}
-                variant="cta"
-                size="cta"
-                class="w-full"
-                disabled={recipients === 0}
-              >
-                {sendLabel}
-                <ArrowRightIcon data-icon="inline-end" />
-              </Button>
-            {/snippet}
-          </AlertDialog.Trigger>
-          <AlertDialog.Content>
-            <AlertDialog.Header>
-              <AlertDialog.Title>Send to {countOf(recipients, 'guest')}?</AlertDialog.Title>
-              <AlertDialog.Description>
-                This cannot be undone once it starts. You can stop it partway, but anyone already
-                reached stays reached.
-                {#if text}
-                  Texts cost money to send, and a guest who replies STOP stops hearing from every
-                  restaurant on our number.
-                {/if}
-                {#if email}
-                  Send yourself a test first if you haven't.
-                {/if}
-              </AlertDialog.Description>
-            </AlertDialog.Header>
-            <AlertDialog.Footer>
-              <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Cancel</AlertDialog.Cancel>
-              <form
-                id="start-form"
-                method="post"
-                action="?/start"
-                use:enhance={posting(
-                  (on) => (starting = on),
-                  () => (sendOpen = false)
-                )}
-              >
-                <input type="hidden" name="scheduledFor" value={values.scheduledFor} />
-                <AlertDialog.Action type="submit" variant="cta" size="cta-sm" disabled={starting}>
-                  {#if starting}<Spinner data-icon="inline-start" />{/if}
-                  {values.scheduledFor ? 'Schedule it' : 'Send it'}
-                </AlertDialog.Action>
-              </form>
-            </AlertDialog.Footer>
-          </AlertDialog.Content>
-        </AlertDialog.Root>
-      {/if}
-
-      {#if broadcast.status === 'sending'}
-        <AlertDialog.Root bind:open={stopOpen}>
-          <AlertDialog.Trigger>
-            {#snippet child({ props })}
-              <Button {...props} variant="cta-outline" size="cta-sm" class="w-full">
-                Stop sending
-              </Button>
-            {/snippet}
-          </AlertDialog.Trigger>
-          <AlertDialog.Content>
-            <AlertDialog.Header>
-              <AlertDialog.Title>Stop this campaign?</AlertDialog.Title>
-              <AlertDialog.Description>
-                Nobody else will be reached. The
-                {formatCount(broadcast.progress.sent)} already sent cannot be recalled.
-              </AlertDialog.Description>
-            </AlertDialog.Header>
-            <AlertDialog.Footer>
-              <AlertDialog.Cancel variant="cta-outline" size="cta-sm"
-                >Keep sending</AlertDialog.Cancel
-              >
-              <form
-                method="post"
-                action="?/cancel"
-                use:enhance={posting(
-                  (on) => (stopping = on),
-                  () => (stopOpen = false)
-                )}
-              >
-                <AlertDialog.Action
-                  type="submit"
-                  variant="destructive"
-                  size="cta-sm"
-                  class="font-bold"
-                  disabled={stopping}
+          <AlertDialog.Root bind:open={sendOpen}>
+            <AlertDialog.Trigger>
+              {#snippet child({ props })}
+                <!-- The one lit control on this page. -->
+                <Button
+                  {...props}
+                  variant="cta"
+                  size="cta"
+                  class="w-full"
+                  disabled={recipients === 0}
                 >
-                  {#if stopping}<Spinner data-icon="inline-start" />{/if}
-                  Stop it
-                </AlertDialog.Action>
-              </form>
-            </AlertDialog.Footer>
-          </AlertDialog.Content>
-        </AlertDialog.Root>
-      {/if}
-
-      {#if broadcast.status === 'sent'}
-        <p class="text-sm text-muted-foreground">
-          To send again, make a new one-time campaign, so each send keeps its own numbers.
-        </p>
-      {/if}
-
-      <!-- The test is the email alone: a text test would spend money per click. -->
-      {#if email && editable && broadcast.id}
-        <Separator />
-        <form method="post" action="?/test" use:enhance={posting((on) => (testing = on))}>
-          <Field.FieldGroup>
-            <Field.Field>
-              <Field.FieldLabel for="to">Send a test</Field.FieldLabel>
-              <Input id="to" name="to" type="email" placeholder="you@example.com" required />
-              <Field.FieldDescription>
-                The email as last saved, with a sample link, to one address. Not recorded.
-              </Field.FieldDescription>
-            </Field.Field>
-            <div>
-              <Button type="submit" variant="cta-outline" size="cta-sm" disabled={testing}>
-                {#if testing}<Spinner data-icon="inline-start" />{/if}
-                Send test
-              </Button>
-            </div>
-          </Field.FieldGroup>
-        </form>
-      {/if}
-
-      {#if broadcast.status === 'draft' && broadcast.id}
-        <Separator />
-        <AlertDialog.Root bind:open={removeOpen}>
-          <AlertDialog.Trigger>
-            {#snippet child({ props })}
-              <Button {...props} variant="destructive" size="cta-sm" class="self-start font-bold">
-                Delete this draft
-              </Button>
-            {/snippet}
-          </AlertDialog.Trigger>
-          <AlertDialog.Content>
-            <AlertDialog.Header>
-              <AlertDialog.Title>Delete “{broadcast.name}”?</AlertDialog.Title>
-              <AlertDialog.Description>
-                The draft is gone for good. Nothing has been sent from it.
-              </AlertDialog.Description>
-            </AlertDialog.Header>
-            <AlertDialog.Footer>
-              <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Keep it</AlertDialog.Cancel>
-              <form
-                method="post"
-                action="?/remove"
-                use:enhance={posting(
-                  (on) => (removing = on),
-                  () => (removeOpen = false)
-                )}
-              >
-                <AlertDialog.Action
-                  type="submit"
-                  variant="destructive"
-                  size="cta-sm"
-                  class="font-bold"
-                  disabled={removing}
+                  {sendLabel}
+                  <ArrowRightIcon data-icon="inline-end" />
+                </Button>
+              {/snippet}
+            </AlertDialog.Trigger>
+            <AlertDialog.Content>
+              <AlertDialog.Header>
+                <AlertDialog.Title>Send to {countOf(recipients, 'guest')}?</AlertDialog.Title>
+                <AlertDialog.Description>
+                  This cannot be undone once it starts. You can stop it partway, but anyone already
+                  reached stays reached.
+                  {#if text}
+                    Texts cost money to send, and a guest who replies STOP stops hearing from every
+                    restaurant on our number.
+                  {/if}
+                  {#if email}
+                    Send yourself a test first if you haven't.
+                  {/if}
+                </AlertDialog.Description>
+              </AlertDialog.Header>
+              <AlertDialog.Footer>
+                <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Cancel</AlertDialog.Cancel>
+                <form
+                  id="start-form"
+                  method="post"
+                  action="?/start"
+                  use:enhance={posting(
+                    (on) => (starting = on),
+                    () => (sendOpen = false)
+                  )}
                 >
-                  {#if removing}<Spinner data-icon="inline-start" />{/if}
-                  Delete it
-                </AlertDialog.Action>
-              </form>
-            </AlertDialog.Footer>
-          </AlertDialog.Content>
-        </AlertDialog.Root>
-      {/if}
-    </Card.Content>
-  </Card.Root>
+                  <input type="hidden" name="scheduledFor" value={values.scheduledFor} />
+                  <AlertDialog.Action type="submit" variant="cta" size="cta-sm" disabled={starting}>
+                    {#if starting}<Spinner data-icon="inline-start" />{/if}
+                    {values.scheduledFor ? 'Schedule it' : 'Send it'}
+                  </AlertDialog.Action>
+                </form>
+              </AlertDialog.Footer>
+            </AlertDialog.Content>
+          </AlertDialog.Root>
+        {/if}
+
+        {#if broadcast.status === 'sending'}
+          <AlertDialog.Root bind:open={stopOpen}>
+            <AlertDialog.Trigger>
+              {#snippet child({ props })}
+                <Button {...props} variant="cta-outline" size="cta-sm" class="w-full">
+                  Stop sending
+                </Button>
+              {/snippet}
+            </AlertDialog.Trigger>
+            <AlertDialog.Content>
+              <AlertDialog.Header>
+                <AlertDialog.Title>Stop this campaign?</AlertDialog.Title>
+                <AlertDialog.Description>
+                  Nobody else will be reached. The
+                  {formatCount(broadcast.progress.sent)} already sent cannot be recalled.
+                </AlertDialog.Description>
+              </AlertDialog.Header>
+              <AlertDialog.Footer>
+                <AlertDialog.Cancel variant="cta-outline" size="cta-sm"
+                  >Keep sending</AlertDialog.Cancel
+                >
+                <form
+                  method="post"
+                  action="?/cancel"
+                  use:enhance={posting(
+                    (on) => (stopping = on),
+                    () => (stopOpen = false)
+                  )}
+                >
+                  <AlertDialog.Action
+                    type="submit"
+                    variant="destructive"
+                    size="cta-sm"
+                    class="font-bold"
+                    disabled={stopping}
+                  >
+                    {#if stopping}<Spinner data-icon="inline-start" />{/if}
+                    Stop it
+                  </AlertDialog.Action>
+                </form>
+              </AlertDialog.Footer>
+            </AlertDialog.Content>
+          </AlertDialog.Root>
+        {/if}
+
+        {#if broadcast.status === 'sent'}
+          <p class="text-[15px] leading-snug text-muted-foreground">
+            To send again, make a new one-time campaign, so each send keeps its own numbers.
+          </p>
+        {/if}
+      </Card.Content>
+    </Card.Root>
+
+    <!-- The test is the email alone: a text test would spend money per click. -->
+    {#if email && editable && broadcast.id}
+      <Card.Root class="gap-4 [--card-spacing:--spacing(6)]">
+        <Card.Header>
+          <Card.Title class="text-xl font-bold tracking-tight">Send a test</Card.Title>
+          <Card.Description class="text-[13px] leading-snug">
+            {#if text}
+              Emails the email half, as last saved, to one address, with a sample link. The text is
+              shown in the preview under its field. Not recorded.
+            {:else}
+              The email as last saved, with a sample link, to one address. Not recorded.
+            {/if}
+          </Card.Description>
+        </Card.Header>
+        <Card.Content>
+          <form method="post" action="?/test" use:enhance={posting((on) => (testing = on))}>
+            <Field.FieldGroup>
+              <Field.Field>
+                <Field.FieldLabel for="to">Address</Field.FieldLabel>
+                <Input id="to" name="to" type="email" placeholder="you@example.com" required />
+              </Field.Field>
+              <div>
+                <Button type="submit" variant="cta-outline" size="cta-sm" disabled={testing}>
+                  {#if testing}<Spinner data-icon="inline-start" />{/if}
+                  Send test
+                </Button>
+              </div>
+            </Field.FieldGroup>
+          </form>
+        </Card.Content>
+      </Card.Root>
+    {/if}
+
+    {#if broadcast.status === 'draft' && broadcast.id}
+      <AlertDialog.Root bind:open={removeOpen}>
+        <AlertDialog.Trigger>
+          {#snippet child({ props })}
+            <Button
+              {...props}
+              variant="ghost"
+              class="self-start px-0 font-medium text-destructive hover:bg-transparent hover:text-destructive"
+            >
+              Delete this draft
+            </Button>
+          {/snippet}
+        </AlertDialog.Trigger>
+        <AlertDialog.Content>
+          <AlertDialog.Header>
+            <AlertDialog.Title>Delete “{broadcast.name}”?</AlertDialog.Title>
+            <AlertDialog.Description>
+              The draft is gone for good. Nothing has been sent from it.
+            </AlertDialog.Description>
+          </AlertDialog.Header>
+          <AlertDialog.Footer>
+            <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Keep it</AlertDialog.Cancel>
+            <form
+              method="post"
+              action="?/remove"
+              use:enhance={posting(
+                (on) => (removing = on),
+                () => (removeOpen = false)
+              )}
+            >
+              <AlertDialog.Action
+                type="submit"
+                variant="destructive"
+                size="cta-sm"
+                class="font-bold"
+                disabled={removing}
+              >
+                {#if removing}<Spinner data-icon="inline-start" />{/if}
+                Delete it
+              </AlertDialog.Action>
+            </form>
+          </AlertDialog.Footer>
+        </AlertDialog.Content>
+      </AlertDialog.Root>
+    {/if}
+  </div>
 </div>
 
 {#if email && broadcast.id}
-  <Card.Root class="mt-4">
+  <Card.Root class="mt-4 gap-4 [--card-spacing:--spacing(6)]">
     <Card.Header>
-      <Card.Title class="text-lg font-bold">Email preview</Card.Title>
-      <Card.Description>
+      <Card.Title class="text-xl font-bold tracking-tight">Email preview</Card.Title>
+      <Card.Description class="text-[13px] leading-snug">
         {#if unsaved}
           As last saved. Save the draft to see your changes here.
         {:else}

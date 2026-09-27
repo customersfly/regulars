@@ -24,7 +24,7 @@
   });
 </script>
 
-<div class="mx-auto w-full max-w-xs rounded-3xl border bg-muted p-3">
+<div class="mx-auto w-full max-w-xs rounded-4xl border bg-muted p-3">
   <div class="mb-3 text-center">
     <div class="text-sm font-semibold">{restaurantName}</div>
     <div class="text-xs text-muted-foreground">Text message</div>

@@ -17,10 +17,10 @@
   let { stages, restaurantName }: { stages: Stage[]; restaurantName: string } = $props();
 </script>
 
-<Card.Root>
+<Card.Root class="gap-4 [--card-spacing:--spacing(6)]">
   <Card.Header>
-    <Card.Title class="text-lg font-bold">What the guest gets</Card.Title>
-    <Card.Description class="max-w-[62ch]">
+    <Card.Title class="text-xl font-bold tracking-tight">What the guest gets</Card.Title>
+    <Card.Description class="max-w-[62ch] text-[13px] leading-snug">
       Rendered by the same templates that send the real thing. The name, code and link are
       stand-ins; everything else is exactly what goes out.
     </Card.Description>
@@ -29,7 +29,7 @@
   <Card.Content>
     <ol class="flex flex-col divide-y divide-muted">
       {#each stages as stage, i (stage.label)}
-        <li class="flex gap-3.5 py-3.5 first:pt-0 last:pb-0">
+        <li class="flex gap-3.5 py-3.5">
           <!-- The ordinal is already the <ol>'s. -->
           <span
             class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-background font-display text-base"
@@ -55,7 +55,11 @@
             <div class="mt-3 flex flex-col gap-4">
               {#if stage.blocked}
                 <!-- Rendered but never sent: said rather than hidden. -->
-                <p class="text-[13px] font-medium text-destructive">{stage.blocked}</p>
+                <p
+                  class="rounded-xl border-2 border-dashed border-border px-3.5 py-2.5 text-[13px] leading-snug text-muted-foreground"
+                >
+                  {stage.blocked}
+                </p>
               {/if}
 
               <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
@@ -82,8 +86,11 @@
                       segments={stage.sms.segments}
                     />
                   {:else}
-                    <p class="text-[13px] leading-snug text-muted-foreground">
-                      Texts are off for this message, so only the email goes out.
+                    <p
+                      class="rounded-xl border-2 border-dashed border-border p-4 text-[13px] leading-snug text-muted-foreground"
+                    >
+                      Texts are off for this message, so only the email goes out. Switch them on
+                      above to see what the text would say.
                     </p>
                   {/if}
                 </div>

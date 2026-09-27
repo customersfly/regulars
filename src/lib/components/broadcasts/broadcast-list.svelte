@@ -3,8 +3,12 @@
   import { zonedDateFormat } from '$lib/wall-clock';
   import { Button } from '$lib/components/ui/button';
   import * as Card from '$lib/components/ui/card';
-  import * as Empty from '$lib/components/ui/empty';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
+  import BanIcon from '@lucide/svelte/icons/ban';
+  import CalendarClockIcon from '@lucide/svelte/icons/calendar-clock';
+  import CheckIcon from '@lucide/svelte/icons/check';
+  import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+  import PencilLineIcon from '@lucide/svelte/icons/pencil-line';
   import SendIcon from '@lucide/svelte/icons/send';
   import BroadcastStatus from './broadcast-status.svelte';
   import type { BroadcastSummary } from '$lib/server/broadcasts';
@@ -32,6 +36,16 @@
       minute: '2-digit'
     })
   );
+
+  // Keyed by the closed union, so a sixth status is a compile error; the
+  // render-site fallback stays because the column reaches this type through a cast.
+  const ICONS: Record<BroadcastSummary['status'], typeof SendIcon> = {
+    draft: PencilLineIcon,
+    scheduled: CalendarClockIcon,
+    sending: SendIcon,
+    sent: CheckIcon,
+    cancelled: BanIcon
+  };
 
   // A stopped campaign gets no date: it keeps `scheduledFor`, a send that will never happen.
   function when(b: BroadcastSummary): string | null {
@@ -63,14 +77,26 @@
   </div>
 
   {#if broadcasts.length}
-    <Card.Root class="py-0">
+    <Card.Root class="gap-0 p-6">
       <ul class="flex flex-col divide-y divide-muted">
         {#each broadcasts as b (b.id)}
           {@const sent = when(b)}
+          {@const Icon = ICONS[b.status] ?? SendIcon}
+          {@const filled = b.status === 'sent' || b.status === 'sending'}
           <!-- The link is stretched over the row, so its accessible name is the name alone. -->
           <li
-            class="relative flex flex-col gap-1.5 px-4 py-3.5 has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50 sm:flex-row sm:items-center sm:gap-4"
+            class="group relative flex items-center gap-3.5 py-3.5 has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50"
           >
+            <span
+              class={[
+                'flex size-11 shrink-0 items-center justify-center rounded-xl',
+                filled ? 'bg-foreground text-background' : 'bg-background text-foreground'
+              ]}
+              aria-hidden="true"
+            >
+              <Icon class="size-5" />
+            </span>
+
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <a
@@ -86,28 +112,39 @@
                   {b.subject || b.smsBody}
                 </p>
               {/if}
+              {#if sent}
+                <p class="mt-0.5 text-[13px] text-muted-foreground tabular-nums sm:hidden">
+                  {sent}
+                </p>
+              {/if}
             </div>
             {#if sent}
-              <p class="shrink-0 text-[13px] text-muted-foreground tabular-nums">{sent}</p>
+              <p
+                class="hidden shrink-0 text-right text-[13px] whitespace-nowrap text-muted-foreground tabular-nums sm:block"
+              >
+                {sent}
+              </p>
             {/if}
+            <ChevronRightIcon
+              class="size-4.5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+              aria-hidden="true"
+            />
           </li>
         {/each}
       </ul>
     </Card.Root>
   {:else}
-    <Card.Root>
-      <Empty.Root>
-        <Empty.Header>
-          <Empty.Media variant="icon">
-            <SendIcon />
-          </Empty.Media>
-          <Empty.Title>No one-time campaigns yet</Empty.Title>
-          <Empty.Description>
-            A slow Tuesday, a new menu, a holiday special. Write it once and every VIP hears about
-            it.
-          </Empty.Description>
-        </Empty.Header>
-      </Empty.Root>
+    <Card.Root class="items-center gap-3 px-6 py-12 text-center">
+      <span
+        class="flex size-14 items-center justify-center rounded-xl bg-foreground text-background"
+        aria-hidden="true"
+      >
+        <SendIcon class="size-6" />
+      </span>
+      <p class="text-lg font-bold">No one-time campaigns yet</p>
+      <p class="max-w-md text-[15px] leading-relaxed text-muted-foreground">
+        A slow Tuesday, a new menu, a holiday special. Write it once and every VIP hears about it.
+      </p>
     </Card.Root>
   {/if}
 </section>

@@ -2,6 +2,7 @@
   import { countOf, formatCount, formatPercent } from '$lib/format';
   import { Button } from '$lib/components/ui/button';
   import * as Card from '$lib/components/ui/card';
+  import QrCodeIcon from '@lucide/svelte/icons/qr-code';
 
   // The owner's read-only view of live partner codes: the key is printed and the
   // cards are made by us. Retired codes are the admin's.
@@ -24,10 +25,11 @@
     </p>
   </div>
 
-  <Card.Root class="py-0">
+  <Card.Root class="gap-0 p-6">
     <ul class="flex flex-col divide-y divide-muted">
       {#each partners as partner (partner.key)}
-        <li class="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5">
+        <li class="flex flex-wrap items-center gap-x-3.5 gap-y-3 py-3.5">
+          <QrCodeIcon class="size-5.5 shrink-0 text-foreground" aria-hidden="true" />
           <div class="min-w-40 flex-1">
             <p class="text-[15px] font-bold">{partner.name}</p>
             <p class="mt-0.5 text-[13px] leading-snug text-muted-foreground tabular-nums">
