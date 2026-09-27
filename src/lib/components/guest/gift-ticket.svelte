@@ -251,7 +251,9 @@
               {/snippet}
             </AlertDialog.Trigger>
             <AlertDialog.Content size="sheet" class="rounded-4xl p-5 pt-6 ring-0">
-              <AlertDialog.Header class="gap-1.5">
+              <AlertDialog.Header
+                class="place-items-center gap-1.5 text-center sm:place-items-start sm:text-left"
+              >
                 <AlertDialog.Title class="text-3xl">Redeem this gift in store?</AlertDialog.Title>
                 <AlertDialog.Description class="leading-[1.45]">
                   Only do this <span class="font-semibold text-foreground"

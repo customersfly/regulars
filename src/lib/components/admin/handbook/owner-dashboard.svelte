@@ -24,10 +24,9 @@
     </Callout>
     <p>
       The 7 / 30 / 90 day control scopes changes and charts. Shorter ranges group by day; 90 days
-      groups by week. Every chart has a View as table option; the signups table also lists offer
-      clicks and redemptions per period. Restaurants with partner codes, or with guests who joined
-      through a friend's link, also have a Signups by source table for that range, with Referrals as
-      its own row.
+      groups by week. Every chart has a View as table option. Restaurants with partner codes, or
+      with guests who joined through a friend's link, also have a Signups by source table for that
+      range, with Referrals as its own row.
     </p>
     <p>
       A Recent activity list beside the signups chart shows the last six real events: new signups
