@@ -12,7 +12,7 @@
   import MoonIcon from '@lucide/svelte/icons/moon';
   import LogOutIcon from '@lucide/svelte/icons/log-out';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
-  import Logo from '$lib/assets/logo.svelte';
+  import Wordmark from './wordmark.svelte';
   import { spyOn } from '$lib/actions/scroll-spy';
   import { LANDING_SECTIONS } from '$lib/components/landing/sections';
   import AccountAvatar from './account-avatar.svelte';
@@ -67,18 +67,17 @@
        on the chrome. No blur: the Lamp surfaces are flat. -->
   <div
     class={[
-      'relative mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 rounded-3xl px-3 pl-4 transition-colors duration-200',
+      'relative mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 rounded-3xl px-3 transition-colors duration-200',
       scrolled ? 'bg-card shadow-hard' : 'bg-transparent'
     ]}
   >
     <div class="flex items-center gap-7">
       <a
-        class="flex items-center gap-2 font-display text-xl"
+        class="rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         href={app && user ? '/dashboard' : '/'}
         aria-label={app && user ? 'CustomersFly dashboard' : 'CustomersFly home'}
       >
-        <Logo class="size-7 text-primary" />
-        CustomersFly
+        <Wordmark />
       </a>
 
       {#if !app}

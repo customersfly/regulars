@@ -7,7 +7,7 @@
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
   import LogOutIcon from '@lucide/svelte/icons/log-out';
   import XIcon from '@lucide/svelte/icons/x';
-  import Logo from '$lib/assets/logo.svelte';
+  import Wordmark from './wordmark.svelte';
   import { LANDING_SECTIONS } from '$lib/components/landing/sections';
   import AccountAvatar from './account-avatar.svelte';
   import { THEMES, accountLinks, type Theme } from './menus';
@@ -31,7 +31,7 @@
 
   const ITEM = 'cursor-pointer rounded-xl border-2 border-border text-start';
   // The header bar's inset and row, shared so open and closed line up.
-  const TOP_ROW = 'flex h-14 shrink-0 items-center justify-between px-3 pl-4';
+  const TOP_ROW = 'flex h-14 shrink-0 items-center justify-between px-3';
 
   let open = $state(false);
   let links = $derived(accountLinks(user?.role));
@@ -54,9 +54,8 @@
       class="fixed inset-x-3 top-3 bottom-3 z-50 flex flex-col overflow-hidden rounded-3xl bg-card text-card-foreground ring-1 shadow-hard ring-border outline-none sm:inset-x-4 lg:hidden data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0"
     >
       <div class={TOP_ROW}>
-        <DialogPrimitive.Title class="flex items-center gap-2 font-display text-xl">
-          <Logo class="size-7 text-primary" />
-          CustomersFly
+        <DialogPrimitive.Title>
+          <Wordmark />
         </DialogPrimitive.Title>
         <DialogPrimitive.Close
           class={[buttonVariants({ variant: 'ghost', size: 'icon' }), 'size-10']}
@@ -66,7 +65,9 @@
         </DialogPrimitive.Close>
       </div>
 
-      <div class="relative flex flex-1 flex-col gap-6 overflow-y-auto px-6 pt-2 pb-6">
+      <div
+        class="relative flex flex-1 flex-col gap-6 overflow-x-hidden overflow-y-auto px-6 pt-2 pb-6"
+      >
         {#if !app}
           <!-- Each link is its own 56px row, so the gaps read evenly and every
                target is a comfortable thumb rather than one line of text. -->

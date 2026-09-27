@@ -23,8 +23,9 @@ Use the **svelte-code-writer** and **svelte-core-bestpractices** skills for writ
 - Amber is the brand's light. A screen has one main amber call to action; amber accents (discs
   on charcoal blocks, status dots, the current step, progress bars, a lit tile, the 404's disc) are
   part of the character and stay. Text on amber is the charcoal foreground; amber as text is
-  `--primary-ink` only. The mark takes `currentColor`: the lamp in the site header and phone menu
-  and on charcoal, the ink elsewhere on light grounds.
+  `--primary-ink` only. The site header and phone menu show the wordmark as a charcoal pill (the
+  favicon's charcoal, the plane in the lamp, cream type) in both modes. Elsewhere the mark takes
+  `currentColor`: the lamp on charcoal, the ink on light grounds.
 - Simplify UI, not design: cut controls and information that repeat or serve no one, but keep the
   look, decoration, icons and tone. Compare with the current screen before restyling one.
 - One family, two ends: `font-display` is Rubik 800 with tight tracking for section titles and
