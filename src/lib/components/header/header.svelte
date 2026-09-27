@@ -149,12 +149,12 @@
               <AccountAvatar {user} class="size-9" fallbackClass={AVATAR_FALLBACK} />
               <span class="sr-only">Account menu</span>
             </DropdownMenu.Trigger>
-            <DropdownMenu.Content align="end" class="w-60">
-              <div class="flex items-center gap-2 p-1.5">
+            <DropdownMenu.Content align="end" class="w-64">
+              <div class="flex items-center gap-2.5 px-3 py-2">
                 <AccountAvatar {user} class="size-8" fallbackClass={AVATAR_FALLBACK} />
                 <div class="min-w-0">
-                  <p class="truncate text-sm font-medium">{user.name}</p>
-                  <p class="truncate text-xs text-muted-foreground">{user.email}</p>
+                  <p class="truncate text-[15px] font-bold">{user.name}</p>
+                  <p class="truncate text-[13px] text-muted-foreground">{user.email}</p>
                 </div>
               </div>
               <DropdownMenu.Separator />
