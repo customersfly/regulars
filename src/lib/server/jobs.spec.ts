@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SITE_URL } from '$lib/constants';
 import { resetDb, testDb } from '../../tests/support/db';
 import { setEnv } from '../../tests/support/env';
@@ -11,8 +11,9 @@ import {
   alertAgedOut,
   checkJobHealth,
   jobHealth,
-  recordJobSuccess
-} from './job-health';
+  recordJobSuccess,
+  runCronJob
+} from './jobs';
 
 // Two addresses so the comma-split is exercised.
 const NOTIFY = 'ops@customersfly.test,second@customersfly.test';
@@ -224,9 +225,7 @@ describe('checkJobHealth', () => {
     try {
       await expect(checkJobHealth('sequence', PROD)).resolves.toBeUndefined();
 
-      expect(loggedError).toHaveBeenCalledWith(
-        'job-health: checking sequence failed: connection reset'
-      );
+      expect(loggedError).toHaveBeenCalledWith('jobs: checking sequence failed: connection reset');
       const { sendEmail } = await emailSpy();
       expect(sendEmail).not.toHaveBeenCalled();
       expect(await rowFor('sequence')).toMatchObject({ alertedAt: null });
@@ -361,5 +360,73 @@ describe('the ring of watchers', () => {
     }
     expect(seen.size).toBe(jobs.length);
     expect(at).toBe(jobs[0]);
+  });
+});
+
+describe('a scheduled job’s request', () => {
+  beforeEach(async () => {
+    await reset();
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** The request the cron Worker makes, with its bearer key unless told otherwise. */
+  function event(authorization: string | null = `Bearer ${process.env.CRON_SECRET}`) {
+    const request = new Request(`${PROD}/api/cron/messages`, {
+      method: 'POST',
+      headers: authorization ? { authorization } : {}
+    });
+    return { request, url: new URL(request.url) };
+  }
+
+  it('runs the work, answers its summary and marks the job alive', async () => {
+    const work = vi.fn(async (origin: string) => ({ origin }));
+
+    const response = await runCronJob('sequence', event(), work);
+
+    expect(await response.json()).toMatchObject({ ok: true, origin: PROD });
+    expect(await rowFor('sequence')).toBeDefined();
+  });
+
+  it('takes the bearer scheme in any casing', async () => {
+    const work = vi.fn(async () => ({}));
+    await runCronJob('sequence', event(`bearer ${process.env.CRON_SECRET}`), work);
+    expect(work).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['no key', null],
+    ['a blank key', 'Bearer   '],
+    ['another scheme', `Basic ${process.env.CRON_SECRET}`],
+    ['the wrong key', 'Bearer not-the-secret']
+  ])('refuses a caller with %s, doing nothing', async (_label, authorization) => {
+    const work = vi.fn(async () => ({}));
+
+    await expect(runCronJob('sequence', event(authorization), work)).rejects.toMatchObject({
+      status: 401
+    });
+    expect(work).not.toHaveBeenCalled();
+  });
+
+  it('says it is unconfigured, not unauthorized, when there is no key to match', async () => {
+    setEnv({ CRON_SECRET: '' });
+    const work = vi.fn(async () => ({}));
+
+    await expect(runCronJob('sequence', event(), work)).rejects.toMatchObject({ status: 503 });
+    expect(work).not.toHaveBeenCalled();
+  });
+
+  it('claims nothing and records no heartbeat when email cannot send', async () => {
+    // A deployment that cannot send must never look alive.
+    (await emailSpy()).isEmailConfigured.mockReturnValue(false);
+    const work = vi.fn(async () => ({}));
+
+    await expect(runCronJob('birthdays', event(), work)).rejects.toMatchObject({ status: 503 });
+    expect(work).not.toHaveBeenCalled();
+    const db = await testDb();
+    expect(await db.select().from(jobRun)).toEqual([]);
   });
 });

@@ -120,7 +120,8 @@ the ordinary reminder; rewards are followed by no review request or invite.
 Campaign sends use the message ledger; operational emails (login codes, invites, internal alerts,
 contact messages and resubscribe confirmations) do not. Scheduled sends claim before calling the
 provider. Welcome sends are recorded afterwards. Resend's signed JSON webhook updates delivery,
-click, bounce and complaint state. There is no SMS webhook; `sent` means Twilio accepted the request.
+click, bounce and complaint state; a complaint also opts the guest out of email. There is no SMS
+webhook; `sent` means Twilio accepted the request.
 A Twilio opt-out response updates the customer's cache: welcome writes no message row, while a
 scheduled claim is settled as skipped.
 

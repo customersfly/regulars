@@ -126,23 +126,26 @@ describe('the shared framework-free modules', () => {
 });
 
 describe('sending', () => {
-  it('reaches Twilio and settles the ledger only through deliver', () => {
+  it('writes message rows and reaches Twilio only through delivery.ts', () => {
     // What a provider's answer means is decided once, in `delivery.ts`; a
-    // caller that texts or settles a row itself is a fifth copy waiting to
-    // drift. Email is not in the list: operational mail (sign-in codes,
-    // alerts) is sent directly and never ledgered.
+    // caller that texts or writes a send's row itself is a copy waiting to
+    // drift. Beyond it, only the stale-claim sweep and Resend's webhook touch
+    // rows the ledger wrote. Email is not guarded: operational mail (sign-in
+    // codes, alerts) is sent directly and never ledgered.
     const owners = new Set([
       'src/lib/server/delivery.ts',
-      'src/lib/server/ledger.ts',
-      'src/lib/server/sms/twilio.ts'
+      'src/lib/server/sms/twilio.ts',
+      'src/lib/server/broadcast-drain.ts',
+      'src/routes/api/resend/+server.ts'
     ]);
-    const writes =
-      /\b(sendSms|claimScheduledMessage|claimRunMessage|settleMessage|releaseClaim|recordMessage)\s*\(/;
-    const offenders = sourceFiles('src')
+    const writes = /\bsendSms\s*\(|\.(insert|update|delete)\(\s*message\s*\)/;
+    const offenders = [...sourceFiles('src/lib'), ...sourceFiles('src/routes')]
       .filter((file) => !owners.has(file))
       .filter((file) => writes.test(codeOf(file)));
 
     expect(offenders).toEqual([]);
+    // The guard passes by finding nothing, so prove it can still find something.
+    expect(writes.test(codeOf('src/lib/server/delivery.ts'))).toBe(true);
   });
 });
 

@@ -2,7 +2,8 @@ import { and, eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { findRow, resetDb, testDb } from '../../tests/support/db';
 import { unpaced } from '../../tests/support/pacing';
-import { emailSpy, resetProviders, sentTo } from '../../tests/support/providers';
+import { emailSpy, resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
+import { clearRateLimit, exhaustRateLimit, rateLimitCounts } from '../../tests/support/rate-limit';
 import {
   daysFromNow,
   makeBroadcast,
@@ -22,25 +23,53 @@ import {
   STALE_PENDING_MINUTES
 } from './broadcast-drain';
 import { cancelBroadcast } from './broadcasts';
-import { campaign, campaignRun, message, offer, offerItem, offerTemplate } from './db/schema';
+import {
+  campaign,
+  campaignRun,
+  customer,
+  message,
+  offer,
+  offerItem,
+  offerTemplate
+} from './db/schema';
 
 const ORIGIN = 'https://test.local';
 
 // PGlite is single-connection, so every "two drains at once" scenario is
 // written as the interleaving it resolves into: claim A, claim B, settle A.
 
-/** A broadcast in flight, with `count` opted-in guests. */
-async function sending(count: number, opts: { offerDrop?: boolean } = {}) {
+/**
+ * A broadcast in flight on `channels` (email unless told otherwise), with
+ * `count` guests who consented to texts as well.
+ */
+async function sending(
+  count: number,
+  opts: { channels?: string; offerDrop?: boolean; smsBody?: string } = {}
+) {
   const rest = await makeRestaurant();
   const template = opts.offerDrop ? await makeTemplate(rest.id) : null;
   const broadcast = await makeBroadcast(rest.id, {
     status: 'sending',
+    channels: opts.channels ?? 'email',
+    smsBody: opts.smsBody ?? 'Half price wings tonight.',
     templateId: template?.id ?? null
   });
   const customers = [];
-  for (let i = 0; i < count; i++) customers.push(await makeCustomer(rest.id));
+  for (let i = 0; i < count; i++) {
+    customers.push(await makeCustomer(rest.id, { smsConsentAt: new Date() }));
+  }
   const run = await makeRun(broadcast.id, { plannedRecipients: count });
   return { rest, broadcast, run, customers, template };
+}
+
+/** A guest who ticked the box for texts. */
+function consented(over: Record<string, unknown> = {}) {
+  return { smsConsentAt: new Date(), ...over };
+}
+
+async function rowsFor(runId: string) {
+  const db = await testDb();
+  return db.select().from(message).where(eq(message.runId, runId));
 }
 
 describe('runDueBroadcasts', () => {
@@ -215,7 +244,7 @@ describe('runDueBroadcasts', () => {
       .mockResolvedValueOnce({ ok: false, rateLimited: true, error: 'rate_limit_exceeded' });
 
     const first = await runDueBroadcasts(ORIGIN);
-    expect(first.runs[0].rateLimited).toBe(true);
+    expect(first.runs[0].emailThrottled).toBe(true);
     expect(first.runs[0].finished).toBe(false);
 
     const db = await testDb();
@@ -243,7 +272,7 @@ describe('runDueBroadcasts', () => {
       .mockResolvedValueOnce({ ok: false, rateLimited: true, error: 'rate_limit_exceeded' });
 
     const first = await runDueBroadcasts(ORIGIN);
-    expect(first.runs[0].rateLimited).toBe(true);
+    expect(first.runs[0].emailThrottled).toBe(true);
     expect(first.runs[0].finished).toBe(false);
 
     // Whom the limit refused, from the call rather than from row order.
@@ -374,8 +403,8 @@ describe('runDueBroadcasts', () => {
     expect(await sentTo()).toEqual([]);
   });
 
-  it('self-heals a sending campaign that has no run', async () => {
-    // A crash between promotion and ensureRun leaves this.
+  it('starts the run of a sending campaign that has none', async () => {
+    // Promoted by this tick, or a crash between promotion and `ensureRun`.
     const rest = await makeRestaurant();
     await makeCustomer(rest.id);
     const broadcast = await makeBroadcast(rest.id, { status: 'sending' });
@@ -383,65 +412,10 @@ describe('runDueBroadcasts', () => {
     const tick = await runDueBroadcasts(ORIGIN);
 
     expect(tick.runs[0].sent).toBe(1);
-    // This crash gets a run, not a repair.
-    expect(tick.repaired).toBe(0);
     const db = await testDb();
     const [run] = await db.select().from(campaignRun);
     expect(run.campaignId).toBe(broadcast.id);
     expect(run.plannedRecipients).toBe(1);
-  });
-
-  it('completes a crashed campaign flip instead of starting a second run', async () => {
-    // A Worker dying between the run's `done` CAS and the campaign's `sent`
-    // flip leaves `sending` with a `done` run; a second run would re-mail the list.
-    const { broadcast, run, customers, rest } = await sending(2);
-    const db = await testDb();
-    const finishedAt = new Date('2026-07-30T12:00:00Z');
-    await db
-      .update(campaignRun)
-      .set({ status: 'done', finishedAt })
-      .where(eq(campaignRun.id, run.id));
-    // Everyone was already mailed by run 1; only the campaign flip is missing.
-    for (const c of customers) {
-      await makeMessage(
-        {
-          restaurantId: rest.id,
-          customerId: c.id,
-          campaignId: broadcast.id,
-          runId: run.id,
-          recipient: c.email
-        },
-        { status: 'sent' }
-      );
-    }
-
-    const tick = await runDueBroadcasts(ORIGIN);
-
-    expect(tick.runs).toHaveLength(0);
-    expect(await sentTo()).toEqual([]);
-    expect(tick.repaired).toBe(1);
-    expect(await db.select().from(campaignRun)).toHaveLength(1);
-    const c = await findRow(campaign, broadcast.id);
-    expect(c.status).toBe('sent');
-    // Stamped with when the send actually completed, not when the repair ran.
-    expect(c.sentAt).toEqual(finishedAt);
-  });
-
-  it('completes a cancel that crashed between its two writes', async () => {
-    // A run left `running` under a `cancelled` campaign would block any future
-    // run through `campaign_run_live_uq`.
-    const { broadcast, run, customers } = await sending(1);
-    const db = await testDb();
-    await db.update(campaign).set({ status: 'cancelled' }).where(eq(campaign.id, broadcast.id));
-
-    const tick = await runDueBroadcasts(ORIGIN);
-
-    expect(tick.repaired).toBe(1);
-    const after = await findRow(campaignRun, run.id);
-    expect(after.status).toBe('cancelled');
-    expect(after.finishedAt).toBeInstanceOf(Date);
-    expect(await sentTo()).toEqual([]);
-    expect(customers).toHaveLength(1);
   });
 
   it('promotes a scheduled broadcast and drains it in the same tick', async () => {
@@ -453,6 +427,341 @@ describe('runDueBroadcasts', () => {
 
     expect(tick.promoted).toBe(1);
     expect(tick.runs[0].sent).toBe(1);
+  });
+});
+
+describe('a broadcast on both channels', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  it('mails and texts each guest once, from one offer', async () => {
+    const { run, customers } = await sending(2, { channels: 'both', offerDrop: true });
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.runs[0]).toMatchObject({ sent: 2, sentSms: 2, failed: 0, finished: true });
+    const rows = await rowsFor(run.id);
+    expect(rows).toHaveLength(4);
+    expect(rows.every((r) => r.status === 'sent')).toBe(true);
+
+    const db = await testDb();
+    // One offer each, cited by both of that guest's rows.
+    expect(await db.select().from(offer).where(eq(offer.runId, run.id))).toHaveLength(2);
+    for (const c of customers) {
+      const mine = rows.filter((r) => r.customerId === c.id);
+      expect(mine).toHaveLength(2);
+      expect(new Set(mine.map((r) => r.offerId)).size).toBe(1);
+    }
+  });
+
+  it('addresses the text in E.164 and leads with the restaurant name', async () => {
+    // One toll-free number sends for every restaurant, so the brand line is the only sender identification.
+    const { rest, customers } = await sending(1, {
+      channels: 'both',
+      smsBody: 'Two for one tonight.'
+    });
+
+    await runDueBroadcasts(ORIGIN);
+
+    const { sendSms } = await smsSpy();
+    const [to, sms] = sendSms.mock.calls[0];
+    expect(to).toBe(customers[0].phone);
+    expect(sms.body.startsWith(rest.name)).toBe(true);
+    expect(sms.body).toContain('Two for one tonight.');
+    expect(sms.body).toContain('Reply STOP to opt out');
+  });
+
+  it('texts the guest who unsubscribed from email but consented to texts', async () => {
+    const rest = await makeRestaurant();
+    const broadcast = await makeBroadcast(rest.id, {
+      status: 'sending',
+      channels: 'both',
+      smsBody: 'Come by tonight.'
+    });
+    const quiet = await makeCustomer(rest.id, consented({ emailOptedOutAt: new Date() }));
+    const run = await makeRun(broadcast.id, { plannedRecipients: 1 });
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.runs[0]).toMatchObject({ sent: 0, sentSms: 1, finished: true });
+    expect(await sentTo()).toEqual([]);
+    const rows = await rowsFor(run.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ channel: 'sms', customerId: quiet.id, status: 'sent' });
+  });
+
+  it('mails, but does not text, a guest who never consented', async () => {
+    const rest = await makeRestaurant();
+    const broadcast = await makeBroadcast(rest.id, {
+      status: 'sending',
+      channels: 'both',
+      smsBody: 'Come by tonight.'
+    });
+    await makeCustomer(rest.id);
+    const run = await makeRun(broadcast.id, { plannedRecipients: 1 });
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.runs[0]).toMatchObject({ sent: 1, sentSms: 0, finished: true });
+    const { sendSms } = await smsSpy();
+    expect(sendSms).not.toHaveBeenCalled();
+    expect((await rowsFor(run.id)).map((r) => r.channel)).toEqual(['email']);
+  });
+
+  it('sends only texts when the broadcast is text-only', async () => {
+    const { run } = await sending(2, { channels: 'sms' });
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.runs[0]).toMatchObject({ sent: 0, sentSms: 2, finished: true });
+    expect(await sentTo()).toEqual([]);
+    expect((await rowsFor(run.id)).every((r) => r.channel === 'sms')).toBe(true);
+  });
+
+  it('sends only email when the broadcast is email-only, whoever consented', async () => {
+    const { run } = await sending(2, { channels: 'email' });
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.runs[0]).toMatchObject({ sent: 2, sentSms: 0, finished: true });
+    const { sendSms } = await smsSpy();
+    expect(sendSms).not.toHaveBeenCalled();
+    expect((await rowsFor(run.id)).every((r) => r.channel === 'email')).toBe(true);
+  });
+});
+
+describe('when a text cannot be sent', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  it('caches an opt-out on 21610 and settles it skipped, not failed', async () => {
+    // Skipped keeps it off the retry worklist; the row still has to exist, or the run never drains.
+    const { run, customers } = await sending(1, { channels: 'both' });
+    const { sendSms } = await smsSpy();
+    sendSms.mockResolvedValue({ ok: false, error: 'unsubscribed recipient', code: 21610 });
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.runs[0]).toMatchObject({ sent: 1, sentSms: 0, failedSms: 0, finished: true });
+    const [sms] = (await rowsFor(run.id)).filter((r) => r.channel === 'sms');
+    expect(sms.status).toBe('skipped');
+    expect(sms.error).toContain('21610');
+
+    const db = await testDb();
+    const [guest] = await db.select().from(customer).where(eq(customer.id, customers[0].id));
+    expect(guest.smsOptedOutAt).toBeInstanceOf(Date);
+  });
+
+  it('records a delivery failure as failed, and leaves the email alone', async () => {
+    const { run } = await sending(1, { channels: 'both' });
+    const { sendSms } = await smsSpy();
+    sendSms.mockResolvedValue({ ok: false, error: 'is not a valid phone number', code: 21211 });
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.runs[0]).toMatchObject({ sent: 1, failedSms: 1, finished: true });
+    const rows = await rowsFor(run.id);
+    expect(rows.find((r) => r.channel === 'email')?.status).toBe('sent');
+    expect(rows.find((r) => r.channel === 'sms')?.status).toBe('failed');
+  });
+
+  it('skips a number it cannot dial, and still closes the run', async () => {
+    // A recipient with no row is due again every tick; the skipped row is what lets the run drain.
+    const rest = await makeRestaurant();
+    const broadcast = await makeBroadcast(rest.id, {
+      status: 'sending',
+      channels: 'both',
+      smsBody: 'Come by tonight.'
+    });
+    await makeCustomer(rest.id, consented({ phone: '12345' }));
+    const run = await makeRun(broadcast.id, { plannedRecipients: 1 });
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.runs[0]).toMatchObject({ sent: 1, sentSms: 0, finished: true });
+    const { sendSms } = await smsSpy();
+    expect(sendSms).not.toHaveBeenCalled();
+    const [sms] = (await rowsFor(run.id)).filter((r) => r.channel === 'sms');
+    expect(sms.status).toBe('skipped');
+  });
+
+  it('leaves the run open when the day’s SMS budget runs out, and finishes it later', async () => {
+    // The budget is charged before the claim, so a refusal writes nothing.
+    const { run, customers } = await sending(1, { channels: 'both' });
+    await exhaustRateLimit('sms:global');
+
+    const first = await runDueBroadcasts(ORIGIN);
+
+    expect(first.runs[0]).toMatchObject({
+      sent: 1,
+      sentSms: 0,
+      smsBudgetExhausted: true,
+      finished: false
+    });
+    const { sendSms } = await smsSpy();
+    expect(sendSms).not.toHaveBeenCalled();
+    expect((await rowsFor(run.id)).map((r) => r.channel)).toEqual(['email']);
+
+    await clearRateLimit('sms:global');
+
+    const second = await runDueBroadcasts(ORIGIN);
+
+    expect(second.runs[0]).toMatchObject({ sent: 0, sentSms: 1, finished: true });
+    expect(await sentTo()).toHaveLength(1);
+    const rows = await rowsFor(run.id);
+    expect(rows).toHaveLength(2);
+    expect(rows.filter((r) => r.customerId === customers[0].id)).toHaveLength(2);
+  });
+
+  it('mints no offer for a recipient with no open channel', async () => {
+    // An offer cited by no message row is a tracked link nobody was told about.
+    const rest = await makeRestaurant();
+    const template = await makeTemplate(rest.id);
+    const broadcast = await makeBroadcast(rest.id, {
+      status: 'sending',
+      channels: 'sms',
+      smsBody: 'Tonight only.',
+      templateId: template.id
+    });
+    await makeCustomer(rest.id, consented());
+    await makeCustomer(rest.id, consented());
+    const run = await makeRun(broadcast.id, { plannedRecipients: 2 });
+    await exhaustRateLimit('sms:global');
+
+    const first = await runDueBroadcasts(ORIGIN);
+
+    expect(first.runs[0]).toMatchObject({ smsBudgetExhausted: true, finished: false });
+    const db = await testDb();
+    expect(await db.select().from(offer).where(eq(offer.runId, run.id))).toHaveLength(0);
+    expect(await rowsFor(run.id)).toHaveLength(0);
+
+    await clearRateLimit('sms:global');
+    const second = await runDueBroadcasts(ORIGIN);
+    expect(second.runs[0]).toMatchObject({ sentSms: 2, finished: true });
+    expect(await db.select().from(offer).where(eq(offer.runId, run.id))).toHaveLength(2);
+  });
+
+  it('does not text at all when Twilio is unconfigured, and mails as normal', async () => {
+    // Every preview deployment. The recipients stay due rather than collecting rows nobody can settle.
+    const { run } = await sending(1, { channels: 'both' });
+    const { isSmsConfigured, sendSms } = await smsSpy();
+    isSmsConfigured.mockReturnValue(false);
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(sendSms).not.toHaveBeenCalled();
+    expect(tick.runs[0]).toMatchObject({ sent: 1, sentSms: 0 });
+    expect((await rowsFor(run.id)).map((r) => r.channel)).toEqual(['email']);
+  });
+});
+
+describe('a Twilio throttle mid-run', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  it('returns the held SMS tokens when the email leg hits a rate limit', async () => {
+    // The budget is consumed before the offer is minted, and the email leg's
+    // 429 breaks out before the SMS leg runs.
+    const { run } = await sending(1, { channels: 'both' });
+    const { sendEmail } = await emailSpy();
+    sendEmail.mockResolvedValue({ ok: false, rateLimited: true });
+
+    const first = await runDueBroadcasts(ORIGIN);
+
+    expect(first.runs[0]).toMatchObject({ emailThrottled: true, stopped: true, finished: false });
+    expect(await rowsFor(run.id)).toHaveLength(0);
+    for (const count of (await rateLimitCounts('sms:')).values()) expect(count).toBe(0);
+  });
+
+  it('releases the claim, refunds the budget, and resumes next tick', async () => {
+    // Settling a 429 `failed` would drop the guest from the run for good: the
+    // anti-join tests row existence, not status.
+    const { run } = await sending(1, { channels: 'both' });
+    const { sendSms } = await smsSpy();
+    sendSms.mockResolvedValue({
+      ok: false,
+      error: 'Too many requests',
+      code: 20429,
+      rateLimited: true
+    });
+
+    const first = await runDueBroadcasts(ORIGIN);
+
+    expect(first.runs[0]).toMatchObject({
+      sent: 1,
+      sentSms: 0,
+      failedSms: 0,
+      smsThrottled: true,
+      finished: false
+    });
+    expect((await rowsFor(run.id)).map((r) => r.channel)).toEqual(['email']);
+    for (const count of (await rateLimitCounts('sms:')).values()) expect(count).toBe(0);
+
+    sendSms.mockResolvedValue({ ok: true, sid: 'SM_recovered', status: 'queued' });
+    const second = await runDueBroadcasts(ORIGIN);
+
+    expect(second.runs[0]).toMatchObject({ sentSms: 1, finished: true });
+    expect(await sentTo()).toHaveLength(1);
+  });
+});
+
+describe('a resumed run', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  it('works only the channel that is still owed', async () => {
+    const { run, customers } = await sending(1, { channels: 'both' });
+    await makeMessage(
+      {
+        restaurantId: customers[0].restaurantId,
+        customerId: customers[0].id,
+        campaignId: run.campaignId,
+        runId: run.id,
+        recipient: customers[0].email
+      },
+      { channel: 'email', status: 'sent', sentAt: new Date() }
+    );
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.runs[0]).toMatchObject({ sent: 0, sentSms: 1, finished: true });
+    expect(await sentTo()).toEqual([]);
+    const rows = await rowsFor(run.id);
+    expect(rows).toHaveLength(2);
+    expect(rows.filter((r) => r.channel === 'email')).toHaveLength(1);
+  });
+
+  it('gives one claim to one sender when two drains reach the same text', async () => {
+    // Claim A, claim B, settle A: the interleaving two concurrent drains resolve into.
+    const { run, customers } = await sending(1, { channels: 'both' });
+    await makeMessage(
+      {
+        restaurantId: customers[0].restaurantId,
+        customerId: customers[0].id,
+        campaignId: run.campaignId,
+        runId: run.id,
+        recipient: customers[0].phone
+      },
+      { channel: 'sms', status: 'pending' }
+    );
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    const { sendSms } = await smsSpy();
+    expect(sendSms).not.toHaveBeenCalled();
+    expect(tick.runs[0]).toMatchObject({ sent: 1, sentSms: 0 });
+    // A pending row in flight means the run is not finished.
+    expect(tick.runs[0].finished).toBe(false);
+    const rows = await rowsFor(run.id);
+    expect(rows.filter((r) => r.channel === 'sms')).toHaveLength(1);
   });
 });
 

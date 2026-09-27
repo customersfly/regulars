@@ -1,7 +1,9 @@
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
+import { virtuallyPaced } from '../../tests/support/pacing';
 import { emailSpy, resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
+import { clearRateLimit, exhaustRateLimit } from '../../tests/support/rate-limit';
 import {
   makeCustomer,
   makeOffer,
@@ -10,8 +12,8 @@ import {
   makeWelcome
 } from '../../tests/support/seed';
 import { campaign, campaignRun, customer, message, offer, offerItem } from './db/schema';
-import { claimRewardRun, dueRewards, releaseRewardRun, rewardRunKey } from './referral-rewards';
-import { freshPass } from './pass';
+import { SEQUENCE_GAP_MS } from './delivery';
+import { claimRewardRun, rewardRunKey } from './referral-rewards';
 import { runSequence } from './sequence';
 
 const ORIGIN = 'https://test.local';
@@ -252,38 +254,6 @@ describe('referral rewards', () => {
     expect((await runSequence(ORIGIN, NOW)).rewards.due).toBe(0);
   });
 
-  it('gives a slot back when the referrer became unreachable after being selected', async () => {
-    const scope = await programme({ referral: { rewardCap: 1 } });
-    await friendOf(scope);
-    // The gap, as an interleaving: selected while reachable, then the opt-out
-    // lands before the run is claimed and the engine finds nobody to send to.
-    const db = await testDb();
-    const rows = await dueRewards(NOW, freshPass());
-    expect(rows).toHaveLength(1);
-    await db
-      .update(customer)
-      .set({ emailOptedOutAt: new Date() })
-      .where(eq(customer.id, scope.referrer.id));
-    const run = await claimRewardRun({
-      campaignId: scope.referral.id,
-      referrerId: scope.referrer.id,
-      friendId: rows[0].friendId
-    });
-    expect(run).toMatchObject({ created: true });
-    expect(await releaseRewardRun(run!.id)).toBe(true);
-    expect(await db.select().from(campaignRun)).toHaveLength(0);
-
-    // A run that paid out is never given back.
-    await db
-      .update(customer)
-      .set({ emailOptedOutAt: null })
-      .where(eq(customer.id, scope.referrer.id));
-    await runSequence(ORIGIN, NOW);
-    const [paid] = await db.select().from(campaignRun);
-    expect(await releaseRewardRun(paid.id)).toBe(false);
-    expect(await rewardOffers(scope)).toHaveLength(1);
-  });
-
   it('spends no slot on a referrer it cannot reach', async () => {
     const scope = await programme();
     const db = await testDb();
@@ -318,15 +288,46 @@ describe('referral rewards', () => {
     expect(body).toContain('Reply STOP to opt out');
   });
 
-  it('prices a reward on the channels the referrer can receive', async () => {
-    // A quarter of 8 is 2: the claim and the email. The text the referrer never
-    // consented to must not make the reward look unaffordable.
-    const scope = await programme({ referral: { channels: 'both' } });
+  it('waits a pass for a text the day’s budget refused, on the reward already issued', async () => {
+    const scope = await programme({ referral: { channels: 'sms' } });
+    const db = await testDb();
+    await db
+      .update(customer)
+      .set({ smsConsentAt: new Date() })
+      .where(eq(customer.id, scope.referrer.id));
     await friendOf(scope);
+    await exhaustRateLimit('sms:global');
 
-    const { rewards } = await runSequence(ORIGIN, NOW, { budgetUnits: 8 });
+    const first = await runSequence(ORIGIN, NOW);
+    expect(first.rewards).toMatchObject({ issued: 1, sentSms: 0 });
 
-    expect(rewards).toMatchObject({ issued: 1, sent: 1, sentSms: 0, stopped: false });
+    await clearRateLimit('sms:global');
+    const second = await runSequence(ORIGIN, NOW);
+    expect(second.rewards).toMatchObject({ due: 1, issued: 0, sentSms: 1 });
+    expect(await rewardOffers(scope)).toHaveLength(1);
+    expect(await db.select().from(campaignRun)).toHaveLength(1);
+  });
+
+  it('takes at most a quarter of the pass, paced like every other send', async () => {
+    // Eight sends' worth of clock: the rewards' quarter is two sends, and the
+    // third friend's run is not even taken. The reminders behind get the rest.
+    virtuallyPaced();
+    const scope = await programme();
+    for (let i = 0; i < 3; i++) await friendOf(scope);
+    const reminded = await makeCustomer(scope.rest.id);
+    await makeOffer(
+      { restaurantId: scope.rest.id, customerId: reminded.id, campaignId: scope.welcome.id },
+      { issuedAt: ago(4.5) }
+    );
+
+    const { rewards, reminders } = await runSequence(ORIGIN, NOW, {
+      deadlineMs: 8 * SEQUENCE_GAP_MS
+    });
+
+    expect(rewards).toMatchObject({ issued: 2, sent: 2, stopped: true });
+    const db = await testDb();
+    expect(await db.select().from(campaignRun)).toHaveLength(2);
+    expect(reminders.sent).toBe(1);
   });
 
   it('records a STOP it learns of as skipped, not failed', async () => {

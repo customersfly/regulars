@@ -1,4 +1,6 @@
+import { error, json } from '@sveltejs/kit';
 import { sql } from 'drizzle-orm';
+import { env } from '$env/dynamic/private';
 import { SITE_URL } from '$lib/constants';
 import { db } from './db';
 import { jobRun } from './db/schema';
@@ -7,15 +9,17 @@ import { isEmailConfigured, sendEmail } from './email/resend';
 import { agedOutEmail, type AgedOutData } from './email/templates/aged-out';
 import { jobHealthEmail } from './email/templates/job-health';
 import { consumeRateLimit } from './rate-limit';
+import { secretMatches } from './secrets';
 import { formatAge } from './time';
 import { logError } from './log';
 
 /**
- * A dead-man's switch for the scheduled jobs: a run that never happens leaves no
- * row, so only the absence of a success detects it. Each job checks another
- * (`WATCHES`), since a job cannot notice its own silence; the admin dashboard
- * catches every job being down together. See docs/decisions.md, "A job proves
- * it is alive".
+ * The scheduled jobs: the wrapper every cron endpoint runs in, and the
+ * dead-man's switch that notices when one stops. A run that never happens
+ * leaves no row, so only the absence of a success detects it. Each job checks
+ * another (`WATCHES`), since a job cannot notice its own silence; the admin
+ * dashboard catches every job being down together. See docs/decisions.md, "A
+ * job proves it is alive".
  */
 
 export type JobName = 'sequence' | 'broadcast-drain' | 'birthdays';
@@ -26,7 +30,7 @@ interface JobConfig {
   staleAfterSeconds: number;
   /** Minimum gap between two alerts about the same outage. */
   cooldownSeconds: number;
-  /** What stops working while it is down — quoted into the alert. */
+  /** What stops working while it is down, quoted into the alert. */
   consequence: string;
 }
 
@@ -57,6 +61,62 @@ export const JOBS: Record<JobName, JobConfig> = {
     consequence: 'Any broadcast in progress has stalled part-way through its list.'
   }
 };
+
+/**
+ * Who watches whom: a ring, so every job is watched by exactly one other and
+ * none by itself. `Record<JobName, JobName>` means a fourth job cannot be added
+ * without saying where it goes.
+ */
+export const WATCHES: Record<JobName, JobName> = {
+  'broadcast-drain': 'sequence',
+  sequence: 'birthdays',
+  birthdays: 'broadcast-drain'
+};
+
+/** Reads a `Bearer <token>` Authorization header, or undefined if absent. */
+function bearerToken(request: Request): string | undefined {
+  const [scheme, ...rest] = (request.headers.get('authorization') ?? '').split(' ');
+  if (scheme.toLowerCase() !== 'bearer') return undefined;
+  return rest.join(' ').trim() || undefined;
+}
+
+/**
+ * One scheduled job's request from the `customersfly-cron` Worker (the adapter
+ * regenerates the app's Worker entry, so there is no `scheduled` export here).
+ * Guarded by a bearer key alone: the CSRF check covers only form content
+ * types. `work` gets the public origin its links must point at and returns
+ * the run summary, which is logged and answered.
+ */
+export async function runCronJob(
+  job: JobName,
+  { request, url }: { request: Request; url: URL },
+  work: (origin: string) => Promise<object>
+): Promise<Response> {
+  if (!env.CRON_SECRET) {
+    // Unconfigured rather than unauthorized, so the cron logs say which it is.
+    error(503, 'The scheduled sender is not configured.');
+  }
+  if (!secretMatches(bearerToken(request), env.CRON_SECRET)) {
+    error(401, 'Not authorized.');
+  }
+  // Before anything is claimed: a claim without a working provider settles
+  // `failed`, and a failed row is never retried automatically.
+  if (!isEmailConfigured()) {
+    error(503, 'Email is not configured.');
+  }
+
+  const started = Date.now();
+  const result = await work(url.origin);
+
+  // The heartbeat and this job's turn in the ring. Both non-throwing, and
+  // recorded only after the work and past the guards, so a deployment that
+  // cannot send never looks alive.
+  await Promise.all([recordJobSuccess(job, url.origin), checkJobHealth(WATCHES[job], url.origin)]);
+
+  const summary = { ok: true as const, ms: Date.now() - started, ...result };
+  console.log(`cron: ${JSON.stringify(summary)}`);
+  return json(summary);
+}
 
 export type JobStatus = 'ok' | 'stale' | 'never';
 
@@ -93,20 +153,9 @@ async function mailJobHealth(
   );
   if (!sent.ok) {
     const what = kind === 'down' ? 'outage' : 'recovery';
-    logError(`job-health: ${what} mail for ${job} failed`, sent.error);
+    logError(`jobs: ${what} mail for ${job} failed`, sent.error);
   }
 }
-
-/**
- * Who watches whom: a ring, so every job is watched by exactly one other and
- * none by itself. `Record<JobName, JobName>` means a fourth job cannot be added
- * without saying where it goes.
- */
-export const WATCHES: Record<JobName, JobName> = {
-  'broadcast-drain': 'sequence',
-  sequence: 'birthdays',
-  birthdays: 'broadcast-drain'
-};
 
 /**
  * Marks a job alive, and reports the outage it just ended. One statement, since
@@ -135,7 +184,7 @@ export async function recordJobSuccess(job: JobName, origin: string): Promise<vo
     await mailJobHealth('recovered', job, new Date(recoveredFrom), recipients);
   } catch (e) {
     // Never throws: losing a heartbeat must not turn a successful run into a 500.
-    logError(`job-health: recording ${job} failed`, e);
+    logError(`jobs: recording ${job} failed`, e);
   }
 }
 
@@ -165,7 +214,7 @@ export async function checkJobHealth(job: JobName, origin: string): Promise<void
 
     await mailJobHealth('down', job, new Date(row.last_success_at), recipients);
   } catch (e) {
-    logError(`job-health: checking ${job} failed`, e);
+    logError(`jobs: checking ${job} failed`, e);
   }
 }
 
@@ -212,9 +261,9 @@ export async function alertAgedOut(counts: AgedOutData, origin: string): Promise
     if (!(await consumeRateLimit('sequence:aged-out-alert', 1, AGED_OUT_COOLDOWN_SECONDS))) return;
 
     const sent = await sendEmail(recipients, agedOutEmail(counts));
-    if (!sent.ok) logError('job-health: age-out mail failed', sent.error);
+    if (!sent.ok) logError('jobs: age-out mail failed', sent.error);
   } catch (e) {
     // Never throws: an alert must not turn a run that already delivered mail into a 500.
-    logError('job-health: could not raise the age-out alert', e);
+    logError('jobs: could not raise the age-out alert', e);
   }
 }

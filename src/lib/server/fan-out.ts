@@ -1,198 +1,73 @@
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq, exists, notExists, sql, type SQL } from 'drizzle-orm';
 import { db } from './db';
-import { campaignRun, customer, message, offer } from './db/schema';
-import { deliver, heldBudget, Pacer, runLedger, sendBudget, type SmsBudget } from './delivery';
+import { campaign, campaignRun, customer, message, offer } from './db/schema';
+import {
+  claimLedger,
+  countLeg,
+  deliver,
+  heldBudget,
+  noSends,
+  Pacer,
+  RUN_GAP_MS,
+  sendBudget,
+  type Channel,
+  type SendCounts,
+  type SmsBudget
+} from './delivery';
 import { isEmailConfigured } from './email/resend';
 import { compose, type Message, type Sender } from './messages';
-import { ensureOfferItems, issueOrAdopt, listOfferItems, type PlannedItem } from './offer-items';
-import { emailEligibleRow, smsEligibleRow } from './sending';
+import { ensureOfferItems, issueOrAdopt, listOfferItems } from './offer-items';
+import { owedColumns, owedOn, sendsEmail, sendsSms, type OpenChannels } from './sending';
 import { toE164 } from './sms/phone';
 import { isSmsConfigured } from './sms/twilio';
 import { logError } from './log';
 
 /**
- * One run's worth of sending, for any campaign that fans out. Each caller
- * selects and claims its own run and hands the id in; the engine owns the
- * lifecycle, and every leg goes through `deliver`.
- * See docs/decisions.md, "Every send is one leg through `deliver`".
+ * One pass over a `campaign_run`, for a broadcast or a day's birthdays: select
+ * who the run still owes, issue their offer, send each leg through `deliver`,
+ * and close the run once nothing is owed or in flight. The caller claims the
+ * run and says who it is for.
  */
 
 export interface IssuedOffer {
   id: string;
   token: string;
-  /** Snapshot of the campaign's ordering-site promo code, when it has one. */
+  /** Snapshot of the gift's promo code, when it has one. */
   promoCode: string | null;
 }
 
-/**
- * A recipient with its eligibility columns, so the engine can re-check a row
- * that went stale between the select and the send.
- */
-export interface FanOutRecipient {
-  id: string;
-  email: string;
-  name: string;
-  unsubscribeToken: string;
-  emailOptedOutAt: Date | null;
-  /** As the guest typed it; the engine parses to E.164 before sending. */
-  phone: string;
-  smsConsentAt: Date | null;
-  smsOptedOutAt: Date | null;
-}
-
-/** The columns a `due` query owes the engine, ready to spread into a select. */
-export const recipientColumns = {
-  id: customer.id,
-  name: customer.name,
-  email: customer.email,
-  unsubscribeToken: customer.unsubscribeToken,
-  emailOptedOutAt: customer.emailOptedOutAt,
-  phone: customer.phone,
-  smsConsentAt: customer.smsConsentAt,
-  smsOptedOutAt: customer.smsOptedOutAt
-} as const;
-
-/** What to issue this recipient, when the send carries an offer. */
+/** What to issue each recipient, when the send carries an offer. */
 export interface PlannedOffer {
-  /** The offer template the gift comes from — what the per-offer figures group by. */
+  /** The offer template the gift comes from: what the per-offer figures group by. */
   templateId: string;
   description: string;
-  /** The campaign's ordering-site promo code, snapshotted onto each offer. */
   promoCode: string | null;
-  /** The template's own link, snapshotted likewise; null means the restaurant's page. */
+  /** The template's own link; null means the restaurant's page. */
   orderingUrl: string | null;
 }
 
 /**
- * A run's send, described. `offer` is a value decided once from the campaign,
- * not per recipient, so `message` is handed exactly what it implies.
+ * This recipient's offer for this run, issued or adopted. Called before the
+ * claim on purpose: a crash between the two leaves an offer the next pass
+ * adopts, whereas claiming first would leave a stuck `pending` and a guest who
+ * never gets their message. `offer_customer_active_uq` allows one per customer per run.
  */
-export interface FanOutSpec<Offer extends PlannedOffer | null = PlannedOffer | null> {
-  runId: string;
-  campaignId: string;
-  restaurantId: string;
-  /** Who the message comes from; the restaurant row satisfies it. */
-  sender: Sender;
-  /** The public origin the message's links point at. */
-  origin: string;
-  /**
-   * Recipients this run has not reached, oldest first, at most `limit`. Must
-   * exclude anyone already holding a message row for this run, or the run
-   * restarts from the top every tick.
-   */
-  due(limit: number): Promise<FanOutRecipient[]>;
-  /** What this run issues each recipient, or null for a send carrying none. */
-  offer: Offer;
-  /** The channels this run sends on. At least one, or the engine throws. */
-  channels: { email: boolean; sms: boolean };
-  /**
-   * What each recipient is sent, given the offer issued to them; both channels
-   * cite it. The recipient's own name and links are `compose`'s to add.
-   */
-  message(issued: Offer extends null ? null : IssuedOffer): Message;
-  /**
-   * Asked every `STOP_CHECK_EVERY` recipients: may this run still send? Returning
-   * false stops the batch. Omit when nothing can revoke it mid-flight.
-   */
-  stillRunning?(): Promise<boolean>;
-  /** Prefix for the per-recipient error log, e.g. 'broadcast' or 'birthdays'. */
-  label: string;
-}
-
-/**
- * The default spacing between send starts: a ceiling of 8/s, under Resend's 10
- * requests/second per team. Insurance for the day the provider is fast.
- */
-const GAP_MS = 125;
-
-/** How often the loop asks `stillRunning`: the most guests mailed after a stop. */
-const STOP_CHECK_EVERY = 20;
-
-export interface FanOutOptions {
-  /** Most recipients to mail in this pass. */
-  limit: number;
-  /** Wall-clock stop, as an absolute `Date.now()` value. */
-  deadline: number;
-  /** Minimum spacing between send *starts*; `GAP_MS` when omitted. */
-  gapMs?: number;
-}
-
-export interface FanOutResult {
-  due: number;
-  /**
-   * Recipients this pass actually worked, whatever came of them: the cost, not
-   * `sent + failed`. Counted per recipient, not per message.
-   */
-  attempted: number;
-  /** Emails. */
-  sent: number;
-  failed: number;
-  sentSms: number;
-  failedSms: number;
-  /**
-   * Texts not attempted because the day's SMS spend was gone. Nothing was
-   * claimed, so those recipients are still owed their text and the run stays open.
-   */
-  smsBudgetExhausted: boolean;
-  /** Twilio declined a send on its own request limits mid-pass; same recovery as the budget. */
-  smsRateLimited: boolean;
-  errors: number;
-  rateLimited: boolean;
-  /** The batch ended early — deadline, rate limit, or `stillRunning` said no. */
-  stopped: boolean;
-  /** This call closed the run: nothing left, nothing in flight, CAS won. */
-  finished: boolean;
-}
-
-/** A pass that did nothing, for a caller that stops before the engine runs. */
-export const emptyFanOut = (): FanOutResult => ({
-  due: 0,
-  attempted: 0,
-  sent: 0,
-  failed: 0,
-  sentSms: 0,
-  failedSms: 0,
-  smsBudgetExhausted: false,
-  smsRateLimited: false,
-  errors: 0,
-  rateLimited: false,
-  stopped: false,
-  finished: false
-});
-
-/**
- * This recipient's offer for this run, creating it if it isn't there.
- *
- * Runs before the claim on purpose: a crash between the two leaves an offer
- * the next tick adopts, whereas claiming first would leave a stuck `pending`
- * and a guest who never gets their mail. The adopt is scoped to this run and
- * unconditional, since `offer_customer_active_uq` allows one row per pair.
- */
-async function ensureOffer(
-  args: {
-    restaurantId: string;
-    customerId: string;
-    campaignId: string;
-    runId: string;
-  },
+export async function issueRunOffer(
+  scope: { restaurantId: string; customerId: string; campaignId: string; runId: string },
   planned: PlannedOffer
 ): Promise<IssuedOffer> {
   // Exactly one gift: an offer with a choice of several is the welcome's alone.
-  const items: PlannedItem[] = [{ ...planned, position: 0 }];
+  const items = [{ ...planned, position: 0 }];
 
-  const result = await issueOrAdopt(args, items, async () => {
-    // The full unique index guarantees at most one row per (customer, send),
-    // so customer + run names it exactly.
+  const result = await issueOrAdopt(scope, items, async () => {
     const [existing] = await db
       .select({ id: offer.id, token: offer.token })
       .from(offer)
-      .where(and(eq(offer.customerId, args.customerId), eq(offer.runId, args.runId)))
+      .where(and(eq(offer.customerId, scope.customerId), eq(offer.runId, scope.runId)))
       .limit(1);
     return existing;
   });
 
-  // Offer and gift in one statement; it returns everything the message needs,
-  // so the per-recipient path stays at one query.
   if ('created' in result) {
     const { id, token, items: issued } = result.created;
     return { id, token, promoCode: issued[0].promoCode };
@@ -206,172 +81,259 @@ async function ensureOffer(
   return { id, token, promoCode: gift?.promoCode ?? planned.promoCode };
 }
 
+export interface FanOutSpec {
+  runId: string;
+  campaignId: string;
+  /** The restaurant row satisfies it. */
+  restaurant: Sender & { id: string };
+  /** The public origin the message's links point at. */
+  origin: string;
+  /** The campaign's `channels`. */
+  channels: string;
+  /** Everyone the run is for, reached or not, as a `where` over `customer`. */
+  audience: SQL | undefined;
+  /** The guest in scope has no row on this channel from this run (or, for a birthday, this year). */
+  notReached: (channel: Channel) => SQL;
+  /**
+   * Asked every `STOP_CHECK_EVERY` recipients: may this run still send? False
+   * stops the pass. Omit when nothing can revoke it mid-flight.
+   */
+  stillRunning?: () => Promise<boolean>;
+  /**
+   * What each recipient is sent: a message citing the offer issued to them, or
+   * for an announcement one message for all. Both channels carry it; the
+   * recipient's own name and links are `compose`'s to add.
+   */
+  say: { offer: PlannedOffer; message: (issued: IssuedOffer) => Message } | { message: Message };
+  /** Prefix for the per-recipient error log. */
+  label: string;
+}
+
+export interface FanOutResult extends SendCounts {
+  /** Recipients selected. */
+  due: number;
+  /** Recipients this pass worked, whatever came of them: what its limit counts. */
+  worked: number;
+  /** The day's SMS spend ran out; those texts stay owed and the run stays open. */
+  smsBudgetExhausted: boolean;
+  /** Twilio declined on its own limits; the same recovery as the budget. */
+  smsThrottled: boolean;
+  /** Resend declined on its limits, and the pass stopped: everyone is behind the same one. */
+  emailThrottled: boolean;
+  /** This call closed the run: nothing left, nothing in flight, compare-and-set won. */
+  finished: boolean;
+}
+
+/** How often the loop asks `stillRunning`: the most guests reached after a stop. */
+const STOP_CHECK_EVERY = 20;
+
 /**
- * Closes the run only once nothing is due and nothing is in flight: another
- * sender may still be mid-list, and a closed run is never resumed. The CAS on
- * `status = 'running'` makes exactly one caller the winner.
+ * The channels of `channels` this deployment can send on. A channel without a
+ * provider (every preview has no Twilio) claims nothing: its recipients stay owed.
  */
-async function finishIfDrained(spec: FanOutSpec<PlannedOffer | null>): Promise<boolean> {
-  const remaining = await spec.due(1);
-  if (remaining.length > 0) return false;
+export function sendableOn(channels: string) {
+  return {
+    email: sendsEmail(channels) && isEmailConfigured(),
+    sms: sendsSms(channels) && isSmsConfigured()
+  };
+}
 
-  const [inFlight] = await db
-    .select({ id: message.id })
-    .from(message)
-    .where(and(eq(message.runId, spec.runId), eq(message.status, 'pending')))
-    .limit(1);
-  if (inFlight) return false;
-
-  const won = await db
-    .update(campaignRun)
-    .set({ status: 'done', finishedAt: new Date() })
-    .where(and(eq(campaignRun.id, spec.runId), eq(campaignRun.status, 'running')))
-    .returning({ id: campaignRun.id });
-  return won.length > 0;
+/** Recipients the run owes on an `open` channel, oldest signup first. */
+function owed(spec: FanOutSpec, open: OpenChannels, limit: number) {
+  return db
+    .select({
+      id: customer.id,
+      name: customer.name,
+      email: customer.email,
+      // As the guest typed it; `deliver` parses it.
+      phone: customer.phone,
+      unsubscribeToken: customer.unsubscribeToken,
+      ...owedColumns(spec.channels, spec.notReached)
+    })
+    .from(customer)
+    .where(and(spec.audience, owedOn(spec.channels, spec.notReached, open)))
+    .orderBy(asc(customer.createdAt), asc(customer.id))
+    .limit(limit);
 }
 
 /**
- * One pass over a run: issue, claim, pace, send, settle, then close the run if
- * it is genuinely done. Never throws for a single recipient.
+ * One pass over a run, at most `limit` recipients and until `deadline`. Never
+ * throws for a single recipient.
  */
-export async function fanOutRun<Offer extends PlannedOffer | null>(
-  spec: FanOutSpec<Offer>,
-  opts: FanOutOptions
+export async function fanOutRun(
+  spec: FanOutSpec,
+  opts: { limit: number; deadline: number }
 ): Promise<FanOutResult> {
-  const result = emptyFanOut();
-
-  if (!spec.channels.email && !spec.channels.sms) {
-    // A run with no channel would claim nothing, send nothing, and stay due forever.
-    throw new Error(`${spec.label}: a fan-out needs at least one channel`);
-  }
-
-  // Asked once per pass: an environment without a provider's secrets (every
-  // preview) must not claim rows it cannot settle. The recipients stay due.
-  const canEmail = spec.channels.email && isEmailConfigured();
-  const canText = spec.channels.sms && isSmsConfigured();
-
-  const rows = await spec.due(opts.limit);
-  result.due = rows.length;
-
-  const pacer = new Pacer(opts.gapMs ?? GAP_MS);
-  const budget = sendBudget(spec.restaurantId);
+  const result: FanOutResult = {
+    ...noSends(),
+    due: 0,
+    worked: 0,
+    smsBudgetExhausted: false,
+    smsThrottled: false,
+    emailThrottled: false,
+    finished: false
+  };
+  const open = sendableOn(spec.channels);
+  const pacer = new Pacer(RUN_GAP_MS);
+  const budget = sendBudget(spec.restaurant.id);
   let sinceStopCheck = 0;
 
-  for (const row of rows) {
-    if (Date.now() > opts.deadline) {
-      result.stopped = true;
-      break;
-    }
+  // A page per state of `open`. Texts closing mid-page (the day's spend, a
+  // throttle) sends the rest of the limit back for a page without their debt,
+  // so recipients owed only a text cannot hold it against the email behind them.
+  pages: while ((open.email || open.sms) && result.worked < opts.limit) {
+    const texting = open.sms;
+    const want = opts.limit - result.worked;
+    const rows = await owed(spec, open, want);
+    result.due += rows.length;
 
-    // So "Stop sending" and a pause take effect mid-batch, not at its end.
-    if (spec.stillRunning && ++sinceStopCheck > STOP_CHECK_EVERY) {
-      sinceStopCheck = 0;
-      if (!(await spec.stillRunning())) {
+    for (const row of rows) {
+      if (Date.now() > opts.deadline) {
         result.stopped = true;
-        break;
+        break pages;
       }
-    }
-
-    // Re-checked against the row the batch selected: rows go stale between a
-    // select and a send. The pause is `stillRunning`'s job, not these.
-    const wantsEmail = canEmail && emailEligibleRow(row);
-    const wantsSms =
-      canText && !result.smsBudgetExhausted && !result.smsRateLimited && smsEligibleRow(row);
-
-    // The text's budget is taken before the offer is minted: a refusal on a
-    // text-only recipient must leave nothing behind, and a refused recipient
-    // stays due. An undialable number needs no budget; it is owed a `skipped`
-    // row regardless, or the run would never close.
-    const dialable = wantsSms && toE164(row.phone) !== null;
-    let smsBudget: SmsBudget | null = null;
-    if (dialable) {
-      if ((await budget.take(row.phone)) === true) smsBudget = heldBudget(budget);
-      else result.smsBudgetExhausted = true;
-    }
-    const smsLegOpen = wantsSms && (smsBudget !== null || !dialable);
-
-    // No open channel, no work and, critically, no offer.
-    if (!wantsEmail && !smsLegOpen) continue;
-
-    result.attempted++;
-
-    try {
-      let issued: IssuedOffer | null = null;
-      if (spec.offer) {
-        issued = await ensureOffer(
-          {
-            restaurantId: spec.restaurantId,
-            customerId: row.id,
-            campaignId: spec.campaignId,
-            runId: spec.runId
-          },
-          spec.offer
-        );
-      }
-
-      // `issued` is non-null exactly when `spec.offer` is, a correlation
-      // TypeScript cannot re-derive inside this generic.
-      const composed = compose(
-        spec.message(issued as Offer extends null ? null : IssuedOffer),
-        spec.sender,
-        row,
-        spec.origin
-      );
-      const claim = {
-        kind: 'initial',
-        restaurantId: spec.restaurantId,
-        customerId: row.id,
-        campaignId: spec.campaignId,
-        runId: spec.runId,
-        offerId: issued?.id ?? null
-      } as const;
-
-      if (wantsEmail) {
-        const sent = await deliver({
-          channel: 'email',
-          to: row.email,
-          render: composed.email,
-          ledger: runLedger({ ...claim, channel: 'email' }),
-          pacer
-        });
-        if (sent.status === 'sent') result.sent++;
-        else if (sent.status === 'failed') result.failed++;
-        else if (sent.status === 'unsent') {
-          // Nothing went out and the whole batch is behind the same limit.
-          result.rateLimited = true;
+      // So "Stop sending" and a pause take effect mid-pass, not at its end.
+      if (spec.stillRunning && ++sinceStopCheck > STOP_CHECK_EVERY) {
+        sinceStopCheck = 0;
+        if (!(await spec.stillRunning())) {
           result.stopped = true;
-          break;
+          break pages;
         }
       }
 
-      if (smsLegOpen) {
-        // The leg owns the held tokens from here, refund included.
-        const held = smsBudget ?? budget;
-        smsBudget = null;
-        const texted = await deliver({
-          channel: 'sms',
-          phone: row.phone,
-          customerId: row.id,
-          budget: held,
-          render: composed.sms,
-          ledger: runLedger({ ...claim, channel: 'sms' }),
-          pacer
-        });
-        if (texted.status === 'sent') result.sentSms++;
-        else if (texted.status === 'failed') result.failedSms++;
-        // The emails behind it continue; the throttle is on the SMS API alone.
-        else if (texted.status === 'unsent') result.smsRateLimited = true;
+      const email = open.email && row.owesEmail;
+      let sms = open.sms && row.owesSms;
+      // The text's budget is taken before the offer is minted: a refusal on a
+      // text-only recipient must leave nothing behind. An undialable number
+      // needs none; it is owed a `skipped` row, or the run would never close.
+      let held: SmsBudget | null = null;
+      if (sms && toE164(row.phone)) {
+        if ((await budget.take(row.phone)) === true) {
+          held = heldBudget(budget);
+        } else {
+          result.smsBudgetExhausted = true;
+          open.sms = false;
+          sms = false;
+        }
       }
-    } catch (e) {
-      result.errors++;
-      logError(`${spec.label}: ${spec.runId}/${row.id} failed`, e);
-    } finally {
-      // Tokens taken for a text that never got its leg: an email throttle or a throw before it.
-      if (smsBudget) await smsBudget.refund();
+      if (!email && !sms) continue;
+      result.worked++;
+
+      try {
+        let issued: IssuedOffer | null = null;
+        let said: Message;
+        if ('offer' in spec.say) {
+          issued = await issueRunOffer(
+            {
+              restaurantId: spec.restaurant.id,
+              customerId: row.id,
+              campaignId: spec.campaignId,
+              runId: spec.runId
+            },
+            spec.say.offer
+          );
+          said = spec.say.message(issued);
+        } else {
+          said = spec.say.message;
+        }
+        const composed = compose(said, spec.restaurant, row, spec.origin);
+        const ledger = (channel: Channel) =>
+          claimLedger({
+            channel,
+            kind: 'initial',
+            restaurantId: spec.restaurant.id,
+            customerId: row.id,
+            campaignId: spec.campaignId,
+            runId: spec.runId,
+            offerId: issued?.id ?? null
+          });
+
+        if (email) {
+          const outcome = await deliver({
+            channel: 'email',
+            to: row.email,
+            render: composed.email,
+            ledger: ledger('email'),
+            pacer
+          });
+          countLeg(result, 'email', outcome);
+          if (outcome.status === 'unsent') {
+            result.emailThrottled = true;
+            result.stopped = true;
+            break pages;
+          }
+        }
+
+        if (sms) {
+          // The leg owns the held tokens from here, refund included.
+          const tokens = held ?? budget;
+          held = null;
+          const outcome = await deliver({
+            channel: 'sms',
+            phone: row.phone,
+            customerId: row.id,
+            budget: tokens,
+            render: composed.sms,
+            ledger: ledger('sms'),
+            pacer
+          });
+          countLeg(result, 'sms', outcome);
+          if (outcome.status === 'unsent') {
+            // The emails behind it continue; the throttle is on the SMS API alone.
+            result.smsThrottled = true;
+            open.sms = false;
+          }
+        }
+      } catch (e) {
+        result.errors++;
+        logError(`${spec.label}: ${spec.runId}/${row.id} failed`, e);
+      } finally {
+        // Tokens taken for a text that never got its leg: an email throttle or a throw before it.
+        if (held) await held.refund();
+      }
     }
+
+    // A short page is the tail; a full one with nothing learned has used the limit.
+    if (rows.length < want || open.sms === texting) break;
   }
 
-  // Asked even when the batch stopped early: `finishIfDrained` reads the ledger, not this loop.
-  result.finished = await finishIfDrained(spec as FanOutSpec<PlannedOffer | null>);
+  // Asked even when the pass stopped early: finishing reads the ledger, not this loop.
+  result.finished = await finish(spec);
   return result;
+}
+
+/**
+ * Closes the run once nobody is owed on any channel and nothing is in flight
+ * (another sender may still be mid-list, and a closed run is never resumed),
+ * and marks a broadcast sent in the same statement, so no crash can leave one
+ * `sending` behind a finished run. The compare-and-set on `status = 'running'`
+ * makes exactly one caller the winner. A birthday's campaign is `active`, and
+ * the second update leaves it alone.
+ */
+async function finish(spec: FanOutSpec): Promise<boolean> {
+  const nobodyOwed = notExists(
+    db
+      .select({ one: sql`1` })
+      .from(customer)
+      .where(and(spec.audience, owedOn(spec.channels, spec.notReached)))
+  );
+  const inFlight = exists(
+    db
+      .select({ one: sql`1` })
+      .from(message)
+      .where(and(eq(message.runId, spec.runId), eq(message.status, 'pending')))
+  );
+  const won = await db.execute<{ n: number }>(sql`
+    with run as (
+      update ${campaignRun} set "status" = 'done', "finished_at" = now()
+      where ${campaignRun}."id" = ${spec.runId} and ${campaignRun}."status" = 'running'
+        and ${nobodyOwed} and not ${inFlight}
+      returning "campaign_id"
+    ), flipped as (
+      update ${campaign} set "status" = 'sent', "sent_at" = now()
+      from run where ${campaign}."id" = run."campaign_id" and ${campaign}."status" = 'sending'
+    )
+    select count(*)::int as "n" from run
+  `);
+  return won.rows[0].n > 0;
 }

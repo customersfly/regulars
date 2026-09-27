@@ -1,28 +1,22 @@
-import { and, asc, eq, gt, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db } from './db';
-import {
-  campaign,
-  campaignRun,
-  customer,
-  message,
-  offer,
-  offerTemplate,
-  restaurant
-} from './db/schema';
+import { campaign, campaignRun, customer, offer, offerTemplate, restaurant } from './db/schema';
 import { firstActiveOfferId } from './automations';
-import { fanOutRun, recipientColumns } from './fan-out';
-import type { Channel } from './ledger';
+import { claimLedger, sendBudget, type Channel } from './delivery';
+import { issueRunOffer } from './fan-out';
+import { compose } from './messages';
+import { emptyStage, type Pass, type StageSummary } from './pass';
 import { programmeRewardCap, REFERRAL_DEFAULTS } from './referrals';
 import {
-  emailEligibleRow,
+  notSentInRun,
+  owedColumns,
+  owedOn,
   referralCampaign,
   referralJoin,
-  sendsEmail,
-  sendsSms,
-  smsEligibleRow
+  type OpenChannels
 } from './sending';
-import { GAP_MS, owedThisPass, UNIT, type Pass, type StageLimit } from './pass';
+import { SEQUENCE_PAGE } from './stages';
 import { qualifiedAt } from './use-rule';
 import { logError } from './log';
 import { DAY_MS } from '$lib/wall-clock';
@@ -34,13 +28,9 @@ import { DAY_MS } from '$lib/wall-clock';
  * POST staff are watching, and the online door's stamp happens inside a
  * redirect. The cost is a reward up to an hour late.
  *
- * Each reward is a `campaign_run` of one recipient, keyed `{referrer}:{friend}`,
- * so the fan-out engine issues, claims, sends and settles it like any other run.
+ * Each reward is a `campaign_run` of one recipient, keyed `{referrer}:{friend}`.
  * See docs/decisions.md, "A referral reward is a run of one".
  */
-
-/** Rows per page, like the sequence stages' own (`SEQUENCE_PAGE`). */
-const REWARD_PAGE = 15;
 
 /**
  * How far back a friend's visit may lie and still pay out. Wide, unlike the
@@ -49,33 +39,12 @@ const REWARD_PAGE = 15;
  */
 const REWARD_LOOKBACK_DAYS = 30;
 
-export interface RewardSummary {
-  /** Rewards selected as owed, summed over pages. */
-  due: number;
-  /** Rewards whose run this tick created, as opposed to adopted. */
+export interface RewardSummary extends StageSummary {
+  /** Rewards whose run this pass created, as opposed to finished. */
   issued: number;
-  sent: number;
-  failed: number;
-  sentSms: number;
-  failedSms: number;
-  /** A concurrent tick took the guest's last slot between the select and the claim. */
+  /** A concurrent pass took the guest's last slot between the select and the claim. */
   capped: number;
-  errors: number;
-  /** The stage ended with work left: budget, deadline, or a rate limit. */
-  stopped: boolean;
 }
-
-export const emptyRewards = (): RewardSummary => ({
-  due: 0,
-  issued: 0,
-  sent: 0,
-  failed: 0,
-  sentSms: 0,
-  failedSms: 0,
-  capped: 0,
-  errors: 0,
-  stopped: false
-});
 
 /** The friend. `customer`, unaliased, is the referrer, so the eligibility fragments apply to them. */
 const friend = alias(customer, 'friend');
@@ -99,38 +68,31 @@ export function rewardsEarned(campaignId: unknown, referrerId: unknown) {
 }
 
 /** Nothing sent, or tried, to the referrer on this channel for this reward. True while there is no run. */
-function noRowOn(channel: Channel) {
-  return notExists(
-    db
-      .select({ one: sql`1` })
-      .from(message)
-      .where(
-        and(
-          eq(message.runId, campaignRun.id),
-          eq(message.customerId, customer.id),
-          eq(message.channel, channel)
-        )
-      )
-  );
-}
+const notSent = notSentInRun(campaignRun.id);
 
 /**
- * Rewards still owed, oldest visit first: no run yet and the referrer under the
- * cap, or a run this tick can still finish (a crash between the run and the
- * send, or a text that waited on the day's budget). A referrer reachable on no
- * channel is not selected, so they spend no slot.
+ * Rewards still owed on an `open` channel, oldest visit first: no run yet and
+ * the referrer under the cap, or a run a pass could not finish (a crash
+ * between the run and the send, or a text that waited on the day's budget). A
+ * referrer reachable on no channel is not selected, so they spend no slot.
  */
-export async function dueRewards(now: Date, pass: Pass) {
+export async function dueRewards(now: Date, open: OpenChannels) {
   const lookback = new Date(now.getTime() - REWARD_LOOKBACK_DAYS * DAY_MS);
   return (
     db
       .select({
-        referrer: recipientColumns,
+        referrer: {
+          id: customer.id,
+          name: customer.name,
+          email: customer.email,
+          phone: customer.phone,
+          unsubscribeToken: customer.unsubscribeToken
+        },
+        ...owedColumns(referralCampaign.channels, notSent),
         friendId: friend.id,
         friendName: friend.name,
         restaurant,
         campaignId: referralCampaign.id,
-        channels: referralCampaign.channels,
         runId: campaignRun.id,
         templateId: offerTemplate.id,
         description: offerTemplate.description,
@@ -164,22 +126,24 @@ export async function dueRewards(now: Date, pass: Pass) {
             isNotNull(campaignRun.id),
             sql`${rewardsEarned(referralCampaign.id, customer.id)} < ${programmeRewardCap()}`
           ),
-          owedThisPass(pass, sql`${referralCampaign.channels}`, noRowOn)
+          owedOn(referralCampaign.channels, notSent, open)
         )
       )
       .orderBy(asc(qualifiedAt()), asc(friend.id))
-      .limit(REWARD_PAGE)
+      .limit(SEQUENCE_PAGE)
   );
 }
+
+type DueReward = Awaited<ReturnType<typeof dueRewards>>[number];
 
 /**
  * Takes the run that is this reward, or finds the one already taken. Null when
  * the referrer is at the cap. One statement, so "one reward per friend" is
  * `campaign_run_key_uq`'s and needs no transaction. The cap is counted inside
  * it, on runs rather than offers, so a crash before the offer cannot miscount;
- * two overlapping ticks can still overshoot it by one (READ COMMITTED), which
+ * two overlapping passes can still overshoot it by one (READ COMMITTED), which
  * is accepted. Born `done`: `campaign_run_live_uq` allows one running run per
- * campaign, and nothing resumes a reward.
+ * campaign, and a reward's run needs no lifecycle.
  */
 export async function claimRewardRun(args: {
   campaignId: string;
@@ -211,147 +175,133 @@ export async function claimRewardRun(args: {
   `);
   if (created.rows.length > 0) return { id, created: true };
 
-  // Conflicted with a concurrent tick, or capped. The lookup tells which.
+  // Conflicted with a concurrent pass, or capped. The lookup tells which.
   const [winner] = await existing();
   return winner ? { id: winner.id, created: false } : null;
 }
 
 /**
- * Gives back a run that paid out nothing: no offer, no message. The cap counts
- * runs, so a run left behind by a referrer who became unreachable between the
- * select and the send would cost them a slot for nothing. The two NOT EXISTS
- * guards are what make this safe to call after any pass.
- */
-export async function releaseRewardRun(runId: string): Promise<boolean> {
-  const gone = await db.execute<{ id: string }>(sql`
-    delete from ${campaignRun} r where r."id" = ${runId}
-      and not exists (select 1 from ${offer} o where o."run_id" = r."id")
-      and not exists (select 1 from ${message} m where m."run_id" = r."id")
-    returning "id"
-  `);
-  return gone.rows.length > 0;
-}
-
-/**
- * Issues and delivers every reward that is owed, spending from the sequence's pass.
- * Never throws for one reward. `limit` is the stage's share of the run.
+ * Issues and delivers every reward that is owed, under the sequence's pass
+ * until `until`, its share of the clock. Never throws for one reward.
  */
 export async function runReferralRewards(
   origin: string,
   now: Date,
   pass: Pass,
-  limit: StageLimit
+  until: number
 ): Promise<RewardSummary> {
-  const summary = emptyRewards();
-  // A reward this tick could not finish stays owed and would head every page.
+  const summary: RewardSummary = { ...emptyStage(), issued: 0, capped: 0 };
+  // A reward this pass could not finish stays owed and would head every page.
   const tried = new Set<string>();
 
   for (;;) {
-    const rows = await dueRewards(now, pass);
+    const rows = await dueRewards(now, pass.open());
     const fresh = rows.filter((r) => !tried.has(rewardRunKey(r.referrer.id, r.friendId)));
     summary.due += fresh.length;
     if (fresh.length === 0) return summary;
 
     for (const row of fresh) {
       tried.add(rewardRunKey(row.referrer.id, row.friendId));
-
-      // The channels this referrer can be sent on now, as the engine will
-      // re-check them, so the price and `due` below agree with what it sends.
-      const mails = sendsEmail(row.channels) && pass.mails() && emailEligibleRow(row.referrer);
-      const texts =
-        sendsSms(row.channels) && pass.texts(row.restaurant.id) && smsEligibleRow(row.referrer);
-      // The run claim, then a leg per channel at the sequence's own prices.
-      // Reachable on no channel this pass (the restaurant's texts ran out a
-      // row ago): nothing to send, so no run to claim. A later pass pays it.
-      if (!mails && !texts) continue;
-      const legsCost = (mails ? UNIT.email : 0) + (texts ? UNIT.sms : 0);
-      if (!pass.affords(limit, UNIT.claim + legsCost)) {
+      // Before the run is taken: a run claimed and not sent holds a slot until the next pass.
+      if (!pass.before(until)) {
         summary.stopped = true;
         return summary;
       }
-
       try {
-        const run = row.runId
-          ? { id: row.runId, created: false }
-          : await claimRewardRun({
-              campaignId: row.campaignId,
-              referrerId: row.referrer.id,
-              friendId: row.friendId
-            });
-        pass.charge(UNIT.claim);
-        if (!run) {
-          summary.capped++;
-          continue;
-        }
-        if (run.created) summary.issued++;
-
-        // The engine's contract: the referrer is due while some open channel
-        // has no row for this run. The engine asks again after the pass to
-        // decide whether the run is drained; the run was born closed, so that
-        // answer changes nothing, but it is the true one.
-        const due = async () => {
-          const rows = await db
-            .select({ channel: message.channel })
-            .from(message)
-            .where(and(eq(message.runId, run.id), eq(message.customerId, row.referrer.id)));
-          const reached = new Set(rows.map((r) => r.channel));
-          const owed = (mails && !reached.has('email')) || (texts && !reached.has('sms'));
-          return owed ? [row.referrer] : [];
-        };
-        const result = await fanOutRun(
-          {
-            runId: run.id,
-            campaignId: row.campaignId,
-            restaurantId: row.restaurant.id,
-            label: 'referral-reward',
-            due,
-            offer: {
-              templateId: row.templateId,
-              description: row.description,
-              promoCode: row.promoCode,
-              orderingUrl: row.orderingUrl
-            },
-            sender: row.restaurant,
-            origin,
-            channels: { email: mails, sms: texts },
-            message: (issued) => ({
-              type: 'referral-reward',
-              offer: issued,
-              gift: { description: row.description, promoCode: issued.promoCode },
-              friendName: row.friendName
-            })
-          },
-          { limit: 1, deadline: limit.until, gapMs: GAP_MS }
-        );
-
-        // Nothing reached the referrer and nothing was issued: they became
-        // unreachable between the select and the send. Give the slot back.
-        if (run.created && result.attempted === 0 && (await releaseRewardRun(run.id))) {
-          summary.issued--;
-        }
-
-        summary.sent += result.sent;
-        summary.failed += result.failed;
-        summary.sentSms += result.sentSms;
-        summary.failedSms += result.failedSms;
-        summary.errors += result.errors;
-        pass.charge(result.attempted * legsCost);
-        if (result.smsBudgetExhausted) pass.smsExhausted.add(row.restaurant.id);
-        if (result.smsRateLimited) pass.smsThrottled = true;
-        // The email limit is the whole account's, as it is for a broadcast.
-        if (result.rateLimited) {
-          pass.emailThrottled = true;
+        if (!(await payReward(row, { origin, pass, until, summary }))) {
           summary.stopped = true;
           return summary;
         }
       } catch (e) {
         summary.errors++;
-        pass.charge(UNIT.claim);
         logError(`referral-reward: ${row.referrer.id}/${row.friendId} failed`, e);
       }
     }
 
     // A short page is the tail.
-    if (rows.length < REWARD_PAGE) return summary;
+    if (rows.length < SEQUENCE_PAGE) return summary;
   }
+}
+
+/** One reward: its run, its offer, and a leg per channel it is owed on. False when the clock ran out. */
+async function payReward(
+  row: DueReward,
+  ctx: { origin: string; pass: Pass; until: number; summary: RewardSummary }
+): Promise<boolean> {
+  const { pass, summary } = ctx;
+  const restaurantId = row.restaurant.id;
+  const email = row.owesEmail && pass.sendsOn('email', restaurantId);
+  const sms = row.owesSms && pass.sendsOn('sms', restaurantId);
+  // The restaurant's texts ran out a row ago: nothing to send, so no run to take.
+  if (!email && !sms) return true;
+
+  const run = row.runId
+    ? { id: row.runId, created: false }
+    : await claimRewardRun({
+        campaignId: row.campaignId,
+        referrerId: row.referrer.id,
+        friendId: row.friendId
+      });
+  if (!run) {
+    summary.capped++;
+    return true;
+  }
+  if (run.created) summary.issued++;
+
+  const issued = await issueRunOffer(
+    {
+      restaurantId,
+      customerId: row.referrer.id,
+      campaignId: row.campaignId,
+      runId: run.id
+    },
+    {
+      templateId: row.templateId,
+      description: row.description,
+      promoCode: row.promoCode,
+      orderingUrl: row.orderingUrl
+    }
+  );
+  const composed = compose(
+    {
+      type: 'referral-reward',
+      offer: issued,
+      gift: { description: row.description, promoCode: issued.promoCode },
+      friendName: row.friendName
+    },
+    row.restaurant,
+    row.referrer,
+    ctx.origin
+  );
+  const ledger = (channel: Channel) =>
+    claimLedger({
+      channel,
+      kind: 'initial',
+      restaurantId,
+      customerId: row.referrer.id,
+      campaignId: row.campaignId,
+      runId: run.id,
+      offerId: issued.id
+    });
+
+  if (email) {
+    const inTime = await pass.send(summary, ctx.until, restaurantId, {
+      channel: 'email',
+      to: row.referrer.email,
+      render: composed.email,
+      ledger: ledger('email')
+    });
+    if (!inTime) return false;
+  }
+  if (sms) {
+    return pass.send(summary, ctx.until, restaurantId, {
+      channel: 'sms',
+      phone: row.referrer.phone,
+      customerId: row.referrer.id,
+      budget: sendBudget(restaurantId),
+      render: composed.sms,
+      ledger: ledger('sms')
+    });
+  }
+  return true;
 }

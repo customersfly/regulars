@@ -1,14 +1,27 @@
-import { and, eq, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  inArray,
+  isNull,
+  notExists,
+  or,
+  sql,
+  type SQL,
+  type SQLWrapper
+} from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { sendsEmail, sendsSms } from '$lib/sms';
 import { db } from './db';
-import { campaign, customer, offer, restaurant } from './db/schema';
-import type { Channel } from './ledger';
+import { campaign, customer, message, offer, restaurant } from './db/schema';
+import type { Channel } from './delivery';
+import { isEmailConfigured } from './email/resend';
+import { isSmsConfigured } from './sms/twilio';
+import { usedWhere } from './use-rule';
 
 /**
- * Who may receive an automated message. Each rule exists in a row form and a
- * SQL form, both here, so a job and a query cannot disagree. The row forms are
- * structurally typed, so a caller passes only the columns it selected.
+ * Who may receive an automated message. A rule a job applies to a selected
+ * row has its SQL form here too, so a job and a query cannot disagree. The row
+ * forms are structurally typed, so a caller passes only the columns it selected.
  */
 
 /** A paused restaurant records signups and offers as normal but sends nothing. */
@@ -46,13 +59,13 @@ export function smsEligibleRow(cust: {
 }
 
 /** `emailEligibleRow`, as a `where` fragment over the `customer` table. */
-export function emailEligible() {
+export function emailEligible(): SQL {
   return isNull(customer.emailOptedOutAt);
 }
 
 /** `smsEligibleRow`, as a `where` fragment over the `customer` table. */
-export function smsEligible() {
-  return and(isNotNull(customer.smsConsentAt), isNull(customer.smsOptedOutAt));
+export function smsEligible(): SQL {
+  return sql`(${customer.smsConsentAt} is not null and ${customer.smsOptedOutAt} is null)`;
 }
 
 /**
@@ -69,27 +82,84 @@ export function reachableOn(channels: string) {
 }
 
 /**
- * Still owed on some channel of this send: eligible there, and `noRowOn` (the
- * caller's "not reached on this channel yet") holds for it. Some channel, not
- * all: a guest whose email went out is still owed their text.
+ * The channels a sender can still send on: false drops one outright, SQL keeps
+ * it for the rows it matches (a pass whose texts ran out at some restaurants).
  */
-export function owedOn(channels: string, noRowOn: (channel: Channel) => SQL) {
-  return or(
-    sendsEmail(channels) ? and(emailEligible(), noRowOn('email')) : undefined,
-    sendsSms(channels) ? and(smsEligible(), noRowOn('sms')) : undefined
-  );
+export interface OpenChannels {
+  email: boolean;
+  sms: boolean | SQL;
+}
+
+/** Every channel, for a count of what is owed rather than of what can go now. */
+const EVERY_CHANNEL: OpenChannels = { email: true, sms: true };
+
+/** The channels this deployment has a provider for. */
+export function configuredChannels(): OpenChannels {
+  return { email: isEmailConfigured(), sms: isSmsConfigured() };
 }
 
 /**
- * Caches Twilio's own opt-out on the customer, guarded on `isNull` so a concurrent
- * send cannot clobber the first stamp. The column is a cache of Twilio's block
- * list, never the authority; every path that learns of a 21610 records it here.
+ * Still owed this message on `channel`: the send uses the channel, the guest
+ * takes it there, and `notReached` (the caller's "no row on this channel yet")
+ * holds. `channels` is a campaign's value, or its column for a query spanning
+ * campaigns. Needs `customer` in scope.
  */
-export async function cacheSmsOptOut(customerId: string): Promise<void> {
-  await db
-    .update(customer)
-    .set({ smsOptedOutAt: new Date() })
-    .where(and(eq(customer.id, customerId), isNull(customer.smsOptedOutAt)));
+function owedVia(
+  channel: Channel,
+  channels: string | SQLWrapper,
+  notReached: (channel: Channel) => SQL
+): SQL {
+  const eligible = channel === 'email' ? emailEligible() : smsEligible();
+  if (typeof channels === 'string') {
+    const sends = channel === 'email' ? sendsEmail(channels) : sendsSms(channels);
+    return sends ? sql`(${eligible} and ${notReached(channel)})` : sql`false`;
+  }
+  // 'sms' is a legal value of the column, so the email arm consults it too.
+  const sends = inArray(channels, [channel, 'both']);
+  return sql`(${sends} and ${eligible} and ${notReached(channel)})`;
+}
+
+/**
+ * Owed on some channel that is `open`. Some, not all: a guest whose email went
+ * out is still owed their text. A closed channel's rows are left out, or they
+ * win every age-ordered page and hold it against everything behind them.
+ */
+export function owedOn(
+  channels: string | SQLWrapper,
+  notReached: (channel: Channel) => SQL,
+  open: OpenChannels = EVERY_CHANNEL
+): SQL {
+  const arms: SQL[] = [];
+  if (open.email) arms.push(owedVia('email', channels, notReached));
+  if (open.sms === true) arms.push(owedVia('sms', channels, notReached));
+  else if (open.sms) arms.push(sql`(${owedVia('sms', channels, notReached)} and ${open.sms})`);
+  // No channel at all is nothing owed, not everything.
+  return arms.length > 0 ? sql`(${sql.join(arms, sql` or `)})` : sql`false`;
+}
+
+/** Which channels each selected guest is owed on, as columns: `owedOn`'s arms, one by one. */
+export function owedColumns(channels: string | SQLWrapper, notReached: (channel: Channel) => SQL) {
+  return {
+    owesEmail: sql<boolean>`${owedVia('email', channels, notReached)}`,
+    owesSms: sql<boolean>`${owedVia('sms', channels, notReached)}`
+  };
+}
+
+/** The guest in scope has no row on this channel in run `runId` (a value, or a column). */
+export function notSentInRun(runId: string | SQLWrapper) {
+  return (channel: Channel) =>
+    notExists(
+      db
+        .select({ one: sql`1` })
+        .from(message)
+        .where(
+          and(
+            eq(message.runId, runId),
+            eq(message.customerId, customer.id),
+            eq(message.channel, channel)
+          )
+        )
+    );
 }
 
 /** Re-exported from `$lib/sms` (shared with the browser composer) so server code has one address for eligibility. */
@@ -106,41 +176,31 @@ export function canRequestReview(rest: {
 /** Why an offer's own state disqualifies a send. Null means it doesn't. */
 export type OfferBlock = 'offer-clicked' | 'offer-redeemed' | 'offer-not-clicked';
 
+/** The stages that follow a visit rather than chase one. */
+const followsUse = (kind: string) => kind === 'review-request' || kind === 'referral-invite';
+
 /**
- * Whether the offer still deserves this stage. A reminder (and a welcome resend)
- * needs neither engagement signal; a review request or a referral invite needs
- * one. Clicked and redeemed are distinct blocks so the admin retry page can say
- * which thing the guest did. The SQL fragments below are the same rule for the
- * selects.
+ * Whether the offer still deserves this message. A reminder (and a welcome or
+ * broadcast resend) needs neither door used; a review request or an invite
+ * needs one. Clicked and redeemed are distinct blocks so the admin retry page
+ * can say which the guest did. `offerAwaits` is the same rule in SQL.
  */
 export function offerBlocksSend(
   kind: string,
-  offer: { clickedAt: Date | null; redeemedAt: Date | null }
+  stamps: { clickedAt: Date | null; redeemedAt: Date | null }
 ): OfferBlock | null {
-  if (kind === 'review-request' || kind === 'referral-invite') {
-    return offer.clickedAt === null && offer.redeemedAt === null ? 'offer-not-clicked' : null;
+  if (followsUse(kind)) {
+    return stamps.clickedAt === null && stamps.redeemedAt === null ? 'offer-not-clicked' : null;
   }
-  if (offer.clickedAt !== null) return 'offer-clicked';
-  if (offer.redeemedAt !== null) return 'offer-redeemed';
+  if (stamps.clickedAt !== null) return 'offer-clicked';
+  if (stamps.redeemedAt !== null) return 'offer-redeemed';
   return null;
 }
 
-/** The reminder's side of the rule: neither signal has happened. */
-export function unengaged() {
-  return and(isNull(offer.clickedAt), isNull(offer.redeemedAt));
-}
-
-/** The review request's and the invite's side: at least one has. Matches `offer_engaged_idx`. */
-export function engaged() {
-  return or(isNotNull(offer.clickedAt), isNotNull(offer.redeemedAt));
-}
-
-/**
- * When the guest first engaged: `least()` skips nulls, and is immutable once
- * either stamp is set. The same expression `offer_engaged_idx` is built on.
- */
-export function engagedAt() {
-  return sql<Date | null>`least(${offer.clickedAt}, ${offer.redeemedAt})`;
+/** `offerBlocksSend(kind, …) === null`, as a `where` fragment over `offer`. */
+export function offerAwaits(kind: string): SQL {
+  if (followsUse(kind)) return usedWhere('both');
+  return sql`(${offer.clickedAt} is null and ${offer.redeemedAt} is null)`;
 }
 
 /**
