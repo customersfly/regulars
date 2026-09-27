@@ -3,6 +3,7 @@
   import { invalidateAll } from '$app/navigation';
   import { countdown, isLive, remainingMs, type LiveAnchor } from '$lib/redeem-window';
   import { zonedDateFormat } from '$lib/wall-clock';
+  import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
   import * as Alert from '$lib/components/ui/alert';
@@ -14,11 +15,11 @@
   import type { SubmitFunction } from '@sveltejs/kit';
 
   // One gift on a guest's offer. The gift in hand is a block filled with the
-  // restaurant's ink; a gift still on offer is a white card with an outlined
-  // Choose door; a spent one is a white card with a dated chip. Choosing
-  // (`choice`) is page state and writes nothing; the pick is the first door
-  // tapped. Every door is a POST: a GET that stamped a click would count a
-  // scanner as a guest.
+  // restaurant's ink (the page's lamp); a gift still on offer is a white card
+  // with an outlined Choose door; a spent one is a white card with a dated
+  // chip. Choosing (`choice`) is page state and writes nothing; the pick is the
+  // first door tapped. Every door is a POST: a GET that stamped a click would
+  // count a scanner as a guest.
   interface Gift {
     id: string;
     description: string;
@@ -45,7 +46,7 @@
     onRedeemed
   }: {
     gift: Gift;
-    /** Whether this restaurant has a counter at all — the mode, per page. */
+    /** Whether this restaurant has a counter at all. */
     canRedeemInStore: boolean;
     /** The restaurant's zone, for the settled date. */
     timezone: string;
@@ -53,7 +54,7 @@
     anchor: LiveAnchor | null;
     /** The page's shared tick, so one interval drives every live ticket. */
     now: number;
-    /** A refusal that named *this* gift, and no other. */
+    /** A refusal that named this gift, and no other. */
     failMessage?: string | null;
     /** The printed gift number in a set, and the set's size for readers. */
     number: number | null;
@@ -71,11 +72,11 @@
     onRedeemed: (giftId: string, ageMs: number) => void;
   } = $props();
 
+  let ticket = $state<HTMLElement>();
   let confirmOpen = $state(false);
   let submitting = $state(false);
 
-  // Follows the anchor, not `gift.redeemedAt` alone: the redemption is real
-  // before the post-action re-fetch lands.
+  // Follows the anchor too: the redemption is real before the re-fetch lands.
   let redeemed = $derived(anchor !== null || gift.redeemedAt !== null);
   let liveVisible = $derived(isLive(anchor, now));
   let remaining = $derived(anchor ? countdown(remainingMs(anchor, now)) : '0:00');
@@ -88,14 +89,11 @@
   // Three codes on three unchosen tickets read as three gifts to use.
   let showCode = $derived(Boolean(gift.promoCode) && choice !== 'open');
 
-  // The redemption on this device's clock, from the moment it lands.
   let anchoredAt = $derived(anchor ? new Date(anchor.clientMs - anchor.ageMs) : null);
-
   // Device-local on purpose, so it agrees with the phone staff are looking at.
   let confirmedTime = $derived(
     anchoredAt?.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) ?? null
   );
-
   // The settled badge's date, in the restaurant's zone.
   let day = $derived(
     zonedDateFormat(timezone, { month: 'short', day: 'numeric', year: 'numeric' })
@@ -105,11 +103,10 @@
     return at ? day.format(at) : null;
   });
 
-  // The first door a guest has is the filled one, in the paper's cream; a
-  // second door beside it is the outline. Both still write the pick.
+  // The first door is filled in the paper's cream; a second door beside it is
+  // the outline. Both still write the pick.
   let twoDoors = $derived(gift.canOrderOnline && canRedeemInStore);
 
-  /** How this gift is used, in one line. */
   let usage = $derived(
     twoDoors
       ? 'Order online with the code at checkout, or show this to staff on your next visit.'
@@ -117,17 +114,14 @@
         ? 'Order online with the code at checkout.'
         : "Show this to staff on your next visit. They'll apply your gift."
   );
-  const FILLED_DOOR = 'w-full bg-primary-foreground text-primary hover:bg-primary-foreground/90';
-  const OUTLINE_DOOR =
-    'w-full border-2 border-primary-foreground bg-transparent text-primary-foreground hover:bg-primary-foreground/10';
 
   const track: SubmitFunction = () => {
     submitting = true;
     return async ({ result, update }) => {
       submitting = false;
-      // The dialog does not close itself once its action submits a form. The
-      // anchor is handed up before `update()` so the staff screen does not wait
-      // on the re-fetch; it carries the server's age, so latency shortens the
+      // A dialog does not close itself when its action submits a form. The
+      // anchor goes up before `update()`, so the staff screen does not wait on
+      // the re-fetch; it carries the server's age, so latency shortens the
       // window rather than extending it.
       if (result.type === 'success') {
         confirmOpen = false;
@@ -135,19 +129,19 @@
         onRedeemed(gift.id, typeof age === 'number' ? age : 0);
       }
       await update();
-      // `update()` only re-fetches on success; after a refusal the ticket must
+      // `update()` re-fetches only on success; after a refusal the ticket must
       // stop offering a door that is shut.
       if (result.type === 'failure') await invalidateAll();
     };
   };
 </script>
 
-<!-- The id and tabindex let the page move focus here when a gift is chosen. -->
+<!-- Focusable so choosing a gift can move focus here from its vanishing button. -->
 <article
-  id="gift-{gift.id}"
+  bind:this={ticket}
   tabindex="-1"
   class={[
-    'flex flex-col gap-3 rounded-[1.5rem] p-5 outline-none',
+    'flex flex-col gap-3 rounded-3xl p-5 outline-none',
     filled ? 'bg-primary text-primary-foreground' : 'paper-card'
   ]}
 >
@@ -162,8 +156,8 @@
     <div class="flex flex-col items-center gap-4 text-center">
       {#if heading}<p class="text-[13px] font-bold">{heading}</p>{/if}
       <p class="font-display text-[2.5rem] text-balance">{gift.description}</p>
-      <!-- role="timer" is implicitly aria-live="off". -->
-      <p role="timer" class="pt-3 pb-1 font-display text-[8.5rem] leading-[0.8]">
+      <!-- role="timer" is implicitly aria-live="off". Sized to the phone, up to 8.5rem. -->
+      <p role="timer" class="pt-3 pb-1 font-display text-[min(8.5rem,28vw)] leading-[0.8]">
         {remaining}<span class="sr-only"> left to redeem</span>
       </p>
       <p class="text-base leading-[1.45]">
@@ -179,27 +173,25 @@
       <p class="font-display text-[2.5rem] text-balance text-muted-foreground">
         {gift.description}
       </p>
-      <p
-        class="inline-flex items-center gap-2 rounded-xl bg-muted px-4 py-2.5 text-sm font-bold text-foreground/70"
-      >
-        <CircleCheckIcon class="size-4" />
+      <Badge>
+        <CircleCheckIcon />
         Redeemed{redeemedOn ? ` · ${redeemedOn}` : ''}
-      </p>
+      </Badge>
       <p class="text-[15px] leading-normal text-muted-foreground">We hope it was delicious.</p>
     </div>
   {:else}
     <div class="flex items-start justify-between gap-3">
       <div class="flex min-w-0 flex-col gap-1">
         {#if heading}
-          <p class="text-[13px] font-bold {filled ? '' : 'text-muted-foreground'}">{heading}</p>
+          <p class={['text-[13px] font-bold', !filled && 'text-muted-foreground']}>{heading}</p>
         {/if}
-        <p class="font-display text-[1.625rem] text-balance {filled ? '' : 'text-primary-ink'}">
+        <p class={['font-display text-[1.625rem] text-balance', !filled && 'text-primary-ink']}>
           {gift.description}
         </p>
-        <p class="text-[13px] {filled ? 'opacity-85' : 'text-muted-foreground'}">{usage}</p>
+        <p class={['text-[13px]', filled ? 'opacity-85' : 'text-muted-foreground']}>{usage}</p>
       </div>
       {#if number !== null}
-        <p class="font-display text-[1.625rem] {filled ? '' : 'text-primary-ink'}">
+        <p class={['font-display text-[1.625rem]', !filled && 'text-primary-ink']}>
           <span aria-hidden="true">{number}</span>
           <span class="sr-only">Gift {number}{setSize ? ` of ${setSize}` : ''}</span>
         </p>
@@ -208,7 +200,15 @@
 
     {#if choice === 'open'}
       {#if !locked}
-        <Button size="guest" variant="guest-outline" class="self-start px-5" onclick={onChoose}>
+        <Button
+          size="guest"
+          variant="guest-outline"
+          class="self-start"
+          onclick={() => {
+            onChoose();
+            ticket?.focus();
+          }}
+        >
           Choose<span class="sr-only">: {gift.description}</span>
         </Button>
       {/if}
@@ -227,8 +227,8 @@
           <!-- No `use:enhance`: the redirect leaves the origin and goto() refuses. -->
           <form method="post" action="?/online">
             <input type="hidden" name="item" value={gift.id} />
-            <Button type="submit" size="guest" class={FILLED_DOOR}>
-              <ArrowUpRightIcon />
+            <Button type="submit" size="guest" variant="guest-inverse" class="w-full">
+              <ArrowUpRightIcon data-icon="inline-start" />
               Order online
             </Button>
           </form>
@@ -238,21 +238,21 @@
           <AlertDialog.Root bind:open={confirmOpen}>
             <AlertDialog.Trigger>
               {#snippet child({ props })}
-                <Button {...props} size="guest" class={twoDoors ? OUTLINE_DOOR : FILLED_DOOR}>
-                  <StoreIcon />
+                <Button
+                  {...props}
+                  size="guest"
+                  variant={twoDoors ? 'guest-inverse-outline' : 'guest-inverse'}
+                  class="w-full"
+                >
+                  <StoreIcon data-icon="inline-start" />
                   Redeem in store
                 </Button>
               {/snippet}
             </AlertDialog.Trigger>
-            <!-- A sheet on the bottom edge: the guest is holding the phone one-handed. -->
-            <AlertDialog.Content
-              class="top-auto bottom-2.5 max-w-md translate-y-0 gap-3.5 rounded-[1.75rem] p-5 pt-6 ring-0 data-[size=default]:max-w-md data-[size=default]:sm:max-w-md"
-            >
+            <AlertDialog.Content size="sheet">
               <AlertDialog.Header>
-                <AlertDialog.Title class="font-display text-3xl">
-                  Redeem this gift in store?
-                </AlertDialog.Title>
-                <AlertDialog.Description class="text-[15px] leading-[1.45]">
+                <AlertDialog.Title>Redeem this gift in store?</AlertDialog.Title>
+                <AlertDialog.Description>
                   Only do this <span class="font-semibold text-foreground"
                     >in front of a member of staff</span
                   >. It uses this one-time gift for good and can't be undone. Staff will want to see
@@ -267,9 +267,8 @@
                 </Alert.Root>
               {/if}
 
-              <AlertDialog.Footer
-                class="mx-0 mb-0 gap-2 rounded-none border-t-0 bg-transparent p-0 sm:flex-col-reverse sm:justify-stretch"
-              >
+              <!-- Stacked at every width: both are thumb-sized doors. -->
+              <AlertDialog.Footer class="sm:flex-col-reverse">
                 <AlertDialog.Cancel size="guest" variant="guest-outline" class="w-full">
                   Not yet
                 </AlertDialog.Cancel>

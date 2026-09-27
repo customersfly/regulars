@@ -14,8 +14,6 @@
   import * as NativeSelect from '$lib/components/ui/native-select';
   import * as Alert from '$lib/components/ui/alert';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
-  import CheckIcon from '@lucide/svelte/icons/check';
-  import MailIcon from '@lucide/svelte/icons/mail';
   import SendIcon from '@lucide/svelte/icons/send';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import type { ActionData, PageData } from './$types';
@@ -37,11 +35,6 @@
     'December'
   ];
   const days = Array.from({ length: 31 }, (_, i) => i + 1);
-
-  // The fields at a thumb's size. 16px text keeps iOS Safari from zooming on focus.
-  const FIELD = 'h-12 rounded-xl border-2 border-input bg-card px-3.5 text-base md:text-base';
-  const SELECT =
-    'w-full [&>select]:h-12 [&>select]:rounded-xl [&>select]:border-2 [&>select]:border-input [&>select]:bg-card [&>select]:pl-3.5 [&>select]:text-base';
 
   let submitting = $state(false);
   let consentError = $state(false);
@@ -129,19 +122,6 @@
   {#if succeeded}
     <section class="mt-8 flex flex-col items-center gap-7 text-center">
       <div class="flex flex-col items-center gap-4 px-2">
-        <!-- A stamp over the headline: what just happened, before the words say it. -->
-        <span
-          class="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1.5 text-[13px] font-bold"
-        >
-          {#if succeeded.status === 'confirm'}
-            <MailIcon class="size-4 text-primary-ink" aria-hidden="true" />
-            One more step
-          {:else}
-            <CheckIcon class="size-4 text-primary-ink" aria-hidden="true" />
-            {succeeded.status === 'new' ? "You're on the list" : 'Already on the list'}
-          {/if}
-        </span>
-
         {#if succeeded.status === 'new'}
           <h1 class="font-display text-4xl text-balance">
             You're officially a {data.restaurant.name} VIP!
@@ -150,7 +130,7 @@
             {anySent
               ? `Check ${inbox} for your complimentary gift.`
               : continueToken
-                ? 'Your welcome gift is ready below.'
+                ? "We couldn't send your gift just now. Open it right here instead."
                 : "We couldn't send your gift just now. Please try again in a few minutes."}
           </p>
         {:else if succeeded.status === 'confirm'}
@@ -171,19 +151,15 @@
         {/if}
       </div>
 
-      <!-- The gift as the voucher the email carries: a charcoal outline, the
-           restaurant's ink as the tab, a tear line, and where it went on the
-           stub. An outline, not a fill, so the screen's one lit thing is the tab. -->
+      <!-- The gift as the voucher the email carries: a charcoal outline, a tear
+           line, and where it went on the stub. No fill: on this screen the
+           restaurant's ink lights nothing but text. -->
       {#if stub}
         <div
           class="w-full overflow-hidden rounded-3xl border-2 border-foreground bg-card text-left"
         >
-          <div class="flex flex-col items-start gap-3 px-5 pt-5 pb-6">
-            <span
-              class="rounded-full bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground"
-            >
-              Your gift
-            </span>
+          <div class="flex flex-col items-start gap-2 px-5 pt-5 pb-6">
+            <p class="text-[13px] font-bold text-primary-ink">Your gift</p>
             <p class="font-display text-[1.75rem] text-balance">{stub.gift}</p>
           </div>
           <p
@@ -197,18 +173,13 @@
 
       <div class="flex w-full flex-col items-center gap-3">
         {#if continueToken}
-          {#if !anySent}
-            <p class="text-sm text-muted-foreground">
-              We couldn't send it just now. No problem, your offer is saved and waiting right here.
-            </p>
-          {:else if data.restaurant.isDemo}
+          {#if anySent && data.restaurant.isDemo}
             <p class="text-sm text-muted-foreground">
               In real life your guest opens the message on their phone. To keep the demo moving,
               continue right here.
             </p>
           {/if}
-          <!-- The same tracked link the message carries. An outline door: the
-               gift block above it is the screen's one filled thing. -->
+          <!-- The same tracked link the message carries. -->
           <Button
             href={offerPath(continueToken)}
             size="guest"
@@ -216,7 +187,7 @@
             class="w-full"
           >
             Open your gift
-            <ArrowRightIcon />
+            <ArrowRightIcon data-icon="inline-end" />
           </Button>
           {#if data.restaurant.isDemo}
             <!-- Without this the demo's second beat is only reachable from the hub. -->
@@ -234,7 +205,7 @@
         {:else if data.restaurant.isDemo}
           <Button href="/demo/dashboard" size="guest" variant="guest-outline" class="w-full">
             See the owner dashboard
-            <ArrowRightIcon />
+            <ArrowRightIcon data-icon="inline-end" />
           </Button>
         {/if}
       </div>
@@ -257,15 +228,11 @@
             <span class="text-[17px] leading-snug font-bold -tracking-[0.01em]">{description}</span>
           </li>
         {/each}
-        <li class="border-t border-border px-4 pt-2.5 pb-3 text-[13px] text-muted-foreground">
-          Plus the occasional treat, only for VIPs.
-        </li>
       </ul>
-    {:else}
-      <p class="mt-3 text-center text-[13px] text-muted-foreground">
-        Plus the occasional treat, only for VIPs.
-      </p>
     {/if}
+    <p class="mt-3 text-center text-[13px] text-muted-foreground">
+      Plus the occasional treat, only for VIPs.
+    </p>
 
     <section class="mt-7">
       <form
@@ -307,7 +274,6 @@
             <Field.FieldLabel for={field}>{label}</Field.FieldLabel>
             <Input
               id={field}
-              class={FIELD}
               name={field}
               {type}
               {autocomplete}
@@ -336,7 +302,8 @@
               <NativeSelect.Root
                 id="birthdayMonth"
                 name="birthdayMonth"
-                class={SELECT}
+                size="lg"
+                class="w-full"
                 aria-invalid={invalid('birthday')}
                 aria-describedby={invalid('birthday') && errorId('birthday')}
                 value={form?.values?.birthdayMonth ?? ''}
@@ -349,7 +316,8 @@
               <NativeSelect.Root
                 name="birthdayDay"
                 aria-label="Birthday day"
-                class={SELECT}
+                size="lg"
+                class="w-full"
                 value={form?.values?.birthdayDay ?? ''}
               >
                 <NativeSelect.Option value="">Day</NativeSelect.Option>
@@ -371,7 +339,7 @@
             <Checkbox
               id="consent"
               name="consent"
-              class="size-6 rounded-[6px] border-2"
+              size="lg"
               aria-invalid={consentError || invalid('consent')}
               aria-describedby={(consentError || invalid('consent')) && errorId('consent')}
               onCheckedChange={(checked) => {
