@@ -251,7 +251,6 @@ export const campaign = pgTable(
     uniqueIndex('campaign_welcome_uq')
       .on(table.restaurantId)
       .where(sql`type = 'welcome'`),
-    // The arbiter `upsertAutomation`'s ON CONFLICT infers.
     uniqueIndex('campaign_birthday_uq')
       .on(table.restaurantId)
       .where(sql`type = 'birthday'`),
@@ -339,7 +338,7 @@ export const offer = pgTable(
     // The hourly sequence's global scans, ordered to match the `order by` so a page is a range
     // seek. Partial on the state each query requires. `offer_unclicked_issued_idx` is a superset
     // of the reminder's predicate; tighten it if the reminder scan slows. `offer_engaged_idx`
-    // keys on the same expression `engagedAt()` in sending.ts renders.
+    // keys on `firstUsedAt` in use-rule.ts.
     index('offer_unclicked_issued_idx')
       .on(table.issuedAt)
       .where(sql`clicked_at is null`),
@@ -528,7 +527,7 @@ export const rateLimit = pgTable('rate_limit', {
  * alerts; only a job that has succeeded once can raise the alarm.
  */
 export const jobRun = pgTable('job_run', {
-  // 'sequence' | 'birthdays' | 'broadcast-drain'; see JOBS in job-health.ts.
+  // 'sequence' | 'birthdays' | 'broadcast-drain'; see JOBS in jobs.ts.
   job: text('job').primaryKey(),
   lastSuccessAt: ts('last_success_at').notNull(),
   // Non-null while an outage alert is open; the value is when the last one went out.

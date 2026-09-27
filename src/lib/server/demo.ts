@@ -80,7 +80,7 @@ export function ensureDemoRestaurant(): Promise<Restaurant> {
  * The visitor's own demo offer, from the `cf_demo_offer` cookie. Scoped to the
  * demo restaurant: the cookie is the visitor's to edit, and a real guest's
  * token must resolve to nothing here. Columns are explicit because
- * `unsubscribeToken` is a credential (see customers.ts).
+ * `unsubscribeToken` is a credential.
  */
 export async function demoVisitor(restaurantId: string, token: string | undefined) {
   if (!token) return null;
