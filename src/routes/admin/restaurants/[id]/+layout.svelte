@@ -60,9 +60,7 @@
           <Badge variant="ground">Demo</Badge>
         {/if}
         {#if paused}
-          <Badge variant="alert">Messages paused</Badge>
-        {:else}
-          <Badge variant="ink" lit>Sending</Badge>
+          <Badge variant="alert">Paused</Badge>
         {/if}
       </div>
     </div>

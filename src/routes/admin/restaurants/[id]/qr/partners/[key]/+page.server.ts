@@ -7,6 +7,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 /** One partner code: its QR, its figures and its window card, made like the table card. */
 export const load: PageServerLoad = async (event) => {
+  void event.params.id; // see the layout's load
   const rest = restaurantOf(event.locals);
   const partner = await requirePartner(rest.id, event.params.key);
   const welcome = await findAutomation(rest.id, 'welcome');

@@ -50,7 +50,7 @@ describe('creating a restaurant', () => {
     const row = await bySlug('trattoria-sole');
     expect(thrown).toMatchObject({
       status: 303,
-      location: `/admin/restaurants/${row.id}?created=1`
+      location: `/admin/restaurants/${row.id}`
     });
     expect(row).toMatchObject({
       name: 'Trattoria Sole',

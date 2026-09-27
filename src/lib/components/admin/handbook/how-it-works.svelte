@@ -76,8 +76,9 @@
     </ul>
     <p>
       Welcome messages send during signup, independently of these jobs. Demo follow-ups are
-      previews; the demo receives no scheduled follow-ups or birthdays. Check each job separately on
-      the console's <a href="/admin">Scheduled jobs</a> card.
+      previews; the demo receives no scheduled follow-ups or birthdays. <a href="/admin">/admin</a>
+      opens with one line when every job ran on time, and lists each job when one is overdue or has never
+      run.
     </p>
     <Callout tone="note" title="Previews have no automatic schedules or texts">
       Preview deployments have no cron and leave SMS credentials unset. Developers can invoke job

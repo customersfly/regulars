@@ -10,6 +10,7 @@ import type { PageServerLoad } from './$types';
 
 // No actions: an offer is a tracked link with nothing on it to correct by hand.
 export const load: PageServerLoad = async (event) => {
+  void event.params.id; // see the layout's load
   const rest = restaurantOf(event.locals);
   const filter = parseFilter(event.url.searchParams.get('filter'));
   const query = parseQuery(event.url);

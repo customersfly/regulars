@@ -117,8 +117,8 @@
     <p>
       Test signup with an inbox and phone you control, verify delivery, then check the owner's
       results after using the gift. If submission fails, inspect the field errors and browser
-      validation. Check each Scheduled jobs status separately; welcome delivery does not prove
-      scheduled sending works.
+      validation. Welcome delivery does not prove scheduled sending works: check that
+      <a href="/admin">/admin</a> says every scheduled job ran on time.
     </p>
     <Callout tone="note" title="Review history starts with the first successful refresh">
       Creation does not fetch a baseline. The scheduled job needs a Google place ID and configured

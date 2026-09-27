@@ -6,6 +6,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { formText } from '$lib/server/validation';
 
 export const load: PageServerLoad = async (event) => {
+  void event.params.id; // see the layout's load
   const rest = restaurantOf(event.locals);
   return { sends: await listFailedSends(rest.id, parsePage(event.url)) };
 };

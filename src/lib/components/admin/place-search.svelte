@@ -1,22 +1,32 @@
 <script lang="ts">
-  import { Input } from '$lib/components/ui/input';
+  import { onDestroy } from 'svelte';
+  import { Button } from '$lib/components/ui/button';
+  import * as Command from '$lib/components/ui/command';
+  import * as Popover from '$lib/components/ui/popover';
   import { Spinner } from '$lib/components/ui/spinner';
   import SearchIcon from '@lucide/svelte/icons/search';
   import type { PlaceDetails, PlaceSuggestion } from '$lib/server/places';
 
-  let { onselect }: { onselect: (details: PlaceDetails) => void } = $props();
+  let { label, onselect }: { label: string; onselect: (details: PlaceDetails) => void } = $props();
 
+  let open = $state(false);
   let query = $state('');
-  let suggestions = $state<PlaceSuggestion[]>([]);
-  let highlighted = $state(-1);
+  let suggestions = $state.raw<PlaceSuggestion[]>([]);
   let loading = $state(false);
   let problem = $state<string | null>(null);
-  // One token spans "type, then pick" so Google bills it as a single session.
-  // A plain variable: only the requests read it, and nothing renders it.
-  let sessionToken = crypto.randomUUID();
 
-  // The admin guard redirects a lapsed session to the login page, which fetch
-  // follows and reports 200. So require JSON back, never trust the status alone.
+  // One token spans "type, then pick", so Google bills it as a single session.
+  let sessionToken = crypto.randomUUID();
+  let pending: AbortController | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  onDestroy(() => {
+    clearTimeout(timer);
+    pending?.abort();
+  });
+
+  // A lapsed session redirects to the login page, which fetch follows and
+  // reports as 200, so only a JSON answer counts.
   async function postJson<T>(url: string, body: unknown, signal?: AbortSignal): Promise<T> {
     const response = await fetch(url, {
       method: 'POST',
@@ -29,12 +39,17 @@
     }
     const data = await response.json();
     if (!response.ok) throw new Error(data?.message ?? 'Place search is unavailable.');
-    return data as T;
+    return data;
   }
 
-  // The cleanup aborts a request in flight, so a slower earlier response can
-  // never overwrite the suggestions for what is now typed.
-  $effect(() => {
+  const messageOf = (e: unknown) =>
+    e instanceof Error ? e.message : 'Place search is unavailable.';
+
+  // Debounced, and each keystroke aborts the last request, so a slow earlier
+  // answer never replaces the suggestions for what is typed now.
+  function search() {
+    clearTimeout(timer);
+    pending?.abort();
     const q = query.trim();
     if (q.length < 2) {
       suggestions = [];
@@ -42,8 +57,9 @@
       return;
     }
     const controller = new AbortController();
+    pending = controller;
     loading = true;
-    const timer = setTimeout(async () => {
+    timer = setTimeout(async () => {
       try {
         const data = await postJson<{ suggestions: PlaceSuggestion[] }>(
           '/admin/api/places/suggest',
@@ -51,108 +67,84 @@
           controller.signal
         );
         suggestions = data.suggestions;
-        highlighted = -1;
         problem = null;
       } catch (e) {
-        if ((e as Error).name === 'AbortError') return;
+        if (controller.signal.aborted) return;
         suggestions = [];
-        problem = (e as Error).message;
+        problem = messageOf(e);
       } finally {
-        loading = false;
+        if (pending === controller) loading = false;
       }
     }, 250);
-
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  });
+  }
 
   async function choose(suggestion: PlaceSuggestion) {
-    // Clearing the query first stops the debounce firing another search.
+    open = false;
     query = '';
     suggestions = [];
     loading = true;
     try {
-      const details = await postJson<PlaceDetails>('/admin/api/places/details', {
-        placeId: suggestion.placeId,
-        sessionToken
-      });
-      onselect(details);
+      onselect(
+        await postJson<PlaceDetails>('/admin/api/places/details', {
+          placeId: suggestion.placeId,
+          sessionToken
+        })
+      );
       problem = null;
     } catch (e) {
-      problem = (e as Error).message;
+      problem = messageOf(e);
     } finally {
       loading = false;
       sessionToken = crypto.randomUUID();
     }
   }
-
-  function onkeydown(event: KeyboardEvent) {
-    if (suggestions.length === 0) return;
-    if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      highlighted = (highlighted + 1) % suggestions.length;
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      highlighted = (highlighted - 1 + suggestions.length) % suggestions.length;
-    } else if (event.key === 'Enter' && highlighted >= 0) {
-      // Enter still submits the form when nothing is highlighted.
-      event.preventDefault();
-      choose(suggestions[highlighted]);
-    } else if (event.key === 'Escape') {
-      suggestions = [];
-    }
-  }
 </script>
 
-<div class="relative">
-  <div class="relative">
-    <SearchIcon
-      class="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
-    />
-    <!-- The id is the one `restaurant-fields` labels the lookup with. -->
-    <Input
-      id="place-search"
-      bind:value={query}
-      {onkeydown}
-      autocomplete="off"
-      role="combobox"
-      aria-expanded={suggestions.length > 0}
-      aria-controls="place-suggestions"
-      placeholder="Search Google for the restaurant…"
-      class="pl-10"
-    />
-    {#if loading}
-      <Spinner class="absolute top-1/2 right-3 size-4 -translate-y-1/2" />
-    {/if}
-  </div>
-
-  {#if suggestions.length > 0}
-    <ul
-      id="place-suggestions"
-      role="listbox"
-      class="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border bg-popover shadow-lg"
-    >
-      {#each suggestions as suggestion, i (suggestion.placeId)}
-        <li role="option" aria-selected={i === highlighted}>
-          <button
-            type="button"
-            class="block w-full px-3 py-2 text-left hover:bg-muted {i === highlighted
-              ? 'bg-muted'
-              : ''}"
-            onmouseenter={() => (highlighted = i)}
-            onclick={() => choose(suggestion)}
-          >
-            <span class="block text-sm font-semibold">{suggestion.mainText}</span>
-            <span class="block text-xs text-muted-foreground">{suggestion.secondaryText}</span>
-          </button>
-        </li>
-      {/each}
-    </ul>
-  {/if}
-</div>
+<Popover.Root bind:open>
+  <Popover.Trigger>
+    {#snippet child({ props })}
+      <Button {...props} id="place-search" variant="cta-outline" size="cta-sm">
+        {#if loading && !open}<Spinner data-icon="inline-start" />{:else}<SearchIcon
+            data-icon="inline-start"
+          />{/if}
+        {label}
+      </Button>
+    {/snippet}
+  </Popover.Trigger>
+  <Popover.Content class="w-80 p-0" align="start">
+    <Command.Root shouldFilter={false}>
+      <Command.Input
+        bind:value={query}
+        oninput={search}
+        placeholder="The restaurant's name and town"
+      />
+      <Command.List>
+        <Command.Empty>
+          {#if loading}
+            Searching…
+          {:else if query.trim().length < 2}
+            Type at least two letters.
+          {:else}
+            No restaurant found.
+          {/if}
+        </Command.Empty>
+        <Command.Group value="places">
+          {#each suggestions as suggestion (suggestion.placeId)}
+            <Command.Item value={suggestion.placeId} onSelect={() => choose(suggestion)}>
+              <div class="flex min-w-0 flex-col">
+                <span class="truncate font-semibold">{suggestion.mainText}</span>
+                <span class="truncate text-xs text-muted-foreground">
+                  {suggestion.secondaryText}
+                </span>
+              </div>
+            </Command.Item>
+          {/each}
+        </Command.Group>
+      </Command.List>
+    </Command.Root>
+  </Popover.Content>
+</Popover.Root>
 
 {#if problem}
-  <p class="mt-2 text-sm text-destructive">{problem}</p>
+  <p class="text-sm text-destructive">{problem}</p>
 {/if}

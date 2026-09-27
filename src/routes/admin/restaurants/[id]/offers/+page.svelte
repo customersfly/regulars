@@ -1,19 +1,16 @@
 <script lang="ts">
   import { formatCount, formatPercent } from '$lib/format';
   import { redeemsInStore } from '$lib/redemption';
-  import { Badge } from '$lib/components/ui/badge';
-  import EmptyCard from '$lib/components/admin/empty-card.svelte';
   import GuestSearch from '$lib/components/admin/guest-search.svelte';
   import Pager from '$lib/components/admin/pager.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
-  import TabRail from '$lib/components/tab-rail.svelte';
   import Seo from '$lib/components/seo.svelte';
-  import { zonedDateFormat } from '$lib/wall-clock';
+  import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
-  import * as Table from '$lib/components/ui/table';
+  import * as Card from '$lib/components/ui/card';
+  import * as Empty from '$lib/components/ui/empty';
   import DownloadIcon from '@lucide/svelte/icons/download';
-  import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
-  import StoreIcon from '@lucide/svelte/icons/store';
+  import { zonedDateFormat } from '$lib/wall-clock';
   import type { OfferFilter } from '$lib/server/admin-lists';
   import type { PageData } from './$types';
 
@@ -31,7 +28,6 @@
     return search ? `${base}?${search}` : base;
   }
 
-  // Dates are rendered in the restaurant's zone, not the viewer's.
   let dateFormat = $derived(
     zonedDateFormat(data.restaurant.timezone, { month: 'short', day: 'numeric', year: 'numeric' })
   );
@@ -45,157 +41,119 @@
     { value: 'unused', label: 'Not used' }
   ]);
 
-  let clickedShare = $derived(
-    data.totals.issued ? ` (${formatPercent(data.totals.clicked / data.totals.issued)})` : ''
-  );
+  const EMPTY: Record<OfferFilter, string> = {
+    all: 'An offer is issued the moment a guest signs up, and again by each automation that runs.',
+    clicked: "None of this restaurant's ordering links have been used.",
+    redeemed: "None of this restaurant's gifts have been redeemed in store.",
+    unused: 'Every gift this restaurant has issued has been used, one way or the other.'
+  };
 </script>
-
-{#snippet showAll()}
-  <Button href={base} variant="cta-outline" size="cta-sm">Show all offers</Button>
-{/snippet}
 
 <Seo title="Offers" description="Offers this restaurant has issued." noindex />
 
 <SectionHeading title="Offers">
   {#snippet description()}
-    {formatCount(data.totals.clicked)} of {formatCount(data.totals.issued)} ordering links have been clicked{clickedShare}{inStore
-      ? `, and ${formatCount(data.totals.redeemed)} redeemed in store`
-      : ''}. First click wins; a second one changes nothing.{inStore
-      ? ' A redemption is the guest’s own tap, made in front of staff, once.'
-      : ''}
+    {formatCount(data.totals.clicked)} of {formatCount(data.totals.issued)} ordering links clicked{data
+      .totals.issued
+      ? ` (${formatPercent(data.totals.clicked / data.totals.issued)})`
+      : ''}{inStore ? `, ${formatCount(data.totals.redeemed)} redeemed in store` : ''}.
   {/snippet}
   {#snippet actions()}
     {#if data.totals.issued && !data.restaurant.isDemo}
       <Button href="{base}/export" variant="cta-outline" size="cta-sm" download>
-        <DownloadIcon />
+        <DownloadIcon data-icon="inline-start" />
         Export CSV
       </Button>
     {/if}
   {/snippet}
 </SectionHeading>
 
-<!-- Each filter is a real link, so a filtered view is shareable and the back button works. -->
 <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-  <TabRail
-    label="Filter offers"
-    tabs={filters.map((f) => ({
-      href: viewHref(f.value, data.query),
-      label: f.label,
-      current: data.filter === f.value
-    }))}
-    class="max-w-full py-1"
-  />
+  <!-- Links, so a filtered view is shareable and Back works. -->
+  <div role="group" aria-label="Show" class="flex flex-wrap gap-1.5">
+    {#each filters as f (f.value)}
+      <Badge
+        href={viewHref(f.value, data.query)}
+        variant={data.filter === f.value ? 'ink' : 'ground'}
+        aria-current={data.filter === f.value ? 'true' : undefined}
+      >
+        {f.label}
+      </Badge>
+    {/each}
+  </div>
   <GuestSearch
     query={data.query}
     keep={data.filter === 'all' ? {} : { filter: data.filter }}
     clearHref={viewHref(data.filter)}
-    on="ground"
   />
 </div>
 
-{#if data.offers.rows.length}
-  <div class="overflow-x-auto rounded-3xl bg-card shadow-hard">
-    <Table.Root class="min-w-[44rem]">
-      <Table.Header>
-        <Table.Row>
-          <Table.Head>Guest</Table.Head>
-          <Table.Head>Offer</Table.Head>
-          <Table.Head>Issued</Table.Head>
-          <Table.Head>Link</Table.Head>
-        </Table.Row>
-      </Table.Header>
-      <Table.Body>
+<Card.Root>
+  {#if data.offers.rows.length}
+    <Card.Content>
+      <ul class="flex flex-col divide-y divide-background">
         {#each data.offers.rows as row (row.id)}
-          <Table.Row>
-            <Table.Cell>
-              <div class="flex flex-col">
+          <li class="flex flex-col gap-1 py-3.5 text-sm first:pt-0 last:pb-0">
+            <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <span>
                 <span class="font-semibold">{row.name}</span>
-                <span class="text-[13px] text-muted-foreground">{row.email}</span>
-              </div>
-            </Table.Cell>
-            <!-- `whitespace-normal`: the table primitive sets nowrap, and a description is prose. -->
-            <Table.Cell class="whitespace-normal">
-              <div class="flex max-w-sm flex-col items-start gap-1">
-                {#if !row.picked && row.giftCount > 1}
-                  <span class="font-semibold">{row.giftCount} gifts, none picked</span>
-                  <span class="text-[13px] leading-relaxed text-muted-foreground">
-                    {row.description}
-                  </span>
-                {:else}
-                  <span>{row.description}</span>
+                <span class="text-[13px] break-all text-muted-foreground">{row.email}</span>
+              </span>
+              <span class="text-[13px]">
+                {#if row.clickedAt}Clicked {dateFormat.format(row.clickedAt)}{/if}
+                {#if row.clickedAt && row.redeemedAt}·{/if}
+                {#if row.redeemedAt}Redeemed in store {dateFormat.format(row.redeemedAt)}{/if}
+                {#if !row.clickedAt && !row.redeemedAt}
+                  <span class="text-muted-foreground">Not used</span>
                 {/if}
-                <!-- Which campaign issued it: the follow-up rules differ by type. -->
-                <Badge size="sm" class="text-muted-foreground">{row.campaignName}</Badge>
-              </div>
-            </Table.Cell>
-            <Table.Cell class="whitespace-nowrap text-muted-foreground">
-              {dateFormat.format(row.issuedAt)}
-            </Table.Cell>
-            <Table.Cell>
-              {#if row.clickedAt || row.redeemedAt}
-                <span class="flex flex-col gap-1">
-                  {#if row.clickedAt}
-                    <span class="flex items-center gap-1.5 whitespace-nowrap">
-                      <MousePointerClickIcon class="size-3.5" aria-hidden="true" />
-                      <span class="font-semibold">Clicked</span>
-                      <span class="text-[13px] text-muted-foreground">
-                        {dateFormat.format(row.clickedAt)}
-                      </span>
-                    </span>
-                  {/if}
-                  {#if row.redeemedAt}
-                    <span class="flex items-center gap-1.5 whitespace-nowrap">
-                      <StoreIcon class="size-3.5" aria-hidden="true" />
-                      <span class="font-semibold">Redeemed in store</span>
-                      <span class="text-[13px] text-muted-foreground">
-                        {dateFormat.format(row.redeemedAt)}
-                      </span>
-                    </span>
-                  {/if}
-                </span>
-              {:else}
-                <span class="text-sm text-muted-foreground">Not yet</span>
+              </span>
+            </div>
+            <p>
+              {#if !row.picked && row.giftCount > 1}
+                <span class="font-semibold">{row.giftCount} gifts, none picked:</span>
               {/if}
-            </Table.Cell>
-          </Table.Row>
+              {row.description}
+            </p>
+            <p class="text-[13px] text-muted-foreground">
+              {row.campaignName} · issued {dateFormat.format(row.issuedAt)}
+            </p>
+          </li>
         {/each}
-      </Table.Body>
-    </Table.Root>
-  </div>
+      </ul>
+    </Card.Content>
+  {:else}
+    <!-- The search is checked first: "none issued" under a search would read as an empty restaurant. -->
+    <Empty.Root>
+      <Empty.Header>
+        <Empty.Title>
+          {data.offers.total
+            ? 'No offers on this page'
+            : data.query
+              ? 'No offers match that'
+              : data.filter === 'all'
+                ? 'No offers issued yet'
+                : 'Nothing matches that filter'}
+        </Empty.Title>
+        <Empty.Description>
+          {#if data.offers.total}
+            That page number is past the end of the list.
+          {:else if data.query}
+            No offer {data.filter === 'all' ? '' : 'in this view '}went to a guest whose name, email
+            or phone contains “{data.query}”.
+          {:else}
+            {EMPTY[data.filter]}
+          {/if}
+        </Empty.Description>
+      </Empty.Header>
+      {#if data.filter !== 'all' || data.query || data.offers.total}
+        <Empty.Content>
+          <Button href={base} variant="cta-outline" size="cta-sm">Show all offers</Button>
+        </Empty.Content>
+      {/if}
+    </Empty.Root>
+  {/if}
+</Card.Root>
 
-  <div class="mt-6">
-    <Pager total={data.offers.total} page={data.offers.page} perPage={data.offers.perPage} />
-  </div>
-{:else}
-  <!-- A search is checked before the filter: "none issued yet" under a search
-       for one guest would read as the restaurant having no offers at all. With
-       a filter too, the guest may well exist and only the filter left nothing. -->
-  <EmptyCard
-    title={data.offers.total
-      ? 'No offers on this page'
-      : data.query
-        ? data.filter === 'all'
-          ? 'No guest matches that'
-          : 'Nothing matches that search and filter'
-        : data.filter === 'all'
-          ? 'No offers issued yet'
-          : 'Nothing matches that filter'}
-    action={data.filter !== 'all' || data.query || data.offers.total ? showAll : undefined}
-  >
-    {#if data.offers.total}
-      That page number is past the end of the list.
-    {:else if data.query && data.filter === 'all'}
-      Nobody's name, email or phone contains “{data.query}”.
-    {:else if data.query}
-      No offer to a guest whose name, email or phone contains “{data.query}” fits that filter.
-    {:else if data.filter === 'all'}
-      An offer is issued the moment a guest signs up, and again by each automation that runs.
-    {:else if data.filter === 'clicked'}
-      None of this restaurant's ordering links have been used.
-    {:else if data.filter === 'redeemed'}
-      None of this restaurant's gifts have been redeemed in store.
-    {:else}
-      Every gift this restaurant has issued has been used, one way or the other.
-    {/if}
-  </EmptyCard>
-{/if}
+<div class="mt-6">
+  <Pager total={data.offers.total} page={data.offers.page} perPage={data.offers.perPage} />
+</div>

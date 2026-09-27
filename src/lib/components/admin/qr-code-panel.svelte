@@ -1,65 +1,60 @@
 <script lang="ts">
   import CopyButton from '$lib/components/copy-button.svelte';
   import { Button } from '$lib/components/ui/button';
+  import * as Card from '$lib/components/ui/card';
   import DownloadIcon from '@lucide/svelte/icons/download';
 
   /**
-   * A signup QR code on its card: the code, the URL it opens, and its SVG and
-   * PNG downloads. Shared by the restaurant's QR page and each partner code's.
+   * A signup QR code: the code, the URL it opens, and its downloads. Shared by
+   * the restaurant's QR page and each partner code's.
    */
   let {
     qrSvg,
     signupUrl,
     downloadHref,
-    description,
-    hint
+    description
   }: {
     /** Server-rendered by `qrSvg`, which pins the code dark on white. */
     qrSvg: string;
     signupUrl: string;
-    /** The download endpoint; `?format=png` is appended for the raster. */
+    /** The PNG download; `?format=svg` is the SVG. */
     downloadHref: string;
     description: string;
-    /** A line under the downloads, where there is something to say about them. */
-    hint?: string;
   } = $props();
 </script>
 
-<section class="rounded-3xl bg-card p-6 shadow-hard">
-  <h2 class="text-xl font-bold">The QR code</h2>
-  <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">{description}</p>
-  <div class="mt-5 flex flex-wrap items-start gap-6">
+<Card.Root>
+  <Card.Header>
+    <Card.Title class="text-lg font-bold">The QR code</Card.Title>
+    <Card.Description>{description}</Card.Description>
+  </Card.Header>
+  <Card.Content class="flex flex-wrap items-start gap-6">
     <!-- A printed code is black on white whatever the console's theme. -->
-    <div class="w-44 shrink-0 rounded-xl bg-white p-3 ring-1 ring-border [&_svg]:size-full">
+    <div class="w-40 shrink-0 rounded-xl bg-white p-3 [&_svg]:size-full">
       {@html qrSvg}
     </div>
-    <div class="flex min-w-56 flex-1 flex-col gap-5">
-      <div>
-        <p class="text-sm font-semibold text-muted-foreground">Opens</p>
-        <div class="mt-2 flex items-start gap-2">
-          <code
-            class="min-w-0 flex-1 rounded-xl bg-background px-3 py-2.5 font-mono text-[13px] break-all"
-          >
-            {signupUrl}
-          </code>
-          <CopyButton value={signupUrl} />
-        </div>
+    <div class="flex min-w-56 flex-1 flex-col gap-4">
+      <div class="flex items-start gap-2">
+        <code
+          class="min-w-0 flex-1 rounded-xl bg-background px-3 py-3 font-mono text-[13px] break-all"
+        >
+          {signupUrl}
+        </code>
+        <CopyButton value={signupUrl} />
       </div>
-      <div class="flex flex-col gap-2 border-t border-background pt-4">
-        <div class="flex flex-wrap gap-2">
-          <Button href={downloadHref} download variant="cta-outline" size="cta-sm">
-            <DownloadIcon />
-            SVG
-          </Button>
-          <Button href="{downloadHref}?format=png" download variant="cta-outline" size="cta-sm">
-            <DownloadIcon />
-            PNG
-          </Button>
-        </div>
-        {#if hint}
-          <p class="text-[13px] text-muted-foreground">{hint}</p>
-        {/if}
+      <div class="flex flex-wrap gap-2">
+        <Button href="{downloadHref}?format=svg" download variant="cta-outline" size="cta-sm">
+          <DownloadIcon data-icon="inline-start" />
+          SVG
+        </Button>
+        <Button href={downloadHref} download variant="cta-outline" size="cta-sm">
+          <DownloadIcon data-icon="inline-start" />
+          PNG
+        </Button>
       </div>
+      <p class="text-[13px] text-muted-foreground">
+        SVG for sign printers and the card, PNG for everything else.
+      </p>
     </div>
-  </div>
-</section>
+  </Card.Content>
+</Card.Root>

@@ -6,7 +6,10 @@ import { countFailedSends } from '$lib/server/retries';
 import type { LayoutServerLoad } from './$types';
 
 /** The band above every restaurant page. `failedSends` rides the rail on every tab. */
-export const load: LayoutServerLoad = async ({ locals }) => {
+export const load: LayoutServerLoad = async ({ locals, params }) => {
+  // `restaurantOf` reads locals, which SvelteKit cannot track: without reading
+  // the param, opening another restaurant on this route would reuse this data.
+  void params.id;
   const rest = restaurantOf(locals);
 
   const [failedSends, restaurants] = await Promise.all([

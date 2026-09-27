@@ -1,4 +1,4 @@
-import { redeemsOnline, modeOf } from '$lib/redemption';
+import { redeemsOnline, type Redemption } from '$lib/redemption';
 
 /**
  * What is still missing from a restaurant's setup. No `pausedAt` check (a state
@@ -21,8 +21,7 @@ export interface SetupCheck {
 
 export interface SetupInput {
   isDemo: boolean;
-  /** The column as stored; an unparseable value is treated as online, the strict reading. */
-  redemption: string;
+  redemption: Redemption;
   orderingUrl: string | null;
   address: string | null;
   googleReviewUrl: string | null;
@@ -79,7 +78,7 @@ export function setupGaps(input: SetupInput): SetupState {
   if (input.isDemo) return { kind: 'demo' };
 
   const missing: Record<SetupCheckKey, boolean> = {
-    'ordering-url': redeemsOnline(modeOf(input.redemption)) && !input.orderingUrl,
+    'ordering-url': redeemsOnline(input.redemption) && !input.orderingUrl,
     address: !input.address,
     'review-link': !input.googleReviewUrl,
     'contact-email': !input.contactEmail,

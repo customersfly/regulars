@@ -18,6 +18,7 @@ import { signupUrl } from '$lib/guest-links';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 export const load: PageServerLoad = async (event) => {
+  void event.params.id; // see the layout's load
   const rest = restaurantOf(event.locals);
   const [welcome, partners] = await Promise.all([
     findAutomation(rest.id, 'welcome'),

@@ -72,6 +72,6 @@ export const actions: Actions = {
       return fail(500, { message: "Couldn't create that restaurant." });
     }
 
-    redirect(303, `/admin/restaurants/${created.id}?created=1`);
+    redirect(303, `/admin/restaurants/${created.id}`);
   }
 };
