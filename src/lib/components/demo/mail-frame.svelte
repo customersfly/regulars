@@ -6,7 +6,7 @@
   let { from, subject, children }: { from: string; subject: string; children: Snippet } = $props();
 </script>
 
-<div class="overflow-hidden rounded-2xl bg-card shadow-hard">
+<div class="overflow-hidden rounded-3xl bg-card shadow-hard">
   <dl
     class="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-border px-4 py-2.5 text-xs text-muted-foreground"
   >

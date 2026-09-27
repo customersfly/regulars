@@ -13,13 +13,12 @@ import { CONTACT_EMAIL } from '$lib/constants';
 
 export const DEMO_SLUG = 'trattoria-sole';
 
-// httpOnly cookie holding the visitor's demo offer token; lifetime matches DEMO_PURGE_DAYS.
+// httpOnly cookie holding the visitor's demo offer token; it lives as long as the guest does.
 export const DEMO_OFFER_COOKIE = 'cf_demo_offer';
 
-// The retention window the purge and the cookie run on.
-export const DEMO_OFFER_DAYS = 7;
-const DEMO_PURGE_DAYS = DEMO_OFFER_DAYS + 1;
-export const DEMO_COOKIE_MAX_AGE = DEMO_PURGE_DAYS * 86_400;
+/** How long a demo visitor's details are kept: the purge, the cookie and the copy all say this. */
+export const DEMO_RETENTION_DAYS = 7;
+export const DEMO_COOKIE_MAX_AGE = DEMO_RETENTION_DAYS * 86_400;
 
 const DEMO_RESTAURANT = {
   name: 'Trattoria Sole',
@@ -118,25 +117,32 @@ export async function demoVisit(cookies: Cookies) {
 }
 
 /**
- * Opportunistic purge, called from demo request handlers in place of a cron.
- * Demo leads are never purged. Stale rate-limit counters, which nothing else
- * prunes, go too. Failures are swallowed: a purge hiccup must never break the
- * demo itself.
+ * Deletes demo guests past the retention window (their offers cascade), and the
+ * rate-limit counters nothing else prunes. Runs hourly and on demo requests,
+ * since previews have no cron: one round trip, the guests in a data-modifying
+ * CTE. Demo leads are never purged. Failures are swallowed: a purge hiccup
+ * must never break the demo itself.
  */
 export async function purgeDemoData(): Promise<void> {
-  try {
-    await db
+  const staleGuests = db.$with('stale_guests').as(
+    db
       .delete(customer)
       .where(
         and(
-          lt(customer.createdAt, sql`now() - make_interval(days => ${DEMO_PURGE_DAYS})`),
+          lt(customer.createdAt, sql`now() - make_interval(days => ${DEMO_RETENTION_DAYS})`),
           inArray(
             customer.restaurantId,
             db.select({ id: restaurant.id }).from(restaurant).where(eq(restaurant.isDemo, true))
           )
         )
-      );
-    await db.delete(rateLimit).where(lt(rateLimit.windowStart, sql`now() - interval '2 days'`));
+      )
+      .returning({ id: customer.id })
+  );
+  try {
+    await db
+      .with(staleGuests)
+      .delete(rateLimit)
+      .where(lt(rateLimit.windowStart, sql`now() - interval '2 days'`));
   } catch (e) {
     logError('demo: purge failed', e);
   }

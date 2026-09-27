@@ -4,7 +4,7 @@
   import MailFrame from '$lib/components/demo/mail-frame.svelte';
   import EmailPreview from '$lib/components/messages/email-preview.svelte';
   import SmsPreview from '$lib/components/messages/sms-preview.svelte';
-  import { cn } from '$lib/utils';
+  import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import MailIcon from '@lucide/svelte/icons/mail';
@@ -59,19 +59,14 @@
         <div class="flex flex-col items-start gap-2">
           <p class="text-[13px] leading-relaxed text-pretty text-muted-foreground">{stage.when}</p>
           <h2 class="text-2xl font-bold tracking-tight">{stage.label}</h2>
-          <span
-            class={cn(
-              'rounded-full px-3 py-1 text-[13px] font-bold',
-              stage.live ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'
-            )}
-          >
-            <!-- The demo sends the welcome pair and nothing else; each row says which. -->
+          <!-- The demo sends the welcome pair and nothing else; each row says which. -->
+          <Badge variant={stage.live ? 'ink' : 'ground'}>
             {stage.live
               ? data.sample
                 ? 'Really sent, at signup'
                 : 'Really sent: check your phone'
               : 'Preview only: never sent in the demo'}
-          </span>
+          </Badge>
           {#if stage.condition}
             <p class="text-[13px] leading-relaxed text-pretty text-muted-foreground">
               {stage.condition}
@@ -90,9 +85,7 @@
                 live={stage.sms.live}
               />
             {:else}
-              <p
-                class="rounded-2xl border-2 border-dashed border-border px-4 py-5 text-[13px] leading-relaxed text-pretty text-muted-foreground"
-              >
+              <p class="text-[13px] leading-relaxed text-pretty text-muted-foreground">
                 {stage.smsOff}
               </p>
             {/if}
@@ -106,7 +99,7 @@
                  `sm` up, where the frames sit beside their texts. -->
             {#if i > 0 && !openedEmail[stage.id]}
               <Button
-                variant="outline"
+                variant="cta-outline"
                 size="cta-sm"
                 class="self-start sm:hidden"
                 onclick={() => (openedEmail[stage.id] = true)}
@@ -131,7 +124,7 @@
   </ol>
 
   <div
-    class="mt-6 flex flex-col items-start gap-5 rounded-[2rem] bg-foreground px-6 py-7 text-background sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:px-8"
+    class="mt-6 flex flex-col items-start gap-5 rounded-4xl bg-foreground px-6 py-7 text-background sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:px-8"
   >
     <p class="max-w-[60ch] leading-relaxed text-pretty">
       Nobody at the restaurant writes, schedules or remembers any of this. The welcome pair goes out
