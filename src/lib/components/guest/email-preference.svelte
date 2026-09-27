@@ -81,7 +81,12 @@
     <p class="text-[15px] leading-normal text-pretty text-muted-foreground">{body}</p>
 
     {#if settled}
-      <Button href={next.href} size="guest" variant="guest-outline" class="text-wrap">
+      <Button
+        href={next.href}
+        size="guest"
+        variant="guest-outline"
+        class="h-auto min-h-13 py-3 text-wrap"
+      >
         {next.label}
       </Button>
     {:else}

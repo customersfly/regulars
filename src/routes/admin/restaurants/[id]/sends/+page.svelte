@@ -123,7 +123,7 @@
                   disabled={retrying !== ''}
                 >
                   {#if retrying === row.id}<Spinner data-icon="inline-start" />{/if}
-                  Retry
+                  Retry<span class="sr-only">: {row.recipient}</span>
                 </Button>
               </form>
             {/if}

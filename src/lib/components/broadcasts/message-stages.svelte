@@ -40,7 +40,7 @@
 
           <details class="group/stage min-w-0 flex-1">
             <summary
-              class="flex cursor-pointer list-none flex-col gap-1 rounded-md focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden"
+              class="flex cursor-pointer list-none flex-col gap-1 rounded-xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden"
             >
               <span class="text-[15px] font-bold">{stage.label}</span>
               <span class="text-[13px] leading-snug text-muted-foreground">{stage.when}</span>

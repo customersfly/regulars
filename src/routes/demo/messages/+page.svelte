@@ -105,7 +105,7 @@
                 onclick={() => (openedEmail[stage.id] = true)}
               >
                 <MailIcon />
-                Show the email
+                Show the email<span class="sr-only">: {stage.email.subject}</span>
               </Button>
             {/if}
             <div class={i > 0 && !openedEmail[stage.id] ? 'max-sm:hidden' : undefined}>

@@ -73,13 +73,14 @@
   <AlertDialog.Content>
     <AlertDialog.Header>
       <AlertDialog.Title>Turn on {label.toLowerCase()}?</AlertDialog.Title>
-      <AlertDialog.Description>
-        {audience}
-      </AlertDialog.Description>
-      <AlertDialog.Description>
-        Texts cost money to send, one message at a time, and reach only the guests who ticked the
-        box for them. A guest who replies STOP stops hearing from every restaurant on our number, so
-        this is not a switch to flip and forget.
+      <!-- One description: the dialog points aria-describedby at a single element. -->
+      <AlertDialog.Description class="flex flex-col gap-2">
+        <span>{audience}</span>
+        <span>
+          Texts cost money to send, one message at a time, and reach only the guests who ticked the
+          box for them. A guest who replies STOP stops hearing from every restaurant on our number,
+          so this is not a switch to flip and forget.
+        </span>
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>

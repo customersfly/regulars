@@ -22,15 +22,17 @@
   import PlusIcon from '@lucide/svelte/icons/plus';
   import { signupPath } from '$lib/guest-links';
   import { slugify } from '$lib/slugify';
-  import type { ActionData, PageData } from './$types';
+  import type { PageData } from './$types';
 
-  let { data, form }: { data: PageData; form: ActionData } = $props();
+  let { data }: { data: PageData } = $props();
 
   let base = $derived(`/admin/restaurants/${data.restaurant.id}/qr`);
   // The owner's endpoints, which admins reach too.
   let downloads = $derived(`/dashboard/${data.restaurant.slug}/qr`);
 
   let addOpen = $state(false);
+  // Local, not `form`: the retire actions fail with a message too, and a reopened dialog starts clean.
+  let addError = $state<string | null>(null);
   let adding = $state(false);
 
   // The key follows the name until an admin types one themselves.
@@ -44,6 +46,7 @@
       adding = false;
       await update({ reset: false });
       // A refused key keeps the dialog open with its message.
+      addError = result.type === 'failure' ? (result.data?.partnerMessage ?? null) : null;
       if (result.type === 'success') {
         addOpen = false;
         toast.success(`${result.data?.partnerAdded ?? 'The partner'} has its own code now.`);
@@ -149,7 +152,7 @@
               </div>
               <div class="flex flex-wrap items-center gap-2">
                 <Button href="{base}/partners/{partner.key}" variant="cta-outline" size="cta-sm">
-                  Card and code
+                  Card and code<span class="sr-only">: {partner.name}</span>
                   <ArrowRightIcon data-icon="inline-end" />
                 </Button>
                 <!-- Retired, not deleted, and reversible, so no confirmation. -->
@@ -160,7 +163,9 @@
                 >
                   <input type="hidden" name="key" value={partner.key} />
                   <Button type="submit" variant="ghost" size="cta-sm">
-                    {partner.retired ? 'Restore' : 'Retire'}
+                    {partner.retired ? 'Restore' : 'Retire'}<span class="sr-only"
+                      >: {partner.name}</span
+                    >
                   </Button>
                 </form>
               </div>
@@ -190,7 +195,7 @@
   </Card.Root>
 </div>
 
-<Dialog.Root bind:open={addOpen}>
+<Dialog.Root bind:open={addOpen} onOpenChange={() => (addError = null)}>
   <Dialog.Content>
     <Dialog.Header>
       <Dialog.Title>Add a partner code</Dialog.Title>
@@ -225,14 +230,15 @@
             required
           />
           <Field.FieldDescription>
-            The code opens <code>{signupPath(data.restaurant.slug)}?via={key || '…'}</code>, and
-            cannot change once printed.
+            The code opens <code class="break-all"
+              >{signupPath(data.restaurant.slug)}?via={key || '…'}</code
+            >, and cannot change once printed.
           </Field.FieldDescription>
         </Field.Field>
-        {#if form && 'partnerMessage' in form && addOpen}
+        {#if addError}
           <Alert.Root variant="destructive">
             <CircleAlertIcon />
-            <Alert.Description>{form.partnerMessage}</Alert.Description>
+            <Alert.Description>{addError}</Alert.Description>
           </Alert.Root>
         {/if}
         <Button type="submit" variant="cta" size="cta-sm" disabled={adding}>

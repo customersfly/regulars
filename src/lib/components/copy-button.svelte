@@ -46,6 +46,6 @@
     Copied
   {:else}
     <CopyIcon data-icon="inline-start" />
-    Copy
+    Copy<span class="sr-only"> {what}</span>
   {/if}
 </Button>

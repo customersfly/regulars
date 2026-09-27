@@ -103,7 +103,7 @@
             href="#{section.id}"
             aria-current={current ? 'true' : undefined}
             class={cn(
-              'flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm',
+              'flex items-center gap-2 rounded-xl px-2.5 py-2 text-sm',
               current ? 'bg-card font-bold shadow-hard' : 'font-medium'
             )}
           >
@@ -123,7 +123,7 @@
                     class={cn(
                       'block border-l-2 px-2.5 py-1.5 text-[13px]',
                       here
-                        ? 'border-primary text-foreground'
+                        ? 'border-foreground text-foreground'
                         : 'border-border text-muted-foreground'
                     )}
                   >

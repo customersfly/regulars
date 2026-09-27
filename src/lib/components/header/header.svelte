@@ -101,7 +101,7 @@
                     >
                       <!-- The scroll-spy dot marks the current section only. -->
                       {#if isCurrent}
-                        <span class="size-2 rounded-full bg-primary" aria-hidden="true"></span>
+                        <span class="size-2 rounded-full bg-foreground" aria-hidden="true"></span>
                       {/if}
                       {title}
                     </a>

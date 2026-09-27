@@ -78,6 +78,8 @@
   let inviteOpen = $state(false);
   // The owner whose removal is being confirmed; null closes the dialog.
   let removing: { id: string; email: string } | null = $state(null);
+  // Outlives `removing`, so the title does not empty while the dialog animates closed.
+  let removingEmail = $state('');
 
   // An account made but its invite email not delivered: the one outcome the
   // admin still has to act on after the dialog closes.
@@ -206,7 +208,10 @@
                 <Button
                   variant="cta-outline"
                   size="cta-sm"
-                  onclick={() => (removing = { id: owner.id, email: owner.email })}
+                  onclick={() => {
+                    removing = { id: owner.id, email: owner.email };
+                    removingEmail = owner.email;
+                  }}
                 >
                   Remove<span class="sr-only"> {owner.email}</span>
                 </Button>
@@ -267,17 +272,20 @@
       <Card.Description>The facts set at provisioning.</Card.Description>
     </Card.Header>
     <Card.Content>
-      <Field.FieldGroup>
-        {#each SECTIONS as section (section)}
-          <RestaurantFields
-            bind:values
-            {section}
-            mode="settings"
-            timezones={data.timezones}
-            placesEnabled={data.placesEnabled}
-          />
-        {/each}
-      </Field.FieldGroup>
+      <!-- Keyed: the fields keep per-restaurant state (a Places match) that must not follow a switch. -->
+      {#key data.restaurant.id}
+        <Field.FieldGroup>
+          {#each SECTIONS as section (section)}
+            <RestaurantFields
+              bind:values
+              {section}
+              mode="settings"
+              timezones={data.timezones}
+              placesEnabled={data.placesEnabled}
+            />
+          {/each}
+        </Field.FieldGroup>
+      {/key}
     </Card.Content>
   </Card.Root>
 
@@ -350,7 +358,7 @@
 <AlertDialog.Root open={removing !== null} onOpenChange={(open) => !open && (removing = null)}>
   <AlertDialog.Content>
     <AlertDialog.Header>
-      <AlertDialog.Title>Remove {removing?.email}?</AlertDialog.Title>
+      <AlertDialog.Title>Remove {removingEmail}?</AlertDialog.Title>
       <AlertDialog.Description>
         They lose access to {data.restaurant.name} straight away. Their account stays, along with any
         other restaurant it holds, and inviting them again gives this one back.
@@ -360,7 +368,7 @@
       <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
       <form method="post" action="?/removeOwner" use:enhance={remove}>
         <input type="hidden" name="userId" value={removing?.id ?? ''} />
-        <AlertDialog.Action type="submit">Remove owner</AlertDialog.Action>
+        <AlertDialog.Action type="submit" variant="destructive">Remove owner</AlertDialog.Action>
       </form>
     </AlertDialog.Footer>
   </AlertDialog.Content>

@@ -33,7 +33,7 @@
 <!-- The owner band of `dashboard/[slug]`, without its tabs: the demo has only this page. -->
 <header class="mx-auto w-full max-w-5xl px-4 pt-7">
   <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
-    <BrandMark name={data.restaurantName} logoKey={null} size="band" tone="filled" />
+    <BrandMark name={data.restaurantName} logoKey={null} size="band" />
     <h1 class="min-w-0 truncate font-display text-3xl sm:text-4xl">{data.restaurantName}</h1>
     <Badge variant="ground">Demo · sample figures</Badge>
   </div>

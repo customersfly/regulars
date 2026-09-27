@@ -217,7 +217,7 @@
 
     {#if plural && retired.length}
       <section class="border-t border-dashed border-border pt-4">
-        <h4 class="text-sm font-bold text-muted-foreground">Retired</h4>
+        <h3 class="text-sm font-bold text-muted-foreground">Retired</h3>
         <ul class="mt-2 flex flex-col divide-y divide-muted">
           {#each retired as offer (offer.id)}
             <li class="flex items-center gap-3 py-3 text-sm text-muted-foreground">

@@ -13,7 +13,7 @@
     pace?: boolean;
   } = $props();
 
-  // Keyed by the closed union like the list's icons; the fallback below is for the cast column.
+  // The fallback below is for a status the union does not know.
   const LABELS: Record<BroadcastSummary['status'], { text: string; tone: BadgeVariant }> = {
     draft: { text: 'Draft', tone: 'plain' },
     scheduled: { text: 'Scheduled', tone: 'plain' },

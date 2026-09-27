@@ -17,8 +17,8 @@
   import { cn } from '$lib/utils';
 
   /**
-   * The console's segmented pill of links, one charcoal: its sections, a
-   * restaurant's pages, the handbook's sections on a phone, the offer filters.
+   * A segmented pill of links, the current one charcoal: the console's sections,
+   * a restaurant's pages, the owner band, the handbook's sections on a phone.
    * The scroller carries the fade, since a mask fades everything its element
    * paints; `class` places it.
    */
@@ -45,7 +45,7 @@
         rel={tab.external ? 'noopener' : undefined}
         aria-current={tab.current ? currentAs : undefined}
         class={cn(
-          'flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-[15px] whitespace-nowrap',
+          'flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-[15px] whitespace-nowrap',
           tab.current ? 'bg-foreground font-bold text-background' : 'font-medium'
         )}
       >

@@ -10,8 +10,8 @@
   let {
     ref = $bindable(null),
     class: className,
-    variant = 'default',
-    size = 'default',
+    variant = 'cta-charcoal',
+    size = 'cta-sm',
     ...restProps
   }: AlertDialogPrimitive.ActionProps & {
     variant?: ButtonVariant;

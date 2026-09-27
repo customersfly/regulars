@@ -36,7 +36,7 @@
     },
     {
       icon: StarIcon,
-      when: '1–3 days after the first tap',
+      when: '1 to 3 days after the first tap',
       title: 'Review & repeat',
       copy: 'The tap on their link is the closest thing to "they ordered", so the Google review request follows it a day later, once the food has happened. Then birthdays and one-time campaigns keep the loop going.'
     }

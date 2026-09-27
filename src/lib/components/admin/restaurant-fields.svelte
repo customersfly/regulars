@@ -135,7 +135,7 @@
   <Field.Field>
     <Field.FieldLabel for="slug">Signup URL</Field.FieldLabel>
     {#if settings}
-      <p class="font-mono text-sm">{signupPath(values.slug)}</p>
+      <p id="slug" class="font-mono text-sm">{signupPath(values.slug)}</p>
       <Field.FieldDescription>
         Fixed after creation. The printed QR codes point here.
       </Field.FieldDescription>

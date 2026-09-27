@@ -65,7 +65,7 @@
   </Button>
   <p class="px-3 text-center text-[13px] leading-snug text-muted-foreground" aria-live="polite">
     {#if failed}
-      Could not copy. Your link is {url}
+      Could not copy. Your link is <span class="break-all">{url}</span>
     {:else}
       Share your link. When a friend uses their welcome gift, you get {reward}.
     {/if}
