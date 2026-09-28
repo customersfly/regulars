@@ -71,8 +71,8 @@ function offerCta(
     }
     return {
       lead: hasCode
-        ? 'You can order online with the code at checkout, or show it to staff in the restaurant.'
-        : `You can order online or show it to staff in the restaurant. Your ${thing} comes with it.`,
+        ? 'Order online with the code at checkout, or show it to staff in the restaurant.'
+        : 'Order online, or show it to staff in the restaurant.',
       button: `Use my ${thing}`,
       textLabel: `Use your ${thing} here`
     };
@@ -97,7 +97,7 @@ function offerCta(
   }
   return {
     lead: hasCode
-      ? 'Order online and enter the code at checkout.'
+      ? 'Order online whenever you’re ready.'
       : `Order online. Your ${thing} comes with it.`,
     button: 'Order online',
     textLabel: 'Order online'
@@ -264,9 +264,9 @@ export function referralInviteEmail(
   const shareSubject = `A welcome gift at ${data.restaurantName}`;
   const shareBody = `I joined the ${data.restaurantName} VIP list. Join with my link and you get a welcome gift: ${data.referralUrl}`;
   const share = `mailto:?subject=${encodeURIComponent(shareSubject)}&body=${encodeURIComponent(shareBody)}`;
-  const title = `Share ${data.restaurantName}, ${firstName(data.name)}`;
+  const title = `Know someone who’d love ${data.restaurantName}, ${firstName(data.name)}?`;
   const lead = (reward: string) =>
-    `Know someone who would love it? Send them your personal link. They join the VIP list and get a welcome gift. When they use it, we send you ${reward} as a thank-you.`;
+    `Send them your personal link. They join the VIP list and get a welcome gift. When they use it, we send you ${reward} as a thank-you.`;
   return guestEmail(data, {
     subject: `Share ${data.restaurantName} with a friend`,
     preheader: `Invite a friend and get ${data.reward}`,
@@ -375,7 +375,7 @@ export function confirmResubscribeEmail(
   return guestEmail(data, {
     subject: `Confirm your subscription to ${data.restaurantName}`,
     preheader: `Confirm you’d like to rejoin the ${data.restaurantName} VIP list`,
-    reason: `You, or someone using this address, asked to rejoin the ${data.restaurantName} VIP list.`,
+    reason: 'You’re getting this one email because of that request.',
     contentHtml: `
 ${heading(title)}
 ${paragraph(lead(escapeHtml(data.restaurantName)))}

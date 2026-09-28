@@ -198,7 +198,8 @@ describe('an offer’s wording', () => {
   it('sends an online restaurant’s guest to order, with the code at checkout', () => {
     for (const { html, text } of single('online')) {
       expect(html).toContain('Order online');
-      expect(html).toContain('enter the code at checkout');
+      // The stub names where the code goes, so the sentence does not repeat it.
+      expect(html).toContain('Order online whenever you’re ready.');
       expect(html).toContain('>Use code at checkout</div>');
       expect(text).toContain(`Order online: ${OFFER_URL}`);
     }
@@ -216,10 +217,10 @@ describe('an offer’s wording', () => {
 
   it('offers both doors, and says where the code goes, when the restaurant has both', () => {
     for (const { html } of single('both')) {
-      expect(html).toContain('order online');
-      expect(html).toContain('show it to staff');
+      expect(html).toContain('Order online with the code at checkout, or show it to staff');
       expect(html).toContain('>Code at checkout or at the counter</div>');
-      expect(html).not.toContain('Order online');
+      // The button names both doors' gift, not one door.
+      expect(html).not.toMatch(/>Order online<\/a>/);
     }
   });
 
@@ -244,7 +245,7 @@ describe('an offer’s wording', () => {
   it('says how to use the gift in the text body too, without pointing at a button', () => {
     for (const type of OFFER_TYPES) {
       const { html, text } = emailOf(EXAMPLES[type]);
-      expect(text, type).toContain('Order online and enter the code at checkout.');
+      expect(text, type).toContain('Order online whenever you’re ready.');
       expect((html + text).toLowerCase(), type).not.toMatch(/\bbelow\b|\btap\b/);
     }
   });
