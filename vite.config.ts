@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import tailwindcss from '@tailwindcss/vite';
 import { sveltekit } from '@sveltejs/kit/vite';
 
@@ -56,7 +56,7 @@ export default defineConfig({
     // setup.ts loads .env.test and installs every module swap.
     setupFiles: ['./src/tests/support/setup.ts'],
     // Files the specs never import but depend on.
-    forceRerunTriggers: ['**/drizzle/**', '**/.env.test'],
+    forceRerunTriggers: [...configDefaults.forceRerunTriggers, '**/drizzle/**', '**/.env.test'],
     // Transformed modules on disk between local runs.
     fsModuleCache: !process.env.CI
   }

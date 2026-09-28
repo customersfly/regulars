@@ -90,7 +90,10 @@ describe('authorize: /dashboard', () => {
     for (const slug of [theirs.slug, 'no-such-slug', theirs.id]) {
       const read = await routeEvent('/dashboard/[slug]/qr', { user: owner, params: { slug } });
       expect(read.locals.restaurant, slug).toBeUndefined();
-      expect(await settle(() => restaurantOf(read)), slug).toMatchObject({ status: 404 });
+      expect(await settle(() => restaurantOf(read)), slug).toMatchObject({
+        kind: 'error',
+        status: 404
+      });
 
       const post = await settle(() =>
         routeEvent('/dashboard/[slug]/settings', { user: owner, params: { slug }, fields: {} })

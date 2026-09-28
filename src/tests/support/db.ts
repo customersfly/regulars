@@ -31,12 +31,28 @@ export function createTestDb(): Promise<TestDb> {
   return cache[INSTANCE];
 }
 
+const IN_USE = Symbol.for('customersfly.tests.dbInUse');
+
+/** Set by the `db` fixture for the length of a test; see `testDb`. */
+export function markDbInUse(on: boolean): void {
+  (globalThis as { [IN_USE]?: boolean })[IN_USE] = on;
+}
+
 /**
  * The mocked `db`, typed for PGlite so specs can query it directly. Imports
  * through `$lib/server/db` rather than `createTestDb`, so a mock that failed
  * to install fails loudly instead of passing against a second empty database.
+ *
+ * Refuses a test that never asked for the `db` fixture: that fixture is what
+ * empties the database and resets the providers, so a test that seeds without
+ * it runs against whatever the last test left behind.
  */
 export async function testDb(): Promise<TestDb> {
+  if (!(globalThis as { [IN_USE]?: boolean })[IN_USE]) {
+    throw new Error(
+      'This test touches the database without the `db` fixture: import `test` from src/tests/support/test and destructure `db`.'
+    );
+  }
   const { db } = await import('$lib/server/db');
   return db as unknown as TestDb;
 }
@@ -56,8 +72,10 @@ export async function findRow<T extends PgTable & { id: PgColumn }>(
 }
 
 /**
- * The ledger rows written about one offer, run or guest, oldest first. Every
- * spec that counts sends reads through here rather than its own query.
+ * The ledger rows written about one offer, run or guest, oldest first by
+ * `createdAt` then id. PGlite's clock has millisecond resolution, so rows
+ * written in the same millisecond fall back to id order, which is random: a
+ * spec that needs a send order between two rows sorts by what it knows.
  */
 export async function messagesFor(about: {
   offerId?: string;

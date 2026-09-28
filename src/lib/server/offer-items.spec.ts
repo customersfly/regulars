@@ -59,7 +59,9 @@ describe('issueOrAdopt', () => {
 
   it('refuses to issue an offer with no gifts, which would be a dead link', async () => {
     const target = { restaurantId: 'r', customerId: 'c', campaignId: 'w' };
-    await expect(issueOrAdopt(target, [], async () => undefined)).rejects.toThrow();
+    await expect(issueOrAdopt(target, [], async () => undefined)).rejects.toThrow(
+      /at least one gift/
+    );
   });
 });
 
