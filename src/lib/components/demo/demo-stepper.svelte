@@ -69,7 +69,8 @@
       {/each}
     </ol>
 
-    <p class="shrink-0 text-right text-xs text-muted-foreground sm:text-sm">
+    <!-- Under 360px the numbered punches already say where the reader is. -->
+    <p class="shrink-0 text-right text-xs text-muted-foreground max-[359px]:sr-only sm:text-sm">
       Step {step} of {DEMO_STEPS.length}<span class="max-sm:hidden"
         >&nbsp;&middot; <span class="font-medium text-foreground">{current.label}</span></span
       >

@@ -86,7 +86,8 @@
               i < done
                 ? 'bg-primary'
                 : i === done
-                  ? 'border-2 border-primary'
+                  ? // In the dark the pass is cream, where the lamp is 1.4:1: the amber ink there.
+                    'border-2 border-primary dark:border-[oklch(0.52_0.13_68)]'
                   : 'border-2 border-background/40'
             ]}
           ></span>

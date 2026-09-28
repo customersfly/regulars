@@ -1,4 +1,5 @@
 <script lang="ts" generics="T extends string">
+  import type { Component } from 'svelte';
   import { RadioGroup } from 'bits-ui';
   import { toggleVariants } from '$lib/components/ui/toggle';
   import { cn } from '$lib/utils';
@@ -16,15 +17,19 @@
     label,
     surface = 'ground',
     fill = false,
+    compact = false,
     class: className
   }: {
-    options: readonly { key: T; label: string }[];
+    /** With an `icon`, the icon leads its label. */
+    options: readonly { key: T; label: string; icon?: Component<{ class?: string }> }[];
     value: T;
     /** The group's accessible name. */
     label: string;
     surface?: 'ground' | 'card';
     /** Items share the track's full width. */
     fill?: boolean;
+    /** Under 360px the labels are said, not shown: icons alone (the phone menu's theme). */
+    compact?: boolean;
     class?: string;
   } = $props();
 </script>
@@ -50,7 +55,8 @@
         'rounded-[calc(var(--radius-3xl)-0.25rem)] font-bold data-[state=checked]:bg-foreground data-[state=checked]:text-background data-[state=checked]:hover:bg-foreground'
       )}
     >
-      {option.label}
+      {#if option.icon}<option.icon class="size-4" />{/if}
+      <span class={[compact && option.icon && 'max-[22.5rem]:sr-only']}>{option.label}</span>
     </RadioGroup.Item>
   {/each}
 </RadioGroup.Root>

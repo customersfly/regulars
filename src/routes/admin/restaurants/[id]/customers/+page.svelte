@@ -12,6 +12,7 @@
   import * as Table from '$lib/components/ui/table';
   import BanIcon from '@lucide/svelte/icons/ban';
   import CakeIcon from '@lucide/svelte/icons/cake';
+  import UsersIcon from '@lucide/svelte/icons/users';
   import { zonedDateFormat } from '$lib/wall-clock';
   import type { PageData } from './$types';
 
@@ -184,6 +185,7 @@
   <Card.Root>
     <Empty.Root>
       <Empty.Header>
+        <Empty.Media variant="icon"><UsersIcon aria-hidden="true" /></Empty.Media>
         <Empty.Title>
           {data.customers.total
             ? 'No guests on this page'

@@ -26,7 +26,13 @@
     {#if filters}
       <div class="max-w-full min-w-0 shrink-0">{@render filters()}</div>
     {/if}
-    <div class="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto sm:flex-nowrap">
+    <!-- To the right of filters; with none, it starts where the table does. -->
+    <div
+      class={[
+        'flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap',
+        filters && 'sm:ml-auto'
+      ]}
+    >
       {#if search}
         <GuestSearch {...search} />
       {/if}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Dialog as DialogPrimitive } from 'bits-ui';
-  import * as ToggleGroup from '$lib/components/ui/toggle-group';
+  import Segmented from '$lib/components/dashboard/segmented.svelte';
   import * as Item from '$lib/components/ui/item';
   import { Button, buttonVariants } from '$lib/components/ui/button';
   import { userPrefersMode } from 'mode-watcher';
@@ -182,31 +182,17 @@
             </div>
           {/if}
 
-          <!-- bits-ui clears a single-select group when the chosen item is clicked again.
-               `spacing` keeps each item's own `rounded-lg`, concentric inside the xl frame. -->
-          <ToggleGroup.Root
-            type="single"
-            aria-label="Theme"
+          <!-- The site's one segmented control, on the menu's card. -->
+          <Segmented
+            label="Theme"
+            options={THEMES.map(({ value, label, icon }) => ({ key: value, label, icon }))}
             bind:value={
-              () => userPrefersMode.current,
-              (value) => {
-                if (value) userPrefersMode.current = value as Theme;
-              }
+              () => userPrefersMode.current as Theme, (value) => (userPrefersMode.current = value)
             }
-            spacing={1}
-            class="inline-flex w-full rounded-xl border-2 border-border p-1"
-          >
-            {#each THEMES as { value, label, icon: Icon } (value)}
-              <ToggleGroup.Item
-                {value}
-                class="flex-1 gap-1.5 border-0 bg-transparent data-[state=on]:bg-foreground data-[state=on]:text-background"
-              >
-                <Icon />
-                <!-- Icons alone below 360px, where three labels do not fit. -->
-                <span class="max-[22.5rem]:sr-only">{label}</span>
-              </ToggleGroup.Item>
-            {/each}
-          </ToggleGroup.Root>
+            surface="card"
+            fill
+            compact
+          />
         </div>
       </div>
     </DialogPrimitive.Content>

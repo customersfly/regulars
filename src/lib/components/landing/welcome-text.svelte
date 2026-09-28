@@ -32,7 +32,7 @@
       <path d="M14 0v14C8 14 3 12 0 8c6 0 11-3 14-8z" />
     </svg>
     <p
-      class="min-w-0 rounded-[1.25rem] rounded-bl-md bg-card px-4 py-3.5 text-small leading-relaxed [overflow-wrap:anywhere] text-card-foreground shadow-hard"
+      class="min-w-0 rounded-[1.25rem] rounded-bl-md bg-card px-4 py-3.5 text-caption leading-relaxed [overflow-wrap:anywhere] text-card-foreground shadow-hard sm:text-small"
     >
       {welcomeSms}
     </p>

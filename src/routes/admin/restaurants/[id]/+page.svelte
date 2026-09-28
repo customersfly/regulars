@@ -170,8 +170,9 @@
 <!-- Setup leads while it has gaps; without it, owner access and pausing sit side by side. -->
 <div
   class={[
-    'mb-5 grid items-start gap-4',
-    data.setup.kind === 'gaps' ? 'lg:grid-cols-[1.4fr_1fr]' : 'md:grid-cols-2'
+    'mb-5 grid gap-4',
+    // Side by side, the two cards share a height; beside setup, they stack at their own.
+    data.setup.kind === 'gaps' ? 'items-start lg:grid-cols-[1.4fr_1fr]' : 'md:grid-cols-2'
   ]}
 >
   {#if data.setup.kind === 'gaps'}

@@ -233,6 +233,7 @@
     >
       {#each flows as flow (flow.key)}
         <StatTile
+          paired
           tab={flow.key}
           label={flow.label}
           value={formatCount(flow.all)}
@@ -247,6 +248,7 @@
     </TabsPrimitive.List>
 
     <StatTile
+      paired
       label={wording.rateLabel}
       value={stats.rate === null ? '' : formatPercent(stats.rate)}
       frame="all time"

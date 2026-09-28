@@ -51,7 +51,7 @@
       {#each steps as { n, title, copy, tint, text } (n)}
         <li
           class={[
-            'flex flex-col justify-between gap-8 rounded-4xl p-8 sm:min-h-80 lg:min-h-96',
+            'flex flex-col justify-between gap-8 rounded-4xl p-6 sm:min-h-80 sm:p-8 lg:min-h-96',
             tint
           ]}
         >

@@ -133,9 +133,9 @@
   // charcoal in the dark. The literals are the light palette's `--card` and
   // `--foreground`. `border` beats the joined group's `border-y border-r`, and
   // the radius is restated for the first and last cell. Narrower on a phone,
-  // so the tile fits 375px.
+  // so the tile fits 375px, and narrower again under 360px, so it fits 320.
   const SLOT =
-    'h-13 w-10 rounded-xl border-2 border-primary-foreground font-display text-2xl ' +
+    'h-13 w-10 max-[359px]:w-9 rounded-xl border-2 border-primary-foreground font-display text-2xl ' +
     'bg-[oklch(0.99_0.005_80)] text-[oklch(0.24_0.012_60)] first:rounded-l-xl ' +
     'last:rounded-r-xl ' +
     'sm:h-17 sm:w-14 sm:text-3xl dark:bg-[oklch(0.99_0.005_80)]';
@@ -189,10 +189,10 @@
                  ones guests are handed, torn along a perforation below its header. -->
             <div class="relative rounded-xl bg-primary text-primary-foreground">
               <div
-                class="flex items-baseline justify-between gap-3 px-4 pt-4 pb-3.5 text-caption font-bold tracking-[0.14em] uppercase sm:px-6 sm:pt-5"
+                class="flex items-baseline justify-between gap-3 px-4 pt-4 pb-3.5 text-caption font-bold tracking-[0.14em] uppercase max-[359px]:px-3 max-[359px]:tracking-[0.06em] sm:px-6 sm:pt-5"
               >
-                <label for="login-code">Sign-in code</label>
-                <span class="tabular-nums">
+                <label for="login-code" class="whitespace-nowrap">Sign-in code</label>
+                <span class="whitespace-nowrap tabular-nums">
                   {expired ? 'Expired' : `Expires in ${clock}`}
                 </span>
               </div>
@@ -222,7 +222,7 @@
                     class="gap-1.5 sm:gap-2"
                   >
                     {#snippet children({ cells })}
-                      <InputOTP.Group class="gap-1.5 sm:gap-2">
+                      <InputOTP.Group class="gap-1.5 max-[359px]:gap-1 sm:gap-2">
                         {#each cells.slice(0, 3) as cell (cell)}
                           <InputOTP.Slot {cell} class={SLOT} />
                         {/each}
@@ -230,7 +230,7 @@
                       <InputOTP.Separator>
                         <span class="block h-1 w-3 rounded-full bg-primary-foreground"></span>
                       </InputOTP.Separator>
-                      <InputOTP.Group class="gap-1.5 sm:gap-2">
+                      <InputOTP.Group class="gap-1.5 max-[359px]:gap-1 sm:gap-2">
                         {#each cells.slice(3, 6) as cell (cell)}
                           <InputOTP.Slot {cell} class={SLOT} />
                         {/each}

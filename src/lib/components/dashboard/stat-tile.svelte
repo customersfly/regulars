@@ -41,6 +41,8 @@
     empty,
     /** The series this tile selects; omitted for a tile that is not a tab. */
     tab,
+    /** Two to a row on a phone (the results tiles): labels keep two lines and the sub line goes to the chart. */
+    paired = false,
     class: className
   }: {
     label: string;
@@ -56,6 +58,7 @@
     lit?: boolean;
     empty?: string;
     tab?: string;
+    paired?: boolean;
     class?: string;
   } = $props();
 
@@ -83,10 +86,17 @@
 
 <!-- Phrasing content only: as a tab the tile is a button. -->
 {#snippet body()}
-  <span class="flex items-center gap-2 px-4 sm:px-5">
+  <!-- Paired on a phone, two lines are kept for the label so the figures line up
+       whether a label wraps or not. -->
+  <span
+    class={[
+      'flex gap-2 px-4 sm:items-center sm:px-5',
+      paired ? 'items-start max-sm:min-h-[2lh]' : 'items-center'
+    ]}
+  >
     {#if !lit}
       <span
-        class="size-2 shrink-0 rounded-full"
+        class={['size-2 shrink-0 rounded-full', paired && 'mt-[0.4em] sm:mt-0']}
         style="background-color: {color}"
         aria-hidden="true"
       ></span>
@@ -114,7 +124,10 @@
       </span>
     {/if}
     {#if sub}
-      <span class={['text-caption leading-snug text-pretty', quiet]}>{sub}</span>
+      <!-- Paired, it is said to a screen reader only on a phone, like the change, to keep the tiles even. -->
+      <span class={['text-caption leading-snug text-pretty', paired && 'max-sm:sr-only', quiet]}
+        >{sub}</span
+      >
     {/if}
   </span>
 
