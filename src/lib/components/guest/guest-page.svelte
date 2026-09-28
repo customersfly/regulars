@@ -56,9 +56,12 @@
     Powered by
     <a
       href="/"
-      class="ms-1.5 inline-flex items-center gap-1 py-3 underline-offset-4 hover:underline"
+      class="ms-1.5 inline-flex min-h-11 items-center gap-1 underline-offset-4 hover:underline"
     >
-      <Logo class="size-3.5 text-muted-foreground" />
+      <!-- The word names the link; the mark beside it is decoration. -->
+      <span class="contents" aria-hidden="true"
+        ><Logo class="size-3.5 text-muted-foreground" /></span
+      >
       <span class="font-display text-[10px] leading-none">CustomersFly</span>
     </a>
   </p>

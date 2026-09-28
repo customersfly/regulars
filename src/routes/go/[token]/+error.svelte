@@ -3,5 +3,5 @@
 </script>
 
 <GuestError
-  notFoundHint="It may be missing a character. Open it from the text or email again, or ask a member of staff."
+  notFoundHint="It may be missing a character, or the restaurant may have changed it. Open it from the text or email again, or ask a member of staff."
 />

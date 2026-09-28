@@ -21,7 +21,7 @@
 
   // A long name steps down rather than stacking five lines deep at 320px.
   let large = $derived(
-    name.length <= 22 ? 'text-[2.375rem]' : name.length <= 40 ? 'text-[1.875rem]' : 'text-[1.5rem]'
+    name.length <= 22 ? 'text-[2.25rem]' : name.length <= 40 ? 'text-[1.875rem]' : 'text-[1.5rem]'
   );
 </script>
 

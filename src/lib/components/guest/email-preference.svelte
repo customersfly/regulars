@@ -77,7 +77,7 @@
   <GuestMasthead name={restaurantName} {logoKey} size="sm" />
 
   <section class="paper-card mt-6 flex flex-col gap-3.5 px-5 py-6">
-    <h1 class="font-display text-[2rem] text-balance">{heading}</h1>
+    <h1 class="font-display text-[2.25rem] text-balance">{heading}</h1>
     <p class="text-small leading-normal text-pretty text-muted-foreground">{body}</p>
 
     {#if settled}

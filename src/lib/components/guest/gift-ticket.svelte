@@ -82,6 +82,7 @@
   let confirmOpen = $state(false);
   let submitting = $state(false);
   let copied = $state(false);
+  let copyFailed = $state(false);
   let copyTimer: ReturnType<typeof setTimeout> | undefined;
 
   // Follows the anchor too: the redemption is real before the re-fetch lands.
@@ -97,6 +98,9 @@
   // A ticket that stands alone is the page's h1; in a set, the page's
   // "Pick your gift" is, and each gift is an h2 under it.
   let headingTag = $derived(choice === null ? 'h1' : 'h2');
+  // Named in sentence case with a colon: the printed caps would be read as
+  // capitals, and a hidden colon beside a block reads with a stray space.
+  let headingName = $derived(heading ? `${heading}: ${gift.description}` : undefined);
   /** "No. 1 of 3", printed on a ticket in a set. */
   let serial = $derived(number !== null && setSize ? `No. ${number} of ${setSize}` : null);
 
@@ -145,7 +149,11 @@
   }
 
   async function copyCode() {
-    if (!(await writeCode())) return;
+    copyFailed = false;
+    if (!(await writeCode())) {
+      copyFailed = true;
+      return;
+    }
     copied = true;
     clearTimeout(copyTimer);
     copyTimer = setTimeout(() => (copied = false), 2000);
@@ -228,16 +236,21 @@
   <p role="status" class="sr-only">
     {anchor ? 'Gift redeemed. Show this screen to the member of staff serving you.' : ''}
   </p>
-  <p role="status" class="sr-only">{copied ? 'Code copied' : ''}</p>
+  <p role="status" class="sr-only">
+    {copied ? 'Code copied' : copyFailed ? `Couldn’t copy. Your code is ${code}.` : ''}
+  </p>
 
   {#if liveVisible}
     <!-- The screen for staff: the instruction, the gift and its code, and a
          visibly counting number, which a screenshot cannot fake. -->
     <Ticket tone="filled">
       <div class="flex flex-col items-center gap-4 text-center">
-        <svelte:element this={headingTag} class="flex flex-col items-center gap-2.5">
+        <svelte:element
+          this={headingTag}
+          aria-label="Show this to staff: {gift.description}"
+          class="flex flex-col items-center gap-2.5"
+        >
           <span class="text-[1.375rem] leading-tight font-bold">Show this to staff</span>
-          <span class="sr-only">:</span>
           <span class="font-display text-[min(2.25rem,10vw)] text-balance">{gift.description}</span>
         </svelte:element>
         {#if code}
@@ -265,8 +278,8 @@
     </Ticket>
   {:else if settled}
     <Ticket>
-      <svelte:element this={headingTag} class="flex flex-col gap-2">
-        {#if heading}{@render caps(heading, 'muted')}<span class="sr-only">:</span>{/if}
+      <svelte:element this={headingTag} aria-label={headingName} class="flex flex-col gap-2">
+        {#if heading}{@render caps(heading, 'muted')}{/if}
         <span class="font-display text-[2rem] text-balance text-primary-ink">
           {gift.description}
         </span>
@@ -280,20 +293,22 @@
     </Ticket>
   {:else if folded}
     <!-- Another gift is in hand: this one waits as a single row beside it. -->
-    <div class="paper-card relative flex min-h-14 items-center gap-3 px-4 py-2.5 focus-ring-within">
+    <div
+      class="paper-card relative flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 focus-ring-within"
+    >
       {#if number !== null}
         <span class="font-display text-xl text-primary-ink" aria-hidden="true">{number}</span>
       {/if}
       <svelte:element
         this={headingTag}
-        class="min-w-0 flex-1 text-base leading-snug font-bold text-pretty"
+        class="min-w-[min(12rem,100%)] flex-1 text-base leading-snug font-bold text-pretty"
       >
         {gift.description}
       </svelte:element>
       {#if !locked}
         <button
           type="button"
-          class="shrink-0 text-sm font-bold text-primary-ink underline underline-offset-4 outline-none after:absolute after:inset-0 after:rounded-3xl after:content-['']"
+          class="ms-auto shrink-0 text-sm font-bold text-primary-ink underline underline-offset-4 outline-none after:absolute after:inset-0 after:rounded-3xl after:content-['']"
           onclick={() => {
             onChoose();
             ticket?.focus();
@@ -358,9 +373,13 @@
             </button>
           </div>
         {/if}
-        <svelte:element this={headingTag} class="flex flex-col gap-2">
+        <svelte:element
+          this={headingTag}
+          aria-label={choice === 'selected' ? undefined : headingName}
+          class="flex flex-col gap-2"
+        >
           {#if choice !== 'selected' && heading}
-            {@render caps(heading, 'fill')}<span class="sr-only">:</span>
+            {@render caps(heading, 'fill')}
           {/if}
           <span class="font-display text-[1.75rem] text-balance">{gift.description}</span>
         </svelte:element>
@@ -374,6 +393,7 @@
               <button
                 type="button"
                 class="flex w-full flex-col gap-1.5 rounded-xl bg-primary-foreground px-4 pt-3 pb-2.5 text-left text-primary"
+                aria-label="Copy code {code}"
                 onclick={copyCode}
               >
                 <span class="flex items-center justify-between gap-3">
@@ -395,17 +415,20 @@
                   {code}
                 </span>
               </button>
-              {#if gift.canOrderOnline}
-                <p class="text-center text-caption">
-                  We copy it for you when you tap Order online.
+              {#if copyFailed}
+                <!-- Visible as well as announced: the guest can still copy it by eye. -->
+                <p class="text-caption text-pretty" aria-hidden="true">
+                  Couldn’t copy. Your code is {code}.
                 </p>
+              {:else if gift.canOrderOnline}
+                <p class="text-caption text-pretty">Tap the code to copy it before you order.</p>
               {/if}
             </div>
           {/if}
 
           {#if choice === 'selected'}
             <!-- Above the doors, where the decision is made: the first door tapped writes the pick for good. -->
-            <p class="text-center text-caption text-balance">
+            <p class="text-caption text-pretty">
               Using this gift makes it your pick, and the others go away.
             </p>
           {/if}
@@ -413,7 +436,7 @@
           <div class="flex flex-col gap-2">
             {#if gift.canOrderOnline}
               <!-- No `use:enhance`: the redirect leaves the origin and goto() refuses.
-                   The code is copied on the way out; the native POST goes ahead regardless. -->
+                   The code is also copied on the way out, best effort; the native POST goes ahead regardless. -->
               <form method="post" action="?/online" onsubmit={() => void writeCode()}>
                 <input type="hidden" name="item" value={gift.id} />
                 <Button type="submit" size="guest" variant="guest-inverse" class="w-full">

@@ -96,8 +96,8 @@ export const actions: Actions = {
       return fail(429, {
         values,
         message: rest.isDemo
-          ? "You've reached the demo's email limit. Please try again in an hour."
-          : "You've made too many requests. Please try again in an hour."
+          ? 'You’ve reached the demo’s email limit. Please try again in an hour.'
+          : 'You’ve made too many requests. Please try again in an hour.'
       });
     }
     if (outcome.status === 'conflict') {

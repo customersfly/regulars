@@ -17,6 +17,7 @@
   import * as Field from '$lib/components/ui/field';
   import * as NativeSelect from '$lib/components/ui/native-select';
   import * as Alert from '$lib/components/ui/alert';
+  import { ErrorSummary } from '$lib/components/ui/error-summary';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import SendIcon from '@lucide/svelte/icons/send';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
@@ -53,6 +54,7 @@
   /** A new attempt is under way, so the last refusal no longer describes the form. */
   let stale = $state(false);
   let resultHeading = $state<HTMLElement>();
+  let summary = $state<HTMLElement | null>(null);
 
   // The input a server refusal is about, shown under it and focused. A refusal
   // about the whole signup has no field and stays above the button.
@@ -64,6 +66,13 @@
   // also names its error by id itself: the Field's own wiring runs only once the
   // page has hydrated, and this form also works as a plain POST.
   const invalid = (field: SignupField) => Boolean(errorFor(field)) || undefined;
+  // Two or more problems are also listed above the fields, each a link to its field.
+  let summaryErrors = $derived(
+    FIELDS.flatMap((field) => {
+      const message = errorFor(field);
+      return message ? [[controlId(field), message] as const] : [];
+    })
+  );
   const clear = (field: SignupField) => {
     if (clientErrors[field]) clientErrors = { ...clientErrors, [field]: undefined };
   };
@@ -197,7 +206,7 @@
         <h1
           bind:this={resultHeading}
           tabindex="-1"
-          class="font-display text-[2.5rem] text-balance outline-none"
+          class="font-display text-[2.25rem] text-balance outline-none"
         >
           {headline}
         </h1>
@@ -257,7 +266,7 @@
       </div>
     </section>
   {:else}
-    <p class="mt-5 px-3 text-center text-[17px] leading-[1.5] text-balance">{intro}</p>
+    <p class="mt-5 px-3 text-center text-lede leading-[1.5] text-balance">{intro}</p>
 
     <!-- What the guest gets, printed as the ticket the email and the offer
          page carry, before the four fields they give for it. -->
@@ -275,7 +284,7 @@
                 <span class="font-display text-xl text-primary-ink" aria-hidden="true"
                   >{index + 1}</span
                 >
-                <span class="text-[17px] leading-snug font-bold -tracking-[0.01em] text-pretty"
+                <span class="text-lede leading-snug font-bold -tracking-[0.01em] text-pretty"
                   >{description}</span
                 >
               </li>
@@ -306,10 +315,13 @@
           const errors = check(formData);
           clientErrors = errors;
           stale = true;
-          const first = FIELDS.find((field) => errors[field]);
-          if (first) {
+          const found = FIELDS.filter((field) => errors[field]);
+          if (found.length) {
             cancel();
-            void tick().then(() => document.getElementById(controlId(first))?.focus());
+            // One problem: its field takes focus. Several: the summary does.
+            void tick().then(() =>
+              (found.length > 1 ? summary : document.getElementById(controlId(found[0])))?.focus()
+            );
             return;
           }
           submitting = true;
@@ -364,6 +376,7 @@
           </Field.Field>
         {/snippet}
         <Field.FieldGroup>
+          <ErrorSummary errors={summaryErrors} bind:ref={summary} />
           {@render textField('name', 'Full name', 'text', 'name')}
           {@render textField('email', 'Email', 'email', 'email')}
           {@render textField('phone', 'Phone number', 'tel', 'tel')}
@@ -372,7 +385,6 @@
             <!-- The reason is the label: one line instead of a label and a hint. -->
             <Field.FieldLabel for="birthdayMonth">
               Birthday treat <span class="font-normal text-muted-foreground">(optional)</span>
-              <span class="sr-only">, month</span>
             </Field.FieldLabel>
             <!-- Option values are strings so a restored form value re-selects
                  after a failed submit. -->
@@ -380,6 +392,7 @@
               <NativeSelect.Root
                 id="birthdayMonth"
                 name="birthdayMonth"
+                aria-label="Birthday treat (optional), month"
                 autocomplete="bday-month"
                 size="lg"
                 class="w-full [&>select]:bg-card"
@@ -475,7 +488,7 @@
             <input type="hidden" name="ref" value={data.ref} />
           {/if}
 
-          <Button type="submit" size="guest" class="w-full" disabled={submitting}>
+          <Button type="submit" size="guest" class="w-full" pending={submitting}>
             {#if submitting}
               <Spinner />
             {/if}

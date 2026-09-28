@@ -106,7 +106,7 @@
 
   {#if data.isDemo}
     <p class="mb-6 text-center text-sm text-muted-foreground">
-      This is the page your guest's link opens, from the text, the email, or the signup screen.
+      This is the page your guest’s link opens, from the text, the email, or the signup screen.
     </p>
   {/if}
 
@@ -123,7 +123,7 @@
     <h1
       bind:this={choiceHeading}
       tabindex="-1"
-      class="mt-5 px-2 text-center font-display text-[2.5rem] text-balance outline-none"
+      class="mt-5 px-2 text-center font-display text-[2.25rem] text-balance outline-none"
     >
       {heading}
     </h1>
