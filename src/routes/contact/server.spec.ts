@@ -82,6 +82,14 @@ describe('the contact form', () => {
     expect(await sends()).toHaveLength(0);
   });
 
+  it('names an over-long optional field under itself, alongside the other problems', async () => {
+    const result = await post({ phone: '5'.repeat(200), message: 'hi' });
+    const { errors } = (result as { data: { errors: Record<string, string> } }).data;
+    expect(Object.keys(errors)).toEqual(['phone', 'message']);
+    expect(errors.message).toMatch(/line or two/);
+    expect(await sends()).toHaveLength(0);
+  });
+
   it('refuses a message too short to answer', async () => {
     const result = await post({ message: 'hi' });
     expect(result).toMatchObject({

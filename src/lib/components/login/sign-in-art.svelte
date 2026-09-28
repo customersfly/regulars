@@ -71,6 +71,9 @@
   /* The pinned charcoal, matched to `--foreground` and `--card` in the light
      palette but written out, because this panel is not themed. */
   .panel {
+    /* Charcoal in both modes, drawn here rather than with `bg-foreground`, so the
+       base layer cannot re-point the ring: the lamp is the ring on it (10.7:1). */
+    --ring: oklch(0.86 0.17 88);
     background: oklch(0.24 0.012 60);
     color: oklch(0.99 0.005 80);
   }

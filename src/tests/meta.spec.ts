@@ -115,7 +115,8 @@ describe('the shared framework-free modules', () => {
       'src/lib/offer-text.ts',
       'src/lib/slugify.ts',
       'src/lib/guest-accent.ts',
-      'src/lib/format.ts'
+      'src/lib/format.ts',
+      'src/lib/input-shapes.ts'
     ];
     const offenders = shared
       .flatMap((path) => (statSync(path).isDirectory() ? sourceFiles(path) : [path]))
@@ -488,8 +489,8 @@ describe('the house style', () => {
     // `layout.css` draws `:focus-visible` for everything; `focus-ring-within` covers a
     // box whose control is hidden or stretched. A per-component ring drifts, and the
     // old `ring-ring/50` was 1.4:1 on the light ground.
-    const override =
-      /(?:^|[\s"'`])(?:[\w[\]=&>:/-]*:)?(?:has-focus-visible|focus-visible|focus|focus-within):(?:ring|outline|border-ring)/m;
+    // Also `has-[a:focus-visible]:ring-3`, where the state sits inside a bracket.
+    const override = /(?:focus|focus-visible|focus-within)\]?:(?:ring|outline|border-ring)/;
     expect(offenders(svelteFiles, override)).toEqual([]);
   });
 

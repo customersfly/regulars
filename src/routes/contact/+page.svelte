@@ -39,7 +39,7 @@
   let typed = $state(0);
 
   /** The fields the action can refuse. */
-  type Wrong = 'name' | 'email' | 'message';
+  type Wrong = 'name' | 'email' | 'restaurant' | 'phone' | 'message';
 
   // The receipt greets by first name; the form keeps whatever was typed.
   let sent = $derived(form && 'sent' in form ? (form.name?.split(/\s+/)[0] ?? '') : null);
@@ -47,7 +47,7 @@
   let errors = $derived<Partial<Record<Wrong, string>>>(failure?.errors ?? {});
   let errorCount = $derived(Object.keys(errors).length);
 
-  const COUNT_WORDS = ['', 'One', 'Two', 'Three'];
+  const COUNT_WORDS = ['', 'One', 'Two', 'Three', 'Four', 'Five'];
 
   const track: SubmitFunction = () => {
     submitting = true;
@@ -194,9 +194,12 @@
                     autocomplete="name"
                     required
                     aria-invalid={invalid('name')}
+                    aria-describedby={errors.name ? 'contact-name-error' : undefined}
                     value={failure?.name ?? ''}
                   />
-                  {#if errors.name}<Field.FieldError>{errors.name}</Field.FieldError>{/if}
+                  {#if errors.name}<Field.FieldError id="contact-name-error"
+                      >{errors.name}</Field.FieldError
+                    >{/if}
                 </Field.Field>
                 <Field.Field data-invalid={invalid('email')}>
                   <Field.FieldLabel for="contact-email">Email</Field.FieldLabel>
@@ -207,14 +210,17 @@
                     autocomplete="email"
                     required
                     aria-invalid={invalid('email')}
+                    aria-describedby={errors.email ? 'contact-email-error' : undefined}
                     value={failure?.email ?? ''}
                   />
-                  {#if errors.email}<Field.FieldError>{errors.email}</Field.FieldError>{/if}
+                  {#if errors.email}<Field.FieldError id="contact-email-error"
+                      >{errors.email}</Field.FieldError
+                    >{/if}
                 </Field.Field>
               </div>
 
               <div class="grid gap-3.5 sm:grid-cols-2">
-                <Field.Field>
+                <Field.Field data-invalid={invalid('restaurant')}>
                   <Field.FieldLabel for="contact-restaurant">
                     Restaurant <span class="font-normal text-muted-foreground">(optional)</span>
                   </Field.FieldLabel>
@@ -222,10 +228,15 @@
                     id="contact-restaurant"
                     name="restaurant"
                     autocomplete="organization"
+                    aria-invalid={invalid('restaurant')}
+                    aria-describedby={errors.restaurant ? 'contact-restaurant-error' : undefined}
                     value={failure?.restaurant ?? ''}
                   />
+                  {#if errors.restaurant}<Field.FieldError id="contact-restaurant-error"
+                      >{errors.restaurant}</Field.FieldError
+                    >{/if}
                 </Field.Field>
-                <Field.Field>
+                <Field.Field data-invalid={invalid('phone')}>
                   <Field.FieldLabel for="contact-phone">
                     Phone <span class="font-normal text-muted-foreground">(optional)</span>
                   </Field.FieldLabel>
@@ -234,8 +245,13 @@
                     name="phone"
                     type="tel"
                     autocomplete="tel"
+                    aria-invalid={invalid('phone')}
+                    aria-describedby={errors.phone ? 'contact-phone-error' : undefined}
                     value={failure?.phone ?? ''}
                   />
+                  {#if errors.phone}<Field.FieldError id="contact-phone-error"
+                      >{errors.phone}</Field.FieldError
+                    >{/if}
                   <Field.FieldDescription>
                     Only if you’d rather we called. Nothing here is texted.
                   </Field.FieldDescription>
@@ -253,10 +269,13 @@
                   maxlength={CONTACT_MESSAGE_MAX}
                   placeholder="The kind of place you run, how guests order today, and what you’re hoping to fix."
                   aria-invalid={invalid('message')}
+                  aria-describedby={errors.message ? 'contact-message-error' : undefined}
                   value={failure?.message ?? ''}
                   oninput={(e) => (typed = e.currentTarget.value.length)}
                 />
-                {#if errors.message}<Field.FieldError>{errors.message}</Field.FieldError>{/if}
+                {#if errors.message}<Field.FieldError id="contact-message-error"
+                    >{errors.message}</Field.FieldError
+                  >{/if}
                 {#if typed > CONTACT_MESSAGE_MAX - 500}
                   <Field.FieldDescription class="tabular-nums">
                     {CONTACT_MESSAGE_MAX - typed} characters left.

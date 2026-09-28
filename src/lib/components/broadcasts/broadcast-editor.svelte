@@ -144,8 +144,16 @@
       .join(' ');
   let smsPreview = $derived(smsText(values.smsBody, values.templateId, selected?.promoCode));
 
-  // Convenience only; the server refuses a past time regardless.
-  let nowLocal = $derived(dateTimeLocalInZone(new Date(), timezone));
+  // Convenience only; the server refuses a past time regardless. It ticks while a
+  // time is being chosen, so a time that passes with the page open is caught here.
+  let clock = $state(Date.now());
+  $effect(() => {
+    if (timing !== 'later') return;
+    clock = Date.now();
+    const id = setInterval(() => (clock = Date.now()), 30_000);
+    return () => clearInterval(id);
+  });
+  let nowLocal = $derived(dateTimeLocalInZone(new Date(clock), timezone));
   // The picker's value is a wall clock: read as UTC and printed as UTC, it prints as typed.
   const wallClock = zonedDateFormat('UTC', {
     month: 'short',

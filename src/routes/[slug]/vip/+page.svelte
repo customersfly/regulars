@@ -8,6 +8,8 @@
   import Ticket from '$lib/components/guest/ticket.svelte';
   import Stamp from '$lib/components/guest/stamp.svelte';
   import { offerPath } from '$lib/guest-links';
+  // The server's own shape: it stays the authority, this only saves a round trip.
+  import { EMAIL_RE } from '$lib/input-shapes';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
   import { Checkbox } from '$lib/components/ui/checkbox';
@@ -44,9 +46,6 @@
   type SignupField = 'name' | 'email' | 'phone' | 'birthday' | 'consent';
   const FIELDS: SignupField[] = ['name', 'email', 'phone', 'birthday', 'consent'];
   const controlId = (field: string) => (field === 'birthday' ? 'birthdayMonth' : field);
-  // The server's `EMAIL_RE`. The server stays the authority; this only saves a
-  // round trip and lets every problem show at once.
-  const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   let submitting = $state(false);
   /** Problems the page found before sending, all at once, in the server's words. */
@@ -61,7 +60,9 @@
   let formMessage = $derived(form && 'message' in form ? form.message : null);
   const errorFor = (field: SignupField) =>
     clientErrors[field] ?? (!stale && invalidField === field ? formMessage : null);
-  // `true` or absent, as `data-invalid` and `aria-invalid` want it.
+  // `true` or absent, as `data-invalid` and `aria-invalid` want it. Each control
+  // also names its error by id itself: the Field's own wiring runs only once the
+  // page has hydrated, and this form also works as a plain POST.
   const invalid = (field: SignupField) => Boolean(errorFor(field)) || undefined;
   const clear = (field: SignupField) => {
     if (clientErrors[field]) clientErrors = { ...clientErrors, [field]: undefined };
@@ -71,7 +72,7 @@
     const text = (name: string) => String(formData.get(name) ?? '').trim();
     const errors: Partial<Record<SignupField, string>> = {};
     if (!text('name')) errors.name = 'Please enter your name.';
-    if (!EMAIL_SHAPE.test(text('email'))) errors.email = 'Please enter a valid email address.';
+    if (!EMAIL_RE.test(text('email'))) errors.email = 'Please enter a valid email address.';
     if (!text('phone')) errors.phone = 'Please enter your phone number.';
     if (Boolean(text('birthdayMonth')) !== Boolean(text('birthdayDay'))) {
       errors.birthday = 'Please pick a valid birthday month and day, or leave both empty.';
@@ -331,7 +332,7 @@
       >
         {#snippet fieldError(field: SignupField)}
           {#if errorFor(field)}
-            <Field.FieldError>{errorFor(field)}</Field.FieldError>
+            <Field.FieldError id="{field}-error">{errorFor(field)}</Field.FieldError>
           {/if}
         {/snippet}
         {#snippet textField(
@@ -355,6 +356,7 @@
               enterkeyhint="next"
               required
               aria-invalid={invalid(field)}
+              aria-describedby={errorFor(field) ? `${field}-error` : undefined}
               value={form?.values?.[field] ?? ''}
               oninput={() => clear(field)}
             />
@@ -382,6 +384,7 @@
                 size="lg"
                 class="w-full [&>select]:bg-card"
                 aria-invalid={invalid('birthday')}
+                aria-describedby={errorFor('birthday') ? 'birthday-error' : undefined}
                 value={form?.values?.birthdayMonth ?? ''}
                 onchange={() => clear('birthday')}
               >
@@ -397,6 +400,7 @@
                 size="lg"
                 class="w-full [&>select]:bg-card"
                 aria-invalid={invalid('birthday')}
+                aria-describedby={errorFor('birthday') ? 'birthday-error' : undefined}
                 value={form?.values?.birthdayDay ?? ''}
                 onchange={() => clear('birthday')}
               >
@@ -421,6 +425,7 @@
               name="consent"
               size="lg"
               aria-invalid={invalid('consent')}
+              aria-describedby={errorFor('consent') ? 'consent-error' : undefined}
               onCheckedChange={(checked) => {
                 if (checked) clear('consent');
               }}

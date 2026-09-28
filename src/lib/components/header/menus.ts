@@ -4,6 +4,7 @@ import MoonIcon from '@lucide/svelte/icons/moon';
 import ShieldIcon from '@lucide/svelte/icons/shield';
 import SunIcon from '@lucide/svelte/icons/sun';
 import { consoleSections } from '$lib/components/admin/console-sections';
+import { dashboardSections } from '$lib/dashboard/sections';
 
 /** What the header's two theme pickers offer: a menu on a wide screen, a toggle in the phone menu. */
 export const THEMES = [
@@ -41,27 +42,18 @@ export interface MenuSection {
 /**
  * What the phone menu lists in the signed-in chrome: the current restaurant's
  * pages under `/dashboard/[slug]`, or the console's sections under `/admin`.
- * The same links and the same "current" rules as the page's own tab rail: the
- * console's come from `admin/console-sections.ts`, which its rail reads too; the
- * dashboard's repeat `dashboard/[slug]/+layout.svelte`, so change those together.
+ * The same links and the same "current" rules as the page's own tab rail: both
+ * read `admin/console-sections.ts` and `$lib/dashboard/sections.ts`.
  */
 export function appSections(
   routeId: string,
   path: string,
-  data: { restaurant?: { name: string; slug: string } }
+  data: { restaurant?: { id: string; name: string; slug: string }; admin?: boolean }
 ): { title: string; links: MenuSection[] } | null {
   if (routeId.startsWith('/dashboard/[slug]') && data.restaurant) {
-    const base = `/dashboard/${data.restaurant.slug}`;
     return {
       title: data.restaurant.name,
-      links: [
-        { href: base, label: 'Results' },
-        { href: `${base}/campaigns`, label: 'Campaigns' },
-        { href: `${base}/settings`, label: 'Settings' }
-      ].map((link) => ({
-        ...link,
-        current: link.href === base ? path === base : path.startsWith(link.href)
-      }))
+      links: dashboardSections(data.restaurant, path, data.admin)
     };
   }
   if (routeId === '/admin' || routeId.startsWith('/admin/')) {

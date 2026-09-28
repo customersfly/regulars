@@ -22,6 +22,7 @@
   import { signupPath } from '$lib/guest-links';
   import { modeOf, redeemsOnline } from '$lib/redemption';
   import { SLUG_MAX_LENGTH } from '$lib/slugify';
+  import { EMAIL_RE, PROMO_CODE_RE, SLUG_MIN_LENGTH, SLUG_RE } from '$lib/input-shapes';
   import type { ActionData, PageData } from './$types';
 
   /**
@@ -92,9 +93,6 @@
 
   // The server's own rules, repeated so the message lands before a round trip.
   // Only the shape: the reserved slugs and a taken one come back from the server.
-  const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-  const PROMO_RE = /^[A-Z0-9-]{2,16}$/;
-  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const LOGO_MAX_BYTES = 2 * 1024 * 1024;
 
   function isHttpUrl(value: string): boolean {
@@ -120,7 +118,11 @@
       const slug = values.slug.trim().toLowerCase();
       if (!values.name.trim()) out.push(['name', 'Enter the restaurant’s name.']);
       if (!slug) out.push(['slug', 'Enter a signup URL.']);
-      else if (slug.length < 2 || slug.length > SLUG_MAX_LENGTH || !SLUG_RE.test(slug)) {
+      else if (
+        slug.length < SLUG_MIN_LENGTH ||
+        slug.length > SLUG_MAX_LENGTH ||
+        !SLUG_RE.test(slug)
+      ) {
         out.push([
           'slug',
           `Use 2 to ${SLUG_MAX_LENGTH} lowercase letters, numbers and single hyphens.`
@@ -140,7 +142,7 @@
         out.push(['offerDescription', 'Describe the welcome offer.']);
       }
       const promo = values.welcomePromoCode.trim().toUpperCase();
-      if (promo && !PROMO_RE.test(promo)) {
+      if (promo && !PROMO_CODE_RE.test(promo)) {
         out.push([
           'welcomePromoCode',
           'Use 2 to 16 letters, numbers or dashes, or leave it empty.'

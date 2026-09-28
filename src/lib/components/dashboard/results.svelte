@@ -125,6 +125,8 @@
   });
 
   let selected = $state<FlowKey>('signups');
+  // A series this restaurant lacks (the page is reused when switching restaurants)
+  // falls back to the first, and the tabs follow `shown`, so one is always selected.
   let shown = $derived(flows.find((f) => f.key === selected) ?? flows[0]);
 
   // New reviews accumulated across the window, not the running total; `reviewChartState` decides.
@@ -209,7 +211,7 @@
 </div>
 
 <TabsPrimitive.Root
-  bind:value={selected}
+  bind:value={() => shown.key, (key) => (selected = key as FlowKey)}
   class={['flex flex-col gap-4', rangeInBand ? 'mt-4 sm:mt-7' : 'mt-4']}
 >
   <!-- Four tiles at most, exactly one lit: the number this page is about. The

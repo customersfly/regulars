@@ -120,9 +120,9 @@
   // the radius is restated for the first and last cell. Narrower on a phone,
   // so the tile fits 375px.
   const SLOT =
-    'h-13 w-10 rounded-xl border-2 border-primary-foreground/25 font-display text-2xl ' +
+    'h-13 w-10 rounded-xl border-2 border-primary-foreground font-display text-2xl ' +
     'bg-[oklch(0.99_0.005_80)] text-[oklch(0.24_0.012_60)] first:rounded-l-xl ' +
-    'last:rounded-r-xl data-[active=true]:border-primary-foreground ' +
+    'last:rounded-r-xl ' +
     'sm:h-17 sm:w-14 sm:text-3xl dark:bg-[oklch(0.99_0.005_80)]';
 
   // A punched notch at each end of the ticket's tear line: the page's own

@@ -31,7 +31,7 @@ function values(form: FormData) {
 }
 
 /** The fields a refusal can be about; each is checked, so one post reports them all. */
-type Field = 'name' | 'email' | 'message';
+type Field = 'name' | 'email' | 'restaurant' | 'phone' | 'message';
 
 /** Every field that is wrong, keyed by field, in the order the form shows them. */
 function fieldErrors(input: ReturnType<typeof values>): Partial<Record<Field, string>> {
@@ -41,13 +41,14 @@ function fieldErrors(input: ReturnType<typeof values>): Partial<Record<Field, st
   if (!EMAIL_RE.test(input.email)) {
     errors.email = 'Please enter an email address we can reply to.';
   }
+  // Each over-long field is named under itself, not blamed on the message.
+  if (input.restaurant.length > FIELD_MAX) {
+    errors.restaurant = 'That restaurant name is longer than the form takes.';
+  }
+  if (input.phone.length > FIELD_MAX) errors.phone = 'That number is longer than the form takes.';
   if (input.message.length < MESSAGE_MIN) {
     errors.message = 'Please write a line or two about what you need.';
-  } else if (
-    input.message.length > CONTACT_MESSAGE_MAX ||
-    input.restaurant.length > FIELD_MAX ||
-    input.phone.length > FIELD_MAX
-  ) {
+  } else if (input.message.length > CONTACT_MESSAGE_MAX) {
     errors.message = 'That message is longer than the form takes. Please trim it, or email us.';
   }
   return errors;

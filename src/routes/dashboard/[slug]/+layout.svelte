@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { RANGES } from '$lib/dashboard/series';
+  import { dashboardSections } from '$lib/dashboard/sections';
   import RestaurantBand, { bandStatus } from '$lib/components/restaurant-band.svelte';
   import Segmented from '$lib/components/dashboard/segmented.svelte';
   import { ResultsRange, setResultsRange } from '$lib/components/dashboard/range-context.svelte';
@@ -9,19 +10,7 @@
   let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();
 
   // The one place the restaurant is named; each page below leads with its own work.
-  let base = $derived(`/dashboard/${data.restaurant.slug}`);
-  let tabs = $derived(
-    [
-      { href: base, label: 'Results' },
-      { href: `${base}/campaigns`, label: 'Campaigns' },
-      { href: `${base}/settings`, label: 'Settings' },
-      ...(data.admin ? [{ href: `/admin/restaurants/${data.restaurant.id}`, label: 'Admin' }] : [])
-    ].map((tab) => ({
-      ...tab,
-      current:
-        tab.href === base ? page.url.pathname === base : page.url.pathname.startsWith(tab.href)
-    }))
-  );
+  let tabs = $derived(dashboardSections(data.restaurant, page.url.pathname, data.admin));
 
   // The results range lives here so its control can sit on the rail row. It shows
   // from the first signup: before that there is nothing to range over.

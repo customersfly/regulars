@@ -31,7 +31,11 @@
      is a 24px target, spaced edge to edge. -->
 <nav
   aria-label="Slides"
-  class="fixed right-1/2 bottom-4 z-10 flex translate-x-1/2 items-center rounded-full bg-card px-2 py-1 shadow-hard select-none sm:top-1/2 sm:right-6 sm:bottom-auto sm:translate-x-0 sm:-translate-y-1/2 sm:flex-col sm:bg-transparent sm:p-0 sm:shadow-none print:hidden"
+  class={[
+    'fixed right-1/2 bottom-4 z-10 flex translate-x-1/2 items-center rounded-full bg-card px-2 py-1 shadow-hard select-none sm:top-1/2 sm:right-6 sm:bottom-auto sm:translate-x-0 sm:-translate-y-1/2 sm:flex-col sm:bg-transparent sm:p-0 sm:shadow-none print:hidden',
+    // Bare on a charcoal slide from `sm:`, where the ground's amber-ink ring is 2.9:1: the lamp instead.
+    onCharcoal && 'sm:[--ring:var(--primary)]'
+  ]}
 >
   {#each labels as label, i (label)}
     <!-- The label is the key, which is why `deck.ts` labels must stay unique;
@@ -72,7 +76,12 @@
 <!-- prev / next. Not on a phone: the bottom bar of dots is already there, a
      swipe does the same job, and the stacked chevrons sat on top of the slide's
      last lines. -->
-<div class="fixed right-4 bottom-4 z-10 hidden flex-row gap-1.5 sm:flex print:hidden">
+<div
+  class={[
+    'fixed right-4 bottom-4 z-10 hidden flex-row gap-1.5 sm:flex print:hidden',
+    onCharcoal && '[--ring:var(--primary)]'
+  ]}
+>
   <Button
     variant="ghost"
     size="icon"

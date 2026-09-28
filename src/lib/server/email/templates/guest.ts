@@ -375,7 +375,7 @@ export function confirmResubscribeEmail(
   return guestEmail(data, {
     subject: `Confirm your subscription to ${data.restaurantName}`,
     preheader: `Confirm you’d like to rejoin the ${data.restaurantName} VIP list`,
-    reason: `You asked to rejoin the ${data.restaurantName} VIP list.`,
+    reason: `You, or someone using this address, asked to rejoin the ${data.restaurantName} VIP list.`,
     contentHtml: `
 ${heading(title)}
 ${paragraph(lead(escapeHtml(data.restaurantName)))}
