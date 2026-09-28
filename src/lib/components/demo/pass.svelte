@@ -23,7 +23,11 @@
 
   // Tracked caps: this is a printed object (AGENTS.md).
   const PRINTED = 'text-caption font-bold tracking-[0.14em] uppercase';
-  const NOTCH = 'absolute size-6 rounded-full bg-background';
+  // The gift ticket's tear line (guest/ticket.svelte): 22px notches, the page's
+  // own ground showing through, and dashes in the ticket's ink at 30%, stopping
+  // 5px short of each notch.
+  const NOTCH = 'absolute size-[22px] rounded-full bg-background';
+  const TEAR = 'border-[color-mix(in_oklab,var(--background)_30%,transparent)]';
 </script>
 
 <div
@@ -41,17 +45,24 @@
   </div>
 
   <!-- The perforation: across the ticket on a phone, down it from `sm`. -->
-  <div
-    class="relative border-t-2 border-dashed border-background/30 sm:border-t-0 sm:border-l-2"
-    aria-hidden="true"
-  >
+  <div class="relative" aria-hidden="true">
     <span
-      class={[NOTCH, 'top-0 -left-3 -translate-y-1/2 sm:top-auto sm:-bottom-3 sm:translate-y-0']}
+      class={[
+        NOTCH,
+        'top-0 -left-[11px] -translate-y-1/2 sm:top-auto sm:-bottom-[11px] sm:translate-y-0'
+      ]}
+    ></span>
+    <span
+      class={[
+        'absolute inset-x-4 top-0 -translate-y-1/2 border-t-2 border-dashed',
+        'sm:inset-x-auto sm:inset-y-4 sm:left-0 sm:-translate-x-1/2 sm:translate-y-0 sm:border-t-0 sm:border-l-2',
+        TEAR
+      ]}
     ></span>
     <span
       class={[
         NOTCH,
-        'top-0 -right-3 -translate-y-1/2 sm:-top-3 sm:right-auto sm:-left-3 sm:translate-y-0'
+        'top-0 -right-[11px] -translate-y-1/2 sm:-top-[11px] sm:right-auto sm:-left-[11px] sm:translate-y-0'
       ]}
     ></span>
   </div>
@@ -64,14 +75,19 @@
       <p class="truncate font-display text-2xl">{name ?? 'One'}</p>
     </div>
 
-    <!-- One punch per step, lit once it is done. -->
+    <!-- One punch per step: done ones filled with the lamp, the next ringed in
+         it, so the pass carries its amber from the first visit. -->
     <div class="flex flex-col items-end gap-2 sm:items-start">
       <div class="flex gap-1.5" aria-hidden="true">
         {#each DEMO_STEPS as { label }, i (label)}
           <span
             class={[
               'size-4 rounded-full',
-              i < done ? 'bg-primary' : 'border-2 border-background/40'
+              i < done
+                ? 'bg-primary'
+                : i === done
+                  ? 'border-2 border-primary'
+                  : 'border-2 border-background/40'
             ]}
           ></span>
         {/each}

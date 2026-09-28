@@ -4,15 +4,11 @@
   import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
   import { STEPS_DONE } from '$lib/components/demo/steps';
   import Results from '$lib/components/dashboard/results.svelte';
-  import BrandMark from '$lib/components/guest/brand-mark.svelte';
-  import { Badge } from '$lib/components/ui/badge';
+  import Segmented from '$lib/components/dashboard/segmented.svelte';
+  import RestaurantBand, { type RailTab } from '$lib/components/restaurant-band.svelte';
   import { Button } from '$lib/components/ui/button';
-  import { cn } from '$lib/utils';
+  import { DEFAULT_RANGE, RANGES, type RangeKey } from '$lib/dashboard/series';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
-  import TrendingUpIcon from '@lucide/svelte/icons/trending-up';
-  import MegaphoneIcon from '@lucide/svelte/icons/megaphone';
-  import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
-  import LockIcon from '@lucide/svelte/icons/lock';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -28,13 +24,16 @@
     return 'Your signup is counted below. Use your gift, online or in store, and its tile moves too.';
   });
 
-  // The real dashboard's tabs; the two the demo does not carry are marked
-  // spans, not dead links.
-  const tabs = [
-    { label: 'Results', icon: TrendingUpIcon, here: true },
-    { label: 'Campaigns', icon: MegaphoneIcon, here: false },
-    { label: 'Settings', icon: SlidersHorizontalIcon, here: false }
+  // The real dashboard's rail; the two pages the demo does not carry are
+  // locked text, not dead links.
+  const tabs: RailTab[] = [
+    { href: '/demo/dashboard', label: 'Results', current: true },
+    { href: '#campaigns', label: 'Campaigns', current: false, locked: true },
+    { href: '#settings', label: 'Settings', current: false, locked: true }
   ];
+
+  // The band carries the range control from `sm:`, as on the owner's own page.
+  let range = $state<RangeKey>(DEFAULT_RANGE);
 </script>
 
 <Seo
@@ -44,45 +43,23 @@
 
 <DemoStepper step={4} done={STEPS_DONE[data.progress]} />
 
-<!-- The owner band of `dashboard/[slug]`, rebuilt rather than linked to. The
-     demo has only this page, so the other two tabs are shown locked. -->
-<header class="mx-auto w-full max-w-5xl px-4 pt-7">
-  <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
-    <BrandMark name={data.restaurantName} logoKey={null} size="band" tone="filled" />
-    <!-- `basis-48`: on a phone the name keeps its line and the chip drops below it. -->
-    <h1 class="min-w-0 flex-1 basis-48 truncate font-display text-3xl sm:text-4xl">
-      {data.restaurantName}
-    </h1>
-    <!-- Charcoal, not the lamp: the results block below lights the one tile
-         this screen is about, and a caveat is not that tile. -->
-    <Badge variant="ink" size="sm" class="px-3 font-bold">Demo · sample figures</Badge>
-  </div>
+<!-- The owner band of `dashboard/[slug]`, the same component. The demo has
+     only this page, so the other two tabs are shown locked. -->
+<div class="mx-auto w-full max-w-6xl px-4 pt-7 sm:px-6">
+  <RestaurantBand
+    restaurant={data.restaurant}
+    status="demo"
+    {tabs}
+    railLabel="Dashboard sections"
+    aside={rangeControl}
+  />
+</div>
 
-  <!-- Not a nav: the demo carries one of the three pages, so there is nowhere
-       to go. It wraps rather than scrolls, which a row of spans cannot be focused to do. -->
-  <div class="mt-6" aria-label="Dashboard sections" role="group">
-    <div class="inline-flex flex-wrap gap-1 rounded-3xl bg-card p-1 shadow-hard">
-      {#each tabs as { label, icon: Icon, here } (label)}
-        <span
-          class={cn(
-            'flex items-center gap-2 rounded-xl px-4 py-2.5 text-small whitespace-nowrap',
-            here ? 'bg-foreground font-bold text-background' : 'font-medium text-muted-foreground'
-          )}
-          aria-current={here ? 'page' : undefined}
-        >
-          <Icon class="size-4" aria-hidden="true" />
-          {label}
-          {#if !here}
-            <LockIcon class="size-3" aria-hidden="true" />
-            <span class="sr-only">(not in the demo)</span>
-          {/if}
-        </span>
-      {/each}
-    </div>
-  </div>
-</header>
+{#snippet rangeControl()}
+  <Segmented options={RANGES} bind:value={range} label="Time range" />
+{/snippet}
 
-<div class="mx-auto w-full max-w-5xl px-4 pt-8 pb-8 sm:pt-10 sm:pb-10">
+<div class="mx-auto w-full max-w-6xl px-4 pt-8 pb-8 sm:px-6 sm:pt-10 sm:pb-10">
   {#if data.visitor}
     <div class="rounded-3xl bg-card p-5 shadow-hard">
       <p class="text-sm leading-relaxed text-pretty">
@@ -100,7 +77,7 @@
     </p>
   {/if}
 
-  <Results stats={data.stats} activity={data.activity} />
+  <Results stats={data.stats} activity={data.activity} bind:range rangeInBand />
 
   <div class="mt-12 flex flex-col items-center gap-4 border-t-2 border-border pt-12 text-center">
     <h2 class="font-display text-[clamp(1.8rem,4vw,2.6rem)] text-balance">

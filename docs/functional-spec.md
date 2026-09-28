@@ -228,7 +228,8 @@ removing membership leaves the account and its other restaurants intact.
 
 The console provides restaurant creation, provisioning settings, owner access, customer/offer
 search, failed-send retries, CSV exports, demo leads, QR/PDF uploads and partner management.
-A customer or offer search that matches nobody says so and links back to the full list.
+A customer or offer search that matches nobody says so and links back to the full list. A phone
+number matches by its digits, however it is typed ("(617) 555-1933" finds `+16175551933`).
 After creation, admins edit owner fields through Owner view. The slug cannot change. Logo uploads
 accept PNG/JPEG/WebP up to 2 MB; table-card PDFs up to 10 MB. Campaign editing uses the owner's URL.
 QR and card downloads are private and never cached; a restaurant's card downloads as
@@ -259,7 +260,7 @@ Signup and sending are rate-limited. Demo customer data is purged about a week a
 opted-in sales leads are stored separately and retained, with internal email alerts.
 `/contact` emails the internal notification list, stores no message and sends no automatic reply.
 It reports every missing or invalid field in one answer, with a summary when there are several.
-Every demo exit ends on "Talk to us about your restaurant" (`/contact`).
+The demo ends on "Talk to us about your restaurant" (`/contact`).
 
 `/pitch` is a chrome-free, noindex slide deck reached from the admin rail. `?for=<slug>` selects
 an optional public-facts profile from `pitch/prospects.ts`.

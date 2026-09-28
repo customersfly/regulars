@@ -14,6 +14,8 @@ export const load: PageServerLoad = async ({ cookies }) => {
 
   return {
     restaurantName: rest.name,
+    // What the owner band draws: the same mark, name and rail as the real dashboard.
+    restaurant: { id: rest.id, name: rest.name, slug: rest.slug, logoKey: rest.logoKey },
     demoSlug: DEMO_SLUG,
     stats,
     activity,

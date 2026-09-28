@@ -42,7 +42,7 @@
 {#if app}
   <footer class="border-t">
     <div
-      class="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-5 text-sm text-muted-foreground"
+      class="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-5 text-sm text-muted-foreground sm:px-6"
     >
       <p>&copy; {year} {SITE_NAME}</p>
       <nav aria-label="Legal and contact">

@@ -86,6 +86,14 @@
       await update({ invalidateAll: false });
       changingEmail = false;
       submitting = false;
+      await tick();
+      // Focus follows the result: the code's first slot once a code is out, the
+      // address when it is the address that is wrong. A refusal about the
+      // request (a limit) leaves focus on the button, beside its alert.
+      if (result.type === 'success') focusById('login-code');
+      else if (result.type === 'failure' && result.data?.field === 'email') {
+        focusById('owner-email');
+      }
     };
   };
 
@@ -98,8 +106,15 @@
       await update();
       // A good code leaves for the dashboard; the button stays busy until it is gone.
       if (result.type !== 'redirect') submitting = false;
+      await tick();
+      // A wrong code goes back to the emptied slots, where its error describes them.
+      if (result.type === 'failure') focusById(onCodeStep ? 'login-code' : 'owner-email');
     };
   };
+
+  function focusById(id: string) {
+    document.getElementById(id)?.focus();
+  }
 
   async function useDifferentEmail() {
     changingEmail = true;
@@ -125,9 +140,13 @@
     'last:rounded-r-xl ' +
     'sm:h-17 sm:w-14 sm:text-3xl dark:bg-[oklch(0.99_0.005_80)]';
 
-  // A punched notch at each end of the ticket's tear line: the page's own
-  // ground showing through, so it follows the theme.
-  const NOTCH = 'absolute top-0 size-6 -translate-y-1/2 rounded-full bg-background';
+  // The gift ticket's tear line (guest/ticket.svelte): a 22px notch punched at
+  // each end, the page's own ground showing through, and the dashes in the
+  // ticket's ink at half strength, stopping 5px short of each notch.
+  const NOTCH = 'absolute top-0 size-[22px] -translate-y-1/2 rounded-full bg-background';
+  const TEAR =
+    'absolute inset-x-4 top-0 -translate-y-1/2 border-t-2 border-dashed ' +
+    'border-[color-mix(in_oklab,var(--primary-foreground)_50%,transparent)]';
 </script>
 
 <Seo title="Sign in" description="Sign in to your CustomersFly dashboard." noindex />
@@ -170,7 +189,7 @@
                  ones guests are handed, torn along a perforation below its header. -->
             <div class="relative rounded-xl bg-primary text-primary-foreground">
               <div
-                class="flex items-baseline justify-between gap-3 px-4 pt-4 pb-3 text-caption font-bold sm:px-6 sm:pt-5"
+                class="flex items-baseline justify-between gap-3 px-4 pt-4 pb-3.5 text-caption font-bold tracking-[0.14em] uppercase sm:px-6 sm:pt-5"
               >
                 <label for="login-code">Sign-in code</label>
                 <span class="tabular-nums">
@@ -178,12 +197,10 @@
                 </span>
               </div>
 
-              <div
-                class="relative border-t-2 border-dashed border-primary-foreground/30"
-                aria-hidden="true"
-              >
-                <span class={[NOTCH, '-left-3']}></span>
-                <span class={[NOTCH, '-right-3']}></span>
+              <div class="relative" aria-hidden="true">
+                <span class={[NOTCH, '-left-[11px]']}></span>
+                <span class={TEAR}></span>
+                <span class={[NOTCH, '-right-[11px]']}></span>
               </div>
 
               <div class="px-4 pt-4 pb-4 sm:px-6 sm:pb-6">
@@ -195,12 +212,13 @@
                     bind:value={code}
                     autocomplete="one-time-code"
                     inputmode="numeric"
-                    disabled={submitting}
                     aria-invalid={codeInvalid}
                     aria-describedby={codeInvalid
                       ? 'login-code-error login-code-status'
                       : 'login-code-hint login-code-status'}
-                    onComplete={() => codeForm?.requestSubmit()}
+                    onComplete={() => {
+                      if (!submitting) codeForm?.requestSubmit();
+                    }}
                     class="gap-1.5 sm:gap-2"
                   >
                     {#snippet children({ cells })}
@@ -231,13 +249,10 @@
 
             {#if form?.message && form.step === 'code'}
               {#if codeInvalid}
-                <p
-                  id="login-code-error"
-                  class="flex items-start gap-2.5 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive"
+                <!-- Tied to the slots by id; focus returns to them, so it is read there. -->
+                <Field.FieldError id="login-code-error" class="-mt-3"
+                  >{form.message}</Field.FieldError
                 >
-                  <CircleAlertIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                  {form.message}
-                </p>
               {:else}
                 <Alert.Root variant="destructive">
                   <CircleAlertIcon />
@@ -248,7 +263,7 @@
 
             <div class="flex flex-wrap items-center gap-3">
               <!-- Charcoal, not the lamp: the ticket above is already lit. -->
-              <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={submitting}>
+              <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={submitting}>
                 {#if submitting}
                   <Spinner />
                 {/if}
@@ -261,7 +276,8 @@
                 variant="cta-outline"
                 size="cta-sm"
                 class="tabular-nums"
-                disabled={submitting || resendIn > 0}
+                pending={submitting}
+                disabled={resendIn > 0}
               >
                 <RotateCcwIcon />
                 {resendIn > 0 ? `Send a new code in ${resendIn}s` : 'Send a new code'}
@@ -300,7 +316,7 @@
                 required
                 value={form?.email ?? ''}
                 aria-invalid={emailInvalid}
-                class="border-card bg-card"
+                class="bg-card"
               />
               {#if emailInvalid}
                 <Field.FieldError>{emailRefusal?.message}</Field.FieldError>
@@ -319,7 +335,7 @@
               variant="cta"
               size="cta"
               class="w-full sm:w-auto sm:self-start"
-              disabled={submitting}
+              pending={submitting}
             >
               {#if submitting}
                 <Spinner />

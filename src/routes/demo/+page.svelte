@@ -59,7 +59,7 @@
 </script>
 
 <Seo
-  title="Live demo"
+  title="The demo"
   description="Play guest and owner: the full CustomersFly loop for a fictional restaurant, in about three minutes."
 />
 
@@ -86,12 +86,8 @@
 </section>
 
 <section class="mx-auto w-full max-w-6xl px-6 pb-12 sm:pb-16">
-  <div class="mb-5 flex flex-wrap items-baseline gap-x-5 gap-y-1">
-    <h2 class="font-display text-3xl text-balance">Four steps, about three minutes</h2>
-    <p class="text-sm text-muted-foreground">
-      You are the guest for three, then the owner for one.
-    </p>
-  </div>
+  <!-- The pass above already says how long and who you play; this names the row. -->
+  <h2 class="mb-5 font-display text-3xl text-balance">Four steps</h2>
 
   <!-- `items-start`: only the card being acted on carries its copy, so an
        equal-height row would leave the settled ones hollow. -->

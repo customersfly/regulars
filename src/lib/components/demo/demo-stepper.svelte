@@ -31,12 +31,12 @@
     tone === 'paper' ? 'top-0 bg-card' : 'top-17 bg-background'
   )}
 >
-  <div class="mx-auto flex w-full max-w-5xl items-center gap-3 px-4 py-2.5 sm:gap-6">
+  <div class="mx-auto flex w-full max-w-6xl items-center gap-3 px-4 py-2.5 sm:gap-6 sm:px-6">
     <a
       href="/demo"
       class="shrink-0 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
     >
-      <span class="max-sm:hidden">Live demo</span>
+      <span class="max-sm:hidden">The demo</span>
       <span class="sm:hidden">Demo</span>
     </a>
 

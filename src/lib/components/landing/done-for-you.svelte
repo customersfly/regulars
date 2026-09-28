@@ -48,7 +48,7 @@
 
     <div class="rounded-3xl bg-card text-card-foreground shadow-hard">
       <div
-        class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b-2 border-dashed border-border px-5 pt-5 pb-4 text-caption font-bold text-muted-foreground sm:px-8"
+        class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b-2 border-dashed border-border px-5 pt-5 pb-4 text-caption font-bold tracking-[0.14em] text-muted-foreground uppercase sm:px-8"
       >
         <p class="flex items-center gap-2 text-foreground">
           <span class="flex" aria-hidden="true"><Logo class="size-4" /></span>
@@ -72,11 +72,18 @@
         {/each}
       </ul>
 
-      <!-- The perforation: a dashed tear line with a notch punched at each end. -->
-      <div class="relative border-t-2 border-dashed border-border" aria-hidden="true">
-        <span class="absolute top-0 -left-4 size-8 -translate-y-1/2 rounded-full bg-background"
+      <!-- The perforation, as the gift ticket draws it (guest/ticket.svelte): a
+           22px notch punched at each end and dashes in the ink at 30%, stopping
+           5px short of each notch. -->
+      <div class="relative" aria-hidden="true">
+        <span
+          class="absolute top-0 -left-[11px] size-[22px] -translate-y-1/2 rounded-full bg-background"
         ></span>
-        <span class="absolute top-0 -right-4 size-8 -translate-y-1/2 rounded-full bg-background"
+        <span
+          class="absolute inset-x-4 top-0 -translate-y-1/2 border-t-2 border-dashed border-[color-mix(in_oklab,var(--foreground)_30%,transparent)]"
+        ></span>
+        <span
+          class="absolute top-0 -right-[11px] size-[22px] -translate-y-1/2 rounded-full bg-background"
         ></span>
       </div>
 

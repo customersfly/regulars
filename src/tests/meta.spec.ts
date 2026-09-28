@@ -566,7 +566,8 @@ describe('the house style', () => {
     // Measured in layout.spec's terms: the caption grey is 4.3-4.5:1 on peach and
     // lilac, the amber ink 3.8:1 there and 4.3:1 on muted. On those grounds text
     // is the foreground (the handbook's tiles use `text-foreground/80`).
-    const classLists = (source: string) => source.match(/class(?:Name)?=(?:"[^"]*"|\{[^}]*\})/g) ?? [];
+    const classLists = (source: string) =>
+      source.match(/class(?:Name)?=(?:"[^"]*"|\{[^}]*\})/g) ?? [];
     const failing = svelteFiles.filter((file) =>
       classLists(withoutMarkupComments(readFileSync(file, 'utf8'))).some(
         (list) =>

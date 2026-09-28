@@ -182,7 +182,8 @@
             </div>
           {/if}
 
-          <!-- bits-ui clears a single-select group when the chosen item is clicked again. -->
+          <!-- bits-ui clears a single-select group when the chosen item is clicked again.
+               `spacing` keeps each item's own `rounded-lg`, concentric inside the xl frame. -->
           <ToggleGroup.Root
             type="single"
             aria-label="Theme"
@@ -192,12 +193,13 @@
                 if (value) userPrefersMode.current = value as Theme;
               }
             }
+            spacing={1}
             class="inline-flex w-full rounded-xl border-2 border-border p-1"
           >
             {#each THEMES as { value, label, icon: Icon } (value)}
               <ToggleGroup.Item
                 {value}
-                class="flex-1 gap-1.5 rounded-lg! border-0 bg-transparent data-[state=on]:bg-foreground data-[state=on]:text-background"
+                class="flex-1 gap-1.5 border-0 bg-transparent data-[state=on]:bg-foreground data-[state=on]:text-background"
               >
                 <Icon />
                 <!-- Icons alone below 360px, where three labels do not fit. -->

@@ -12,7 +12,7 @@
 -->
 <section class="px-4 pb-10 sm:px-6 lg:px-10">
   <div
-    class="relative mx-auto grid w-full max-w-7xl gap-10 overflow-hidden rounded-[2rem] bg-foreground px-6 py-12 text-background sm:px-10 sm:py-16 lg:min-h-[26rem] lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start lg:gap-14 lg:px-16"
+    class="relative mx-auto grid w-full max-w-7xl gap-10 overflow-hidden rounded-4xl bg-foreground px-6 py-12 text-background sm:px-10 sm:py-16 lg:min-h-[26rem] lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start lg:gap-14 lg:px-16"
   >
     <!-- The disc takes the one corner no line of text reaches: the copy stops at
          the left column and the CTA sits at the top of the right one. -->
@@ -37,7 +37,7 @@
         <ArrowRightIcon />
       </Button>
       <a
-        class="px-2 font-display text-[1.0625rem] underline decoration-2 underline-offset-[5px] hover:decoration-primary"
+        class="px-2 font-display text-lede underline decoration-2 underline-offset-[5px] hover:decoration-primary"
         href="/demo">Or try the demo</a
       >
     </div>

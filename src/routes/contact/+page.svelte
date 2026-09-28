@@ -9,6 +9,7 @@
   import { Spinner } from '$lib/components/ui/spinner';
   import * as Field from '$lib/components/ui/field';
   import * as Alert from '$lib/components/ui/alert';
+  import { ErrorSummary } from '$lib/components/ui/error-summary';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CheckIcon from '@lucide/svelte/icons/check';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
@@ -45,9 +46,12 @@
   let sent = $derived(form && 'sent' in form ? (form.name?.split(/\s+/)[0] ?? '') : null);
   let failure = $derived(form && 'errors' in form ? form : null);
   let errors = $derived<Partial<Record<Wrong, string>>>(failure?.errors ?? {});
-  let errorCount = $derived(Object.keys(errors).length);
-
-  const COUNT_WORDS = ['', 'One', 'Two', 'Three', 'Four', 'Five'];
+  // In form order, as the summary lists them: `[control id, message]`.
+  let summary = $derived(
+    (['name', 'email', 'message'] as const)
+      .filter((field) => errors[field])
+      .map((field) => [`contact-${field}`, errors[field] ?? ''] as const)
+  );
 
   const track: SubmitFunction = () => {
     submitting = true;
@@ -164,26 +168,8 @@
             </div>
 
             <Field.FieldGroup>
-              {#if errorCount > 1}
-                <!-- GOV.UK's error summary: focused on the failed send, one link per field. -->
-                <Alert.Root variant="destructive" id="contact-summary" tabindex={-1}>
-                  <CircleAlertIcon />
-                  <Alert.Title class="font-bold"
-                    >{COUNT_WORDS[errorCount]} things to fix</Alert.Title
-                  >
-                  <Alert.Description>
-                    <ul class="flex flex-col gap-1">
-                      {#each Object.entries(errors) as [field, message] (field)}
-                        <li>
-                          <a class="underline underline-offset-4" href="#contact-{field}"
-                            >{message}</a
-                          >
-                        </li>
-                      {/each}
-                    </ul>
-                  </Alert.Description>
-                </Alert.Root>
-              {/if}
+              <!-- Shown from two problems; one is said beside its field, which takes focus. -->
+              <ErrorSummary errors={summary} id="contact-summary" />
 
               <div class="grid gap-3.5 sm:grid-cols-2">
                 <Field.Field data-invalid={invalid('name')}>
@@ -297,7 +283,7 @@
                   variant="cta"
                   size="cta-sm"
                   class="max-sm:w-full"
-                  disabled={submitting}
+                  pending={submitting}
                 >
                   {#if submitting}
                     <Spinner />
@@ -314,6 +300,10 @@
 
       <p class="px-1 text-sm leading-relaxed text-pretty text-muted-foreground">
         Your message comes to us by email, and your address is used to answer you and nothing else.
+        Read the
+        <a class="font-medium text-foreground underline underline-offset-4" href="/privacy"
+          >privacy policy</a
+        >.
       </p>
     </div>
 

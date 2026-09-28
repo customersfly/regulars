@@ -33,7 +33,7 @@
   ];
 </script>
 
-<section id="how-it-works" class="scroll-mt-24 px-4 py-16 sm:px-6 sm:py-20 lg:px-10">
+<section id="how-it-works" class="px-4 py-16 sm:px-6 sm:py-20 lg:px-10">
   <div class="mx-auto flex w-full max-w-7xl flex-col gap-9">
     <div class="grid items-end gap-6 lg:grid-cols-2 lg:gap-12">
       <h2 class="font-display text-[clamp(2.5rem,6vw,4.5rem)] leading-[0.88] text-balance">
@@ -45,18 +45,18 @@
       </p>
     </div>
 
-    <!-- Three across only from `xl`: a block narrower than that cannot hold the
+    <!-- Three across only from `lg`: a block narrower than that cannot hold the
          welcome text, and the hero only carries it from the same width. -->
-    <ol class="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-3">
+    <ol class="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-3">
       {#each steps as { n, title, copy, tint, text } (n)}
         <li
           class={[
-            'flex flex-col justify-between gap-8 rounded-[2rem] p-8 sm:min-h-80 xl:min-h-96',
+            'flex flex-col justify-between gap-8 rounded-4xl p-8 sm:min-h-80 lg:min-h-96',
             tint
           ]}
         >
           <p
-            class="font-display text-[6rem] leading-[0.75] sm:text-[8rem] xl:text-[10rem]"
+            class="font-display text-[6rem] leading-[0.75] sm:text-[8rem] lg:text-[10rem]"
             aria-hidden="true"
           >
             {n}
@@ -65,7 +65,7 @@
             <h3 class="font-display text-4xl leading-[0.95] text-balance">{title}</h3>
             <p class="max-w-[52ch] leading-relaxed text-pretty">{copy}</p>
             {#if text}
-              <WelcomeText class="mt-4 xl:hidden" />
+              <WelcomeText class="mt-4 lg:hidden" />
             {/if}
           </div>
         </li>

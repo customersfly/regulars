@@ -57,7 +57,7 @@
       {title}
     </h1>
 
-    <p class="max-w-md text-[1.0625rem] leading-[1.55] text-pretty text-muted-foreground">
+    <p class="max-w-md text-lede leading-[1.55] text-pretty text-muted-foreground">
       {description}
     </p>
 
