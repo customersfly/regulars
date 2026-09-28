@@ -1,6 +1,9 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { INVITE_HOURS, STAGES } from '$lib/server/stages';
+import { HOUR_MS } from '$lib/wall-clock';
+import { INVITE_HOURS as SHOWN_HOURS, WINDOWS } from './journey';
 import { HANDBOOK_SECTIONS } from './sections';
 import { HANDBOOK_TOPICS } from './topics';
 
@@ -83,5 +86,37 @@ describe('the handbook', () => {
     });
 
     expect(dead).toEqual([]);
+  });
+
+  // The journey figure states timings as facts; nothing at runtime would
+  // notice them drifting from the stages they describe.
+
+  it('states the windows the follow-up stages actually use', () => {
+    const now = new Date('2026-07-22T12:00:00Z');
+    const hoursBefore = (date: Date) => (now.getTime() - date.getTime()) / HOUR_MS;
+    const inHours = (kind: keyof typeof STAGES) => {
+      const { from, to } = STAGES[kind].window(now);
+      return { opens: hoursBefore(to), closes: hoursBefore(from) };
+    };
+
+    expect({
+      reminder: inHours('reminder'),
+      'review-request': inHours('review-request'),
+      'referral-invite': inHours('referral-invite')
+    }).toEqual({
+      reminder: { opens: WINDOWS.reminder.fromDays * 24, closes: WINDOWS.reminder.toDays * 24 },
+      'review-request': {
+        opens: WINDOWS['review-request'].fromDays * 24,
+        closes: WINDOWS['review-request'].toDays * 24
+      },
+      'referral-invite': {
+        opens: WINDOWS['referral-invite'].fromHours,
+        closes: WINDOWS['referral-invite'].toHours
+      }
+    });
+  });
+
+  it('states the hours the referral invite actually keeps', () => {
+    expect(SHOWN_HOURS).toEqual(INVITE_HOURS);
   });
 });

@@ -128,7 +128,8 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
   action, job or rendered-message level rather than private helpers. A spec that reaches an
   outside API (Places, the provider adapters) intercepts it with `msw.ts`. Tests never sleep:
   the pacer's gap is instant, and `virtuallyPaced` moves a faked clock for deadline tests.
-- `meta.spec.ts` guards architecture; `handbook/sections.spec.ts` checks handbook anchors and links.
+- `meta.spec.ts` guards architecture; `handbook/sections.spec.ts` checks handbook anchors, links
+  and the journey figure's timings against `STAGES`.
 
 ## Git
 

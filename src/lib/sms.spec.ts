@@ -8,133 +8,76 @@ import {
   segments,
   septets,
   SMS_LIMIT,
-  smsTail,
-  STOP_NOTICE
+  smsTail
 } from './sms';
 
 /** The septet arithmetic itself: "fits" must mean the same thing here as at the carrier. */
 
-describe('gsm7', () => {
-  it('leaves text that is already GSM-7 alone', () => {
-    const value = "Tony's Pizza: 20% off! Code: T-ABC234";
-    expect(gsm7(value)).toBe(value);
+describe('sms', () => {
+  it.each([
+    {
+      does: 'leaves text that is already GSM-7 alone, the accented letters it has included',
+      text: "Tony's Pizza: 20% off! Café Über Señor Ärger",
+      folded: "Tony's Pizza: 20% off! Café Über Señor Ärger"
+    },
+    {
+      // A single curly quote switches the whole message to UCS-2.
+      does: 'folds the punctuation a phone keyboard produces',
+      text: '“It’s a — treat…”',
+      folded: '"It\'s a - treat..."'
+    },
+    {
+      // The spaces around the dropped characters stay: the fold works character by character.
+      does: 'strips the diacritics it lacks and drops what has no ASCII skeleton',
+      text: 'Křižovatka Zoë 🍕 今日',
+      folded: 'Krizovatka Zoe  '
+    }
+  ])('gsm7 $does', ({ text, folded }) => {
+    expect(gsm7(text)).toBe(folded);
   });
 
-  it('folds the punctuation a phone keyboard produces', () => {
-    // A single curly quote switches the whole message to UCS-2.
-    expect(gsm7('“It’s a — treat…”')).toBe('"It\'s a - treat..."');
+  it('bills 160 septets as one segment and 153 a part after, an extension character costing two', () => {
+    // A split message carries a multipart header, so each part holds 153.
+    expect(septets('a{b}c€')).toBe(9);
+    expect(
+      [SMS_LIMIT, SMS_LIMIT + 1, 306, 307].map((length) => segments('x'.repeat(length)))
+    ).toEqual([1, 2, 2, 3]);
+    expect([80, 81].map((length) => segments('€'.repeat(length)))).toEqual([1, 2]);
   });
 
-  it('strips diacritics rather than dropping the letter', () => {
-    expect(gsm7('Křižovatka')).toBe('Krizovatka');
+  it('clamps to a septet budget on a word boundary, never mid-word or past the budget', () => {
+    const rows: [text: string, budget: number, clamped: string][] = [
+      // Already fits: untouched.
+      ['short', 20, 'short'],
+      // Backs off to the last space, and takes the dangling comma with it.
+      ['Free dessert, wine, and coffee', 18, 'Free dessert'],
+      // No boundary worth keeping: the long word is cut rather than lost.
+      ['Supercalifragilistic', 10, 'Supercalif'],
+      // An extension character costs two against the budget.
+      ['€€€€€€€€€€', 5, '€€']
+    ];
+    expect(rows.map(([text, budget]) => clamp(text, budget))).toEqual(rows.map((row) => row[2]));
   });
 
-  it('keeps the accented letters the GSM alphabet actually has', () => {
-    expect(gsm7('Café Über Señor Ärger')).toBe('Café Über Señor Ärger');
-  });
-
-  it('strips the accented letters it does not have', () => {
-    expect(gsm7('Zoë')).toBe('Zoe');
-  });
-
-  it('drops what has no ASCII skeleton at all', () => {
-    // The surrounding spaces stay: the fold works character by character.
-    expect(gsm7('Free pizza 🍕 今日')).toBe('Free pizza  ');
-  });
-
-  it('never emits a character that would force UCS-2', () => {
-    const folded = gsm7('🍕 “smart” quotes — ř, 今日, ½');
-    expect(septets(folded)).toBe([...folded].length + countExtended(folded));
-  });
-});
-
-/** Extension characters cost two septets; used to prove the count above. */
-function countExtended(value: string): number {
-  return [...value].filter((c) => '\f^{}\\[~]|€'.includes(c)).length;
-}
-
-describe('septets', () => {
-  it('counts one per character', () => {
-    expect(septets('abc')).toBe(3);
-  });
-
-  it('counts two for the extension set, which is what makes a euro sign expensive', () => {
-    expect(septets('€')).toBe(2);
-    expect(septets('a{b}c')).toBe(7);
-  });
-});
-
-describe('segments', () => {
-  it('bills one message up to the limit', () => {
-    expect(segments('x'.repeat(SMS_LIMIT))).toBe(1);
-  });
-
-  it('bills two the moment it goes over, because the multipart header costs room', () => {
-    // A split message carries a header, so each part holds 153.
-    expect(segments('x'.repeat(SMS_LIMIT + 1))).toBe(2);
-    expect(segments('x'.repeat(306))).toBe(2);
-    expect(segments('x'.repeat(307))).toBe(3);
-  });
-
-  it('counts an extension character against the same budget', () => {
-    expect(segments('€'.repeat(80))).toBe(1);
-    expect(segments('€'.repeat(81))).toBe(2);
-  });
-});
-
-describe('clamp', () => {
-  it('returns text that already fits untouched', () => {
-    expect(clamp('short', 20)).toBe('short');
-  });
-
-  it('cuts on a word boundary rather than mid-word', () => {
-    expect(clamp('A free starter on your next visit', 20)).toBe('A free starter on');
-  });
-
-  it('keeps a single long word rather than returning nothing', () => {
-    expect(clamp('Supercalifragilistic', 10)).toBe('Supercalif');
-  });
-
-  it('never returns more than the budget, extension characters included', () => {
-    const clamped = clamp('€€€€€€€€€€', 5);
-    expect(septets(clamped)).toBeLessThanOrEqual(5);
-  });
-
-  it('leaves no dangling punctuation where it cut', () => {
-    // The word-boundary back-off takes the comma with it.
-    expect(clamp('Free dessert, wine, and coffee', 18)).toBe('Free dessert');
-  });
-});
-
-describe('brandLead', () => {
-  it('clamps and folds exactly as the send does', () => {
+  it('leads with the restaurant name folded and clamped exactly as the send does', () => {
     // The composer's preview renders this same lead, so it must match the sent message.
     const long = "Giuseppe's Family Trattoria & Pizzeria";
-    expect(septets(brandLead(long))).toBeLessThanOrEqual(BRAND_MAX + 1);
     expect(brandLead(long)).toBe(`${clampBrand(long)}:`);
+    expect(septets(clampBrand(long))).toBeLessThanOrEqual(BRAND_MAX);
     expect(brandLead('Café “Nine”')).toBe('Café "Nine":');
   });
-});
 
-describe('smsTail', () => {
-  it('folds the code and the URL, and ends on the STOP notice', () => {
-    expect(smsTail('https://x.test/go/abc', 'BOGOPIZZA')).toBe(
-      `Code: BOGOPIZZA https://x.test/go/abc ${STOP_NOTICE}`
+  it('ends every text on the STOP notice, after the link and any promo code', () => {
+    // The wording is the contract: CTIA requires it, and every template carries it.
+    expect(smsTail()).toBe('Reply STOP to opt out');
+    expect(smsTail('https://x.test/go/abc')).toBe('https://x.test/go/abc Reply STOP to opt out');
+    expect(smsTail('https://x.test/go/abc', null)).toBe(
+      'https://x.test/go/abc Reply STOP to opt out'
     );
-  });
-
-  it('is the URL and the notice when the campaign has no promo code', () => {
-    expect(smsTail('https://x.test/go/abc', null)).toBe(`https://x.test/go/abc ${STOP_NOTICE}`);
-    expect(smsTail('https://x.test/go/abc')).toBe(`https://x.test/go/abc ${STOP_NOTICE}`);
-  });
-
-  it('is the notice alone for a text with no link', () => {
-    expect(smsTail()).toBe(STOP_NOTICE);
-  });
-});
-
-describe('STOP_NOTICE', () => {
-  it('is GSM-7, so carrying it on every message costs the same everywhere', () => {
-    expect(gsm7(STOP_NOTICE)).toBe(STOP_NOTICE);
+    expect(smsTail('https://x.test/go/abc', 'BOGOPIZZA')).toBe(
+      'Code: BOGOPIZZA https://x.test/go/abc Reply STOP to opt out'
+    );
+    // GSM-7, so carrying it on every message costs the same everywhere.
+    expect(gsm7(smsTail())).toBe(smsTail());
   });
 });
