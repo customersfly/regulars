@@ -62,6 +62,6 @@
 
   <p use:reveal={560} class="mt-6 text-xs leading-[1.5] text-muted-foreground">
     Sources: Toast, how guests discover new restaurants (2025) · BrightLocal Local Consumer Review
-    Survey (2026) · Bikky first-visit cohort data (Dave's Hot Chicken).
+    Survey (2026) · Bikky first-visit cohort data (Dave’s Hot Chicken).
   </p>
 </SlideShell>

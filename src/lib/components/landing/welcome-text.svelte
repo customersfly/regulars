@@ -21,8 +21,8 @@
 </script>
 
 <div class={['flex w-full max-w-80 flex-col gap-1.5', className]}>
-  <p class="pl-3.5 text-[0.8125rem] font-bold">Trattoria Sole &middot; text message</p>
-  <div class="flex items-end gap-1.5">
+  <p class="pl-3.5 text-caption font-bold">Trattoria Sole &middot; text message</p>
+  <div class="flex min-w-0 items-end gap-1.5">
     <svg
       class="mb-0 size-3.5 shrink-0 text-card"
       viewBox="0 0 14 14"
@@ -32,10 +32,10 @@
       <path d="M14 0v14C8 14 3 12 0 8c6 0 11-3 14-8z" />
     </svg>
     <p
-      class="rounded-[1.25rem] rounded-bl-md bg-card px-4 py-3.5 text-[0.9375rem] leading-relaxed text-card-foreground shadow-hard"
+      class="min-w-0 rounded-[1.25rem] rounded-bl-md bg-card px-4 py-3.5 text-caption leading-relaxed [overflow-wrap:anywhere] text-card-foreground shadow-hard max-[359px]:px-3 max-[359px]:text-xs sm:text-small"
     >
       {welcomeSms}
     </p>
   </div>
-  <p class="pl-5 text-[0.8125rem]">Sent at signup. Fits in one text.</p>
+  <p class="pl-5 text-caption">Sent at signup. Fits in one text.</p>
 </div>

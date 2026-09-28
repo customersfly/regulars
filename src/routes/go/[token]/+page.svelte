@@ -106,7 +106,7 @@
 
   {#if data.isDemo}
     <p class="mb-6 text-center text-sm text-muted-foreground">
-      This is the page your guest's link opens, from the text, the email, or the signup screen.
+      This is the page your guest’s link opens, from the text, the email, or the signup screen.
     </p>
   {/if}
 
@@ -123,16 +123,16 @@
     <h1
       bind:this={choiceHeading}
       tabindex="-1"
-      class="mt-5 px-2 text-center font-display text-[2.5rem] text-balance outline-none"
+      class="mt-5 px-2 text-center font-display text-[2.25rem] text-balance outline-none"
     >
       {heading}
     </h1>
-    <p class="mt-2 mb-4 text-center text-sm text-muted-foreground">
+    <p class="mt-3 mb-4 text-center text-small text-pretty text-muted-foreground">
       {gifts.length} gifts to choose from. Pick one, then use it {doors}.
     </p>
   {/if}
 
-  <div class="mt-5 flex flex-col gap-3">
+  <div class={['flex flex-col gap-3', choosing ? 'mt-2' : 'mt-6']}>
     {#each gifts as gift, index (gift.id)}
       <GiftTicket
         gift={{ ...gift, redeemedAt: choosing ? null : data.redeemedAt }}
@@ -145,6 +145,7 @@
         number={choosing ? index + 1 : null}
         setSize={choosing ? gifts.length : null}
         choice={choosing ? (selected?.id === gift.id ? 'selected' : 'open') : null}
+        folded={selected !== null && selected.id !== gift.id}
         onChoose={() => (selectedId = gift.id)}
         onChange={unchoose}
         heading={choosing ? null : heading}
@@ -153,8 +154,9 @@
     {/each}
   </div>
 
-  <!-- Once the gift is spent, the two things left to ask for. Both outlined:
-       neither is the lamp. -->
+  <!-- Once the gift is spent, one ask: a friend, filled in the ink as the
+       screen's lamp, then a review as the outline door. With no referral to
+       offer, the review is the lamp. -->
   {#if data.refer && afterward}
     <ReferFriend
       code={data.refer.code}
@@ -164,16 +166,26 @@
   {/if}
 
   {#if data.hasReview && afterward}
-    <Button href={reviewHref} size="guest" variant="guest-outline" class="mt-3 w-full">
+    <Button
+      href={reviewHref}
+      size="guest"
+      variant={data.refer ? 'guest-outline' : 'default'}
+      class="mt-3 w-full"
+    >
       Leave a Google review
     </Button>
   {/if}
 
   <!-- The demo hands the reader on to the owner's side only once the gift is spent. -->
   {#if data.isDemo && redeemed && !choosing}
-    <Button href="/demo/dashboard" size="guest" variant="guest-outline" class="mt-3 w-full">
+    <Button
+      href="/demo/dashboard"
+      size="guest"
+      variant={data.hasReview || data.refer ? 'guest-outline' : 'default'}
+      class="mt-3 w-full"
+    >
       See the owner dashboard
-      <ArrowRightIcon />
+      <ArrowRightIcon data-icon="inline-end" />
     </Button>
   {/if}
 </GuestPage>

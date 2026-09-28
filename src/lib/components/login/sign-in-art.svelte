@@ -34,10 +34,10 @@
     href="/"
     class="group relative inline-flex w-fit items-center gap-2.5 py-1 transition-opacity hover:opacity-80"
   >
-    <Logo class="size-7 text-primary sm:size-8" />
+    <span class="flex" aria-hidden="true"><Logo class="size-7 text-primary sm:size-8" /></span>
     <span class="font-display text-lg sm:text-xl">CustomersFly</span>
     <span
-      class="ml-1 inline-flex items-center gap-1 text-xs opacity-0 transition-opacity group-hover:opacity-70"
+      class="ml-1 inline-flex items-center gap-1 text-xs opacity-0 transition-opacity group-hover:opacity-70 group-focus-visible:opacity-70"
     >
       <ArrowLeftIcon class="size-3" />
       Home
@@ -51,7 +51,7 @@
       <p class="font-display text-2xl text-balance lg:text-[2.125rem]">
         A code on a ticket, the same kind of paper your guests are handed.
       </p>
-      <p class="caption mt-3 hidden text-[0.9375rem] leading-relaxed lg:block">
+      <p class="caption mt-3 hidden text-small leading-relaxed lg:block">
         No password to lose, and none for anyone else to steal. The code expires in {expiryMinutes}
         minutes and works once.
       </p>
@@ -59,7 +59,7 @@
       <p class="font-display text-2xl text-balance lg:text-[2.125rem]">
         Every regular starts as a stranger who scanned a card.
       </p>
-      <p class="caption mt-3 hidden text-[0.9375rem] leading-relaxed lg:block">
+      <p class="caption mt-3 hidden text-small leading-relaxed lg:block">
         Scan, send, tap. That is the whole machine, and it has been running while you were in the
         kitchen. Sign in to see what landed.
       </p>
@@ -71,6 +71,9 @@
   /* The pinned charcoal, matched to `--foreground` and `--card` in the light
      palette but written out, because this panel is not themed. */
   .panel {
+    /* Charcoal in both modes, drawn here rather than with `bg-foreground`, so the
+       base layer cannot re-point the ring: the lamp is the ring on it (10.7:1). */
+    --ring: oklch(0.86 0.17 88);
     background: oklch(0.24 0.012 60);
     color: oklch(0.99 0.005 80);
   }
@@ -89,6 +92,16 @@
     height: 17rem;
     border-radius: 50%;
     background: oklch(0.86 0.17 88);
+  }
+
+  /* On the narrowest phones a full-size slice reaches the wordmark and the
+     caption, so it is a smaller one, further into the corner. */
+  @media (width < 22.5rem) {
+    .disc {
+      right: -9rem;
+      width: 14rem;
+      height: 14rem;
+    }
   }
 
   @media (width >= 64rem) {

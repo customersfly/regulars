@@ -1,21 +1,24 @@
 <script lang="ts">
   import { Dialog as DialogPrimitive } from 'bits-ui';
-  import * as ToggleGroup from '$lib/components/ui/toggle-group';
+  import Segmented from '$lib/components/dashboard/segmented.svelte';
   import * as Item from '$lib/components/ui/item';
   import { Button, buttonVariants } from '$lib/components/ui/button';
   import { userPrefersMode } from 'mode-watcher';
+  import { page } from '$app/state';
+  import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
   import LogOutIcon from '@lucide/svelte/icons/log-out';
   import XIcon from '@lucide/svelte/icons/x';
   import Wordmark from './wordmark.svelte';
   import { LANDING_SECTIONS } from '$lib/components/landing/sections';
   import AccountAvatar from './account-avatar.svelte';
-  import { THEMES, accountLinks, type Theme } from './menus';
+  import { THEMES, accountLinks, appSections, type Theme } from './menus';
 
   /**
-   * The phone menu: the landing sections, the account or the two ways in, and
-   * the theme. A card in the page's own mode that fades in over the page. Its
-   * top row repeats the header bar's box, so the mark and the close button sit
+   * The phone menu: the landing sections (or, signed in, the pages of the
+   * restaurant or console on screen), the account or the two ways in, and the
+   * theme. A card in the page's own mode that fades in over the page. Its top row
+   * repeats the header bar's box, so the mark and the close button sit
    * exactly where the mark and the menu button were. One flat amber disc, clear
    * of every line of text.
    */
@@ -35,6 +38,10 @@
 
   let open = $state(false);
   let links = $derived(accountLinks(user?.role));
+  // The page rail is a scroll away on a phone; the menu repeats it.
+  let sections = $derived(
+    app ? appSections(page.route.id ?? '', page.url.pathname, page.data) : null
+  );
   const close = () => (open = false);
 </script>
 
@@ -68,9 +75,9 @@
       <div
         class="relative flex flex-1 flex-col gap-6 overflow-x-hidden overflow-y-auto px-6 pt-2 pb-6"
       >
+        <!-- Each link is its own 56px row, so the gaps read evenly and every
+             target is a comfortable thumb rather than one line of text. -->
         {#if !app}
-          <!-- Each link is its own 56px row, so the gaps read evenly and every
-               target is a comfortable thumb rather than one line of text. -->
           <nav class="flex flex-col gap-2" aria-label="Sections">
             {#each LANDING_SECTIONS as { id, title } (id)}
               <a
@@ -79,6 +86,33 @@
                 onclick={close}
               >
                 {title}
+              </a>
+            {/each}
+          </nav>
+        {:else if sections}
+          <nav class="flex flex-col gap-1" aria-label={sections.title}>
+            <p class="truncate text-caption font-bold text-muted-foreground">{sections.title}</p>
+            {#each sections.links as { href, label, current, external } (href)}
+              <a
+                class="flex min-h-14 items-center gap-3 font-display text-[2rem] leading-none active:opacity-60"
+                {href}
+                target={external ? '_blank' : undefined}
+                rel={external ? 'noopener' : undefined}
+                aria-current={current ? 'page' : undefined}
+                onclick={close}
+              >
+                {label}
+                <!-- The rail's "you are here", as the header's scroll-spy dot. -->
+                {#if current}
+                  <span class="size-2.5 shrink-0 rounded-full bg-primary" aria-hidden="true"></span>
+                {/if}
+                {#if external}
+                  <ArrowUpRightIcon
+                    class="size-5 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <span class="sr-only">(opens in a new tab)</span>
+                {/if}
               </a>
             {/each}
           </nav>
@@ -107,7 +141,8 @@
                 <p class="truncate text-sm text-muted-foreground">{user.email}</p>
               </div>
             </div>
-            <Item.Group class="gap-2">
+            <!-- Not a list: its rows are links and a button, which a `list` role may not hold. -->
+            <Item.Group class="gap-2" role="none">
               {#each links as { href, label, icon: Icon } (href)}
                 <Item.Root variant="outline" class={ITEM}>
                   {#snippet child({ props })}
@@ -136,36 +171,28 @@
               </Item.Root>
             </Item.Group>
           {:else if !app}
-            <div class="flex flex-wrap gap-2">
-              <Button href="/demo" variant="cta" size="cta" onclick={close}
-                >Try the live demo</Button
-              >
-              <Button href="/login" variant="cta-outline" size="cta" onclick={close}>Log in</Button>
+            <!-- Equal doors side by side; stacked below 360px, where two do not fit. -->
+            <div class="grid gap-2 min-[22.5rem]:grid-cols-2">
+              <Button href="/demo" variant="cta" size="cta" class="px-4" onclick={close}>
+                Try the demo
+              </Button>
+              <Button href="/login" variant="cta-outline" size="cta" class="px-4" onclick={close}>
+                Sign in
+              </Button>
             </div>
           {/if}
 
-          <!-- bits-ui clears a single-select group when the chosen item is clicked again. -->
-          <ToggleGroup.Root
-            type="single"
-            aria-label="Theme"
+          <!-- The site's one segmented control, on the menu's card. -->
+          <Segmented
+            label="Theme"
+            options={THEMES.map(({ value, label, icon }) => ({ key: value, label, icon }))}
             bind:value={
-              () => userPrefersMode.current,
-              (value) => {
-                if (value) userPrefersMode.current = value as Theme;
-              }
+              () => userPrefersMode.current as Theme, (value) => (userPrefersMode.current = value)
             }
-            class="inline-flex w-full rounded-xl border-2 border-border p-1"
-          >
-            {#each THEMES as { value, label, icon: Icon } (value)}
-              <ToggleGroup.Item
-                {value}
-                class="flex-1 gap-1.5 rounded-lg! border-0 bg-transparent data-[state=on]:bg-foreground data-[state=on]:text-background"
-              >
-                <Icon class="mr-2" />
-                {label}
-              </ToggleGroup.Item>
-            {/each}
-          </ToggleGroup.Root>
+            surface="card"
+            fill
+            compact
+          />
         </div>
       </div>
     </DialogPrimitive.Content>

@@ -1,8 +1,9 @@
 <script lang="ts" module>
-  import { tv, type VariantProps } from 'tailwind-variants';
+  import { tv } from '$lib/utils.js';
+  import type { VariantProps } from 'tailwind-variants';
 
   export const fieldVariants = tv({
-    base: 'data-[invalid=true]:text-destructive gap-2 group/field flex w-full',
+    base: 'gap-2 group/field flex w-full',
     variants: {
       orientation: {
         vertical: 'cn-field-orientation-vertical flex-col [&>*]:w-full [&>.sr-only]:w-auto',
@@ -23,6 +24,7 @@
 <script lang="ts">
   import { cn, type WithElementRef } from '$lib/utils.js';
   import type { HTMLAttributes } from 'svelte/elements';
+  import { setFieldContext } from './field-context.svelte.js';
 
   let {
     ref = $bindable(null),
@@ -33,6 +35,10 @@
   }: WithElementRef<HTMLAttributes<HTMLDivElement>> & {
     orientation?: FieldOrientation;
   } = $props();
+
+  // An invalid field keeps its label in the foreground: the error says what is
+  // wrong, in the destructive colour and with its icon, next to the control.
+  setFieldContext();
 </script>
 
 <div

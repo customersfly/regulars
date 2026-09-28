@@ -54,6 +54,7 @@ export function agedOutEmail(data: AgedOutData): EmailMessage {
     'spreading the offers that created the cohort over more than one send.';
 
   const html = platformShell({
+    subject,
     preheader: `${total} in the last ${data.bandHours} hours`,
     contentHtml: `
 ${heading('Guests are ageing out of the sequence')}

@@ -5,12 +5,28 @@
    * setup checklist links to.
    */
   export type RestaurantSectionId = 'identity' | 'offer' | 'brand' | 'contact';
+
+  /** A field's `id` and `name`, which the create page's error summary links to. */
+  export type RestaurantFieldId =
+    | 'name'
+    | 'slug'
+    | 'timezone'
+    | 'address'
+    | 'redemption'
+    | 'orderingUrl'
+    | 'offerDescription'
+    | 'welcomePromoCode'
+    | 'logo'
+    | 'contactEmail'
+    | 'googleReviewUrl';
+
+  export type RestaurantFieldErrors = Partial<Record<RestaurantFieldId, string>>;
 </script>
 
 <script lang="ts">
   import { formatCount } from '$lib/format';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
-  import { Badge } from '$lib/components/ui/badge';
+  import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
   import { Textarea } from '$lib/components/ui/textarea';
   import * as Field from '$lib/components/ui/field';
@@ -40,7 +56,8 @@
   // The restaurant form's fields, one `section` per instance, shared by the
   // create and settings pages. A caller must render every section its mode
   // edits: `googlePlaceId` is a hidden input inside `identity`, and a group
-  // left out is a column submitted empty.
+  // left out is a column submitted empty. Hints are one sentence each; the
+  // reasons behind them are the handbook's "Create the restaurant" step.
   let {
     values = $bindable(),
     section,
@@ -48,7 +65,8 @@
     timezones,
     placesEnabled,
     logoAccept = '',
-    onlogo
+    onlogo,
+    errors = {}
   }: {
     values: Values;
     section: RestaurantSectionId;
@@ -59,6 +77,8 @@
     logoAccept?: string;
     /** The file the admin just picked, or null when cleared, for the create page's preview. */
     onlogo?: (file: File | null) => void;
+    /** Our own messages, one per field, shown under its control (the create page). */
+    errors?: RestaurantFieldErrors;
   } = $props();
 
   let settings = $derived(mode === 'settings');
@@ -69,6 +89,15 @@
   // Suppresses slug auto-suggestion once the admin types their own. Settings
   // never suggests one: the slug is fixed there.
   let slugTouched = false;
+
+  // The picked logo, so its block shows it rather than going on saying "No logo yet".
+  let logoFile = $state<File | null>(null);
+  // Revoked when replaced or on teardown: an object URL pins the file in memory until it is.
+  let logoSrc = $derived(logoFile ? URL.createObjectURL(logoFile) : null);
+  $effect(() => {
+    const url = logoSrc;
+    if (url) return () => URL.revokeObjectURL(url);
+  });
 
   function onNameInput() {
     if (settings || slugTouched) return;
@@ -90,18 +119,27 @@
   }
 </script>
 
+<!-- A field's own message, right under its control, only while there is one. -->
+{#snippet problem(id: RestaurantFieldId)}
+  {#if errors[id]}<Field.FieldError>{errors[id]}</Field.FieldError>{/if}
+{/snippet}
+
+{#snippet optional()}
+  <span class="font-normal text-muted-foreground">(optional)</span>
+{/snippet}
+
 <!-- One of the owner's pages for this restaurant, which is where settings sends the rest. -->
 {#snippet ownerLink(path: string, label: string)}
-  <Badge
+  <Button
     href="/dashboard/{values.slug}{path}"
     target="_blank"
     rel="noopener"
-    variant="ground"
-    class="text-xs shadow-none hover:bg-accent"
+    variant="cta-outline"
+    size="cta-sm"
   >
-    {label}
-    <ArrowUpRightIcon />
-  </Badge>
+    {label}<span class="sr-only"> (opens in a new tab)</span>
+    <ArrowUpRightIcon data-icon="inline-end" aria-hidden="true" />
+  </Button>
 {/snippet}
 
 {#if section === 'identity'}
@@ -111,7 +149,7 @@
       <Field.FieldLabel for="place-search">Find on Google</Field.FieldLabel>
       <PlaceSearch label="Search Google for the restaurant…" onselect={applyPlace} />
       <Field.FieldDescription>
-        Fills in the name, address, review link and timezone. Everything stays editable below.
+        Fills in the name, address, review link and timezone, all still editable.
       </Field.FieldDescription>
     </Field.Field>
   {/if}
@@ -129,7 +167,16 @@
 
   <Field.Field>
     <Field.FieldLabel for="name">Restaurant name</Field.FieldLabel>
-    <Input id="name" name="name" bind:value={values.name} oninput={onNameInput} required />
+    <Input
+      id="name"
+      name="name"
+      bind:value={values.name}
+      oninput={onNameInput}
+      required
+      aria-invalid={errors.name ? true : undefined}
+      class="sm:max-w-md"
+    />
+    {@render problem('name')}
   </Field.Field>
 
   <Field.Field>
@@ -140,7 +187,7 @@
         Fixed after creation. The printed QR codes point here.
       </Field.FieldDescription>
     {:else}
-      <div class="flex items-center gap-1">
+      <div class="flex items-center gap-1 sm:max-w-md">
         <span class="text-sm text-muted-foreground">/</span>
         <Input
           id="slug"
@@ -148,36 +195,47 @@
           bind:value={values.slug}
           oninput={() => (slugTouched = true)}
           required
+          autocapitalize="off"
+          spellcheck={false}
+          aria-invalid={errors.slug ? true : undefined}
           class="flex-1"
         />
         <span class="text-sm text-muted-foreground">/vip</span>
       </div>
+      {@render problem('slug')}
       <Field.FieldDescription>
-        Lowercase letters, numbers and hyphens. This goes on the printed QR codes and can't be
-        changed later.
+        Lowercase letters, numbers and hyphens, printed on every QR code and fixed for good.
       </Field.FieldDescription>
     {/if}
   </Field.Field>
 
   <Field.Field>
     <Field.FieldLabel for="timezone">Timezone</Field.FieldLabel>
-    <Input id="timezone" name="timezone" list="timezones" bind:value={values.timezone} required />
+    <Input
+      id="timezone"
+      name="timezone"
+      list="timezones"
+      bind:value={values.timezone}
+      required
+      aria-invalid={errors.timezone ? true : undefined}
+      class="sm:max-w-xs"
+    />
     <datalist id="timezones">
       {#each timezones as tz (tz)}
         <option value={tz}></option>
       {/each}
     </datalist>
+    {@render problem('timezone')}
     <Field.FieldDescription>
       How every date and send time reads to this restaurant.
     </Field.FieldDescription>
   </Field.Field>
 
   <Field.Field>
-    <Field.FieldLabel for="address">Postal address</Field.FieldLabel>
-    <Input id="address" name="address" bind:value={values.address} />
+    <Field.FieldLabel for="address">Postal address {@render optional()}</Field.FieldLabel>
+    <Input id="address" name="address" bind:value={values.address} class="sm:max-w-md" />
     <Field.FieldDescription>
-      Printed in the footer of every email to this restaurant's guests, which the law requires. Left
-      blank, the footer falls back to CustomersFly's own address.
+      Printed in every guest email’s footer, as the law requires; ours if left blank.
     </Field.FieldDescription>
   </Field.Field>
 
@@ -186,8 +244,7 @@
       <Field.FieldLabel for="place-search">Re-sync from Google</Field.FieldLabel>
       <PlaceSearch label="Search Google for the restaurant…" onselect={applyPlace} />
       <Field.FieldDescription>
-        Refreshes the address, review link and timezone above from the listing. Nothing changes
-        until you save.
+        Refreshes the address, review link and timezone above; nothing changes until you save.
       </Field.FieldDescription>
     </Field.Field>
   {/if}
@@ -199,7 +256,7 @@
     <NativeSelect.Root
       id="redemption"
       name="redemption"
-      class="w-full sm:w-72"
+      class="sm:max-w-md"
       bind:value={values.redemption}
     >
       {#each REDEMPTION_MODES as redemptionMode (redemptionMode)}
@@ -210,18 +267,16 @@
     </NativeSelect.Root>
     <Field.FieldDescription>
       {#if values.redemption === 'online'}
-        The link in every message opens the ordering site directly. Nothing for staff to do.
+        The link opens the ordering site directly, with nothing for staff to do.
       {:else if values.redemption === 'in-store'}
         The link opens a page where the guest taps <strong class="font-medium"
           >Redeem in store</strong
-        > in front of staff, then shows a ten-minute countdown. No ordering site needed.
+        > in front of staff; no ordering site needed.
       {:else}
         The link opens a page with both doors: order online, or redeem in store in front of staff.
       {/if}
-      Owners see this on their Settings page but cannot change it. It changes what every link already
-      in guests' inboxes does.
       {#if settings}
-        A mode with an online door needs an ordering site, which the owner sets.
+        A change reaches every link already sent.
       {/if}
     </Field.FieldDescription>
   </Field.Field>
@@ -229,8 +284,8 @@
   {#if settings}
     <div class="rounded-xl bg-background p-4 text-sm">
       <p class="font-bold">Welcome offers, ordering site, reply-to address and logo</p>
-      <p class="mt-1 text-[13px] leading-relaxed text-muted-foreground">
-        Set here when the restaurant was created, and the owner's from then on. Edit them where the
+      <p class="mt-1 text-caption leading-relaxed text-muted-foreground">
+        Set here when the restaurant was created, and the owner’s from then on. Edit them where the
         owner does.
       </p>
       <div class="mt-2.5 flex flex-wrap gap-2">
@@ -240,20 +295,25 @@
     </div>
   {:else}
     <Field.Field>
-      <Field.FieldLabel for="orderingUrl">Ordering site</Field.FieldLabel>
+      <Field.FieldLabel for="orderingUrl">
+        Ordering site
+        {#if !online}{@render optional()}{/if}
+      </Field.FieldLabel>
       <Input
         id="orderingUrl"
         name="orderingUrl"
         type="url"
+        inputmode="url"
         bind:value={values.orderingUrl}
         required={online}
+        aria-invalid={errors.orderingUrl ? true : undefined}
       />
+      {@render problem('orderingUrl')}
       <Field.FieldDescription>
         {#if !online}
-          Optional for an in-store restaurant. Nothing links to it until the mode above changes.
+          Nothing links here until the mode above has an online door.
         {:else}
-          Where guests order online. The online door of every offer link sends them here, unless an
-          offer carries a link of its own. Put the generic ordering page here, not one item's page.
+          Where the online door sends guests: the general ordering page, not one item’s page.
         {/if}
       </Field.FieldDescription>
     </Field.Field>
@@ -266,84 +326,117 @@
         bind:value={values.offerDescription}
         rows={2}
         required
+        aria-invalid={errors.offerDescription ? true : undefined}
         class="py-3"
       />
+      {@render problem('offerDescription')}
       <Field.FieldDescription>
-        Shown to guests exactly as written, e.g. "A free tiramisù on your next visit". It also opens
-        the <strong class="font-medium">birthday offer</strong>, which starts sending on guests'
-        birthdays right away. The owner rewords that one separately on their Campaigns page, so
-        write something worth honouring on any day, not only at signup. Once the restaurant exists,
-        the owner can reword it and add up to four more for guests to choose from, on their
-        Campaigns page.
+        Shown to guests exactly as written, such as “A free tiramisù on your next visit”, and reused
+        by the <strong class="font-medium">birthday offer</strong>.
       </Field.FieldDescription>
     </Field.Field>
 
     <Field.Field>
-      <Field.FieldLabel for="welcomePromoCode">Welcome promo code</Field.FieldLabel>
+      <Field.FieldLabel for="welcomePromoCode">
+        Welcome promo code {@render optional()}
+      </Field.FieldLabel>
       <Input
         id="welcomePromoCode"
         name="welcomePromoCode"
         maxlength={16}
         placeholder="BOGOPIZZA"
         class="w-48 uppercase"
+        autocapitalize="characters"
+        spellcheck={false}
+        aria-invalid={errors.welcomePromoCode ? true : undefined}
         bind:value={values.welcomePromoCode}
       />
+      {@render problem('welcomePromoCode')}
       <Field.FieldDescription>
-        Optional: {values.redemption === 'in-store'
-          ? 'the code staff key into the till'
+        {values.redemption === 'in-store'
+          ? 'The code staff key into the till'
           : values.redemption === 'both'
-            ? 'the code guests enter at the ordering checkout, or that staff key into the till'
-            : 'the code guests enter at the ordering checkout'}. Printed beside the offer in the
-        welcome message and on its ticket; leave it empty to send the link alone.
+            ? 'The code guests enter at checkout or staff key into the till'
+            : 'The code guests enter at the ordering checkout'}, printed beside the offer; leave it
+        empty to send the link alone.
       </Field.FieldDescription>
     </Field.Field>
   {/if}
 {:else if section === 'brand' && !settings}
   <Field.Field>
-    <Field.FieldLabel for="logo">Logo</Field.FieldLabel>
+    <Field.FieldLabel for="logo">Logo {@render optional()}</Field.FieldLabel>
     <!-- Wrapped on purpose: `Field` puts `w-full` on every direct child and would stretch the mark. -->
     <div class="flex items-center gap-3 rounded-xl bg-background p-4">
-      <BrandMark name={values.name} logoKey={null} size="md" class="ring-offset-0" />
-      <div class="min-w-0 flex-1">
-        <p class="text-sm font-bold">No logo yet</p>
-        <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
-          Guests see this initial instead, on the signup page and in every email.
-        </p>
-      </div>
+      {#if logoSrc && logoFile}
+        <img
+          src={logoSrc}
+          alt=""
+          class="size-12 shrink-0 rounded-xl bg-card object-contain p-1 ring-1 ring-border"
+        />
+        <div class="min-w-0 flex-1">
+          <p class="truncate text-sm font-bold">{logoFile.name}</p>
+          <p class="mt-0.5 text-caption leading-relaxed text-muted-foreground">
+            Uploaded when you create the restaurant.
+          </p>
+        </div>
+      {:else}
+        <BrandMark name={values.name} logoKey={null} size="md" class="ring-offset-0" />
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-bold">No logo yet</p>
+          <p class="mt-0.5 text-caption leading-relaxed text-muted-foreground">
+            Guests see this initial instead, on the signup page and in every email.
+          </p>
+        </div>
+      {/if}
     </div>
     <Input
       id="logo"
       name="logo"
       type="file"
       accept={logoAccept}
+      aria-invalid={errors.logo ? true : undefined}
       class="py-3"
-      onchange={(event) => onlogo?.(event.currentTarget.files?.[0] ?? null)}
+      onchange={(event) => {
+        logoFile = event.currentTarget.files?.[0] ?? null;
+        onlogo?.(logoFile);
+      }}
     />
-    <Field.FieldDescription>
-      PNG, JPEG or WebP, up to 2 MB. The owner can change it from their dashboard's Settings.
-    </Field.FieldDescription>
+    {@render problem('logo')}
+    <Field.FieldDescription>PNG, JPEG or WebP, up to 2&nbsp;MB.</Field.FieldDescription>
   </Field.Field>
 {:else if section === 'contact'}
   {#if !settings}
     <Field.Field>
-      <Field.FieldLabel for="contactEmail">Reply-to address</Field.FieldLabel>
-      <Input id="contactEmail" name="contactEmail" type="email" bind:value={values.contactEmail} />
+      <Field.FieldLabel for="contactEmail">Reply-to address {@render optional()}</Field.FieldLabel>
+      <Input
+        id="contactEmail"
+        name="contactEmail"
+        type="email"
+        autocomplete="off"
+        bind:value={values.contactEmail}
+        aria-invalid={errors.contactEmail ? true : undefined}
+        class="sm:max-w-md"
+      />
+      {@render problem('contactEmail')}
       <Field.FieldDescription>
-        Where a guest who replies to any of this restaurant's emails lands. Our sending address
-        doesn't receive mail, so without this a reply reaches nobody. The owner can change it from
-        their dashboard's Settings.
+        Where a guest’s reply to this restaurant’s emails lands; without it, replies reach nobody.
       </Field.FieldDescription>
     </Field.Field>
   {/if}
 
   <Field.Field>
-    <Field.FieldLabel for="googleReviewUrl">Google review link</Field.FieldLabel>
+    <Field.FieldLabel for="googleReviewUrl">
+      Google review link {@render optional()}
+    </Field.FieldLabel>
     <Input
       id="googleReviewUrl"
       name="googleReviewUrl"
       type="url"
+      inputmode="url"
       bind:value={values.googleReviewUrl}
+      aria-invalid={errors.googleReviewUrl ? true : undefined}
     />
+    {@render problem('googleReviewUrl')}
     <Field.FieldDescription>Where the review request sends guests.</Field.FieldDescription>
   </Field.Field>
 {/if}

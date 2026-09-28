@@ -1,10 +1,11 @@
 <script lang="ts" module>
   import { cn, type WithElementRef } from '$lib/utils.js';
   import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
-  import { type VariantProps, tv } from 'tailwind-variants';
+  import { tv } from '$lib/utils.js';
+  import type { VariantProps } from 'tailwind-variants';
 
   export const buttonVariants = tv({
-    base: "focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 rounded-xl border border-transparent bg-clip-padding text-sm font-medium focus-visible:ring-3 active:not-aria-[haspopup]:translate-y-px aria-invalid:ring-3 [&_svg:not([class*='size-'])]:size-4 group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all outline-none select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    base: " aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 rounded-xl border border-transparent bg-clip-padding text-sm font-medium active:not-aria-[haspopup]:translate-y-px aria-invalid:ring-3 [&_svg:not([class*='size-'])]:size-4 group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
     variants: {
       variant: {
         default: 'bg-primary text-primary-foreground [a]:hover:bg-primary/80',
@@ -15,7 +16,7 @@
         ghost:
           'hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
         destructive:
-          'bg-destructive/10 hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/20 text-destructive focus-visible:border-destructive/40 dark:hover:bg-destructive/30',
+          'bg-destructive/10 hover:bg-destructive/20 dark:bg-destructive/20 text-destructive dark:hover:bg-destructive/30',
         link: 'text-primary underline-offset-4 hover:underline',
         // The call to action: one block, one fill, the arrow inline and nudged
         // on hover. `cta` is the lamp, the one lit control on a screen: charcoal
@@ -34,9 +35,10 @@
         'cta-outline':
           'border-2 border-border bg-transparent font-bold text-foreground hover:bg-muted dark:border-input dark:hover:bg-input/50 aria-expanded:bg-muted',
         // A guest page's other door, with size `guest`: the restaurant's ink as
-        // an outline, so the one filled thing on the screen stays the lamp.
+        // an outline, so the one filled thing on the screen stays the lamp. The
+        // border is the ink, not the fill: the house amber's fill is 1.8:1 on cream.
         'guest-outline':
-          'border-2 border-primary bg-transparent text-primary-ink hover:bg-primary/10 hover:text-foreground',
+          'border-2 border-primary-ink bg-transparent text-primary-ink hover:bg-primary/10 hover:text-foreground',
         // The doors on a filled ticket, which is itself in the restaurant's ink.
         'guest-inverse': 'bg-primary-foreground text-primary hover:bg-primary-foreground/90',
         'guest-inverse-outline':
@@ -74,6 +76,12 @@
     WithElementRef<HTMLAnchorAttributes> & {
       variant?: ButtonVariant;
       size?: ButtonSize;
+      /**
+       * A submit in flight: announced as busy and refusing a second press, but
+       * still focusable. `disabled` would drop focus to the page body mid-request,
+       * so a keyboard or screen-reader user loses their place.
+       */
+      pending?: boolean;
     };
 </script>
 
@@ -86,6 +94,8 @@
     href = undefined,
     type = 'button',
     disabled,
+    pending = false,
+    onclick,
     children,
     ...restProps
   }: ButtonProps = $props();
@@ -100,6 +110,7 @@
     aria-disabled={disabled}
     role={disabled ? 'link' : undefined}
     tabindex={disabled ? -1 : undefined}
+    {onclick}
     {...restProps}
   >
     {@render children?.()}
@@ -108,9 +119,16 @@
   <button
     bind:this={ref}
     data-slot="button"
-    class={cn(buttonVariants({ variant, size }), className)}
+    class={cn(buttonVariants({ variant, size }), pending && 'cursor-progress', className)}
     {type}
     {disabled}
+    aria-disabled={pending || undefined}
+    aria-busy={pending || undefined}
+    onclick={(event) => {
+      // A second press while the first is in flight does nothing, Enter included.
+      if (pending) event.preventDefault();
+      else onclick?.(event as MouseEvent & { currentTarget: EventTarget & HTMLButtonElement });
+    }}
     {...restProps}
   >
     {@render children?.()}

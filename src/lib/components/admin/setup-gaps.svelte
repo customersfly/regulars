@@ -41,8 +41,10 @@
           variant="cta-outline"
           size="cta-sm"
         >
-          Fix<span class="sr-only">: {check.label}</span>
-          {#if target.external}<ArrowUpRightIcon data-icon="inline-end" />{/if}
+          Fix<span class="sr-only"
+            >: {check.label}{target.external ? ' (opens in a new tab)' : ''}</span
+          >
+          {#if target.external}<ArrowUpRightIcon data-icon="inline-end" aria-hidden="true" />{/if}
         </Button>
       {:else}
         <CheckIcon class="size-5 shrink-0" aria-hidden="true" />

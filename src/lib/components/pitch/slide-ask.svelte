@@ -29,7 +29,7 @@
         use:reveal
         class="max-w-[13ch] font-display text-[clamp(2.4rem,6.4vw,5rem)] leading-[0.88] text-balance"
       >
-        Let's fill your tables with new faces, and keep them.
+        Let’s fill your tables with new faces, and keep them.
       </h2>
 
       <p use:reveal={100} class="max-w-[46ch] text-lg leading-[1.5] text-pretty text-card/70">
@@ -40,15 +40,12 @@
       <div use:reveal={180} class="flex flex-wrap items-center gap-3">
         <!-- The one lit thing on the closer. -->
         <Button href="/demo" variant="cta" size="cta">
-          Try the live demo
+          Try the demo
           <ArrowRightIcon />
         </Button>
-        <Button
-          href="mailto:{CONTACT_EMAIL}"
-          size="cta"
-          class="border-2 border-card/30 bg-transparent font-bold text-card hover:bg-card/10"
-        >
-          <MailIcon />
+        <!-- The charcoal block's plain button (AGENTS.md): the address, quiet beside the lamp. -->
+        <Button href="mailto:{CONTACT_EMAIL}" variant="cta-charcoal" size="cta">
+          <MailIcon data-icon="inline-start" />
           {CONTACT_EMAIL}
         </Button>
       </div>

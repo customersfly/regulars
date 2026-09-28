@@ -47,7 +47,7 @@
   ];
 </script>
 
-<section id="results" class="scroll-mt-24 px-4 py-16 sm:px-6 sm:py-20 lg:px-10">
+<section id="results" class="px-4 py-16 sm:px-6 sm:py-20 lg:px-10">
   <div
     class="mx-auto grid w-full max-w-7xl items-start gap-10 lg:grid-cols-[22.5rem_minmax(0,1fr)] lg:gap-12"
   >
@@ -55,11 +55,11 @@
       <h2 class="font-display text-[clamp(2.5rem,6vw,4.5rem)] leading-[0.88] text-balance">
         What you can see.
       </h2>
-      <p class="text-[1.0625rem] leading-relaxed text-pretty text-muted-foreground">
+      <p class="text-lede leading-relaxed text-pretty text-muted-foreground">
         Everything on your dashboard is something that happened. A signup, a tap on a link, a gift
         shown to staff, a review that appeared. Each guest is counted once.
       </p>
-      <p class="rounded-xl bg-card p-4 text-[0.9375rem] leading-relaxed font-medium shadow-hard">
+      <p class="rounded-xl bg-card p-4 text-small leading-relaxed font-medium shadow-hard">
         The order happens on your site. We never see it, so there is no revenue figure here and
         never will be.
       </p>
@@ -71,7 +71,7 @@
           <StatTile {label} {value} {sub} {spark} sparkForm={form} {color} {lit} />
         {/each}
       </div>
-      <p class="text-sm text-muted-foreground">Figures from a sample restaurant, not a client's.</p>
+      <p class="text-sm text-muted-foreground">Figures from a sample restaurant, not a client’s.</p>
     </div>
   </div>
 </section>

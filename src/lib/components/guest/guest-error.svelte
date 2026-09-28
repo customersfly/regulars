@@ -17,11 +17,11 @@
 
   let notFound = $derived(page.status === 404);
   let heading = $derived(
-    notFound ? (page.error?.message ?? 'That page isn’t here') : 'Something went wrong'
+    notFound ? (page.error?.message ?? 'That page isn’t here') : 'This page didn’t load'
   );
 </script>
 
-<Seo title={notFound ? 'Link not available' : 'Something went wrong'} description="" noindex />
+<Seo title={notFound ? 'Link not available' : 'This page didn’t load'} description="" noindex />
 
 <GuestPage>
   <!-- No restaurant to print in its ink, so the mark sits in a plain grey disc. -->

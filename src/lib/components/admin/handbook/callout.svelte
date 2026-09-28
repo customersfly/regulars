@@ -24,7 +24,10 @@
     <InfoIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
   {/if}
   <div class="min-w-0">
-    <p class="text-sm font-bold">{title}</p>
-    <p class="mt-1 text-[13px] leading-relaxed text-muted-foreground">{@render children()}</p>
+    <!-- The icon is the only visual difference, so the tone is said in words too. -->
+    <p class="text-sm font-bold">
+      <span class="sr-only">{tone === 'trap' ? 'Watch out: ' : 'Note: '}</span>{title}
+    </p>
+    <p class="mt-1 text-caption leading-relaxed text-muted-foreground">{@render children()}</p>
   </div>
 </div>

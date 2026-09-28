@@ -25,6 +25,30 @@ export interface GuestAccent {
 /** Cream text for a dark ink fill; dark text for the house amber's light one. */
 const CREAM = 'oklch(0.985 0.012 85)';
 
+/**
+ * The guest paper: the app's tokens as every guest page pins them, light whatever
+ * the device's mode, on a flat cream ground. `guest-page.svelte` writes them onto
+ * `:root`; the contrast spec measures them with the inks.
+ */
+export const GUEST_PAPER = {
+  background: CREAM,
+  foreground: 'oklch(0.22 0.02 50)',
+  card: 'oklch(1 0 0)',
+  'card-foreground': 'oklch(0.22 0.02 50)',
+  popover: CREAM,
+  'popover-foreground': 'oklch(0.22 0.02 50)',
+  secondary: 'oklch(0.96 0.008 80)',
+  'secondary-foreground': 'oklch(0.32 0.015 55)',
+  muted: 'oklch(0.94 0.01 80)',
+  'muted-foreground': 'oklch(0.45 0.02 60)',
+  accent: 'oklch(0.96 0.008 80)',
+  'accent-foreground': 'oklch(0.32 0.015 55)',
+  destructive: 'oklch(0.5 0.17 25)',
+  border: 'oklch(0.86 0.01 80)',
+  // A field's edge clears 3:1 on the cream and on white (WCAG 1.4.11).
+  input: 'oklch(0.64 0.012 75)'
+} as const;
+
 export const GUEST_ACCENTS = [
   {
     // The house fill stays the app's light amber, with dark text on it.

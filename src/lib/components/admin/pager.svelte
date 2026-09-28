@@ -3,6 +3,7 @@
   import * as Pagination from '$lib/components/ui/pagination';
   import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+  import { formatCount } from '$lib/format';
   import { cn } from '$lib/utils';
 
   // Page state lives in the URL, so each step is a plain link that keeps the
@@ -10,6 +11,9 @@
   let { total, page, perPage }: { total: number; page: number; perPage: number } = $props();
 
   let pages = $derived(Math.max(1, Math.ceil(total / perPage)));
+  // Which rows this page holds, as the footer says it: "26–50 of 440".
+  let first = $derived((page - 1) * perPage + 1);
+  let last = $derived(Math.min(page * perPage, total));
 
   // The first and last page and one either side of this one. A gap of one page
   // shows that page; a longer gap is an ellipsis.
@@ -41,45 +45,53 @@
     'flex h-10 min-w-10 items-center justify-center gap-1 rounded-xl px-2.5 text-sm font-semibold';
 </script>
 
-{#if pages > 1 && page <= pages}
-  <nav aria-label="Pages" class="flex justify-center">
-    <Pagination.Content class="flex-wrap justify-center gap-1.5">
-      {#if page > 1}
-        <Pagination.Item>
-          <a href={hrefFor(page - 1)} rel="prev" class="{SQUARE} hover:bg-accent">
-            <ChevronLeftIcon class="size-4" aria-hidden="true" />
-            <span>Previous</span>
-          </a>
-        </Pagination.Item>
-      {/if}
-      {#each shown as n, i (n === 'gap' ? `gap-${i}` : n)}
-        <Pagination.Item>
-          {#if n === 'gap'}
-            <Pagination.Ellipsis class={SQUARE} />
-          {:else}
-            <a
-              href={hrefFor(n)}
-              aria-current={n === page ? 'page' : undefined}
-              aria-label="Page {n}"
-              class={cn(
-                SQUARE,
-                'tabular-nums',
-                n === page ? 'bg-foreground text-background' : 'hover:bg-accent'
-              )}
-            >
-              {n}
-            </a>
+<!-- The count on the left, always; the squares on the right once there is a second page. -->
+{#if total > 0 && page <= pages}
+  <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+    <p class="text-sm text-muted-foreground tabular-nums">
+      {formatCount(first)}–{formatCount(last)} of {formatCount(total)}
+    </p>
+    {#if pages > 1}
+      <nav aria-label="Pages">
+        <Pagination.Content class="flex-wrap gap-1.5">
+          {#if page > 1}
+            <Pagination.Item>
+              <a href={hrefFor(page - 1)} rel="prev" class="{SQUARE} hover:bg-accent">
+                <ChevronLeftIcon class="size-4" aria-hidden="true" />
+                <span>Previous</span>
+              </a>
+            </Pagination.Item>
           {/if}
-        </Pagination.Item>
-      {/each}
-      {#if page < pages}
-        <Pagination.Item>
-          <a href={hrefFor(page + 1)} rel="next" class="{SQUARE} hover:bg-accent">
-            <span>Next</span>
-            <ChevronRightIcon class="size-4" aria-hidden="true" />
-          </a>
-        </Pagination.Item>
-      {/if}
-    </Pagination.Content>
-  </nav>
+          {#each shown as n, i (n === 'gap' ? `gap-${i}` : n)}
+            <Pagination.Item>
+              {#if n === 'gap'}
+                <Pagination.Ellipsis class={SQUARE} />
+              {:else}
+                <a
+                  href={hrefFor(n)}
+                  aria-current={n === page ? 'page' : undefined}
+                  aria-label="Page {n}"
+                  class={cn(
+                    SQUARE,
+                    'tabular-nums',
+                    n === page ? 'bg-foreground text-background' : 'hover:bg-accent'
+                  )}
+                >
+                  {n}
+                </a>
+              {/if}
+            </Pagination.Item>
+          {/each}
+          {#if page < pages}
+            <Pagination.Item>
+              <a href={hrefFor(page + 1)} rel="next" class="{SQUARE} hover:bg-accent">
+                <span>Next</span>
+                <ChevronRightIcon class="size-4" aria-hidden="true" />
+              </a>
+            </Pagination.Item>
+          {/if}
+        </Pagination.Content>
+      </nav>
+    {/if}
+  </div>
 {/if}

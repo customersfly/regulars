@@ -1,4 +1,7 @@
 import { SLUG_MAX_LENGTH } from '$lib/slugify';
+import { EMAIL_RE, PROMO_CODE_RE, SLUG_MIN_LENGTH, SLUG_RE } from '$lib/input-shapes';
+
+export { EMAIL_RE };
 
 // Shared input validation, applied from several routes.
 
@@ -7,20 +10,6 @@ export function formText(form: FormData, key: string): string {
   const value = form.get(key);
   return typeof value === 'string' ? value.trim() : '';
 }
-
-/** Deliberately permissive: anything stricter rejects addresses that deliver. */
-export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/** Lowercase words joined by single hyphens, e.g. "fioritaly", "the-oak-room". */
-const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
-const SLUG_MIN_LENGTH = 2;
-
-/**
- * Uppercase-only because `parsePromoCode` uppercases before testing. The cap
- * is tight on purpose: the code is spent out of the SMS septet budget.
- */
-const PROMO_CODE_RE = /^[A-Z0-9-]{2,16}$/;
 
 /** An offer template's own link, from a form. Empty means "the restaurant's ordering page". */
 export function parseOfferLink(raw: string): { url: string | null; message: string | null } {

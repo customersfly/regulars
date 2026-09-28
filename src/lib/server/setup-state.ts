@@ -36,14 +36,14 @@ export const SETUP_CHECKS: readonly SetupCheck[] = [
     have: 'Ordering site',
     label: 'No ordering site',
     consequence:
-      'The online door of every offer link has nowhere to send guests. An online-only restaurant answers 404, and one with both doors shows only "Redeem in store". Welcome messages are still going out.'
+      'The online door of every offer link has nowhere to send guests. An online-only restaurant answers 404, and one with both doors shows only “Redeem in store”. Welcome messages are still going out.'
   },
   {
     key: 'address',
     have: 'Postal address',
     label: 'No postal address',
     consequence:
-      "Guest emails carry CustomersFly's address instead of the restaurant's. CAN-SPAM wants the advertiser's, and for a restaurant's offer that is the restaurant."
+      'Guest emails carry CustomersFly’s address instead of the restaurant’s. CAN-SPAM wants the advertiser’s, and for a restaurant’s offer that is the restaurant.'
   },
   {
     key: 'review-link',

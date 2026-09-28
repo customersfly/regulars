@@ -31,11 +31,11 @@
   </div>
   <!-- Incoming bubble: the guest is the receiver, not the sender. -->
   <div
-    class="max-w-[92%] rounded-xl rounded-bl-sm bg-card px-3.5 py-2.5 text-sm leading-relaxed break-words"
+    class="max-w-[92%] rounded-xl rounded-bl-sm bg-card px-3.5 py-2.5 text-sm leading-relaxed [overflow-wrap:anywhere]"
   >
     {parts.before}{#if parts.url}<a
         href={parts.url}
-        class="text-primary-ink underline underline-offset-2">{parts.url}</a
+        class="break-all text-primary-ink underline underline-offset-2">{parts.url}</a
       >{/if}{parts.after}
   </div>
 </div>

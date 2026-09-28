@@ -43,6 +43,18 @@ and `.env.example` when affected.
   with `guest-outline` for a second door and `guest-inverse` / `guest-inverse-outline` on a filled
   ticket. `Badge` is the one status chip. `Card`, `Dialog`, `AlertDialog`, `Alert`, `Empty`,
   `Table` and `Switch size="lg"` need no styling classes.
+- Type sizes come from the scale: `text-caption` (13px) and `text-small` (15px) fill the gaps
+  Tailwind leaves; no `text-[13px]`. `Card.Title` is a heading (`level`, default 2) with the house
+  tile title built in.
+- Accessibility is WCAG 2.2 AA, measured: `layout.spec.ts` and `guest-accent.spec.ts` compute the
+  token and ink contrast (text 4.5:1; field edges, the focus ring and chart marks 3:1). The focus
+  ring is the base layer's `:focus-visible` outline in `--ring`; components add none of their own
+  (`focus-ring-within` for a stretched link or a hidden input). A `Field` wires its description
+  and error to its control; errors carry an icon and never turn the label red. `Alert` takes
+  `role="status"` for a standing notice.
+- Copy is specific, plain and warm, in sentence case, without exclamation marks or the stock words
+  `meta.spec.ts` lists ("seamless", "unlock", "elevate", "Something went wrong"...). A button says
+  what happens ("Send the message"), an error what to do next.
 - Section rails are `tab-rail.svelte` (the `rail` action and `rail-fade`).
   `CONTACT_EMAIL` in `$lib/constants.ts` is the only email literal. The site shows the town, "Belmont, Massachusetts", never the street address (`COMPANY_ADDRESS` is for email footers).
 
@@ -91,9 +103,9 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
   `aria-hidden`, so its tile states the figure in text.
 - **Admin:** restaurant cards expose Manage, Owner view and Guest signup; after creation, admin
   settings edit provisioning facts only and owner fields go through Owner view. The new-restaurant
-  form is one form with a `hidden` fieldset per step (file inputs survive): Continue calls the
-  step's `reportValidity()`, Create is a real submit, and `oninvalidcapture` steps back to the
-  first invalid field with `flushSync`.
+  form is one `novalidate` form with a `hidden` fieldset per step (file inputs survive): Continue
+  checks its step, Create checks all three and steps back to the first problem with `flushSync`;
+  errors show beside each field and in a focused summary, and a refused signup URL returns to step 1.
 - **Landing:** keep the `how-it-works`, `results` and `included` section ids. `/contact` sends
   email only, with no automatic reply.
 - **Seed:** development only, plain Node. Replacing `bella-vista-kitchen` requires its

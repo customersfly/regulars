@@ -27,7 +27,8 @@
   <div
     class="relative mx-auto flex min-h-full w-full max-w-6xl flex-col gap-6 px-6 py-10 sm:px-10 sm:py-12 lg:px-4"
   >
-    <SlideEyebrow eyebrow="CustomersFly" {index} tone="charcoal" />
+    <!-- The date in the eyebrow: the wordmark below already says whose deck this is. -->
+    <SlideEyebrow eyebrow={month} {index} tone="charcoal" />
 
     <div class="mt-auto flex flex-col gap-8">
       <a
@@ -52,14 +53,12 @@
         run all of it, and show you every signup and every click it produced.
       </p>
 
-      <div use:reveal={280} class="flex flex-wrap items-center gap-4">
-        {#if badge}
-          <!-- The one lit thing on the opener. -->
-          <Badge class="bg-primary leading-none text-primary-foreground">Prepared for {badge}</Badge
-          >
-        {/if}
-        <span class="text-[0.9375rem] text-card/70">{month}</span>
-      </div>
+      {#if badge}
+        <!-- A cream chip with the lamp's disc: the disc is the only amber beside the big one. -->
+        <div use:reveal={280}>
+          <Badge variant="plain" lit>Prepared for {badge}</Badge>
+        </div>
+      {/if}
     </div>
   </div>
 </div>

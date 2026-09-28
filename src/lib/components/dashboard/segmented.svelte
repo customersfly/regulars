@@ -1,36 +1,62 @@
 <script lang="ts" generics="T extends string">
-  import * as ToggleGroup from '$lib/components/ui/toggle-group';
+  import type { Component } from 'svelte';
+  import { RadioGroup } from 'bits-ui';
+  import { toggleVariants } from '$lib/components/ui/toggle';
+  import { cn } from '$lib/utils';
 
-  /** The segmented control: a card track with one charcoal item, never the lamp. One option is always chosen. */
+  /**
+   * The segmented control: a track with one charcoal item, never the lamp. One
+   * option is always chosen. bits-ui's radio group gives it `role="radio"`,
+   * `aria-checked`, arrow keys, and a tab stop on the chosen option. `surface` names what the track
+   * sits on: the page's ground (a card track) or a card (a muted one); `class`
+   * places it.
+   */
   let {
     options,
     value = $bindable(),
-    label
+    label,
+    surface = 'ground',
+    fill = false,
+    compact = false,
+    class: className
   }: {
-    options: readonly { key: T; label: string }[];
+    /** With an `icon`, the icon leads its label. */
+    options: readonly { key: T; label: string; icon?: Component<{ class?: string }> }[];
     value: T;
     /** The group's accessible name. */
     label: string;
+    surface?: 'ground' | 'card';
+    /** Items share the track's full width. */
+    fill?: boolean;
+    /** Under 360px the labels are said, not shown: icons alone (the phone menu's theme). */
+    compact?: boolean;
+    class?: string;
   } = $props();
 </script>
 
-<!-- bits-ui clears a single group when its chosen item is clicked again, and
-     has no prop against it, so the setter drops the empty value. -->
-<ToggleGroup.Root
-  type="single"
-  variant="segment"
-  size="segment"
-  spacing={1}
-  bind:value={
-    () => value,
-    (next) => {
-      if (next) value = next as T;
-    }
-  }
-  class="rounded-3xl bg-card p-1 shadow-hard *:font-bold"
+<!-- A radio group, not a toggle group: Tab lands on the chosen option (a roving
+     tab stop), which a screen reader then reads as checked. One option is always chosen. -->
+<RadioGroup.Root
+  orientation="horizontal"
+  bind:value={() => value, (next) => (value = next as T)}
+  class={cn(
+    'inline-flex gap-1 rounded-3xl p-1',
+    surface === 'ground' ? 'bg-card shadow-hard' : 'bg-muted',
+    fill && 'w-full *:flex-1',
+    className
+  )}
   aria-label={label}
 >
   {#each options as option (option.key)}
-    <ToggleGroup.Item value={option.key}>{option.label}</ToggleGroup.Item>
+    <RadioGroup.Item
+      value={option.key}
+      class={cn(
+        toggleVariants({ variant: 'segment', size: 'segment' }),
+        'rounded-[calc(var(--radius-3xl)-0.25rem)] font-bold data-[state=checked]:bg-foreground data-[state=checked]:text-background data-[state=checked]:hover:bg-foreground'
+      )}
+    >
+      {#if option.icon}<option.icon class="size-4" />{/if}
+      <span class={[compact && option.icon && 'max-[22.5rem]:sr-only']}>{option.label}</span>
+    </RadioGroup.Item>
   {/each}
-</ToggleGroup.Root>
+</RadioGroup.Root>

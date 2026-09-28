@@ -13,7 +13,7 @@
   bind:ref
   data-slot="dialog-description"
   class={cn(
-    'text-[15px] leading-relaxed text-pretty text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground',
+    'text-small leading-relaxed text-pretty text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground',
     className
   )}
   {...restProps}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import Seo from '$lib/components/seo.svelte';
   import AlwaysOn from '$lib/components/broadcasts/always-on.svelte';
   import BroadcastList from '$lib/components/broadcasts/broadcast-list.svelte';
@@ -11,6 +12,12 @@
   let { data, form }: { data: PageData; form: ActionData } = $props();
   let message = $derived(form && 'message' in form ? form.message : null);
   let basePath = $derived(`/dashboard/${data.restaurant.slug}/campaigns`);
+
+  // A refusal is announced where it lands: the form that asked is further down.
+  let alert = $state<HTMLElement | null>(null);
+  $effect(() => {
+    if (message) tick().then(() => alert?.focus());
+  });
 </script>
 
 <Seo
@@ -21,22 +28,14 @@
 
 <div class="mx-auto flex w-full max-w-6xl flex-col gap-9 px-4 pt-7 pb-14 sm:px-6 sm:pb-20">
   {#if message}
-    <Alert.Root variant="destructive">
+    <Alert.Root variant="destructive" bind:ref={alert} tabindex={-1}>
       <CircleAlertIcon />
       <Alert.Description>{message}</Alert.Description>
     </Alert.Root>
   {/if}
 
-  <AlwaysOn
-    automations={data.automations}
-    paused={data.restaurant.paused}
-    redemption={data.redemption}
-    {basePath}
-  />
-  <!-- Only once there is a partner code: a section about an unused feature is one to scroll past. -->
-  {#if data.partners.length > 0}
-    <PartnerCodes partners={data.partners} slug={data.restaurant.slug} />
-  {/if}
+  <!-- The screen's own action first: what you send yourself, then what runs by
+       itself, then the offers both draw on, then the read-only partner codes. -->
   <BroadcastList
     broadcasts={data.broadcasts}
     recipients={data.recipients}
@@ -44,5 +43,15 @@
     paused={data.restaurant.paused}
     {basePath}
   />
+  <AlwaysOn
+    automations={data.automations}
+    paused={data.restaurant.paused}
+    redemption={data.redemption}
+    {basePath}
+  />
   <OfferLibrary templates={data.templates} redemption={data.redemption} />
+  <!-- Only once there is a partner code: a section about an unused feature is one to scroll past. -->
+  {#if data.partners.length > 0}
+    <PartnerCodes partners={data.partners} slug={data.restaurant.slug} />
+  {/if}
 </div>

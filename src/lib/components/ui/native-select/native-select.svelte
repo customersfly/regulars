@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { describedBy, getFieldContext } from '$lib/components/ui/field/field-context.svelte.js';
   import { cn, type WithElementRef } from '$lib/utils.js';
   import type { HTMLSelectAttributes } from 'svelte/elements';
   import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
@@ -16,6 +17,9 @@
     children,
     ...restProps
   }: NativeSelectProps = $props();
+
+  // A hint or error in the same `Field` describes the control.
+  const field = getFieldContext();
 </script>
 
 <div
@@ -31,8 +35,9 @@
     bind:this={ref}
     data-slot="native-select"
     data-size={size}
-    class="min-h-12 w-full min-w-0 appearance-none rounded-xl border-2 border-input bg-background py-2 pr-10 pl-3.5 text-[15px] transition-colors outline-none select-none selection:bg-primary selection:text-primary-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-0 disabled:pointer-events-none disabled:cursor-not-allowed aria-invalid:border-destructive data-[size=lg]:text-base data-[size=sm]:min-h-9 data-[size=sm]:rounded-lg data-[size=sm]:py-1 data-[size=sm]:text-sm"
+    class="min-h-12 w-full min-w-0 appearance-none rounded-xl border-2 border-input bg-background py-2 pr-10 pl-3.5 text-small transition-colors select-none selection:bg-primary selection:text-primary-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed aria-invalid:border-destructive data-[size=lg]:text-base data-[size=sm]:min-h-9 data-[size=sm]:rounded-lg data-[size=sm]:py-1 data-[size=sm]:text-sm"
     {...restProps}
+    aria-describedby={describedBy(restProps['aria-describedby'], field)}
   >
     {@render children?.()}
   </select>

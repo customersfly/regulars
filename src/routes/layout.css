@@ -38,8 +38,16 @@
   --peach: oklch(0.88 0.08 45);
   --lilac: oklch(0.87 0.07 300);
   --border: oklch(0.86 0.01 80);
-  --input: oklch(0.86 0.01 80);
-  --ring: oklch(0.86 0.17 88);
+  /* A field's edge is what identifies it, so it clears 3:1 against the ground and
+     the card (WCAG 1.4.11); `--border` stays the quiet hairline. */
+  --input: oklch(0.62 0.012 75);
+  /* The focus ring: amber at ink weight on the light grounds (4.82:1). A block
+     in another colour hands its children `--ring-on-*` (the base layer below). */
+  --ring-base: oklch(0.52 0.13 68);
+  --ring: var(--ring-base);
+  /* On a charcoal block the lamp itself is the ring; on a cream one (`bg-foreground`
+     in the dark), the amber ink. */
+  --ring-on-foreground: oklch(0.86 0.17 88);
   /* Light mode: charcoal first, then amber at ink weight. Every step clears
      3:1 on the card; contrast is computed, never eyeballed. See
      docs/decisions.md, "The chart palette". */
@@ -73,8 +81,10 @@
   --peach: oklch(0.34 0.05 45);
   --lilac: oklch(0.33 0.05 300);
   --border: oklch(0.33 0.012 60);
-  --input: oklch(0.36 0.012 60);
-  --ring: oklch(0.86 0.17 88);
+  --input: oklch(0.56 0.012 70);
+  --ring-base: oklch(0.86 0.17 88);
+  --ring: var(--ring-base);
+  --ring-on-foreground: oklch(0.52 0.13 68);
   /* Dark mode: the lamp first, then amber in both directions. Every step
      clears 3:1 on the dark card. */
   --chart-1: oklch(0.86 0.17 88); /* the lamp, 10.39:1 on the card */
@@ -94,6 +104,12 @@
   --color-chart-2: var(--chart-2);
   --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
+  /* Two in-between sizes the type scale kept spelling by hand: captions and
+     small body copy. */
+  --text-caption: 0.8125rem;
+  --text-small: 0.9375rem;
+  /* The lede under a display heading. */
+  --text-lede: 1.0625rem;
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
@@ -125,13 +141,35 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
+  }
+  /* One focus ring for everything a keyboard reaches: a 2px outline clear of the
+     control, in `--ring`. Components add nothing of their own. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  /* A block in another colour re-points the ring for what sits on it; the block's
+     own ring still draws on the ground outside it. */
+  :where(.bg-foreground) > * {
+    --ring: var(--ring-on-foreground);
+  }
+  :where(.bg-primary-foreground) > * {
+    --ring: var(--primary);
+  }
+  :where(.bg-primary) > * {
+    --ring: var(--primary-foreground);
+  }
+  :where(.bg-card, .bg-background, .bg-popover) > * {
+    --ring: var(--ring-base);
   }
   body {
     @apply bg-background text-foreground;
   }
   html {
     @apply scroll-smooth font-sans;
+    /* The fixed header is 68px; anchors and focused fields land clear of it. */
+    scroll-padding-top: 5.5rem;
   }
   ::selection {
     background-color: color-mix(in oklab, var(--primary) 40%, transparent);
@@ -161,6 +199,15 @@
 
   @variant dark {
     box-shadow: none;
+  }
+}
+
+/* The ring on a box whose focusable part is hidden or stretched over it: a
+   stretched card link, a radio inside a swatch. The inner control draws none. */
+@utility focus-ring-within {
+  &:has(:focus-visible) {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
 }
 

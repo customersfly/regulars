@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { countOf } from '$lib/format';
+  import { countOf, formatPhone } from '$lib/format';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
@@ -34,7 +34,8 @@
   );
 
   const KIND_LABELS: Record<FailedSendRow['kind'], string> = {
-    initial: 'Welcome / one-time campaign',
+    // The row does not say which: its campaign's name, under the label, does.
+    initial: 'Welcome or one-time',
     reminder: 'Reminder',
     'review-request': 'Review request',
     'referral-invite': 'Referral invite'
@@ -59,6 +60,10 @@
     'send-failed': 'Failed again'
   };
 
+  /** Where it was sent, as a person reads it. */
+  const recipientOf = (row: FailedSendRow) =>
+    row.channel === 'sms' ? formatPhone(row.recipient) : row.recipient;
+
   function retry(id: string): SubmitFunction {
     return () => {
       retrying = id;
@@ -78,8 +83,8 @@
 {#if data.sends.total}
   <SectionHeading title="Failed sends">
     {#snippet description()}
-      {countOf(data.sends.total, 'message')} did not reach their guest. Retrying sends the same message
-      again on the same record. Nothing is duplicated.
+      {countOf(data.sends.total, 'message')} did not reach their guest. A retry sends the same message
+      on the same record, so nothing is duplicated.
     {/snippet}
   </SectionHeading>
 {:else}
@@ -89,11 +94,17 @@
 <!-- The retry control, or why there is none, said in the button's place. -->
 {#snippet retryCell(row: FailedSendRow)}
   {#if row.blockedReason}
-    <span class="text-[13px] text-muted-foreground">{BLOCKED_LABELS[row.blockedReason]}</span>
+    <span class="text-caption text-muted-foreground">{BLOCKED_LABELS[row.blockedReason]}</span>
   {:else}
     <form method="post" action="?/retry" use:enhance={retry(row.id)}>
       <input type="hidden" name="messageId" value={row.id} />
-      <Button type="submit" variant="cta-outline" size="cta-sm" disabled={retrying !== ''}>
+      <Button
+        type="submit"
+        variant="cta-outline"
+        size="cta-sm"
+        pending={retrying === row.id}
+        disabled={retrying !== '' && retrying !== row.id}
+      >
         {#if retrying === row.id}<Spinner data-icon="inline-start" />{/if}
         Retry<span class="sr-only">: {row.recipient}</span>
       </Button>
@@ -132,16 +143,18 @@
         <li class="flex flex-col gap-1.5 py-3.5 text-sm first:pt-0 last:pb-0">
           <div class="flex flex-col">
             <span class="font-semibold">{row.name}</span>
-            <span class="font-mono text-[13px] break-all text-muted-foreground">
-              {row.recipient}
+            <span class="text-caption break-all text-muted-foreground tabular-nums">
+              {recipientOf(row)}
             </span>
           </div>
           <div>
-            {@render message(row)}
-            <span class="block text-[13px] text-muted-foreground">{row.campaignName}</span>
+            <p>{row.error ?? 'Unknown'}</p>
+            <p class="text-caption text-muted-foreground tabular-nums">{@render when(row)}</p>
           </div>
-          <p>{row.error ?? 'Unknown'}</p>
-          <p class="text-[13px] text-muted-foreground">{@render when(row)}</p>
+          <div>
+            {@render message(row)}
+            <span class="block text-caption text-muted-foreground">{row.campaignName}</span>
+          </div>
           <div class="mt-1">{@render retryCell(row)}</div>
         </li>
       {/each}
@@ -153,8 +166,8 @@
       <Table.Header>
         <Table.Row>
           <Table.Head>Guest</Table.Head>
-          <Table.Head>Message</Table.Head>
           <Table.Head>Why it failed</Table.Head>
+          <Table.Head>Message</Table.Head>
           <Table.Head class="w-40 text-right"><span class="sr-only">Retry</span></Table.Head>
         </Table.Row>
       </Table.Header>
@@ -164,19 +177,20 @@
             <Table.Cell>
               <div class="flex flex-col">
                 <span class="font-semibold">{row.name}</span>
-                <span class="font-mono text-[13px] text-muted-foreground">{row.recipient}</span>
+                <span class="text-caption text-muted-foreground">{recipientOf(row)}</span>
               </div>
+            </Table.Cell>
+            <!-- The reason leads: it is what decides whether to retry. `whitespace-normal`:
+                 the table primitive sets nowrap, and an error is prose. -->
+            <Table.Cell class="max-w-sm whitespace-normal">
+              <p class="text-sm">{row.error ?? 'Unknown'}</p>
+              <p class="mt-1 text-caption text-muted-foreground">{@render when(row)}</p>
             </Table.Cell>
             <Table.Cell>
               <div class="flex flex-col gap-1">
                 {@render message(row)}
-                <span class="text-[13px] text-muted-foreground">{row.campaignName}</span>
+                <span class="text-caption text-muted-foreground">{row.campaignName}</span>
               </div>
-            </Table.Cell>
-            <!-- `whitespace-normal`: the table primitive sets nowrap, and an error is prose. -->
-            <Table.Cell class="max-w-sm whitespace-normal">
-              <p class="text-sm">{row.error ?? 'Unknown'}</p>
-              <p class="mt-1 text-[13px] text-muted-foreground">{@render when(row)}</p>
             </Table.Cell>
             <Table.Cell class="text-right">
               {@render retryCell(row)}
@@ -194,10 +208,8 @@
   <Card.Root>
     <Empty.Root>
       <Empty.Header>
-        <Empty.Title class="text-xl font-bold">Nothing on this page</Empty.Title>
-        <Empty.Description class="text-[15px]">
-          That page number is past the end of the list.
-        </Empty.Description>
+        <Empty.Title>Nothing on this page</Empty.Title>
+        <Empty.Description>That page number is past the end of the list.</Empty.Description>
       </Empty.Header>
       <Empty.Content>
         <Button
@@ -212,13 +224,12 @@
   </Card.Root>
 {:else}
   <!-- The healthy state is empty, and healthy should read as quiet. -->
-  <Card.Root class="p-6">
-    <p class="flex items-start gap-2.5 text-[15px] leading-relaxed text-muted-foreground">
-      <MailCheckIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <span>
-        Nothing failed. Every welcome, reminder and review request this restaurant has sent reached
-        its guest.
-      </span>
-    </p>
+  <Card.Root>
+    <Empty.Root>
+      <Empty.Header>
+        <Empty.Media variant="icon"><MailCheckIcon aria-hidden="true" /></Empty.Media>
+        <Empty.Title>Nothing has failed.</Empty.Title>
+      </Empty.Header>
+    </Empty.Root>
   </Card.Root>
 {/if}

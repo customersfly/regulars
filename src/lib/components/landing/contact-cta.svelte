@@ -8,11 +8,11 @@
   two-field form here; the only thing that sends a message is the action on
   /contact, which wants a message as well as an address, so this carries the
   reader there rather than collecting half a lead on the way. One flat amber
-  disc, bottom left, clear of the text.
+  disc, bottom right, clear of the text.
 -->
 <section class="px-4 pb-10 sm:px-6 lg:px-10">
   <div
-    class="relative mx-auto grid w-full max-w-7xl gap-10 overflow-hidden rounded-[2rem] bg-foreground px-6 py-12 text-background sm:px-10 sm:py-16 lg:min-h-[26rem] lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start lg:gap-14 lg:px-16"
+    class="relative mx-auto grid w-full max-w-7xl gap-10 overflow-hidden rounded-4xl bg-foreground px-6 py-12 text-background sm:px-10 sm:py-16 lg:min-h-[26rem] lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start lg:gap-14 lg:px-16"
   >
     <!-- The disc takes the one corner no line of text reaches: the copy stops at
          the left column and the CTA sits at the top of the right one. -->
@@ -36,7 +36,10 @@
         Talk to us
         <ArrowRightIcon />
       </Button>
-      <a class="px-2 font-display text-[1.0625rem]" href="/demo">Or try the live demo</a>
+      <a
+        class="px-2 font-display text-lede underline decoration-2 underline-offset-[5px] hover:decoration-primary"
+        href="/demo">Or try the demo</a
+      >
     </div>
   </div>
 </section>

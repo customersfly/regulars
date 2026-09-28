@@ -45,6 +45,7 @@
         --primary-foreground: oklch(0.24 0.012 60);
         --muted-foreground: oklch(0.48 0.015 70);
         --border: oklch(0.86 0.01 80);
+        --ring: oklch(0.52 0.13 68);
         --font-sans:
           'Rubik Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
           'Helvetica Neue', Arial, sans-serif;
@@ -57,6 +58,7 @@
         --primary-foreground: oklch(0.24 0.012 60);
         --muted-foreground: oklch(0.7 0.015 80);
         --border: oklch(0.33 0.012 60);
+        --ring: oklch(0.86 0.17 88);
       }
       *,
       *::before,
@@ -149,17 +151,49 @@
         color: var(--muted-foreground);
         text-wrap: pretty;
       }
+      /* One heading and sentence per status, chosen without script. Only a 403
+         carries a sentence written for people (the hook's refusal); any other
+         status may be a raw "Internal Error", so it is replaced. A 404 here is a
+         dead guest link (/r, /review), so it speaks to a guest. */
+      .for-404,
+      .for-403,
+      body[data-status='404'] .for-other,
+      body[data-status='403'] .for-other {
+        display: none;
+      }
+      body[data-status='404'] .for-404,
+      body[data-status='403'] .for-403 {
+        display: block;
+      }
+      /* Two equal doors: stacked full width on a phone, side by side from 640px. */
       .actions {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: center;
+        display: grid;
         gap: 0.625rem;
+        width: 100%;
+        max-width: 20rem;
         margin-top: 0.5rem;
+      }
+      @media (min-width: 640px) {
+        .actions {
+          grid-template-columns: 1fr 1fr;
+          max-width: 28rem;
+        }
+      }
+      .contact {
+        font-size: 0.875rem;
+        line-height: 1.5;
+        color: var(--muted-foreground);
+      }
+      .contact a {
+        color: var(--foreground);
+        font-weight: 500;
+        text-decoration: underline;
+        text-underline-offset: 4px;
       }
       .button {
         display: inline-flex;
         align-items: center;
+        justify-content: center;
         gap: 0.5rem;
         height: 3rem;
         padding: 0 1.5rem;
@@ -193,18 +227,29 @@
       .button-ghost:hover {
         background: var(--card);
       }
+      /* The app's one ring (layout.css): 2px in --ring, offset 2px. */
+      a:focus-visible,
       .button:focus-visible {
-        outline: 3px solid color-mix(in oklch, var(--primary) 60%, transparent);
+        outline: 2px solid var(--ring);
         outline-offset: 2px;
       }
     </style>
   </head>
-  <body>
+  <body data-status="%sveltekit.status%">
     <main>
       <div class="content">
         <div class="lamp"><p class="status">%sveltekit.status%</p></div>
-        <h1>Something went wrong</h1>
-        <p class="message">%sveltekit.error.message%</p>
+        <h1>
+          <span class="for-404">This link doesn’t work</span>
+          <span class="for-403">This page isn’t open to your account</span>
+          <span class="for-other">This page didn’t load</span>
+        </h1>
+        <p class="message for-404">
+          It may be missing a character. Open it from the text or email again, or ask a member of
+          staff.
+        </p>
+        <p class="message for-403">%sveltekit.error.message%</p>
+        <p class="message for-other">Try again in a moment. Nothing you did caused it.</p>
 
         <div class="actions">
           <a class="button button-primary" href="/">
@@ -246,6 +291,11 @@
             Go back
           </button>
         </div>
+
+        <!-- CONTACT_EMAIL in $lib/constants.ts, written out: this page cannot import it. -->
+        <p class="contact">
+          Still stuck? Email <a href="mailto:will@customersfly.com">will@customersfly.com</a>.
+        </p>
       </div>
     </main>
   </body>

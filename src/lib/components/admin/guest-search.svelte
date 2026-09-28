@@ -6,38 +6,25 @@
   /**
    * Find a guest by name, email or phone. A GET form, not a client filter: the
    * list is paged on the server. `keep` carries the page's other parameters
-   * (the Offers filter); the page number deliberately does not survive.
+   * (the Offers filter); the page number deliberately does not survive. It sits
+   * on the ground in the index toolbar, so it is a card-coloured block.
    */
   let {
     query,
     keep = {},
-    clearHref,
-    on = 'card'
+    clearHref
   }: {
     query: string;
     keep?: Record<string, string>;
     clearHref: string;
-    /**
-     * Which surface it sits on. A field is a block in the other surface's
-     * colour, so on a card it is the ground and on the ground it is a card:
-     * either way it has an edge to read.
-     */
-    on?: 'card' | 'ground';
   } = $props();
 </script>
 
-<form method="get" role="search" class="w-full sm:max-w-sm">
+<form method="get" role="search" class="w-full sm:w-80">
   {#each Object.entries(keep) as [name, value] (name)}
     <input type="hidden" {name} {value} />
   {/each}
-  <InputGroup.Root
-    class={[
-      'min-h-12 rounded-xl border-2',
-      on === 'ground'
-        ? 'border-card bg-card shadow-hard dark:bg-card'
-        : 'border-background bg-background dark:bg-background'
-    ]}
-  >
+  <InputGroup.Root class="min-h-11 rounded-xl border-2 border-input bg-card dark:bg-card">
     <InputGroup.Addon>
       <SearchIcon />
     </InputGroup.Addon>

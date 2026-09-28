@@ -10,8 +10,9 @@
   /**
    * One beat of the walkthrough as a tile, in one of four states: `current` is
    * the lit one and the only card with a button, `done` wears a check and a
-   * Revisit link, `ready` is open but not next, and `locked` is dimmed and says
-   * what unlocks it.
+   * Revisit link, `ready` is open but not next, and `locked` is an unprinted
+   * outline on the ground that says what unlocks it (no dimming: its text keeps
+   * the muted ink's full contrast).
    */
   let {
     step,
@@ -40,15 +41,15 @@
 </script>
 
 {#if state === 'locked'}
-  <div class={cn(tile, 'bg-card opacity-60 shadow-hard')}>
+  <div class={cn(tile, 'border-2 border-dashed border-border text-muted-foreground')}>
     <div class="flex items-start justify-between gap-2">
       <span class="font-display text-[1.75rem]">{n}</span>
-      <LockIcon class="mt-1 size-5 text-muted-foreground" aria-label="Locked" />
+      <LockIcon class="mt-1 size-5" aria-hidden="true" />
     </div>
-    <h3 class={cn(title, 'text-muted-foreground')}>{step.title}</h3>
-    <p class="text-[13px] text-muted-foreground">{step.takes}</p>
-    <p class="mt-auto pt-2 text-[13px] leading-relaxed text-pretty text-muted-foreground">
-      {unlocks}
+    <h3 class={title}>{step.title}<span class="sr-only"> (locked)</span></h3>
+    <p class="text-caption">{step.takes}</p>
+    <p class="mt-auto pt-2 text-caption leading-relaxed text-pretty">
+      {unlocks}.
     </p>
   </div>
 {:else if state === 'done'}
@@ -63,7 +64,7 @@
       </span>
     </div>
     <h3 class={title}>{step.title}</h3>
-    <p class="text-[13px] text-muted-foreground">{step.takes}</p>
+    <p class="text-caption text-muted-foreground">{step.takes}</p>
     <p
       class="mt-auto inline-flex items-center gap-1.5 pt-2 text-sm font-bold text-primary-ink group-hover:underline"
     >
@@ -93,12 +94,12 @@
       />
     </div>
     <h3 class={title}>{step.title}</h3>
-    <p class={cn('text-[13px]', state === 'current' ? '' : 'text-muted-foreground')}>
+    <p class={cn('text-caption', state === 'current' ? '' : 'text-muted-foreground')}>
       {step.takes}
     </p>
     <p
       class={cn(
-        'text-[13px] leading-relaxed text-pretty',
+        'text-caption leading-relaxed text-pretty',
         state === 'current' ? '' : 'text-muted-foreground'
       )}
     >

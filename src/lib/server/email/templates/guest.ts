@@ -4,11 +4,11 @@ import { redeemsInStore, redeemsOnline, type Redemption } from '$lib/redemption'
 import type { EmailMessage } from '../resend';
 import {
   button,
-  detailRows,
   emailInk,
   escapeHtml,
   guestEmail,
   heading,
+  linkBlock,
   note,
   offerTicket,
   offerTickets,
@@ -38,7 +38,7 @@ export interface SingleOffer {
   redemption: Redemption;
 }
 
-/** What a gift's code is for, beside the code on its ticket and in the text. */
+/** What a gift's code is for, over the code on its ticket and beside it in the text. */
 const CODE_LABEL: Record<Redemption, string> = {
   online: 'Use code at checkout',
   'in-store': 'Code for staff',
@@ -47,7 +47,9 @@ const CODE_LABEL: Record<Redemption, string> = {
 
 /**
  * What the offer button says and what the sentence over it asks. `thing` is
- * the template's word for the offer; `many` is whether the link carries a choice.
+ * the template's word for the offer; `many` is whether the link carries a
+ * choice. The sentence names the step, never the button's place on the page:
+ * "below" and "tap" are wrong in a text body and on a desktop.
  */
 function offerCta(
   redemption: Redemption,
@@ -61,16 +63,16 @@ function offerCta(
     if (many) {
       return {
         lead: hasCode
-          ? 'Tap the button below and pick one: order online with its code at checkout, or show it to staff in the restaurant.'
-          : 'Tap the button below and pick one: order online, or show it to staff in the restaurant.',
+          ? 'Pick one on the next page, then order online with its code at checkout or show it to staff in the restaurant.'
+          : 'Pick one on the next page, then order online or show it to staff in the restaurant.',
         button: `Pick my ${thing}`,
         textLabel: `Pick your ${thing} here`
       };
     }
     return {
       lead: hasCode
-        ? 'Tap the button below: order online with the code at checkout, or show it to staff in the restaurant.'
-        : `Tap the button below: order online, or show it to staff in the restaurant. Your ${thing} comes with it.`,
+        ? 'Order online with the code at checkout, or show it to staff in the restaurant.'
+        : 'Order online, or show it to staff in the restaurant.',
       button: `Use my ${thing}`,
       textLabel: `Use your ${thing} here`
     };
@@ -78,8 +80,8 @@ function offerCta(
   if (inStore) {
     return {
       lead: many
-        ? 'Tap the button below on your next visit, pick one and show it to a member of staff.'
-        : `Tap the button below on your next visit and show your ${thing} to a member of staff.`,
+        ? 'On your next visit, pick one and show it to a member of staff.'
+        : `On your next visit, open your ${thing} and show it to a member of staff.`,
       button: many ? `Pick my ${thing}` : `Show my ${thing}`,
       textLabel: many ? `Pick your ${thing}` : `Your ${thing}`
     };
@@ -87,18 +89,18 @@ function offerCta(
   if (many) {
     return {
       lead: hasCode
-        ? 'Use the link below to pick one and order. Enter its code at checkout.'
-        : 'Use the link below to pick one and order.',
+        ? 'Pick one on the next page and order online. Enter its code at checkout.'
+        : 'Pick one on the next page and order online.',
       button: `Pick my ${thing}`,
       textLabel: `Pick your ${thing} here`
     };
   }
   return {
     lead: hasCode
-      ? 'Use the link below to order and enter the code at checkout.'
-      : `Use the link below to order. Your ${thing} comes with it.`,
-    button: 'Order now',
-    textLabel: 'Order here'
+      ? 'Order online whenever you’re ready.'
+      : `Order online. Your ${thing} comes with it.`,
+    button: 'Order online',
+    textLabel: 'Order online'
   };
 }
 
@@ -108,7 +110,10 @@ interface OfferBlock {
   text: string;
 }
 
-/** One gift: its ticket, the sentence and the button; in text the gift, its code line and the link. */
+/**
+ * One gift: its ticket, the sentence and the button; in text the gift, its
+ * code line, the same sentence and the link.
+ */
 function offerBlock(data: SingleOffer & { accent?: string | null }, thing: string): OfferBlock {
   const { gift } = data;
   const cta = offerCta(data.redemption, Boolean(gift.promoCode), thing, false);
@@ -119,48 +124,54 @@ function offerBlock(data: SingleOffer & { accent?: string | null }, thing: strin
     html: `${offerTicket(gift, ink, codeLabel)}
 ${paragraph(cta.lead, { muted: true })}
 ${button(data.offerUrl, cta.button, ink)}`,
-    text: `${gift.description}\n\n${codeLine}${cta.textLabel}: ${data.offerUrl}`
+    text: `${gift.description}\n${codeLine}\n${cta.lead}\n\n${cta.textLabel}: ${data.offerUrl}`
   };
 }
 
 /**
  * A set of gifts behind one tracked link: a ticket each, then the one button;
- * in text a line per gift with its own code, then the link. Any gift's code
- * asks for the code wording.
+ * in text a line per gift with its own code line under it, then the sentence
+ * and the link. Any gift's code asks for the code wording.
  */
 function offerSetBlock(data: OfferSet & { accent?: string | null }): OfferBlock {
   const hasCode = data.gifts.some((g) => g.promoCode);
   const cta = offerCta(data.redemption, hasCode, 'gift', data.gifts.length > 1);
   const ink = emailInk(data.accent);
+  const codeLabel = CODE_LABEL[data.redemption];
   const lines = data.gifts
-    .map((g) => `- ${g.description}${g.promoCode ? ` (code ${g.promoCode})` : ''}`)
+    .map((g) => `- ${g.description}${g.promoCode ? `\n  ${codeLabel}: ${g.promoCode}` : ''}`)
     .join('\n');
   return {
-    html: `${offerTickets(data.gifts, ink, CODE_LABEL[data.redemption])}
+    html: `${offerTickets(data.gifts, ink, codeLabel)}
 ${paragraph(cta.lead, { muted: true })}
 ${button(data.offerUrl, cta.button, ink)}`,
-    text: `${lines}\n\n${cta.textLabel}: ${data.offerUrl}`
+    text: `${lines}\n\n${cta.lead}\n\n${cta.textLabel}: ${data.offerUrl}`
   };
 }
 
 export function welcomeOfferEmail(data: GuestLetterhead & OfferSet): EmailMessage {
   const many = data.gifts.length > 1;
   const offers = offerSetBlock(data);
+  const title = `You’re a VIP, ${firstName(data.name)}`;
+  const lead = (name: string) =>
+    `Thanks for joining the ${name} VIP list. As a welcome gift, ${many ? 'pick one of these' : 'here’s something'} for your next order:`;
   return guestEmail(data, {
     subject: many
       ? `Welcome to ${data.restaurantName}: pick your gift inside`
       : `Welcome to ${data.restaurantName}: your gift is inside`,
     preheader: joinOffers(data.gifts.map((g) => g.description)),
     contentHtml: `
-${heading(`You're officially a VIP, ${firstName(data.name)}!`)}
-${paragraph(`Thanks for joining the ${escapeHtml(data.restaurantName)} VIP list. As a welcome gift, ${many ? 'pick one of these' : "here's something"} for your next order:`)}
+${heading(title)}
+${paragraph(lead(escapeHtml(data.restaurantName)))}
 ${offers.html}
-${note('See you soon!')}`,
-    text: `You're officially a VIP, ${firstName(data.name)}!
+${note('See you soon.')}`,
+    text: `${title}
 
-Thanks for joining the ${data.restaurantName} VIP list. As a welcome gift${many ? ', pick one of these' : ''}:
+${lead(data.restaurantName)}
 
-${offers.text}`
+${offers.text}
+
+See you soon.`
   });
 }
 
@@ -172,18 +183,23 @@ ${offers.text}`
 export function reminderEmail(data: GuestLetterhead & OfferSet): EmailMessage {
   const many = data.gifts.length > 1;
   const offers = offerSetBlock(data);
+  const title = `Still saving ${many ? 'one' : 'it'} for you, ${firstName(data.name)}`;
+  const lead = (name: string) =>
+    many
+      ? `You haven’t picked your gift from ${name} yet.`
+      : `Your gift from ${name} hasn’t been used yet.`;
   return guestEmail(data, {
     subject: many
       ? `Your ${data.restaurantName} gift is still waiting: pick one`
       : `Your ${data.restaurantName} gift is still waiting`,
-    preheader: `Don't forget: ${joinOffers(data.gifts.map((g) => g.description))}`,
+    preheader: `Don’t forget: ${joinOffers(data.gifts.map((g) => g.description))}`,
     contentHtml: `
-${heading(`Still saving ${many ? 'one' : 'it'} for you, ${firstName(data.name)}`)}
-${paragraph(many ? `Just a friendly reminder: you haven't picked your gift from ${escapeHtml(data.restaurantName)} yet:` : `Just a friendly reminder: your gift from ${escapeHtml(data.restaurantName)} hasn't been used yet:`)}
+${heading(title)}
+${paragraph(lead(escapeHtml(data.restaurantName)))}
 ${offers.html}`,
-    text: `Still saving ${many ? 'one' : 'it'} for you, ${firstName(data.name)}.
+    text: `${title}
 
-${many ? `You haven't picked your gift from ${data.restaurantName} yet:` : `Your gift from ${data.restaurantName} hasn't been used yet:`}
+${lead(data.restaurantName)}
 
 ${offers.text}`
   });
@@ -192,16 +208,19 @@ ${offers.text}`
 /** The birthday offer. Never says how old anyone is: signup collects no year. */
 export function birthdayEmail(data: GuestLetterhead & SingleOffer): EmailMessage {
   const offer = offerBlock(data, 'treat');
+  const title = `Happy birthday, ${firstName(data.name)}`;
+  const lead = (name: string) =>
+    `Everyone at ${name} hopes you have a wonderful day. Here is something from us to mark it.`;
   return guestEmail(data, {
     subject: `Happy birthday from ${data.restaurantName}`,
     preheader: `A birthday treat from ${data.restaurantName}`,
     contentHtml: `
-${heading(`Happy birthday, ${firstName(data.name)}!`)}
-${paragraph(`Everyone at ${escapeHtml(data.restaurantName)} hopes you have a wonderful day. Here is something from us to mark it.`)}
+${heading(title)}
+${paragraph(lead(escapeHtml(data.restaurantName)))}
 ${offer.html}`,
-    text: `Happy birthday, ${firstName(data.name)}!
+    text: `${title}
 
-Everyone at ${data.restaurantName} hopes you have a wonderful day. Here is something from us to mark it.
+${lead(data.restaurantName)}
 
 ${offer.text}`
   });
@@ -213,16 +232,19 @@ export function referralRewardEmail(
 ): EmailMessage {
   const offer = offerBlock(data, 'reward');
   const friend = firstName(data.friendName) || 'A friend you invited';
+  const title = `Thank you, ${firstName(data.name)}`;
+  const lead = (friendName: string, name: string) =>
+    `${friendName} joined the ${name} VIP list with your link and used their welcome gift. Here is something from us to say thanks.`;
   return guestEmail(data, {
     subject: `Your thank-you from ${data.restaurantName}`,
     preheader: `${friend} used their welcome gift. Here is yours.`,
     contentHtml: `
-${heading(`Thank you, ${firstName(data.name)}!`)}
-${paragraph(`${escapeHtml(friend)} joined the ${escapeHtml(data.restaurantName)} VIP list with your link and used their welcome gift. Here is something from us to say thanks.`)}
+${heading(title)}
+${paragraph(lead(escapeHtml(friend), escapeHtml(data.restaurantName)))}
 ${offer.html}`,
-    text: `Thank you, ${firstName(data.name)}!
+    text: `${title}
 
-${friend} joined the ${data.restaurantName} VIP list with your link and used their welcome gift. Here is something from us to say thanks.
+${lead(friend, data.restaurantName)}
 
 ${offer.text}`
   });
@@ -242,18 +264,21 @@ export function referralInviteEmail(
   const shareSubject = `A welcome gift at ${data.restaurantName}`;
   const shareBody = `I joined the ${data.restaurantName} VIP list. Join with my link and you get a welcome gift: ${data.referralUrl}`;
   const share = `mailto:?subject=${encodeURIComponent(shareSubject)}&body=${encodeURIComponent(shareBody)}`;
+  const title = `Know someone who’d love ${data.restaurantName}, ${firstName(data.name)}?`;
+  const lead = (reward: string) =>
+    `Send them your personal link. They join the VIP list and get a welcome gift. When they use it, we send you ${reward} as a thank-you.`;
   return guestEmail(data, {
     subject: `Share ${data.restaurantName} with a friend`,
     preheader: `Invite a friend and get ${data.reward}`,
     contentHtml: `
-${heading(`Know someone who would love ${data.restaurantName}, ${firstName(data.name)}?`)}
-${paragraph(`Send them your personal link. They join the VIP list and get a welcome gift. When they use it, we send you <strong>${escapeHtml(data.reward)}</strong> as a thank-you.`)}
-${detailRows([['Your link', `<a href="${escapeHtml(data.referralUrl)}">${escapeHtml(data.referralUrl)}</a>`]])}
+${heading(title)}
+${paragraph(lead(`<strong>${escapeHtml(data.reward)}</strong>`))}
+${linkBlock(data.referralUrl, 'Your link')}
 ${button(share, 'Send it to a friend', ink)}
 ${note(limit)}`,
-    text: `Know someone who would love ${data.restaurantName}, ${firstName(data.name)}?
+    text: `${title}
 
-Send them your personal link. They join the VIP list and get a welcome gift. When they use it, we send you ${data.reward} as a thank-you.
+${lead(data.reward)}
 
 Your link: ${data.referralUrl}
 
@@ -261,51 +286,74 @@ ${limit}`
   });
 }
 
-/** A day to three days after the guest first uses their gift. Links to Google directly. */
+/**
+ * A day to three days after the guest first uses their gift. Links to Google
+ * directly. A first use can be an online click (or a mail scanner's), so it
+ * never assumes a visit happened, and it asks every guest the same way: Google
+ * forbids asking only the happy ones.
+ */
 export function reviewRequestEmail(data: GuestLetterhead & { reviewUrl: string }): EmailMessage {
   const ink = emailInk(data.accent);
+  const title = `How was ${data.restaurantName}, ${firstName(data.name)}?`;
+  const ask =
+    'If you have a minute, a Google review helps other guests find a small independent restaurant.';
   return guestEmail(data, {
-    subject: `How was your visit to ${data.restaurantName}?`,
-    preheader: `We'd love to hear what you thought`,
+    subject: `How was ${data.restaurantName}?`,
+    preheader: 'A short review on Google helps other guests find us',
     contentHtml: `
-${heading(`Thanks for coming back, ${firstName(data.name)}!`)}
-${paragraph(`It was great to see you again at ${escapeHtml(data.restaurantName)}. If you enjoyed your visit, would you take 30 seconds to share it?`)}
-${paragraph('A quick Google review makes a huge difference for a small independent restaurant.', { muted: true, margin: '0' })}
-${button(data.reviewUrl, 'Leave a quick review', ink)}
-${note('Thank you. It means a lot.')}`,
-    text: `Thanks for coming back, ${firstName(data.name)}!
+${heading(title)}
+${paragraph(ask, { margin: '0' })}
+${button(data.reviewUrl, 'Review us on Google', ink)}
+${note('Thank you.')}`,
+    text: `${title}
 
-It was great to see you again at ${data.restaurantName}. If you enjoyed your visit, would you take 30 seconds to share it? A quick Google review makes a huge difference for a small independent restaurant.
+${ask}
 
-Leave a review: ${data.reviewUrl}
+Review us on Google: ${data.reviewUrl}
 
-Thank you. It means a lot.`
+Thank you.`
   });
 }
 
+/** The first words of a campaign, for the inbox preview: cut on a word, never mid-word. */
+function snippet(text: string, max = 110): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  if (flat.length <= max) return flat;
+  const cut = flat.slice(0, max + 1);
+  const end = cut.lastIndexOf(' ');
+  return `${(end > 0 ? cut.slice(0, end) : flat.slice(0, max)).replace(/[\s,.;:]+$/, '')}…`;
+}
+
 /**
- * A one-time campaign. The owner's `body` is plain text: escaped, blank lines
- * make paragraphs and a single newline a line break, never markup. An offer
- * drop carries `offer`; an announcement is the same message without it.
+ * A one-time campaign. The owner's subject is its heading and the owner's
+ * `body` is plain text: escaped, blank lines make paragraphs and a single
+ * newline a line break, never markup. The inbox preview is the body's opening,
+ * so it does not repeat the subject. An offer drop carries `offer`; an
+ * announcement is the same message without it.
  */
 export function broadcastEmail(
   data: GuestLetterhead & { subject: string; body: string; offer?: SingleOffer }
 ): EmailMessage {
   const offer = data.offer ? offerBlock({ ...data.offer, accent: data.accent }, 'offer') : null;
-  const paragraphs = data.body
+  const blocks = data.body
     .split(/\n\s*\n/)
     .map((block) => block.trim())
-    .filter(Boolean)
+    .filter(Boolean);
+  const paragraphs = blocks
     .map((block) => paragraph(escapeHtml(block).replaceAll('\n', '<br />')))
     .join('\n');
+  const greeting = `Hi ${firstName(data.name)},`;
 
   return guestEmail(data, {
     subject: data.subject,
-    preheader: data.subject,
+    preheader: blocks.length ? snippet(blocks[0]) : data.subject,
     contentHtml: `
-${heading(`Hi ${firstName(data.name)},`)}
+${heading(data.subject)}
+${paragraph(escapeHtml(greeting))}
 ${paragraphs}${offer ? `\n${offer.html}` : ''}`,
-    text: `Hi ${firstName(data.name)},
+    text: `${data.subject}
+
+${greeting}
 
 ${data.body.trim()}${offer ? `\n\n${offer.text}` : ''}`
   });
@@ -320,20 +368,25 @@ export function confirmResubscribeEmail(
   data: Omit<GuestLetterhead, 'name' | 'unsubscribeUrl'> & { resubscribeUrl: string }
 ): EmailMessage {
   const ink = emailInk(data.accent);
+  const title = `Confirm you want emails from ${data.restaurantName}`;
+  const lead = (name: string) =>
+    `You, or someone using your email address, asked to rejoin the ${name} VIP list. You’d previously unsubscribed, so we won’t email you again until you say it’s you.`;
+  const tail = 'If this wasn’t you, ignore this email. You’ll stay unsubscribed.';
   return guestEmail(data, {
     subject: `Confirm your subscription to ${data.restaurantName}`,
-    preheader: `Confirm you'd like to rejoin the ${data.restaurantName} VIP list`,
+    preheader: `Confirm you’d like to rejoin the ${data.restaurantName} VIP list`,
+    reason: 'You’re getting this one email because of that request.',
     contentHtml: `
-${heading('One quick confirmation')}
-${paragraph(`You, or someone using your email address, asked to rejoin the ${escapeHtml(data.restaurantName)} VIP list. You'd previously unsubscribed, so we won't email you again until you say it's you.`)}
+${heading(title)}
+${paragraph(lead(escapeHtml(data.restaurantName)))}
 ${button(data.resubscribeUrl, 'Yes, resubscribe me', ink)}
-${paragraph("If this wasn't you, just ignore this email. Nothing changes and you'll stay unsubscribed.", { muted: true, margin: '0' })}`,
-    text: `One quick confirmation
+${paragraph(tail, { muted: true, margin: '0' })}`,
+    text: `${title}
 
-You, or someone using your email address, asked to rejoin the ${data.restaurantName} VIP list. You'd previously unsubscribed, so we won't email you again until you say it's you.
+${lead(data.restaurantName)}
 
 Confirm here: ${data.resubscribeUrl}
 
-If this wasn't you, just ignore this email. Nothing changes and you'll stay unsubscribed.`
+${tail}`
   });
 }

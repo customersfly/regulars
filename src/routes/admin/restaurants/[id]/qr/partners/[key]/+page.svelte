@@ -4,7 +4,6 @@
   import CardRecipe from '$lib/components/admin/card-recipe.svelte';
   import QrCodePanel from '$lib/components/admin/qr-code-panel.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
-  import { Badge } from '$lib/components/ui/badge';
   import type { PageData } from './$types';
 
   // A sub-page of QR & print: no back link and no restaurant name of its own.
@@ -14,15 +13,12 @@
   let downloads = $derived(`/dashboard/${data.restaurant.slug}/qr/partners/${data.partner.key}`);
 </script>
 
-<Seo title="{data.partner.name} partner code" description="A partner's QR code and card." noindex />
+<Seo title="{data.partner.name} partner code" description="A partner’s QR code and card." noindex />
 
 <SectionHeading title={data.partner.name}>
   {#snippet description()}
     Partner code · {countOf(data.partner.signups, 'signup')}, {formatCount(data.partner.used)} used their
     gift{data.partner.retired ? ' · retired, still credited' : ''}.
-  {/snippet}
-  {#snippet actions()}
-    <Badge variant="ground">{data.pdf.uploaded ? 'Card ready to print' : 'No card yet'}</Badge>
   {/snippet}
 </SectionHeading>
 
@@ -32,7 +28,7 @@
     qrSvg={data.qrSvg}
     signupUrl={data.signupUrl}
     downloadHref={downloads}
-    description="The restaurant's signup page with this partner's key on the end. It never changes."
+    description="The restaurant’s signup page with this partner’s key on the end. It never changes."
   />
 
   <CardRecipe
@@ -46,9 +42,8 @@
     timezone={data.restaurant.timezone}
   >
     {#snippet description()}
-      A half-Letter card (5.5 × 8.5 in) for {data.partner.name}'s window, made the same way as the
-      table card. The prompt tells the agent where it hangs, and the code on it credits this
-      partner.
+      A 5.5&nbsp;×&nbsp;8.5&nbsp;in card for {data.partner.name}’s window, made the same way as the
+      table card; the code on it credits this partner.
     {/snippet}
   </CardRecipe>
 </div>

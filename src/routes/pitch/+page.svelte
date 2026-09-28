@@ -2,6 +2,7 @@
   import { replaceState } from '$app/navigation';
   import Seo from '$lib/components/seo.svelte';
   import PitchControls from '$lib/components/pitch/pitch-controls.svelte';
+  import { isCharcoal } from '$lib/components/pitch/deck';
   import { slidesFor } from '$lib/components/pitch/slides';
 
   let { data } = $props();
@@ -90,7 +91,13 @@
     {/each}
   </div>
 
-  <PitchControls {current} labels={slides.map((s) => s.label)} {goTo} hintVisible={!navigated} />
+  <PitchControls
+    {current}
+    labels={slides.map((s) => s.label)}
+    {goTo}
+    hintVisible={!navigated}
+    onCharcoal={slides[current] ? isCharcoal(slides[current]) : false}
+  />
 </div>
 
 <style>

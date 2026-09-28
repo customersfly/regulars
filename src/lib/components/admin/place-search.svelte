@@ -107,7 +107,7 @@
         {...props}
         type="button"
         id="place-search"
-        class="flex min-h-12 w-full min-w-0 items-center gap-2.5 rounded-xl border-2 border-input bg-background px-3.5 py-2 text-left text-base text-muted-foreground transition-colors outline-none focus-visible:border-ring md:text-[15px]"
+        class="flex min-h-12 w-full min-w-0 items-center gap-2.5 rounded-xl border-2 border-input bg-background px-3.5 py-2 text-left text-base text-muted-foreground transition-colors md:text-small"
       >
         <SearchIcon class="size-4 shrink-0" aria-hidden="true" />
         <span class="min-w-0 flex-1 truncate">{label}</span>

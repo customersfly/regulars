@@ -38,7 +38,7 @@
 
 <Seo
   title="{data.restaurantName} · order online"
-  description="The demo's stand-in ordering site."
+  description="The demo’s stand-in ordering site."
 />
 
 <GuestPage>
@@ -62,7 +62,7 @@
   <h1 class="mt-3.5 font-display text-[2.375rem] leading-[0.9] text-balance">Order online</h1>
 
   <article class="paper-card mt-3.5 p-5" aria-labelledby="order-heading">
-    <div class="flex items-baseline justify-between gap-3 text-[13px] text-muted-foreground">
+    <div class="flex items-baseline justify-between gap-3 text-caption text-muted-foreground">
       <h2 id="order-heading">Your order</h2>
       <p>Sample menu</p>
     </div>
@@ -106,7 +106,7 @@
       Place order
     </Button>
     <p id="order-sample-note" class="mt-2 text-center text-xs text-muted-foreground">
-      Sample site. Nothing is ordered
+      Sample site. Nothing is ordered.
     </p>
   </article>
 

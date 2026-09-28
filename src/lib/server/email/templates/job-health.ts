@@ -35,6 +35,7 @@ export function jobHealthEmail(data: JobHealthData): EmailMessage {
   ];
 
   const html = platformShell({
+    subject,
     preheader: down ? `Last success ${formatAge(data.ageSeconds)}` : `Recovered after ${duration}`,
     contentHtml: `
 ${heading(down ? 'A scheduled job has stopped' : 'A scheduled job recovered')}

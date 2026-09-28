@@ -64,9 +64,13 @@
           <div class="flex size-12 items-center justify-center rounded-xl bg-foreground text-card">
             <Icon class="size-5" />
           </div>
-          <span class="font-display text-[2.75rem] leading-none text-foreground/15">
-            {`0${i + 1}`}
-          </span>
+          <!-- Decoration: the list is an <ol>, so the order is already said. Drawn as
+               generated content, so it is a mark on the card rather than text to read. -->
+          <span
+            class="font-display text-[2.75rem] leading-none text-foreground/15 before:content-[attr(data-n)]"
+            data-n={`0${i + 1}`}
+            aria-hidden="true"
+          ></span>
         </div>
         <p class="mt-6 text-sm font-bold">{when}</p>
         <h3 class="mt-1.5 text-xl font-bold">{title}</h3>

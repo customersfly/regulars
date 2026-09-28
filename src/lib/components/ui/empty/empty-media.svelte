@@ -1,12 +1,14 @@
 <script lang="ts" module>
-  import { tv, type VariantProps } from 'tailwind-variants';
+  import { tv } from '$lib/utils.js';
+  import type { VariantProps } from 'tailwind-variants';
 
   export const emptyMediaVariants = tv({
     base: 'mb-2 flex shrink-0 items-center justify-center [&_svg]:pointer-events-none [&_svg]:shrink-0',
     variants: {
       variant: {
         default: 'bg-transparent',
-        icon: "flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground [&_svg:not([class*='size-'])]:size-4"
+        // The house icon tile: charcoal, like the sent-campaign and library tiles.
+        icon: "flex size-12 shrink-0 items-center justify-center rounded-xl bg-foreground text-background [&_svg:not([class*='size-'])]:size-5"
       }
     },
     defaultVariants: {

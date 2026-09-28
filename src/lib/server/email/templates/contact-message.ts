@@ -39,6 +39,7 @@ export function contactMessageEmail(data: ContactMessageData): EmailMessage {
     ...(data.restaurant ? [['Restaurant', escapeHtml(data.restaurant)] as [string, string]] : [])
   ];
   const html = platformShell({
+    subject,
     preheader: `${data.name} wrote in through the contact page`,
     contentHtml: `
 ${heading('Someone wrote in from the contact page')}
