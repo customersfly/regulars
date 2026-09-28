@@ -3,8 +3,8 @@ import { STOP_NOTICE } from '$lib/sms';
 /**
  * The guest journey the handbook draws: three doors into one signup, then
  * every text in the order it can arrive. Copy and timings live here, apart
- * from the markup, so `journey.spec.ts` can hold the timings equal to
- * `STAGES` and read every string for the copy rules. Framework-free and
+ * from the markup, so `sections.spec.ts` can hold the timings equal to
+ * `STAGES`. Framework-free and
  * never imports `$lib/server`: the figure renders in the browser.
  */
 
