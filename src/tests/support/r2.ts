@@ -49,10 +49,14 @@ export const pdfFile = () => new File([PDF_TEXT], 'card.pdf', { type: 'applicati
 
 /**
  * The Worker bindings for a route that reads or writes uploads: `bucket` as
- * UPLOADS and, for a preview, `fallback` as UPLOADS_FALLBACK. Cast once here:
- * `App.Platform` also carries the adapter's `ctx`, `context` and `caches`,
- * which no upload route reads.
+ * UPLOADS, plus any other binding a spec names, such as a preview's
+ * UPLOADS_FALLBACK (only specs may spell that one; `meta.spec.ts` checks the
+ * rest of the source). Cast once here: `App.Platform` also carries the
+ * adapter's `ctx`, `context` and `caches`, which no upload route reads.
  */
-export function uploadsPlatform(bucket: FakeBucket, fallback?: FakeBucket): App.Platform {
-  return { env: { UPLOADS: bucket, UPLOADS_FALLBACK: fallback } } as unknown as App.Platform;
+export function uploadsPlatform(
+  bucket: FakeBucket,
+  others: Record<string, FakeBucket | undefined> = {}
+): App.Platform {
+  return { env: { UPLOADS: bucket, ...others } } as unknown as App.Platform;
 }
