@@ -32,8 +32,60 @@
     </p>
   </div>
 
+  <!-- On a phone each offer is a stacked row, so no column hides under the fade. -->
+  <Card.Root class="p-5 sm:hidden">
+    <ul class="flex flex-col divide-y divide-muted">
+      {#each offers as offer (offer.templateId)}
+        {@const retired = offer.retiredAt !== null}
+        <li class="flex flex-col gap-1.5 py-3.5 first:pt-0 last:pb-0">
+          <p
+            class={[
+              'text-sm text-pretty',
+              retired ? 'text-muted-foreground' : 'font-medium text-foreground'
+            ]}
+          >
+            {offer.description}
+            {#if retired}
+              <Badge variant="muted" size="sm" class="ms-1.5 align-middle">Retired</Badge>
+            {/if}
+          </p>
+          <p class="text-caption text-muted-foreground tabular-nums">
+            {[
+              `Offered ${formatCount(offer.issued)}`,
+              `Picked ${formatCount(offer.picked)}`,
+              ...(bothDoors
+                ? [
+                    `${formatCount(offer.clicked)} clicks`,
+                    `${formatCount(offer.redeemed)} in store`
+                  ]
+                : [])
+            ].join(' · ')}
+          </p>
+          <div class="flex items-center gap-3">
+            <div class="h-1.5 w-20 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+              <div
+                class="h-full rounded-full bg-foreground transition-[width] duration-500 motion-reduce:transition-none"
+                style:width="{(offer.rate ?? 0) * 100}%"
+              ></div>
+            </div>
+            <p class="text-caption tabular-nums">
+              {#if offer.rate === null}
+                <span class="text-muted-foreground">Not used yet</span>
+              {:else}
+                <span class="font-bold">{formatPercent(offer.rate)}</span>
+                <span class="text-muted-foreground">
+                  used, {formatCount(offer.used)} of {formatCount(offer.issued)}</span
+                >
+              {/if}
+            </p>
+          </div>
+        </li>
+      {/each}
+    </ul>
+  </Card.Root>
+
   <!-- The cells are `whitespace-nowrap`, so the table scrolls inside the card with the `rail` fade. -->
-  <Card.Root class="gap-0 py-0">
+  <Card.Root class="hidden gap-0 py-0 sm:flex">
     <!-- A labelled region with tabindex="0" so a keyboard can scroll it: the ARIA scrollable-region pattern. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
