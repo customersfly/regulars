@@ -515,6 +515,8 @@ describe('text debt the pass cannot pay', () => {
 
     expect(reminders).toMatchObject({ sent: PAGE + 1, throttled: true });
     expect(email.sendEmail.mock.calls.map(([to]) => to)).toContain(mailer.cust.email);
+    // One refused text is enough: the rows on this page stop asking Twilio too.
+    expect(sms.sendSms).toHaveBeenCalledTimes(1);
   });
 
   test('does not let one restaurant’s throttle truncate another’s emails', async ({
@@ -787,27 +789,48 @@ describe('what leaves a window unsent', () => {
 
 describe('what a text switch says it would reach', () => {
   test('is what the pass then texts, stage by stage', async ({ db: _db }) => {
-    // One `STAGES` record feeds both, so a confirmation counts exactly who would be texted.
-    const reminder = await welcomeOffer({}, {}, consented, { reminderChannels: 'both' });
-    const review = await welcomeOffer(reviewable, {}, consented, { reviewChannels: 'both' });
-    const paused = await welcomeOffer({}, { pausedAt: NOW }, consented, {
-      reminderChannels: 'both'
-    });
-    const count = (kind: 'reminder' | 'review-request', s: typeof reminder) =>
+    // One `STAGES` record feeds both, so a confirmation counts exactly who
+    // would be texted: the gates the pass applies are the count's too.
+    const texts = { reminderChannels: 'both', reviewChannels: 'both' };
+    const reminder = (restaurant: Parameters<typeof welcomeOffer>[1] = {}) =>
+      welcomeOffer({}, restaurant, consented, texts);
+    const review = (restaurant: Parameters<typeof welcomeOffer>[1] = {}) =>
+      welcomeOffer(reviewable, restaurant, consented, texts);
+
+    const failed = await reminder();
+    // A text written in any state, a failed one included, is no longer owed.
+    await makeMessage(
+      {
+        restaurantId: failed.rest.id,
+        customerId: failed.cust.id,
+        campaignId: failed.welcome.id,
+        offerId: failed.off.id,
+        recipient: failed.cust.phone
+      },
+      { kind: 'reminder', channel: 'sms', status: 'failed' }
+    );
+    const scenes = [
+      { kind: 'reminder', scene: await reminder(), owed: 1 },
+      { kind: 'review-request', scene: await review(), owed: 1 },
+      { kind: 'reminder', scene: await reminder({ pausedAt: NOW }), owed: 0 },
+      { kind: 'reminder', scene: await reminder({ isDemo: true }), owed: 0 },
+      { kind: 'review-request', scene: await review({ isDemo: true }), owed: 0 },
+      { kind: 'review-request', scene: await review({ googleReviewUrl: null }), owed: 0 },
+      { kind: 'reminder', scene: failed, owed: 0 }
+    ] as const;
+    const count = (kind: 'reminder' | 'review-request', s: (typeof scenes)[number]['scene']) =>
       countOwedTexts(kind, { restaurantId: s.rest.id, campaignId: s.welcome.id }, NOW);
 
-    const promised = {
-      reminder: await count('reminder', reminder),
-      review: await count('review-request', review),
-      paused: await count('reminder', paused)
-    };
-    expect(promised).toEqual({ reminder: 1, review: 1, paused: 0 });
+    const promised = await Promise.all(scenes.map(({ kind, scene }) => count(kind, scene)));
+    expect(promised).toEqual(scenes.map(({ owed }) => owed));
 
     const { reminders, reviewRequests } = await run();
 
-    expect(reminders.sentSms).toBe(promised.reminder + promised.paused);
-    expect(reviewRequests.sentSms).toBe(promised.review);
+    const owedOn = (kind: string) =>
+      scenes.filter((s) => s.kind === kind).reduce((n, s) => n + s.owed, 0);
+    expect(reminders.sentSms).toBe(owedOn('reminder'));
+    expect(reviewRequests.sentSms).toBe(owedOn('review-request'));
     // Once written, the guest is no longer counted.
-    expect(await count('reminder', reminder)).toBe(0);
+    expect(await count('reminder', scenes[0].scene)).toBe(0);
   });
 });

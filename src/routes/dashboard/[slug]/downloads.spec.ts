@@ -155,13 +155,14 @@ describe('owner downloads', () => {
     const rest = await makeRestaurant({ qrPdfKey: 'qr-pdf-production.pdf' });
     await makeMember(owner.id, rest.id);
     await storeCard(fallback, 'qr-pdf-production.pdf');
+    const fallbackBefore = [...fallback.calls];
 
     const res = served(await download(owner, 'table card', { slug: rest.slug, bucket, fallback }));
 
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(PDF);
-    // Read, never written: the preview's own bucket is the only one it writes.
+    // Read, never written, in either bucket.
     expect(bucket.calls).toEqual([]);
-    expect(fallback.calls).toEqual(['put:qr-pdf-production.pdf']);
+    expect(fallback.calls).toEqual(fallbackBefore);
   });
 
   test.for([

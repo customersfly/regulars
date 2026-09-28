@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { routeEvent } from '../../tests/support/requests';
+import { routeEvent, settle } from '../../tests/support/requests';
 import { makeMember, makeRestaurant, makeUser } from '../../tests/support/seed';
 import { test } from '../../tests/support/test';
-import { thrownBy } from '../../tests/support/thrown';
 import {
   landingPath,
   loginUrlFor,
@@ -19,25 +18,27 @@ describe('authorize: /admin', () => {
   test('refuses every non-admin role with a 403', async ({ owner }) => {
     const users = [owner, await makeUser({ role: 'staff' }), await makeUser({ role: null })];
     for (const user of users) {
-      const thrown = await thrownBy(() => routeEvent('/admin/leads/export', { user }));
-      expect(thrown?.status).toBe(403);
+      const outcome = await settle(() => routeEvent('/admin/leads/export', { user }));
+      expect(outcome).toMatchObject({ kind: 'error', status: 403 });
     }
   });
 
   test('sends a signed-out request to log in', async ({ db: _db }) => {
-    const thrown = await thrownBy(() => routeEvent('/admin'));
-    expect(thrown?.status).toBe(302);
-    expect(thrown?.location).toContain('/login');
+    expect(await settle(() => routeEvent('/admin'))).toMatchObject({
+      kind: 'redirect',
+      status: 302,
+      location: expect.stringContaining('/login')
+    });
   });
 
   test('guards by the route matched, so a percent-encoded path is still /admin', async ({
     db: _db
   }) => {
     // Guards #147: routing decodes the path, so a raw pathname check missed /%61dmin.
-    const thrown = await thrownBy(() =>
+    const outcome = await settle(() =>
       routeEvent('/admin/leads/export', { path: '/%61dmin/leads/export' })
     );
-    expect(thrown?.status).toBe(302);
+    expect(outcome).toMatchObject({ kind: 'redirect', status: 302 });
   });
 
   test('does not mistake a lookalike route for the admin area', async ({ db: _db }) => {
@@ -58,12 +59,12 @@ describe('authorize: /admin', () => {
       user: admin,
       params: { id: 'nope' }
     });
-    expect((await thrownBy(() => restaurantOf(read)))?.status).toBe(404);
+    expect(await settle(() => restaurantOf(read))).toMatchObject({ kind: 'error', status: 404 });
     // ...while a post stops in the hook.
-    const post = await thrownBy(() =>
+    const post = await settle(() =>
       routeEvent('/admin/restaurants/[id]', { user: admin, params: { id: 'nope' }, fields: {} })
     );
-    expect(post?.status).toBe(404);
+    expect(post).toMatchObject({ kind: 'error', status: 404 });
   });
 });
 
@@ -89,12 +90,15 @@ describe('authorize: /dashboard', () => {
     for (const slug of [theirs.slug, 'no-such-slug', theirs.id]) {
       const read = await routeEvent('/dashboard/[slug]/qr', { user: owner, params: { slug } });
       expect(read.locals.restaurant, slug).toBeUndefined();
-      expect((await thrownBy(() => restaurantOf(read)))?.status, slug).toBe(404);
+      expect(await settle(() => restaurantOf(read)), slug).toMatchObject({
+        kind: 'error',
+        status: 404
+      });
 
-      const post = await thrownBy(() =>
+      const post = await settle(() =>
         routeEvent('/dashboard/[slug]/settings', { user: owner, params: { slug }, fields: {} })
       );
-      expect(post?.status, slug).toBe(404);
+      expect(post, slug).toMatchObject({ kind: 'error', status: 404 });
     }
   });
 
@@ -112,18 +116,20 @@ describe('authorize: /dashboard', () => {
     const staff = await makeUser({ role: 'staff' });
     await makeMember(staff.id, rest.id);
 
-    const thrown = await thrownBy(() =>
+    const outcome = await settle(() =>
       routeEvent('/dashboard/[slug]', { user: staff, params: { slug: rest.slug } })
     );
-    expect(thrown?.status).toBe(403);
+    expect(outcome).toMatchObject({ kind: 'error', status: 403 });
   });
 
   test('sends a signed-out visitor to log in, with somewhere to come back to', async ({
     db: _db
   }) => {
-    const thrown = await thrownBy(() => routeEvent('/dashboard'));
-    expect(thrown?.status).toBe(302);
-    expect(thrown?.location).toBe('/login?redirect=%2Fdashboard');
+    expect(await settle(() => routeEvent('/dashboard'))).toMatchObject({
+      kind: 'redirect',
+      status: 302,
+      location: '/login?redirect=%2Fdashboard'
+    });
   });
 });
 

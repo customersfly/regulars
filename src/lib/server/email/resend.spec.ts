@@ -4,8 +4,8 @@ import { setEnv } from '../../../tests/support/env';
 import { interceptRequests, RESEND_SEND_URL, server } from '../../../tests/support/msw';
 
 // The adapter against a fake Resend. setup.ts mocks this module for the rest
-// of the suite; `importActual` reaches the real one. It caches its client per
-// API key, so the unconfigured cases go through `setEnv`.
+// of the suite; `importActual` reaches the real one. It reads env on every
+// send and caches its client per API key, so cases vary the key with `setEnv`.
 interceptRequests();
 
 const { isEmailConfigured, sendEmail } =
@@ -15,10 +15,11 @@ const message = { subject: 'Your table', html: '<p>Hello</p>', text: 'Hello' };
 
 /** Captures the request Resend would have received. */
 function captureSend(respond: () => Response) {
-  const seen: Record<string, unknown>[] = [];
+  const seen: (Record<string, unknown> & { auth: string | null })[] = [];
   server.use(
     http.post(RESEND_SEND_URL, async ({ request }) => {
-      seen.push((await request.json()) as Record<string, unknown>);
+      const body = (await request.json()) as Record<string, unknown>;
+      seen.push({ ...body, auth: request.headers.get('authorization') });
       return respond();
     })
   );
@@ -44,6 +45,25 @@ describe('sendEmail', () => {
     expect(seen[0].headers).toEqual({
       'List-Unsubscribe': '<https://test.local/unsubscribe?token=abc>'
     });
+  });
+
+  it('adds no List-Unsubscribe header to mail with no unsubscribe link', async () => {
+    // Sign-in codes and alerts carry none; always sending it would say `<undefined>`.
+    const seen = captureSend(() => HttpResponse.json({ id: 're_1' }));
+
+    await sendEmail('owner@restaurant.test', message);
+    expect(seen[0].headers).toBeUndefined();
+  });
+
+  it('sends with the key as it stands, not the one its cached client was built with', async () => {
+    const seen = captureSend(() => HttpResponse.json({ id: 're_1' }));
+
+    await sendEmail('guest@example.test', message);
+    setEnv({ RESEND_API_KEY: 're_test_rotated_key' });
+    await sendEmail('guest@example.test', message);
+
+    expect(seen[0].auth).toBe(`Bearer ${process.env.RESEND_API_KEY}`);
+    expect(seen[1].auth).toBe('Bearer re_test_rotated_key');
   });
 
   it.each(['rate_limit_exceeded', 'daily_quota_exceeded', 'monthly_quota_exceeded'])(

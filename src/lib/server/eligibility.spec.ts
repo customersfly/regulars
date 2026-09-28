@@ -90,6 +90,12 @@ const TRIGGERS: Trigger[] = [
 const CONSENTED = { smsConsentAt: new Date() };
 
 const CASES: (Scene & { label: string; twilio?: false; sent: string[] })[] = [
+  {
+    label: 'mails and texts a guest who agreed to texts on a both-channel send',
+    channels: 'both',
+    customer: CONSENTED,
+    sent: ['email', 'sms']
+  },
   { label: 'texts alone on a text-only send', channels: 'sms', customer: CONSENTED, sent: ['sms'] },
   {
     label: 'mails alone on an email-only send, whoever agreed to texts',
@@ -107,6 +113,13 @@ const CASES: (Scene & { label: string; twilio?: false; sent: string[] })[] = [
     label: 'only mails a guest who never agreed to texts',
     channels: 'both',
     customer: { smsConsentAt: null },
+    sent: ['email']
+  },
+  {
+    // Twilio's block list is the authority; the cached STOP keeps us from paying to rediscover it.
+    label: 'only mails a guest who agreed to texts and has since replied STOP',
+    channels: 'both',
+    customer: { ...CONSENTED, smsOptedOutAt: new Date() },
     sent: ['email']
   },
   {
@@ -138,10 +151,11 @@ describe.each(TRIGGERS)('$name', (trigger) => {
 
     const guestId = await trigger.run(c);
 
-    const sent = (await messagesFor({ customerId: guestId }))
-      .filter((row) => row.status === 'sent')
-      .map((row) => row.channel)
+    // Every row the guest has, in any state: a guest the job should not have
+    // selected must leave no row at all, not a `skipped` one.
+    const rows = (await messagesFor({ customerId: guestId }))
+      .map((row) => `${row.channel}:${row.status}`)
       .sort();
-    expect(sent).toEqual(c.sent);
+    expect(rows).toEqual(c.sent.map((channel) => `${channel}:sent`));
   });
 });

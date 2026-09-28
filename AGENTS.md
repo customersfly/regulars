@@ -120,8 +120,11 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
   `vi.mock` / `doMock` / `unmock` / `doUnmock` / `resetModules` / `hoisted`. Every module swap is
   in `src/tests/support/setup.ts`; an adapter spec reaches the real module with `vi.importActual`.
 - A database spec imports `test` from `src/tests/support/test` and destructures what it needs:
-  `db` (emptied, providers reset), `email` / `sms` (the spies), `admin` / `owner`. Pure specs
-  keep vitest's `it`. Use `setEnv`, not `vi.stubEnv`. PGlite races are explicit interleavings.
+  `db` (emptied, providers reset), `email` / `sms` (the spies), `admin` / `owner`; the seed
+  builders refuse a test that did not ask for `db`. Pure specs keep vitest's `it`. Use
+  `setEnv`, not `vi.stubEnv`. PGlite races are explicit interleavings. Tables (`test.for`,
+  `it.each`) keep one row per branch; exact copy is asserted only where the wording is the
+  contract (STOP notice, unsubscribe footer, escaping).
 - Build rows, scenes, requests and rate-limit states with the helpers in `src/tests/support/`
   before writing a per-spec one. Route specs build events with `routeEvent` (which authorizes
   them exactly as the hook does) and read outcomes with `settle`. Test behaviour at the route,

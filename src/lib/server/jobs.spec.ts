@@ -369,10 +369,18 @@ describe('the cron endpoints', () => {
     { label: 'a blank key', authorization: 'Bearer   ' },
     { label: 'another scheme', authorization: `Basic ${process.env.CRON_SECRET}` },
     { label: 'the wrong key', authorization: 'Bearer not-the-secret' }
-  ])('refuses a caller with $label, doing nothing', async ({ authorization }, { db }) => {
-    expect(await call(ENDPOINTS[0], authorization)).toMatchObject({ kind: 'error', status: 401 });
-    expect(await db.select().from(jobRun)).toEqual([]);
-  });
+  ])(
+    'refuses a caller with $label on every endpoint, doing nothing',
+    async ({ authorization }, { db }) => {
+      for (const endpoint of ENDPOINTS) {
+        expect(await call(endpoint, authorization), endpoint.path).toMatchObject({
+          kind: 'error',
+          status: 401
+        });
+      }
+      expect(await db.select().from(jobRun)).toEqual([]);
+    }
+  );
 
   test('says it is unconfigured, not unauthorized, when there is no key to match', async ({
     db

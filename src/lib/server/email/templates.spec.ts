@@ -119,6 +119,47 @@ describe('guest mail', () => {
     expect(without.html).toContain(monogram('Testaurant'));
     for (const { html } of [withLogo, without]) expect(html).toMatch(/>Testaurant<\/div>/);
   });
+
+  it('keeps the shell’s invariants: a hidden preheader, a 520px Outlook frame, light only, a capped logo', () => {
+    /** The declarations of an element's inline style, by property. */
+    const declarations = (element: string) =>
+      Object.fromEntries(
+        (element.match(/style="([^"]*)"/)?.[1] ?? '')
+          .split(';')
+          .filter(Boolean)
+          .map((declaration) => declaration.split(':').map((part) => part.trim()))
+      );
+    const preheader = 'Your gift is inside';
+    const { html } = guestEmail(
+      {
+        ...senderLetterhead({ ...restaurant, logoKey: 'logos/abc.png' }, ORIGIN),
+        unsubscribeUrl: UNSUBSCRIBE_URL
+      },
+      { ...parts, preheader }
+    );
+
+    // The preheader is the inbox snippet only: shown, it and its padding entities
+    // would print at the top of every email.
+    const hidden = declarations(html.match(new RegExp(`<div [^>]*>${preheader}`))?.[0] ?? '');
+    expect(hidden).toMatchObject({ display: 'none', 'mso-hide': 'all', 'max-height': '0' });
+
+    // Outlook's Word engine ignores max-width, so a conditional table holds the card at 520px.
+    expect(html).toMatch(/<!--\[if mso\]><table [^>]*width="520"/);
+
+    // docs/decisions.md, "Mail declares `color-scheme: light`".
+    expect(html).toMatch(/<meta name="color-scheme" content="light"/);
+    expect(html).toMatch(/<meta name="supported-color-schemes" content="light"/);
+
+    // Both maxima with both dimensions auto keeps the ratio; `height` is Outlook's fallback.
+    const logo = html.match(/<img [^>]*>/)?.[0] ?? '';
+    expect(logo).toMatch(/\sheight="64"/);
+    expect(declarations(logo)).toMatchObject({
+      width: 'auto',
+      height: 'auto',
+      'max-width': '240px',
+      'max-height': '64px'
+    });
+  });
 });
 
 describe('platform mail', () => {

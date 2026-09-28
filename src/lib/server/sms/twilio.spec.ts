@@ -71,16 +71,41 @@ describe('sendSms', () => {
     expect(result).toMatchObject({ ok: false, code: SMS_ERROR_OPTED_OUT });
   });
 
-  it('fails any other rejection, JSON or not, without flagging a throttle', async () => {
-    captureSend(() => HttpResponse.json({ code: 21211, message: 'invalid To' }, { status: 400 }));
-    const invalid = await sendSms(TO, message);
-    expect(invalid).toMatchObject({ ok: false, code: 21211, error: 'invalid To' });
-    expect(invalid.ok === false && invalid.rateLimited).toBeFalsy();
+  // Only a definite throttle releases the claim; anything else stays `failed` for an admin.
+  const FAILURES: [string, () => Response, { error: string; rateLimited: boolean }][] = [
+    [
+      'fails another rejection with its message, not as a throttle',
+      () => HttpResponse.json({ code: 21211, message: 'invalid To' }, { status: 400 }),
+      { error: 'invalid To', rateLimited: false }
+    ],
+    [
+      'fails an error page that is not JSON with its status',
+      () => new HttpResponse('<html>gateway</html>', { status: 502 }),
+      { error: 'HTTP 502', rateLimited: false }
+    ],
+    [
+      'fails an accepted request with no sid, since nothing proves a send',
+      () => HttpResponse.json({ status: 'queued' }),
+      { error: 'HTTP 200', rateLimited: false }
+    ],
+    [
+      'flags an HTTP 429 as a throttle, so the caller releases the claim',
+      () => HttpResponse.json({ message: 'Too Many Requests' }, { status: 429 }),
+      { error: 'Too Many Requests', rateLimited: true }
+    ],
+    [
+      'flags error 20429 as a throttle whatever the status',
+      () => HttpResponse.json({ code: 20429, message: 'Too many requests' }, { status: 400 }),
+      { error: 'Too many requests', rateLimited: true }
+    ]
+  ];
 
-    captureSend(() => new HttpResponse('<html>gateway</html>', { status: 502 }));
-    const gateway = await sendSms(TO, message);
-    expect(gateway.ok === false && gateway.error).toContain('502');
-    expect(gateway.ok === false && gateway.rateLimited).toBeFalsy();
+  it.each(FAILURES)('%s', async (_, respond, { error, rateLimited }) => {
+    captureSend(respond);
+
+    const result = await sendSms(TO, message);
+    expect(result).toMatchObject({ ok: false, error });
+    expect(result.ok === false && Boolean(result.rateLimited)).toBe(rateLimited);
   });
 
   it('never throws when the network does', async () => {
@@ -106,6 +131,8 @@ describe('isSmsConfigured', () => {
       { TWILIO_MESSAGING_SERVICE_SID: '', TWILIO_FROM_NUMBER: '+15005550006' },
       'From'
     ],
+    ['skips without calling out when the account sid is missing', { TWILIO_ACCOUNT_SID: '' }, null],
+    ['skips without calling out when the key sid is missing', { TWILIO_API_KEY_SID: '' }, null],
     [
       'skips without calling out when the key secret is missing',
       { TWILIO_API_KEY_SECRET: '' },

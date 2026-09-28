@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import tailwindcss from '@tailwindcss/vite';
 import { sveltekit } from '@sveltejs/kit/vite';
 
@@ -50,10 +50,13 @@ export default defineConfig({
     // the one-time migration runs inside whichever `beforeEach` or fixture
     // first touches it. The default 10s was close on a loaded runner.
     hookTimeout: 30_000,
+    // A job test runs a whole pass; on a loaded 2-vCPU runner the default 5s
+    // has tripped. Room, not a target: the suite's slowest test is about 1s.
+    testTimeout: 15_000,
     // setup.ts loads .env.test and installs every module swap.
     setupFiles: ['./src/tests/support/setup.ts'],
     // Files the specs never import but depend on.
-    forceRerunTriggers: ['**/drizzle/**', '**/.env.test'],
+    forceRerunTriggers: [...configDefaults.forceRerunTriggers, '**/drizzle/**', '**/.env.test'],
     // Transformed modules on disk between local runs.
     fsModuleCache: !process.env.CI
   }

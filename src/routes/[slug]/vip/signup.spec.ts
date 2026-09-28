@@ -381,6 +381,17 @@ describe('the welcome text', () => {
     expect(new Set(rows.map((r) => r.offerId)).size).toBe(1);
   });
 
+  test('sends the text and no email when the welcome is on text alone', async ({ email, sms }) => {
+    // 'sms' is a legal `channels` value, so email is gated on the column too.
+    const { rest } = await makeSignupRestaurant({}, { channels: 'sms' });
+
+    await signUp(rest.slug);
+
+    expect(sms.sendSms).toHaveBeenCalledTimes(1);
+    expect(email.sendEmail).not.toHaveBeenCalled();
+    expect((await messagesFor({ restaurantId: rest.id })).map((r) => r.channel)).toEqual(['sms']);
+  });
+
   test('does not text when the campaign is on email alone', async ({ venue, sms }) => {
     await signUp(venue.rest.slug);
 
