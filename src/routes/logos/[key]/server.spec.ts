@@ -4,13 +4,12 @@ import { routeEvent, settle } from '../../../tests/support/requests';
 import { GET } from './+server';
 
 // The address the pages use for a logo: it names the object, so it caches
-// immutably. Guest mail uses `/[slug]/logo` instead. The preview fallback is
-// `getUpload`'s, covered in uploads.spec. No rows, so no `db`.
+// immutably. Guest mail uses `/[slug]/logo` instead. No rows, so no `db`.
 
-async function fetchLogo(key: string, bucket?: FakeBucket) {
+async function fetchLogo(key: string, bucket?: FakeBucket, fallback?: FakeBucket) {
   const event = await routeEvent('/logos/[key]', {
     params: { key },
-    platform: bucket && uploadsPlatform(bucket)
+    platform: bucket && uploadsPlatform(bucket, { UPLOADS_FALLBACK: fallback })
   });
   return settle(() => GET(event as unknown as Parameters<typeof GET>[0]));
 }
@@ -37,6 +36,17 @@ describe('GET /logos/[key]', () => {
     // An object stored with no type is served as bytes, never sniffed.
     const untyped = (await fetchLogo('untyped', bucket)) as { response: Response };
     expect(untyped.response.headers.get('content-type')).toBe('application/octet-stream');
+  });
+
+  it('reads through getUpload, so a preview serves what only production holds', async () => {
+    // Regression c58d165d: a preview's rows name objects only production's bucket holds.
+    const fallback = fakeBucket();
+    await fallback.put('prod.webp', new Blob(['production-bytes']));
+
+    const outcome = await fetchLogo('prod.webp', fakeBucket(), fallback);
+
+    expect(outcome).toMatchObject({ kind: 'response', status: 200 });
+    expect(await (outcome as { response: Response }).response.text()).toBe('production-bytes');
   });
 
   it('is a 404 for a key the bucket does not have', async () => {
