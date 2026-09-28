@@ -116,16 +116,18 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
 - `npm test` runs once; `npm run test:unit` watches. Both deploy workflows run tests.
 - No network, secrets or external database. DB specs use in-process PGlite migrated from
   `drizzle/`, mocked providers and `.env.test`. Specs live beside their modules.
-- The `server` Vitest project uses `isolate: false`: specs must never call
-  `vi.mock` / `doMock` / `unmock` / `doUnmock`. Define mocks in `src/tests/support/`.
-  Specs using `vi.resetModules()` belong in `src/tests/isolated.ts`.
-- Opt into DB tests with `beforeEach(resetDb)`. Use `resetProviders()`, not `vi.clearAllMocks()`,
-  and `setEnv`, not `vi.stubEnv`. PGlite races must be written as explicit interleavings.
-- Build rows, requests, rate-limit states and pacing with the helpers in `src/tests/support/`
-  before writing a per-spec one. Route specs build events with `routeEvent`, which authorizes
-  them exactly as the hook does. Test behaviour at the route, action, job or rendered-message
-  level rather than private helpers. A spec that reaches an outside API (Places, the provider
-  adapters) intercepts it with `msw.ts`.
+- The suite runs with `isolate: false` (one module registry per worker): specs never call
+  `vi.mock` / `doMock` / `unmock` / `doUnmock` / `resetModules` / `hoisted`. Every module swap is
+  in `src/tests/support/setup.ts`; an adapter spec reaches the real module with `vi.importActual`.
+- A database spec imports `test` from `src/tests/support/test` and destructures what it needs:
+  `db` (emptied, providers reset), `email` / `sms` (the spies), `admin` / `owner`. Pure specs
+  keep vitest's `it`. Use `setEnv`, not `vi.stubEnv`. PGlite races are explicit interleavings.
+- Build rows, scenes, requests and rate-limit states with the helpers in `src/tests/support/`
+  before writing a per-spec one. Route specs build events with `routeEvent` (which authorizes
+  them exactly as the hook does) and read outcomes with `settle`. Test behaviour at the route,
+  action, job or rendered-message level rather than private helpers. A spec that reaches an
+  outside API (Places, the provider adapters) intercepts it with `msw.ts`. Tests never sleep:
+  the pacer's gap is instant, and `virtuallyPaced` moves a faked clock for deadline tests.
 - `meta.spec.ts` guards architecture; `handbook/sections.spec.ts` checks handbook anchors and links.
 
 ## Git

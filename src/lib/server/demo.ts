@@ -46,6 +46,11 @@ const DEMO_BIRTHDAY = [{ description: 'A complimentary dessert to celebrate your
 
 let ensured: Promise<Restaurant> | undefined;
 
+/** Drops the memo so the next call rebuilds the demo. The spec's way to start over; production never needs it. */
+export function forgetDemoRestaurant(): void {
+  ensured = undefined;
+}
+
 /**
  * Idempotently upserts the demo restaurant and its campaigns (config lives in
  * code; edits propagate on deploy), cached per worker isolate. Self-heals on a
