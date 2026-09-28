@@ -45,7 +45,7 @@ async function download(user: unknown, which: Download, asked: Asked): Promise<S
     user,
     params,
     path: `${path}${asked.query ?? ''}`,
-    platform: uploadsPlatform(asked.bucket ?? fakeBucket(), asked.fallback)
+    platform: uploadsPlatform(asked.bucket ?? fakeBucket(), { UPLOADS_FALLBACK: asked.fallback })
   });
   return settle(() => GET(event as never));
 }
