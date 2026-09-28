@@ -5,15 +5,20 @@
   import { page } from '$app/state';
   import Seo from '$lib/components/seo.svelte';
   import { Button } from '$lib/components/ui/button';
+  import { CONTACT_EMAIL } from '$lib/constants';
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
   import HouseIcon from '@lucide/svelte/icons/house';
 
   let notFound = $derived(page.status === 404);
   let title = $derived(notFound ? 'Nothing at this address' : 'This page didn’t load');
+  // A 403 carries a sentence written for people (`authorize` in access.ts);
+  // anything else may be SvelteKit's own "Internal Error", so it is never shown.
   let description = $derived(
     notFound
       ? 'The address may be mistyped, or the page may have moved. If you followed a link from a restaurant, ask them for a fresh one.'
-      : page.error?.message || 'The page did not load this time. Try again in a moment.'
+      : page.status === 403 && page.error?.message
+        ? page.error.message
+        : 'The page did not load this time. Try again in a moment.'
   );
 
   // Opened from a bookmark or a pasted link there is no page to go back to.
@@ -50,7 +55,8 @@
       {description}
     </p>
 
-    <div class="mt-2 flex flex-wrap items-center justify-center gap-2.5">
+    <!-- Two equal doors: stacked full width on a phone, side by side from `sm`. -->
+    <div class="mt-2 grid w-full max-w-xs gap-2.5 sm:max-w-md sm:grid-cols-2">
       <Button href="/" variant="cta-charcoal" size="cta" class="h-12 px-6">
         <HouseIcon />
         Back to home
@@ -60,5 +66,13 @@
         Go back
       </Button>
     </div>
+
+    <p class="text-sm text-muted-foreground">
+      Still stuck? Email
+      <a
+        class="font-medium text-foreground underline underline-offset-4"
+        href="mailto:{CONTACT_EMAIL}">{CONTACT_EMAIL}</a
+      >.
+    </p>
   </div>
 </section>

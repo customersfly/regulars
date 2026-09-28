@@ -7,7 +7,6 @@
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
-  import { rail } from '$lib/actions/rail';
   import { cn } from '$lib/utils';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import TrendingUpIcon from '@lucide/svelte/icons/trending-up';
@@ -59,8 +58,10 @@
     <Badge variant="ink" size="sm" class="px-3 font-bold">Demo · sample figures</Badge>
   </div>
 
-  <nav use:rail class="-mx-4 mt-6 rail-fade overflow-x-auto px-4" aria-label="Dashboard sections">
-    <div class="inline-flex gap-1 rounded-3xl bg-card p-1 shadow-hard">
+  <!-- Not a nav: the demo carries one of the three pages, so there is nowhere
+       to go. It wraps rather than scrolls, which a row of spans cannot be focused to do. -->
+  <div class="mt-6" aria-label="Dashboard sections" role="group">
+    <div class="inline-flex flex-wrap gap-1 rounded-3xl bg-card p-1 shadow-hard">
       {#each tabs as { label, icon: Icon, here } (label)}
         <span
           class={cn(
@@ -69,15 +70,16 @@
           )}
           aria-current={here ? 'page' : undefined}
         >
-          <Icon class="size-4" />
+          <Icon class="size-4" aria-hidden="true" />
           {label}
           {#if !here}
-            <LockIcon class="size-3" aria-label="not in the demo" />
+            <LockIcon class="size-3" aria-hidden="true" />
+            <span class="sr-only">(not in the demo)</span>
           {/if}
         </span>
       {/each}
     </div>
-  </nav>
+  </div>
 </header>
 
 <div class="mx-auto w-full max-w-5xl px-4 pt-8 pb-8 sm:pt-10 sm:pb-10">
@@ -108,9 +110,19 @@
       Signup, welcome offer, reminder, the tap, the review request, and the numbers underneath.
       CustomersFly sets it up and runs it for your restaurant. You serve the food.
     </p>
-    <div class="mt-1 flex flex-wrap items-center justify-center gap-3">
-      <Button href="/#how-it-works" variant="cta-charcoal" size="cta">
-        See how it works for yours
+    <!-- The end of the walkthrough is the start of a conversation. Charcoal:
+         the lit results tile above is this screen's lamp. -->
+    <div
+      class="mt-1 flex w-full flex-col items-stretch gap-3 sm:w-auto sm:flex-row sm:items-center"
+    >
+      <!-- Full width on a phone, where the label may take two lines at 320px. -->
+      <Button
+        href="/contact"
+        variant="cta-charcoal"
+        size="cta"
+        class="max-sm:h-auto max-sm:min-h-13 max-sm:py-3 max-sm:whitespace-normal"
+      >
+        Talk to us about your restaurant
         <ArrowRightIcon />
       </Button>
       <Button href={signupPath(data.demoSlug)} variant="cta-outline" size="cta">

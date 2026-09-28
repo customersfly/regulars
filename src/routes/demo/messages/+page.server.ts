@@ -59,7 +59,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
       id: 'reminder',
       label: 'The nudge',
       when: 'Four days later',
-      condition: 'Only while the ordering link is still unused. One reminder, never two',
+      condition: 'Only while the ordering link is still unused. One reminder, never two.',
       live: false,
       ...render({ type: 'reminder', offer, gifts }, reminderTexts),
       smsOff: reminderTexts
@@ -70,7 +70,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
       id: 'review',
       label: 'The review request',
       when: 'One to three days after the ordering link is tapped',
-      condition: 'Timed off the tap rather than the offer, so the ask lands after the meal',
+      condition: 'Timed from the tap, not the offer, so the ask lands after the meal.',
       live: false,
       ...render({ type: 'review-request', offer }, reviewTexts),
       smsOff: reviewTexts

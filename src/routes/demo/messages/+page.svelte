@@ -42,19 +42,18 @@
   </h1>
   <p class="mt-5 max-w-2xl text-lg leading-relaxed text-pretty text-muted-foreground">
     {#if data.sample}
-      This is what {data.restaurantName} sends a guest who joins, rendered right now by the same template
-      functions that send the real thing. Sign up and these become yours, with your own tracked link inside.
+      This is what {data.restaurantName} sends a guest who joins, word for word what a real guest gets.
+      Sign up and these become yours, with your own tracked link inside.
     {:else}
       Here is what {data.restaurantName} has sent you, {data.name}, and what would follow if you
-      were a real guest, every one of them rendered by the same template functions the real send
-      calls.
+      were a real guest, word for word what a real guest gets.
     {/if}
   </p>
 
   <ol class="mt-10">
     {#each data.stages as stage, i (stage.id)}
       <li
-        class="grid gap-6 border-t-2 border-border py-7 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] lg:gap-8"
+        class="grid grid-cols-[minmax(0,1fr)] gap-6 border-t-2 border-border py-7 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] lg:gap-8"
       >
         <div class="flex flex-col items-start gap-2">
           <p class="text-caption leading-relaxed text-pretty text-muted-foreground">{stage.when}</p>
@@ -62,7 +61,7 @@
           <!-- The demo sends the welcome pair and nothing else; each row says which. -->
           <Badge
             class={[
-              'py-1 whitespace-normal',
+              'py-1',
               stage.live ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'
             ]}
           >
@@ -70,16 +69,19 @@
               ? data.sample
                 ? 'Really sent, at signup'
                 : 'Really sent: check your phone'
-              : 'Preview only: never sent in the demo'}
+              : 'Preview only'}
           </Badge>
-          {#if stage.condition}
+          {#if !stage.live || stage.condition}
             <p class="text-caption leading-relaxed text-pretty text-muted-foreground">
-              {stage.condition}
+              {#if !stage.live}Never sent in the demo.{/if}
+              {stage.condition ?? ''}
             </p>
           {/if}
         </div>
 
-        <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:gap-6">
+        <div
+          class="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:gap-6"
+        >
           <div class="flex flex-col gap-3">
             <p class="text-caption text-muted-foreground">By text</p>
             {#if stage.sms}
@@ -135,12 +137,22 @@
   >
     <p class="max-w-[60ch] leading-relaxed text-pretty">
       Nobody at the restaurant writes, schedules or remembers any of this. The welcome pair goes out
-      at signup; the two follow-ups are picked up by an hourly job that checks whether the link has
-      been used yet.
+      at signup. The nudge follows only while the link is unused, and the review request only after
+      it is tapped.
     </p>
-    <Button href={next.href} variant="cta" size="cta" class="shrink-0 max-sm:w-full">
-      {next.label}
-      <ArrowRightIcon />
-    </Button>
+    <!-- The walkthrough's next step is the lamp; the conversation is the quiet door beside it,
+         as on the landing page's charcoal blocks. -->
+    <div class="flex shrink-0 flex-col items-start gap-3 max-sm:w-full sm:items-end">
+      <Button href={next.href} variant="cta" size="cta" class="max-sm:w-full">
+        {next.label}
+        <ArrowRightIcon />
+      </Button>
+      <a
+        href="/contact"
+        class="text-sm font-bold underline decoration-2 underline-offset-4 hover:decoration-primary"
+      >
+        Talk to us about your restaurant
+      </a>
+    </div>
   </div>
 </div>

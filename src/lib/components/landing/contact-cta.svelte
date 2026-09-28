@@ -8,7 +8,7 @@
   two-field form here; the only thing that sends a message is the action on
   /contact, which wants a message as well as an address, so this carries the
   reader there rather than collecting half a lead on the way. One flat amber
-  disc, bottom left, clear of the text.
+  disc, bottom right, clear of the text.
 -->
 <section class="px-4 pb-10 sm:px-6 lg:px-10">
   <div
@@ -36,7 +36,10 @@
         Talk to us
         <ArrowRightIcon />
       </Button>
-      <a class="px-2 font-display text-[1.0625rem]" href="/demo">Or try the live demo</a>
+      <a
+        class="px-2 font-display text-[1.0625rem] underline decoration-2 underline-offset-[5px] hover:decoration-primary"
+        href="/demo">Or try the demo</a
+      >
     </div>
   </div>
 </section>

@@ -17,7 +17,7 @@ const MESSAGE_MIN = 10;
 const NAME_MAX = 120;
 const FIELD_MAX = 160;
 
-const CONTACT_LOST = `That didn't send. Please email ${CONTACT_EMAIL} directly. We'd hate to miss you.`;
+const CONTACT_LOST = `That didn’t send. Please email ${CONTACT_EMAIL} directly. We’d hate to miss you.`;
 
 /** What the form posts back on a failure, so nothing typed is lost. */
 function values(form: FormData) {
@@ -30,36 +30,42 @@ function values(form: FormData) {
   };
 }
 
+/** The fields a refusal can be about; each is checked, so one post reports them all. */
+type Field = 'name' | 'email' | 'message';
+
+/** Every field that is wrong, keyed by field, in the order the form shows them. */
+function fieldErrors(input: ReturnType<typeof values>): Partial<Record<Field, string>> {
+  const errors: Partial<Record<Field, string>> = {};
+  if (!input.name) errors.name = 'Please tell us your name.';
+  else if (input.name.length > NAME_MAX) errors.name = 'That name is longer than the form takes.';
+  if (!EMAIL_RE.test(input.email)) {
+    errors.email = 'Please enter an email address we can reply to.';
+  }
+  if (input.message.length < MESSAGE_MIN) {
+    errors.message = 'Please write a line or two about what you need.';
+  } else if (
+    input.message.length > CONTACT_MESSAGE_MAX ||
+    input.restaurant.length > FIELD_MAX ||
+    input.phone.length > FIELD_MAX
+  ) {
+    errors.message = 'That message is longer than the form takes. Please trim it, or email us.';
+  }
+  return errors;
+}
+
 export const actions: Actions = {
   default: async (event) => {
     const form = await event.request.formData();
     const input = values(form);
-    // `about` is the input the error is shown under; null puts it above the button.
-    const refuse = (status: number, error: string, about: 'name' | 'email' | 'message' | null) =>
-      fail(status, { ...input, error, field: about });
+    // A refusal about the whole message, shown above the button.
+    const refuse = (status: number, error: string) =>
+      fail(status, { ...input, errors: {} as Partial<Record<Field, string>>, error });
 
     // Honeypot, answered with success rather than an error a bot could learn from.
     if (formText(form, 'website')) return { sent: true as const, name: input.name };
 
-    if (!input.name) return refuse(400, 'Please tell us your name.', 'name');
-    if (!EMAIL_RE.test(input.email)) {
-      return refuse(400, 'Please enter an email address we can reply to.', 'email');
-    }
-    if (input.message.length < MESSAGE_MIN) {
-      return refuse(400, 'Please write a line or two about what you need.', 'message');
-    }
-    if (
-      input.message.length > CONTACT_MESSAGE_MAX ||
-      input.name.length > NAME_MAX ||
-      input.restaurant.length > FIELD_MAX ||
-      input.phone.length > FIELD_MAX
-    ) {
-      return refuse(
-        400,
-        'That message is longer than the form takes. Please trim it, or email us.',
-        'message'
-      );
-    }
+    const errors = fieldErrors(input);
+    if (Object.keys(errors).length > 0) return fail(400, { ...input, errors, error: null });
 
     // Consumed only after validation, so a mistyped address costs nobody their allowance.
     const email = input.email.toLowerCase();
@@ -69,8 +75,7 @@ export const actions: Actions = {
     if (!withinIp || !withinEmail || !withinGlobal) {
       return refuse(
         429,
-        `That's a lot of messages in one go. Try again in an hour, or email ${CONTACT_EMAIL}.`,
-        null
+        `That’s a lot of messages in one go. Try again in an hour, or email ${CONTACT_EMAIL}.`
       );
     }
 
@@ -78,7 +83,7 @@ export const actions: Actions = {
     if (recipients.length === 0) {
       // Not silent, unlike the job-health alerts that share this list: a person is waiting.
       console.error('contact: LEAD_NOTIFY_EMAIL is empty, the message has nowhere to go');
-      return refuse(500, CONTACT_LOST, null);
+      return refuse(500, CONTACT_LOST);
     }
 
     const alert = contactMessageEmail({
@@ -91,7 +96,7 @@ export const actions: Actions = {
     });
     // EMAIL_FROM is send-only, so without `replyTo` a reply reaches nobody.
     const sent = await sendEmail(recipients, { ...alert, replyTo: email });
-    if (!sent.ok) return refuse(502, CONTACT_LOST, null);
+    if (!sent.ok) return refuse(502, CONTACT_LOST);
 
     return { sent: true as const, name: input.name };
   }

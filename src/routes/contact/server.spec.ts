@@ -69,14 +69,25 @@ describe('the contact form', () => {
     const result = await post({ email: 'not-an-address' });
     expect(result).toMatchObject({
       status: 400,
-      data: { field: 'email', name: 'Dana Marsh', message: MESSAGE }
+      data: { errors: { email: expect.any(String) }, name: 'Dana Marsh', message: MESSAGE }
     });
+    expect(await sends()).toHaveLength(0);
+  });
+
+  it('reports every wrong field at once, so a blank form takes one round trip', async () => {
+    const result = await post({ name: '', email: '', message: '' });
+    expect(result).toMatchObject({ status: 400 });
+    const { errors } = (result as { data: { errors: Record<string, string> } }).data;
+    expect(Object.keys(errors)).toEqual(['name', 'email', 'message']);
     expect(await sends()).toHaveLength(0);
   });
 
   it('refuses a message too short to answer', async () => {
     const result = await post({ message: 'hi' });
-    expect(result).toMatchObject({ status: 400, data: { field: 'message' } });
+    expect(result).toMatchObject({
+      status: 400,
+      data: { errors: { message: expect.any(String) } }
+    });
     expect(await sends()).toHaveLength(0);
   });
 

@@ -20,7 +20,7 @@
   import { THEMES, accountLinks } from './menus';
 
   // `app` is the chrome for the signed-in surfaces (/dashboard, /admin): no
-  // landing nav, "Log in" or demo CTA, and the wordmark goes to the dashboard.
+  // landing nav, "Sign in" or demo CTA, and the wordmark goes to the dashboard.
   let { app = false }: { app?: boolean } = $props();
 
   const AVATAR_FALLBACK = 'bg-foreground font-display text-sm text-background';
@@ -174,7 +174,7 @@
             </DropdownMenu.Content>
           </DropdownMenu.Root>
         {:else if !app}
-          <Button href="/login" variant="cta-outline" size="cta-sm">Log in</Button>
+          <Button href="/login" variant="cta-outline" size="cta-sm">Sign in</Button>
           <Button href="/demo" variant="cta-charcoal" size="cta-sm">
             Try the demo
             <ArrowRightIcon />
@@ -192,7 +192,7 @@
     <AlertDialog.Header>
       <AlertDialog.Title>Sign out?</AlertDialog.Title>
       <AlertDialog.Description>
-        You'll need to sign in again to access your account.
+        You’ll need to sign in again to access your account.
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>

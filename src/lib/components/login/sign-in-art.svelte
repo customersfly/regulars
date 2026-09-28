@@ -34,10 +34,10 @@
     href="/"
     class="group relative inline-flex w-fit items-center gap-2.5 py-1 transition-opacity hover:opacity-80"
   >
-    <Logo class="size-7 text-primary sm:size-8" />
+    <span class="flex" aria-hidden="true"><Logo class="size-7 text-primary sm:size-8" /></span>
     <span class="font-display text-lg sm:text-xl">CustomersFly</span>
     <span
-      class="ml-1 inline-flex items-center gap-1 text-xs opacity-0 transition-opacity group-hover:opacity-70"
+      class="ml-1 inline-flex items-center gap-1 text-xs opacity-0 transition-opacity group-hover:opacity-70 group-focus-visible:opacity-70"
     >
       <ArrowLeftIcon class="size-3" />
       Home
@@ -89,6 +89,16 @@
     height: 17rem;
     border-radius: 50%;
     background: oklch(0.86 0.17 88);
+  }
+
+  /* On the narrowest phones a full-size slice reaches the wordmark and the
+     caption, so it is a smaller one, further into the corner. */
+  @media (width < 22.5rem) {
+    .disc {
+      right: -9rem;
+      width: 14rem;
+      height: 14rem;
+    }
   }
 
   @media (width >= 64rem) {

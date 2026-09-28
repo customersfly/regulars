@@ -440,6 +440,12 @@ describe('the shared module registry', () => {
 });
 
 describe('the fallback error page', () => {
+  it('spells the contact address as CONTACT_EMAIL does', async () => {
+    // It is static HTML and cannot import the constant.
+    const { CONTACT_EMAIL } = await import('$lib/constants');
+    expect(readFileSync('src/error.html', 'utf8')).toContain(CONTACT_EMAIL);
+  });
+
   it('still carries both placeholders and a way home', () => {
     // `src/error.html` is a static template served for errors raised inside
     // `handle`, and SvelteKit says nothing if a placeholder goes missing.
@@ -532,11 +538,9 @@ describe('the house style', () => {
   });
 
   it('draws with the tokens, not raw palette colours', () => {
-    // White stays white in the dark behind a QR code, which must scan, and on an
-    // email canvas, which is shown as a mail client would.
+    // White stays white in the dark behind a QR code, which must scan.
     const white = new Set([
       'src/lib/components/admin/qr-code-panel.svelte',
-      'src/lib/components/messages/email-preview.svelte',
       'src/routes/admin/restaurants/[id]/qr/+page.svelte',
       'src/routes/dashboard/[slug]/+page.svelte'
     ]);

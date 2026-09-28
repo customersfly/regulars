@@ -28,3 +28,54 @@ export function accountLinks(role: string | null | undefined) {
   }
   return links;
 }
+
+export interface MenuSection {
+  href: string;
+  label: string;
+  current: boolean;
+  /** Leaves the app: opens in a new tab. */
+  external?: boolean;
+}
+
+/**
+ * What the phone menu lists in the signed-in chrome: the current restaurant's
+ * pages under `/dashboard/[slug]`, or the console's sections under `/admin`.
+ * The same links and the same "current" rules as the page's own tab rail
+ * (`dashboard/[slug]/+layout.svelte`, `admin/+layout.svelte`); change them together.
+ */
+export function appSections(
+  routeId: string,
+  path: string,
+  data: { restaurant?: { name: string; slug: string } }
+): { title: string; links: MenuSection[] } | null {
+  if (routeId.startsWith('/dashboard/[slug]') && data.restaurant) {
+    const base = `/dashboard/${data.restaurant.slug}`;
+    return {
+      title: data.restaurant.name,
+      links: [
+        { href: base, label: 'Results' },
+        { href: `${base}/campaigns`, label: 'Campaigns' },
+        { href: `${base}/settings`, label: 'Settings' }
+      ].map((link) => ({
+        ...link,
+        current: link.href === base ? path === base : path.startsWith(link.href)
+      }))
+    };
+  }
+  if (routeId === '/admin' || routeId.startsWith('/admin/')) {
+    return {
+      title: 'Admin console',
+      links: [
+        {
+          href: '/admin',
+          label: 'Restaurants',
+          current: path === '/admin' || path.startsWith('/admin/restaurants')
+        },
+        { href: '/admin/leads', label: 'Demo leads', current: path.startsWith('/admin/leads') },
+        { href: '/pitch', label: 'Pitch deck', current: false, external: true },
+        { href: '/admin/handbook', label: 'Handbook', current: path.startsWith('/admin/handbook') }
+      ]
+    };
+  }
+  return null;
+}

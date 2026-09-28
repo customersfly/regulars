@@ -45,24 +45,27 @@
       </p>
     </div>
 
-    <!-- Three across only from `lg`: a block narrower than that cannot hold the
+    <!-- Three across only from `xl`: a block narrower than that cannot hold the
          welcome text, and the hero only carries it from the same width. -->
-    <ol class="grid gap-4 lg:grid-cols-3">
+    <ol class="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-3">
       {#each steps as { n, title, copy, tint, text } (n)}
         <li
           class={[
-            'flex flex-col justify-between gap-8 rounded-[2rem] p-8 sm:min-h-80 lg:min-h-96',
+            'flex flex-col justify-between gap-8 rounded-[2rem] p-8 sm:min-h-80 xl:min-h-96',
             tint
           ]}
         >
-          <p class="font-display text-[8rem] leading-[0.75] lg:text-[10rem]" aria-hidden="true">
+          <p
+            class="font-display text-[6rem] leading-[0.75] sm:text-[8rem] xl:text-[10rem]"
+            aria-hidden="true"
+          >
             {n}
           </p>
           <div class="flex flex-col gap-2.5">
-            <h3 class="font-display text-4xl leading-[0.95]">{title}</h3>
-            <p class="leading-relaxed text-pretty">{copy}</p>
+            <h3 class="font-display text-4xl leading-[0.95] text-balance">{title}</h3>
+            <p class="max-w-[52ch] leading-relaxed text-pretty">{copy}</p>
             {#if text}
-              <WelcomeText class="mt-4 lg:hidden" />
+              <WelcomeText class="mt-4 xl:hidden" />
             {/if}
           </div>
         </li>

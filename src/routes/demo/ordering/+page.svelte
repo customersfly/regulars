@@ -38,7 +38,7 @@
 
 <Seo
   title="{data.restaurantName} · order online"
-  description="The demo's stand-in ordering site."
+  description="The demo’s stand-in ordering site."
 />
 
 <GuestPage>
@@ -106,7 +106,7 @@
       Place order
     </Button>
     <p id="order-sample-note" class="mt-2 text-center text-xs text-muted-foreground">
-      Sample site. Nothing is ordered
+      Sample site. Nothing is ordered.
     </p>
   </article>
 

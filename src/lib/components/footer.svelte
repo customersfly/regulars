@@ -6,7 +6,7 @@
   /**
    * `app` is the footer for /dashboard and /admin (the root layout decides): one
    * row, the legal links and a way to reach us. The full footer is a pitch (the
-   * product's sections, the live demo, "run a restaurant?") and on a signed-in
+   * product's sections, the demo, "run a restaurant?") and on a signed-in
    * page it is addressed to someone who is not there.
    */
   let { app = false }: { app?: boolean } = $props();
@@ -24,13 +24,13 @@
       title: 'Product',
       links: [
         ...LANDING_SECTIONS.map(({ id, title }) => ({ title, href: `/#${id}` })),
-        { title: 'Live demo', href: '/demo' }
+        { title: 'Try the demo', href: '/demo' }
       ]
     },
     {
       title: 'Account',
       links: [
-        { title: 'Log in', href: '/login' },
+        { title: 'Sign in', href: '/login' },
         { title: 'Contact', href: '/contact' },
         { title: 'Privacy', href: '/privacy' },
         { title: 'Terms', href: '/terms' }
@@ -67,7 +67,7 @@
       <div class="grid gap-8 lg:grid-cols-[1.5fr_1fr_1fr_1.3fr]">
         <div class="flex flex-col items-start gap-3">
           <a class="flex items-center gap-2 font-display text-lg" href="/">
-            <Logo class="size-6 text-foreground" />
+            <span class="flex" aria-hidden="true"><Logo class="size-6 text-foreground" /></span>
             {SITE_NAME}
           </a>
           <p class="max-w-xs text-caption leading-relaxed text-muted-foreground">
@@ -76,8 +76,9 @@
         </div>
 
         {#each columns as { title, links } (title)}
-          <nav class="flex flex-col gap-2.5">
-            <h3 class="text-sm font-bold">{title}</h3>
+          <!-- Column heads are h2: the footer follows each page's own h1 and h2s. -->
+          <nav class="flex flex-col gap-2.5" aria-label={title}>
+            <h2 class="text-sm font-bold">{title}</h2>
             {#each links as { title: linkTitle, href } (href)}
               <a
                 class="w-fit text-sm text-muted-foreground transition-colors hover:text-foreground"
@@ -90,7 +91,7 @@
         {/each}
 
         <div class="flex flex-col gap-2.5">
-          <h3 class="text-sm font-bold">Talk to us</h3>
+          <h2 class="text-sm font-bold">Talk to us</h2>
           <a
             class="w-fit font-display text-xl transition-colors hover:text-primary-ink"
             href="mailto:{CONTACT_EMAIL}"
@@ -98,7 +99,7 @@
             {CONTACT_EMAIL}
           </a>
           <p class="text-caption leading-relaxed text-muted-foreground">
-            Run a restaurant? Write to us and we'll come to you. Every account is one we create.
+            Run a restaurant? Write to us and we’ll come to you. Every account is one we create.
           </p>
           <p class="text-caption leading-relaxed text-muted-foreground">Belmont, Massachusetts</p>
         </div>
@@ -107,7 +108,7 @@
       <div
         class="mt-8 flex flex-col justify-between gap-2 border-t border-border pt-5 text-caption text-muted-foreground sm:flex-row"
       >
-        <p>&copy; {year} {SITE_NAME}. All rights reserved.</p>
+        <p>&copy; {year} {SITE_NAME}</p>
         <p>Made for independent restaurants.</p>
       </div>
     </div>

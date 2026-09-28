@@ -5,9 +5,11 @@
 </script>
 
 <!--
-  The charcoal block with one flat amber disc. On a wide screen the welcome text
-  sits on the disc, which is why its captions take the lamp's own ink there.
-  Narrow, the hero says one thing: the disc stays a corner, the headline starts
+  The charcoal block with one flat amber disc. From `xl` the welcome text sits
+  on the disc, which is why its captions take the lamp's own ink there; the
+  headline is sized so its first line, "Turn first-time" (never broken at the
+  hyphen), stops short of the disc's edge. Below `xl` the column beside the disc
+  is too narrow for that line, so the hero says one thing: the disc stays a corner, the headline starts
   below it, and the welcome text is shown in step two of the loop instead, where
   it is what that step is about. Nothing is blurred, tinted or lifted.
 -->
@@ -18,16 +20,17 @@
     <!-- Narrow, the disc is a corner the headline starts below; wide, it is the
          surface the welcome text sits on. Either way no line runs across its edge. -->
     <div
-      class="pointer-events-none absolute -top-20 -right-20 size-48 rounded-full bg-primary sm:-top-24 sm:-right-24 sm:size-64 lg:-top-40 lg:-right-32 lg:size-[38rem]"
+      class="pointer-events-none absolute -top-20 -right-20 size-48 rounded-full bg-primary sm:-top-24 sm:-right-24 sm:size-64 xl:-top-40 xl:-right-32 xl:size-[38rem]"
       aria-hidden="true"
     ></div>
 
-    <WelcomeText class="absolute top-24 right-18 hidden text-primary-foreground lg:flex" />
+    <WelcomeText class="absolute top-24 right-18 hidden text-primary-foreground xl:flex" />
 
     <h1
-      class="relative mt-24 max-w-3xl font-display text-[clamp(2.75rem,8.5vw,6.5rem)] leading-[0.88] text-balance sm:mt-32 lg:mt-0"
+      class="relative mt-24 max-w-3xl font-display text-[clamp(2.75rem,8.5vw,6.5rem)] leading-[0.88] text-balance sm:mt-32 xl:mt-0 xl:text-[5.5rem]"
     >
-      Turn first-time guests into regulars.
+      <!-- A non-breaking hyphen: "first-" alone at a line end reads as a typo. -->
+      Turn first‑time guests into regulars.
     </h1>
 
     <div class="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-end lg:gap-12">
@@ -41,7 +44,10 @@
           Talk to us
           <ArrowRightIcon />
         </Button>
-        <a class="px-2 font-display text-[1.0625rem]" href="#how-it-works">See the loop</a>
+        <a
+          class="px-2 font-display text-[1.0625rem] underline decoration-2 underline-offset-[5px] hover:decoration-primary"
+          href="#how-it-works">See the loop</a
+        >
       </div>
     </div>
   </div>

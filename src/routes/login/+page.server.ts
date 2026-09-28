@@ -14,9 +14,19 @@ import { EMAIL_RE, formText } from '$lib/server/validation';
 // the form an account-existence oracle.
 const BAD_CODE = 'That code is wrong or has expired. Request a new one below.';
 
-/** A refusal names the step the form returns to, and keeps the address typed. */
-const refuse = (status: number, step: 'email' | 'code', email: string, message: string) =>
-  fail(status, { step, email, message });
+/**
+ * A refusal names the step the form returns to, and keeps the address typed.
+ * `field` is the input the refusal is about, drawn invalid under it; a refusal
+ * about the request itself (a limit, a failed send) names none and is shown
+ * above the button, with the field left valid.
+ */
+const refuse = (
+  status: number,
+  step: 'email' | 'code',
+  email: string,
+  message: string,
+  field: 'email' | 'code' | null = null
+) => fail(status, { step, email, message, field });
 
 const emailFrom = (form: FormData) => formText(form, 'email').toLowerCase();
 
@@ -36,7 +46,7 @@ export const actions: Actions = {
     const email = emailFrom(await event.request.formData());
 
     if (!EMAIL_RE.test(email)) {
-      return refuse(400, 'email', email, 'Please enter a valid email address.');
+      return refuse(400, 'email', email, 'Please enter a valid email address.', 'email');
     }
 
     // The only way to request a code: the plugin's HTTP endpoints are switched off
@@ -53,12 +63,12 @@ export const actions: Actions = {
       );
     }
 
-    if (!(await sendSignInCode(email))) {
+    if (!(await sendSignInCode(email, event.url.origin))) {
       return refuse(
         500,
         'email',
         email,
-        "We couldn't send your code just now. Please try again in a moment."
+        'We couldn’t send your code just now. Please try again in a moment.'
       );
     }
 
@@ -73,7 +83,7 @@ export const actions: Actions = {
     const otp = formText(formData, 'otp');
     const target = safeRedirect(formText(formData, 'redirect'));
 
-    if (!email || !otp) return refuse(400, 'code', email, BAD_CODE);
+    if (!email || !otp) return refuse(400, 'code', email, BAD_CODE, 'code');
 
     try {
       await auth.api.signInEmailOTP({ body: { email, otp } });
@@ -86,7 +96,7 @@ export const actions: Actions = {
           'Too many incorrect codes. Request a new one to try again.'
         );
       }
-      if (e instanceof APIError) return refuse(400, 'code', email, BAD_CODE);
+      if (e instanceof APIError) return refuse(400, 'code', email, BAD_CODE, 'code');
       logError('login: verifying sign-in code failed', e);
       return refuse(500, 'code', email, 'We couldn’t sign you in just now. Try again in a minute.');
     }

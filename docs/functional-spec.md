@@ -212,7 +212,8 @@ active partner codes and their downloads are read-only on Campaigns.
 ## Administration and access
 
 Accounts sign in with an emailed six-digit code. There is no public account registration or
-password login. Admins are provisioned in the database and reach every restaurant; owners require
+password login. The code step can go back to the email step to change the address without a
+request; a rate-limit or send failure is shown as an alert rather than against the address. Admins are provisioned in the database and reach every restaurant; owners require
 a `restaurant_member` row, checked on every dashboard load and action. Invites link to login, and
 a reply to one reaches `CONTACT_EMAIL`;
 removing membership leaves the account and its other restaurants intact.
@@ -249,6 +250,8 @@ ordering destination. Its dashboard combines sample figures with the visitor's a
 Signup and sending are rate-limited. Demo customer data is purged about a week after signup;
 opted-in sales leads are stored separately and retained, with internal email alerts.
 `/contact` emails the internal notification list, stores no message and sends no automatic reply.
+It reports every missing or invalid field in one answer, with a summary when there are several.
+Every demo exit ends on "Talk to us about your restaurant" (`/contact`).
 
 `/pitch` is a chrome-free, noindex slide deck reached from the admin rail. `?for=<slug>` selects
 an optional public-facts profile from `pitch/prospects.ts`.

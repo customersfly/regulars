@@ -71,7 +71,7 @@
           <StatTile {label} {value} {sub} {spark} sparkForm={form} {color} {lit} />
         {/each}
       </div>
-      <p class="text-sm text-muted-foreground">Figures from a sample restaurant, not a client's.</p>
+      <p class="text-sm text-muted-foreground">Figures from a sample restaurant, not a client’s.</p>
     </div>
   </div>
 </section>
