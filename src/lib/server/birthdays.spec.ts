@@ -23,7 +23,7 @@ import { runBirthdays } from './birthdays';
  * channels a guest is sent on is eligibility.spec's.
  */
 
-// 14:00 UTC is 10:00 in New York (past the 9am send hour) and 06:00 in Los Angeles (not).
+// 14:00 UTC is 10:00 in New York (past the 9am send hour) and 07:00 in Los Angeles (not).
 const NOW = new Date('2026-07-30T14:00:00Z');
 const LATER = new Date('2026-07-30T18:00:00Z');
 // A small limit passed in rather than the real one: any number proves it is honoured.
@@ -64,7 +64,7 @@ describe('the birthday run', () => {
 
     expect(await run()).toMatchObject({ due: 0, sent: 0 });
     expect(email.sendEmail).not.toHaveBeenCalled();
-    // Five hours later it is 11:00 there.
+    // Five hours later it is 12:00 there.
     expect(await run(new Date('2026-07-30T19:00:00Z'))).toMatchObject({ due: 1, sent: 1 });
   });
 
@@ -312,7 +312,7 @@ describe('one offer a year', () => {
   });
 
   test('reaches a Feb 29 birthday, which has no year to be invalid in', async ({ email }) => {
-    // Regression, cf66f4b3.
+    // Since the feature landed, cf66f4b3: the date is matched by month and day alone.
     const b = await makeBirthdayRestaurant({ birthday: { month: 2, day: 29 } });
     const guest = await b.celebrant();
 

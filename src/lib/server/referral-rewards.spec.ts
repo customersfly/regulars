@@ -17,6 +17,8 @@ import { runSequence } from './sequence';
  * reward goes out on, eligibility.spec's; its share of the pass, sequence.spec's.
  */
 
+// 8am in New York, before INVITE_HOURS open: a friend's own referral invite is
+// held, so the only sends a pass makes are the rewards and reminders under test.
 const NOW = new Date('2026-07-22T12:00:00Z');
 const run = (now = NOW) => runSequence(ORIGIN, now);
 
