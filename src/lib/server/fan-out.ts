@@ -95,8 +95,9 @@ export interface FanOutSpec {
   /** The guest in scope has no row on this channel from this run (or, for a birthday, this year). */
   notReached: (channel: Channel) => SQL;
   /**
-   * Asked every `STOP_CHECK_EVERY` recipients: may this run still send? False
-   * stops the pass. Omit when nothing can revoke it mid-flight.
+   * Asked every `STOP_CHECK_EVERY` recipients (or the caller's `stopCheckEvery`):
+   * may this run still send? False stops the pass. Omit when nothing can revoke
+   * it mid-flight.
    */
   stillRunning?: () => Promise<boolean>;
   /**
@@ -158,11 +159,11 @@ function owed(spec: FanOutSpec, open: OpenChannels, limit: number) {
 
 /**
  * One pass over a run, at most `limit` recipients and until `deadline`. Never
- * throws for a single recipient.
+ * throws for a single recipient. `stopCheckEvery` exists for the tests.
  */
 export async function fanOutRun(
   spec: FanOutSpec,
-  opts: { limit: number; deadline: number }
+  opts: { limit: number; deadline: number; stopCheckEvery?: number }
 ): Promise<FanOutResult> {
   const result: FanOutResult = {
     ...noSends(),
@@ -176,6 +177,7 @@ export async function fanOutRun(
   const open = sendableOn(spec.channels);
   const pacer = new Pacer(RUN_GAP_MS);
   const budget = sendBudget(spec.restaurant.id);
+  const stopCheckEvery = opts.stopCheckEvery ?? STOP_CHECK_EVERY;
   let sinceStopCheck = 0;
 
   // A page per state of `open`. Texts closing mid-page (the day's spend, a
@@ -193,7 +195,7 @@ export async function fanOutRun(
         break pages;
       }
       // So "Stop sending" and a pause take effect mid-pass, not at its end.
-      if (spec.stillRunning && ++sinceStopCheck > STOP_CHECK_EVERY) {
+      if (spec.stillRunning && ++sinceStopCheck > stopCheckEvery) {
         sinceStopCheck = 0;
         if (!(await spec.stillRunning())) {
           result.stopped = true;

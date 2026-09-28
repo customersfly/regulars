@@ -76,7 +76,7 @@ const notSent = notSentInRun(campaignRun.id);
  * between the run and the send, or a text that waited on the day's budget). A
  * referrer reachable on no channel is not selected, so they spend no slot.
  */
-export async function dueRewards(now: Date, open: OpenChannels) {
+export async function dueRewards(now: Date, open: OpenChannels, page = SEQUENCE_PAGE) {
   const lookback = new Date(now.getTime() - REWARD_LOOKBACK_DAYS * DAY_MS);
   return (
     db
@@ -130,7 +130,7 @@ export async function dueRewards(now: Date, open: OpenChannels) {
         )
       )
       .orderBy(asc(qualifiedAt()), asc(friend.id))
-      .limit(SEQUENCE_PAGE)
+      .limit(page)
   );
 }
 
@@ -182,20 +182,22 @@ export async function claimRewardRun(args: {
 
 /**
  * Issues and delivers every reward that is owed, under the sequence's pass
- * until `until`, its share of the clock. Never throws for one reward.
+ * until `until`, its share of the clock, a page of `page` at a time. Never
+ * throws for one reward.
  */
 export async function runReferralRewards(
   origin: string,
   now: Date,
   pass: Pass,
-  until: number
+  until: number,
+  page = SEQUENCE_PAGE
 ): Promise<RewardSummary> {
   const summary: RewardSummary = { ...emptyStage(), issued: 0, capped: 0 };
   // A reward this pass could not finish stays owed and would head every page.
   const tried = new Set<string>();
 
   for (;;) {
-    const rows = await dueRewards(now, pass.open());
+    const rows = await dueRewards(now, pass.open(), page);
     const fresh = rows.filter((r) => !tried.has(rewardRunKey(r.referrer.id, r.friendId)));
     summary.due += fresh.length;
     if (fresh.length === 0) return summary;
@@ -219,7 +221,7 @@ export async function runReferralRewards(
     }
 
     // A short page is the tail.
-    if (rows.length < SEQUENCE_PAGE) return summary;
+    if (rows.length < page) return summary;
   }
 }
 
