@@ -1,7 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
-import { unpaced } from '../../tests/support/pacing';
 import { clearRateLimit, exhaustRateLimit } from '../../tests/support/rate-limit';
 import { emailSpy, resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
 import {
@@ -207,8 +206,6 @@ describe('who gets a birthday offer', () => {
   });
 
   it('stops at its limit and carries on next tick', async () => {
-    unpaced();
-
     const { rest } = await birthdayRestaurant();
     for (let i = 0; i < LIMIT + 3; i++) await guestBornToday(rest.id);
 
@@ -275,7 +272,6 @@ describe('who gets a birthday offer', () => {
   it('holds its limit when nothing actually sends', async () => {
     // The limit bounds subrequests, and a recipient costs the same whether the
     // send succeeds or throws; counting `sent + failed` would count nothing.
-    unpaced();
 
     for (let r = 0; r < 3; r++) {
       const { rest } = await birthdayRestaurant();
@@ -389,8 +385,6 @@ describe('birthday texts', () => {
   });
 
   it('counts guests against its limit, not messages', async () => {
-    unpaced();
-
     const { rest } = await textingBirthday();
     for (let i = 0; i < LIMIT + 2; i++) {
       await guestBornToday(rest.id, { smsConsentAt: new Date() });
@@ -406,7 +400,6 @@ describe('birthday texts', () => {
   it('does not let texts the day’s budget refused hold the limit against email', async () => {
     // The oldest guests were mailed and are owed only their text. With the
     // spend gone they leave the selection, and the younger guest's mail goes.
-    unpaced();
     const { rest, campaign: camp } = await textingBirthday();
     const run = await makeRun(camp.id, { runKey: '2026-07-30', plannedRecipients: 4 });
     for (let i = 0; i < 3; i++) {

@@ -28,3 +28,7 @@ vite.config.ts.timestamp-*
 # Miscellaneous
 # Vitest coverage reports (npm run test:coverage)
 coverage/
+# Vitest 5 reports and attachments
+.vitest/
+# Prettier's cache (`npm run lint`); CI restores it between runs
+.cache/

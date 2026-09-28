@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { findRow, resetDb, testDb } from '../../tests/support/db';
-import { unpaced, virtuallyPaced } from '../../tests/support/pacing';
+import { virtuallyPaced } from '../../tests/support/pacing';
 import { exhaustRateLimit, rateLimitCounts } from '../../tests/support/rate-limit';
 import { resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
 import {
@@ -263,7 +263,6 @@ describe('the reminder stage by text', () => {
   it('stops texting on a throttle, without re-selecting the released claim', async () => {
     // A throttle releases the claim rather than settling it; once the run knows it
     // cannot text, those rows stop being selected, so `stopped` stays false.
-    unpaced();
 
     const { rest, welcome } = await makeWelcomedGuest(
       {},
@@ -303,7 +302,6 @@ describe('the reminder stage by text', () => {
   it('does not let a page of capped-out texts hold the page against email', async () => {
     // The cap is refused before the claim, so the page claims nothing; the pass
     // must count that as progress or the no-progress stop ends the stage early.
-    unpaced();
 
     // Text-only, so there is no email leg on these rows to make progress with.
     const texter = await makeWelcomedGuest(
@@ -344,7 +342,6 @@ describe('the reminder stage by text', () => {
   it('does not let a full page of owed texts hold the page against email', async () => {
     // A full page of older throttled offers wins the age-ordered page every pass
     // and claims nothing; the debt has to leave the query, not just the send.
-    unpaced();
 
     const texter = await makeWelcomedGuest(
       {},
@@ -384,7 +381,6 @@ describe('the reminder stage by text', () => {
 
   it('does not let one restaurant’s throttle truncate another’s emails', async () => {
     // The throttle flag is per run; the stop must key on page progress, not on it.
-    unpaced();
 
     // Oldest offer in the window, so its text is the first thing tried.
     await makeWelcomedOffer(
@@ -564,7 +560,6 @@ describe('counting age-out when the run could not text', () => {
   it('still counts a text nobody could send, after a throttle', async () => {
     // `stillOwed` drops the SMS arm after a throttle; the counter must not reuse
     // that pass state, or it subtracts exactly the losses worth reporting.
-    unpaced();
 
     const { rest, welcome } = await makeWelcomedGuest(
       {},

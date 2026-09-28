@@ -9,7 +9,7 @@ import * as schema from '$lib/server/db/schema';
  * from the same `drizzle/` folder production uses. See docs/decisions.md,
  * "Tests run on PGlite".
  */
-type TestDb = PgliteDatabase<typeof schema>;
+type TestDb = PgliteDatabase<typeof schema> & { $client: PGlite };
 
 // A global symbol, not module scope: `vi.resetModules()` in the adapter specs
 // would tear a module-scoped cache out from under the shared workers.
@@ -61,17 +61,35 @@ export async function stampsOf(offerId: string) {
   return { clickedAt, redeemedAt, chosenItemId };
 }
 
+const RESET_SCRIPT = Symbol.for('customersfly.tests.reset');
+
+interface ResetCache {
+  [RESET_SCRIPT]?: Promise<string>;
+}
+
 /**
  * Empties every table between tests. Drizzle's migration journal lives in the
  * `drizzle` schema, not `public`, so this cannot erase it.
+ *
+ * A DELETE per table with foreign-key triggers off, not a TRUNCATE: TRUNCATE
+ * rewrites the catalogue for every table, about 16ms even when all are empty,
+ * and this runs about a thousand times a run. The DELETEs take under 1ms. The
+ * schema has no sequences, so there is no identity to restart. See
+ * docs/decisions.md, "Tests reset the database with DELETE".
  */
 export async function resetDb(): Promise<void> {
   const db = await testDb();
-  const found = await db.execute<{ tablename: string }>(
-    sql`select tablename from pg_tables where schemaname = 'public'`
-  );
-  const tables = found.rows.map((row) => `"${row.tablename}"`).join(', ');
-  if (tables) {
-    await db.execute(sql.raw(`truncate table ${tables} restart identity cascade`));
-  }
+  const cache = globalThis as ResetCache;
+  cache[RESET_SCRIPT] ??= (async () => {
+    const found = await db.execute<{ tablename: string }>(
+      sql`select tablename from pg_tables where schemaname = 'public'`
+    );
+    const deletes = found.rows.map((row) => `delete from "${row.tablename}";`);
+    return [
+      'set session_replication_role = replica;',
+      ...deletes,
+      'set session_replication_role = origin;'
+    ].join('\n');
+  })();
+  await db.$client.exec(await cache[RESET_SCRIPT]);
 }
