@@ -27,7 +27,9 @@
 
   let signOutDialogOpen = $state(false);
   let scrollY = $state(0);
-  let scrolled = $derived(scrollY > 12);
+  // Any scroll at all: the hero's disc sits right under the bar, and a transparent bar
+  // over it would set the header's buttons on amber.
+  let scrolled = $derived(scrollY > 0);
   // The landing section the scroll-spy last reported, shown only on the landing page.
   let onLanding = $derived(!app && page.url.pathname === '/');
   let seen = $state('');
