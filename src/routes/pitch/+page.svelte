@@ -71,7 +71,7 @@
 <svelte:window {onkeydown} />
 
 <!-- `light` pins the deck to the cream palette whatever theme the presenter is in; no slide
-     forces `dark` (deck.spec.ts). It wraps the fixed controls too, or they would keep the app's theme. -->
+     forces `dark`. It wraps the fixed controls too, or they would keep the app's theme. -->
 <div class="light">
   <div
     class="deck h-svh snap-y snap-mandatory overflow-y-auto overscroll-contain bg-background text-foreground"

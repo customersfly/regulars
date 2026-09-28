@@ -4,17 +4,15 @@ import { DAY, ORIGIN, ago } from '../../tests/support/clock';
 import { findRow, messagesFor, testDb } from '../../tests/support/db';
 import {
   EMAIL_THROTTLED,
-  emailSpy,
   lastEmail,
   lastSms,
   SMS_STOP,
-  SMS_THROTTLED,
-  smsSpy
+  SMS_THROTTLED
 } from '../../tests/support/providers';
 import { exhaustRateLimit, rateLimitCount, rateLimitCounts } from '../../tests/support/rate-limit';
 import { makeFailedSend, type FailedKind } from '../../tests/support/scenes';
 import { FIRST_PAGE, makeMessage, makeRestaurant } from '../../tests/support/seed';
-import { test } from '../../tests/support/test';
+import { test, type Fixtures } from '../../tests/support/test';
 import { campaign, customer, message, offer, offerTemplate } from './db/schema';
 import { listFailedSends, retryMessage, sendStopped, type RetryFailure } from './retries';
 
@@ -301,7 +299,7 @@ describe('what the admin is told', () => {
   interface Answer {
     label: string;
     channel: 'email' | 'sms';
-    answer: () => Promise<unknown>;
+    answer: (spies: Pick<Fixtures, 'email' | 'sms'>) => Promise<unknown>;
     reason: RetryFailure;
     status: 'failed' | 'skipped';
     /** The provider was reached, so the row's error must stop describing the last attempt. */
@@ -312,7 +310,7 @@ describe('what the admin is told', () => {
     {
       label: 'Resend declines on its limits',
       channel: 'email',
-      answer: async () => (await emailSpy()).sendEmail.mockResolvedValue(EMAIL_THROTTLED),
+      answer: async ({ email }) => email.sendEmail.mockResolvedValue(EMAIL_THROTTLED),
       reason: 'rate-limited',
       status: 'failed',
       rewrites: true
@@ -320,8 +318,8 @@ describe('what the admin is told', () => {
     {
       label: 'Resend refuses the address',
       channel: 'email',
-      answer: async () =>
-        (await emailSpy()).sendEmail.mockResolvedValue({ ok: false, error: 'bad address' }),
+      answer: async ({ email }) =>
+        email.sendEmail.mockResolvedValue({ ok: false, error: 'bad address' }),
       reason: 'send-failed',
       status: 'failed',
       rewrites: true
@@ -329,7 +327,7 @@ describe('what the admin is told', () => {
     {
       label: 'Twilio throttles',
       channel: 'sms',
-      answer: async () => (await smsSpy()).sendSms.mockResolvedValue(SMS_THROTTLED),
+      answer: async ({ sms }) => sms.sendSms.mockResolvedValue(SMS_THROTTLED),
       reason: 'rate-limited',
       status: 'failed',
       rewrites: true
@@ -347,14 +345,14 @@ describe('what the admin is told', () => {
       // Left `failed`, the row would invite another billed call to a blocked number.
       label: 'Twilio says the guest replied STOP',
       channel: 'sms',
-      answer: async () => (await smsSpy()).sendSms.mockResolvedValue(SMS_STOP),
+      answer: async ({ sms }) => sms.sendSms.mockResolvedValue(SMS_STOP),
       reason: 'opted-out',
       status: 'skipped',
       rewrites: true
     }
-  ])('says why when $label, and leaves the row where it belongs', async (c, { db: _db }) => {
+  ])('says why when $label, and leaves the row where it belongs', async (c, { email, sms }) => {
     const s = await makeFailedSend('welcome', c.channel, { message: { error: 'hard bounce' } });
-    await c.answer();
+    await c.answer({ email, sms });
 
     expect(await retry(s)).toEqual({ ok: false, reason: c.reason });
 

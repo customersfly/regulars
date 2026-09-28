@@ -375,6 +375,25 @@ describe('the shared module registry', () => {
   });
 });
 
+describe('the database specs', () => {
+  // A spec that seeds rows is a database spec, and the `db` fixture is what
+  // empties the database and resets the providers before each of its tests.
+  // A spec on vitest's own `it` with the seed builders would run against
+  // whatever the last test left behind.
+  const SEEDS = /tests\/support\/(seed|scenes)'/;
+  const FIXTURES = /tests\/support\/test'/;
+  const OLD_RESET = /\b(resetDb|resetProviders)\s*\(/;
+
+  it('take their database and providers from the fixtures', () => {
+    const specs = SRC.filter(({ spec }) => spec);
+    const seeding = specs.filter(({ code }) => SEEDS.test(code));
+
+    expect(seeding.length).toBeGreaterThan(30);
+    expect(seeding.filter(({ code }) => !FIXTURES.test(code)).map(({ file }) => file)).toEqual([]);
+    expect(offendersOf(specs, OLD_RESET)).toEqual([]);
+  });
+});
+
 describe('the house style', () => {
   // AGENTS.md "Copy and design", read from code with its comments stripped:
   // a comment may say anything.

@@ -415,11 +415,6 @@ export async function makeWelcomedOffer(
 /** The first page, at the size the admin lists use. */
 export const FIRST_PAGE: PageRequest = { page: 1, perPage: DEFAULT_PER_PAGE, offset: 0 };
 
-/** Days either side of now, as a Date. */
-export function daysFromNow(days: number, from: Date = new Date()): Date {
-  return new Date(from.getTime() + days * 86_400_000);
-}
-
 /**
  * `n` guests of one restaurant in one multi-row insert, and with `campaignId`
  * an offer each from that campaign (its first active template as the gift),
