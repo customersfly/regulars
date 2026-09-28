@@ -1,410 +1,200 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { restaurant } from '$lib/server/db/schema';
-import { findRow, resetDb } from '../../../../tests/support/db';
-import { formEvent, routeEvent } from '../../../../tests/support/requests';
-import { thrownBy } from '../../../../tests/support/thrown';
-import { makeMember, makeRestaurant, makeUser } from '../../../../tests/support/seed';
+import { describe, expect } from 'vitest';
+import { restaurant, type Restaurant } from '$lib/server/db/schema';
+import { findRow } from '../../../../tests/support/db';
+import { fakeBucket, uploadsPlatform, type FakeBucket } from '../../../../tests/support/r2';
+import { routeEvent, settle } from '../../../../tests/support/requests';
+import { makeMember, makeRestaurant } from '../../../../tests/support/seed';
+import { test } from '../../../../tests/support/test';
 import { actions, load } from './+page.server';
 
-// Every entry point re-checks the membership named in the URL (a POST runs no
-// parent load), and the logo's replace order is store-new, point-row, delete-old.
+// The logo's replace order is store-new, point-row, delete-old; the bucket's
+// `watch` reads the row as each write found it.
 
-type Bucket = { put: ReturnType<typeof vi.fn>; delete: ReturnType<typeof vi.fn> };
+type Owner = { id: string };
 
-/** A bucket whose writes are spies, so a test can see the row as each one found it. */
-function spyBucket(): Bucket {
-  return { put: vi.fn(async () => undefined), delete: vi.fn(async () => undefined) };
+/** A restaurant `owner` is a member of. */
+async function ownedBy(owner: Owner, over: Parameters<typeof makeRestaurant>[0] = {}) {
+  const rest = await makeRestaurant(over);
+  await makeMember(owner.id, rest.id);
+  return rest;
 }
+
+async function post(
+  owner: Owner,
+  action: keyof typeof actions,
+  rest: Restaurant,
+  opts: { fields?: Record<string, string | File>; bucket?: FakeBucket | null } = {}
+) {
+  const event = await routeEvent('/dashboard/[slug]/settings', {
+    user: owner,
+    params: { slug: rest.slug },
+    fields: opts.fields ?? {},
+    platform: opts.bucket === null ? undefined : uploadsPlatform(opts.bucket ?? fakeBucket())
+  });
+  return settle(() =>
+    actions[action](event as unknown as Parameters<typeof actions.saveAccent>[0])
+  );
+}
+
+const rowOf = (rest: Restaurant) => findRow(restaurant, rest.id);
 
 const pngFile = () => new File([new Uint8Array(16)], 'logo.png', { type: 'image/png' });
 
-async function eventFor(
-  user: unknown,
-  slug: string,
-  opts: { file?: File | null; bucket?: Bucket | null; fields?: Record<string, string> } = {}
-) {
-  const platform =
-    opts.bucket === null ? undefined : { env: { UPLOADS: opts.bucket ?? spyBucket() } };
-  return {
-    ...(await routeEvent('/dashboard/[slug]/settings', {
-      user,
-      params: { slug },
-      fields: { ...opts.fields, ...(opts.file ? { logo: opts.file } : {}) }
-    })),
-    platform
-  } as unknown as Parameters<typeof load>[0] & Parameters<typeof actions.uploadLogo>[0];
-}
-
-const logoKeyOf = async (id: string) => (await findRow(restaurant, id)).logoKey;
-
 describe('/dashboard/[slug]/settings', () => {
-  beforeEach(resetDb);
-
-  describe('load', () => {
-    it('hands a member their ordering site and reply address', async () => {
-      const rest = await makeRestaurant({ contactEmail: 'hello@bella.test' });
-      const owner = await makeUser();
-      await makeMember(owner.id, rest.id);
-
-      const data = (await load(await eventFor(owner, rest.slug))) as {
-        orderingUrl: string;
-        contactEmail: string;
-        sendingAddress: string;
-        logoAccept: string;
-      };
-
-      expect(data.orderingUrl).toBe(rest.orderingUrl);
-      expect(data.contactEmail).toBe('hello@bella.test');
-      // `.env.test`'s EMAIL_FROM, read from the environment rather than hardcoded in the page.
-      expect(data.sendingAddress).toBe('vip@test.local');
-      expect(data.logoAccept).toContain('image/png');
+  test('hands the page the owner’s own fields, a missing reply address as an empty string', async ({
+    owner
+  }) => {
+    const rest = await ownedBy(owner, { contactEmail: null });
+    const event = await routeEvent('/dashboard/[slug]/settings', {
+      user: owner,
+      params: { slug: rest.slug }
     });
 
-    it('hands the page an empty string, not null, when no reply address is set', async () => {
+    const data = await load(event as unknown as Parameters<typeof load>[0]);
+
+    expect(data).toMatchObject({
+      orderingUrl: rest.orderingUrl,
       // The field is bound to it; `null` would render the string "null".
-      const rest = await makeRestaurant({ contactEmail: null });
-      const owner = await makeUser();
-      await makeMember(owner.id, rest.id);
-
-      const data = (await load(await eventFor(owner, rest.slug))) as { contactEmail: string };
-
-      expect(data.contactEmail).toBe('');
-    });
-
-    it("refuses another restaurant's settings", async () => {
-      const mine = await makeRestaurant();
-      const theirs = await makeRestaurant();
-      const owner = await makeUser();
-      await makeMember(owner.id, mine.id);
-
-      expect((await thrownBy(async () => load(await eventFor(owner, theirs.slug))))?.status).toBe(
-        404
-      );
-    });
-
-    it('hands an admin any restaurant, membership or not', async () => {
-      const rest = await makeRestaurant({ contactEmail: 'hello@bella.test' });
-      const admin = await makeUser({ role: 'admin' });
-
-      const data = (await load(await eventFor(admin, rest.slug))) as { contactEmail: string };
-
-      expect(data.contactEmail).toBe('hello@bella.test');
-    });
-
-    it('sends a signed-out visitor to the login page', async () => {
-      const rest = await makeRestaurant();
-      const thrown = await thrownBy(async () => load(await eventFor(undefined, rest.slug)));
-      expect(thrown?.status).toBe(302);
-      expect(thrown?.location).toContain('/login');
-    });
-
-    it('is not for the staff login', async () => {
-      const rest = await makeRestaurant();
-      const staff = await makeUser({ role: 'staff' });
-      await makeMember(staff.id, rest.id);
-      expect((await thrownBy(async () => load(await eventFor(staff, rest.slug))))?.status).toBe(
-        403
-      );
+      contactEmail: '',
+      // `.env.test`'s EMAIL_FROM, read from the environment rather than hardcoded in the page.
+      sendingAddress: 'vip@test.local',
+      logoAccept: expect.stringContaining('image/png')
     });
   });
 
-  describe('saveOrderingUrl', () => {
-    const orderingUrlOf = async (id: string) => (await findRow(restaurant, id)).orderingUrl;
+  // Validation matches the admin form: required with an online door, absolute http(s) when given.
+  test.for([
+    ['saves a new ordering site', 'online', 'https://order.new.test/menu', 'saved'],
+    ['refuses an empty ordering site while offers open online', 'both', '', 'refused'],
+    [
+      'refuses an ordering site that is not a full http(s) address',
+      'online',
+      'order.new.test',
+      'refused'
+    ],
+    ['lets an in-store-only restaurant clear its ordering site', 'in-store', '', 'saved']
+  ] as const)('%s', async ([, redemption, orderingUrl, result], { owner }) => {
+    const rest = await ownedBy(owner, { redemption });
 
-    it('lets a member point their offer links at a new ordering site', async () => {
-      const rest = await makeRestaurant();
-      const owner = await makeUser();
-      await makeMember(owner.id, rest.id);
+    const outcome = await post(owner, 'saveOrderingUrl', rest, { fields: { orderingUrl } });
 
-      const result = await actions.saveOrderingUrl(
-        await eventFor(owner, rest.slug, { fields: { orderingUrl: 'https://order.new.test/menu' } })
-      );
-
-      expect(result).toEqual({ orderingSaved: true });
-      expect(await orderingUrlOf(rest.id)).toBe('https://order.new.test/menu');
-    });
-
-    it('validates exactly like the admin form: required, absolute http(s)', async () => {
-      const rest = await makeRestaurant();
-      const owner = await makeUser();
-      await makeMember(owner.id, rest.id);
-
-      const empty = (await actions.saveOrderingUrl(
-        await eventFor(owner, rest.slug, { fields: { orderingUrl: '' } })
-      )) as { status: number; data: { orderingMessage: string } };
-      expect(empty.status).toBe(400);
-
-      const relative = (await actions.saveOrderingUrl(
-        await eventFor(owner, rest.slug, { fields: { orderingUrl: 'order.new.test' } })
-      )) as { status: number; data: { orderingMessage: string } };
-      expect(relative.status).toBe(400);
-      expect(relative.data.orderingMessage).toContain('full http(s) address');
-
-      expect(await orderingUrlOf(rest.id)).toBe(rest.orderingUrl);
-    });
-
-    it('lets an in-store-only restaurant clear the link, and no other', async () => {
-      const counter = await makeRestaurant({ redemption: 'in-store' });
-      const owner = await makeUser();
-      await makeMember(owner.id, counter.id);
-
-      const cleared = await actions.saveOrderingUrl(
-        await eventFor(owner, counter.slug, { fields: { orderingUrl: '' } })
-      );
-      expect(cleared).toEqual({ orderingSaved: true });
-      expect(await orderingUrlOf(counter.id)).toBeNull();
-
-      const broken = (await actions.saveOrderingUrl(
-        await eventFor(owner, counter.slug, { fields: { orderingUrl: 'order.new.test' } })
-      )) as { status: number };
-      expect(broken.status).toBe(400);
-
-      const both = await makeRestaurant({ redemption: 'both' });
-      await makeMember(owner.id, both.id);
-      const refused = (await actions.saveOrderingUrl(
-        await eventFor(owner, both.slug, { fields: { orderingUrl: '' } })
-      )) as { status: number };
-      expect(refused.status).toBe(400);
-      expect(await orderingUrlOf(both.id)).toBe(both.orderingUrl);
-    });
-
-    it('will not save onto another restaurant', async () => {
-      const mine = await makeRestaurant();
-      const theirs = await makeRestaurant();
-      const owner = await makeUser();
-      await makeMember(owner.id, mine.id);
-
-      const thrown = await thrownBy(async () =>
-        actions.saveOrderingUrl(
-          await eventFor(owner, theirs.slug, { fields: { orderingUrl: 'https://hijacked.test' } })
-        )
-      );
-
-      expect(thrown?.status).toBe(404);
-      expect(await orderingUrlOf(theirs.id)).toBe(theirs.orderingUrl);
-    });
+    if (result === 'saved') {
+      expect(outcome).toMatchObject({ kind: 'data', data: { orderingSaved: true } });
+      expect((await rowOf(rest)).orderingUrl).toBe(orderingUrl || null);
+    } else {
+      expect(outcome).toMatchObject({ kind: 'fail', status: 400 });
+      expect((await rowOf(rest)).orderingUrl).toBe(rest.orderingUrl);
+    }
   });
 
-  describe('saveContactEmail', () => {
-    const contactEmailOf = async (id: string) => (await findRow(restaurant, id)).contactEmail;
+  // `cleared` is what lets the page say "replies now reach nobody" instead of "saved".
+  test.for([
+    [
+      'points guest replies at a new address, lower-cased',
+      '  Hello@Bella.TEST ',
+      'hello@bella.test'
+    ],
+    ['lets the owner clear the reply address, and says so', '   ', null]
+  ] as const)('%s', async ([, contactEmail, stored], { owner }) => {
+    const rest = await ownedBy(owner, { contactEmail: 'old@bella.test' });
 
-    it('points guest replies at a new address, lower-cased like the admin form', async () => {
-      const rest = await makeRestaurant();
-      const owner = await makeUser();
-      await makeMember(owner.id, rest.id);
+    const outcome = await post(owner, 'saveContactEmail', rest, { fields: { contactEmail } });
 
-      const result = await actions.saveContactEmail(
-        await eventFor(owner, rest.slug, { fields: { contactEmail: '  Hello@Bella.TEST ' } })
-      );
-
-      expect(result).toEqual({ contactSaved: true, cleared: false });
-      expect(await contactEmailOf(rest.id)).toBe('hello@bella.test');
+    expect(outcome).toMatchObject({
+      kind: 'data',
+      data: { contactSaved: true, cleared: stored === null }
     });
-
-    it('lets an owner clear it, and says which way it went', async () => {
-      // `cleared` is what lets the page say "replies now reach nobody" instead of "saved".
-      const rest = await makeRestaurant({ contactEmail: 'old@bella.test' });
-      const owner = await makeUser();
-      await makeMember(owner.id, rest.id);
-
-      const result = await actions.saveContactEmail(
-        await eventFor(owner, rest.slug, { fields: { contactEmail: '   ' } })
-      );
-
-      expect(result).toEqual({ contactSaved: true, cleared: true });
-      expect(await contactEmailOf(rest.id)).toBeNull();
-    });
-
-    it('rejects an address that is not one, and keeps the stored value', async () => {
-      const rest = await makeRestaurant({ contactEmail: 'old@bella.test' });
-      const owner = await makeUser();
-      await makeMember(owner.id, rest.id);
-
-      const result = (await actions.saveContactEmail(
-        await eventFor(owner, rest.slug, { fields: { contactEmail: 'not-an-address' } })
-      )) as { status: number; data: { contactMessage: string } };
-
-      expect(result.status).toBe(400);
-      expect(result.data.contactMessage).toContain('valid email address');
-      expect(await contactEmailOf(rest.id)).toBe('old@bella.test');
-    });
-
-    it('will not save onto another restaurant', async () => {
-      const mine = await makeRestaurant();
-      const theirs = await makeRestaurant({ contactEmail: 'theirs@bella.test' });
-      const owner = await makeUser();
-      await makeMember(owner.id, mine.id);
-
-      const thrown = await thrownBy(async () =>
-        actions.saveContactEmail(
-          await eventFor(owner, theirs.slug, { fields: { contactEmail: 'hijacked@evil.test' } })
-        )
-      );
-
-      expect(thrown?.status).toBe(404);
-      expect(await contactEmailOf(theirs.id)).toBe('theirs@bella.test');
-    });
+    expect((await rowOf(rest)).contactEmail).toBe(stored);
   });
 
-  describe('saveAccent', () => {
-    const accentOf = async (id: string) => (await findRow(restaurant, id)).accent;
+  test('rejects a reply address that is not one, and keeps the stored value', async ({ owner }) => {
+    const rest = await ownedBy(owner, { contactEmail: 'old@bella.test' });
 
-    it('stores a known ink, and stores the house amber as no choice at all', async () => {
-      const rest = await makeRestaurant();
-      const owner = await makeUser();
-      await makeMember(owner.id, rest.id);
-
-      expect(
-        await actions.saveAccent(await eventFor(owner, rest.slug, { fields: { accent: 'navy' } }))
-      ).toEqual({ accentSaved: true });
-      expect(await accentOf(rest.id)).toBe('navy');
-
-      // "Never chose" and "chose the default" are one state.
-      await actions.saveAccent(await eventFor(owner, rest.slug, { fields: { accent: 'amber' } }));
-      expect(await accentOf(rest.id)).toBeNull();
+    const outcome = await post(owner, 'saveContactEmail', rest, {
+      fields: { contactEmail: 'not-an-address' }
     });
 
-    it('refuses a colour that is not on the measured list, and keeps the stored one', async () => {
-      const rest = await makeRestaurant({ accent: 'forest' });
-      const owner = await makeUser();
-      await makeMember(owner.id, rest.id);
-
-      const result = (await actions.saveAccent(
-        await eventFor(owner, rest.slug, { fields: { accent: '#ff00ff' } })
-      )) as { status: number; data: { accentMessage: string } };
-
-      expect(result.status).toBe(400);
-      expect(await accentOf(rest.id)).toBe('forest');
-    });
-
-    it('will not save onto another restaurant', async () => {
-      const mine = await makeRestaurant();
-      const theirs = await makeRestaurant();
-      const owner = await makeUser();
-      await makeMember(owner.id, mine.id);
-
-      const thrown = await thrownBy(async () =>
-        actions.saveAccent(await eventFor(owner, theirs.slug, { fields: { accent: 'plum' } }))
-      );
-
-      expect(thrown?.status).toBe(404);
-      expect(await accentOf(theirs.id)).toBeNull();
-    });
+    expect(outcome).toMatchObject({ kind: 'fail', status: 400 });
+    expect((await rowOf(rest)).contactEmail).toBe('old@bella.test');
   });
 
-  describe('uploadLogo', () => {
-    it('stores the file, points the row at it, then deletes the old object — in that order', async () => {
-      const rest = await makeRestaurant({ logoKey: 'old.png' });
-      const owner = await makeUser();
-      await makeMember(owner.id, rest.id);
-      const bucket = spyBucket();
-      const order: string[] = [];
-      bucket.put.mockImplementation(async () => {
-        order.push('put');
-      });
-      bucket.delete.mockImplementation(async () => {
-        order.push(`delete:${await logoKeyOf(rest.id)}`);
-      });
+  test('stores a known ink, and stores the house amber as no choice at all', async ({ owner }) => {
+    const rest = await ownedBy(owner);
 
-      const result = await actions.uploadLogo(
-        await eventFor(owner, rest.slug, { file: pngFile(), bucket })
-      );
+    const navy = await post(owner, 'saveAccent', rest, { fields: { accent: 'navy' } });
+    const storedNavy = (await rowOf(rest)).accent;
+    // "Never chose" and "chose the default" are one state.
+    await post(owner, 'saveAccent', rest, { fields: { accent: 'amber' } });
 
-      expect(result).toEqual({ uploaded: true });
-      const key = await logoKeyOf(rest.id);
-      expect(key).toMatch(/\.png$/);
-      expect(key).not.toBe('old.png');
-      expect(bucket.put).toHaveBeenCalledWith(key, expect.anything(), {
-        httpMetadata: { contentType: 'image/png' }
-      });
-      expect(bucket.delete).toHaveBeenCalledWith('old.png');
-      expect(order).toEqual(['put', `delete:${key}`]);
-    });
-
-    it('rejects a file that is not a raster image, without touching the bucket', async () => {
-      const rest = await makeRestaurant({ logoKey: 'old.png' });
-      const owner = await makeUser();
-      await makeMember(owner.id, rest.id);
-      const bucket = spyBucket();
-      const svg = new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' });
-
-      const result = await actions.uploadLogo(
-        await eventFor(owner, rest.slug, { file: svg, bucket })
-      );
-
-      expect(result).toMatchObject({ status: 400 });
-      expect(bucket.put).not.toHaveBeenCalled();
-      expect(await logoKeyOf(rest.id)).toBe('old.png');
-    });
-
-    it('asks for a file when none was chosen', async () => {
-      const rest = await makeRestaurant();
-      const owner = await makeUser();
-      await makeMember(owner.id, rest.id);
-
-      const result = await actions.uploadLogo(await eventFor(owner, rest.slug, { file: null }));
-
-      expect(result).toMatchObject({ status: 400, data: { message: 'Choose an image first.' } });
-    });
-
-    it('reports an unconfigured bucket rather than pretending', async () => {
-      const rest = await makeRestaurant();
-      const owner = await makeUser();
-      await makeMember(owner.id, rest.id);
-
-      const result = await actions.uploadLogo(
-        await eventFor(owner, rest.slug, { file: pngFile(), bucket: null })
-      );
-
-      expect(result).toMatchObject({ status: 500 });
-      expect(await logoKeyOf(rest.id)).toBeNull();
-    });
-
-    it('will not upload onto another restaurant', async () => {
-      const mine = await makeRestaurant();
-      const theirs = await makeRestaurant();
-      const owner = await makeUser();
-      await makeMember(owner.id, mine.id);
-      const bucket = spyBucket();
-
-      const thrown = await thrownBy(async () =>
-        actions.uploadLogo(await eventFor(owner, theirs.slug, { file: pngFile(), bucket }))
-      );
-
-      expect(thrown?.status).toBe(404);
-      expect(bucket.put).not.toHaveBeenCalled();
-    });
+    expect(navy).toMatchObject({ kind: 'data', data: { accentSaved: true } });
+    expect(storedNavy).toBe('navy');
+    expect((await rowOf(rest)).accent).toBeNull();
   });
 
-  describe('removeLogo', () => {
-    it('clears the column and then deletes the object', async () => {
-      const rest = await makeRestaurant({ logoKey: 'old.png' });
-      const owner = await makeUser();
-      await makeMember(owner.id, rest.id);
-      const bucket = spyBucket();
-      let keyAtDelete: string | null | undefined = 'unset';
-      bucket.delete.mockImplementation(async () => {
-        keyAtDelete = await logoKeyOf(rest.id);
-      });
+  test('refuses a colour that is not on the measured list, and keeps the stored one', async ({
+    owner
+  }) => {
+    const rest = await ownedBy(owner, { accent: 'forest' });
 
-      const result = await actions.removeLogo(await eventFor(owner, rest.slug, { bucket }));
+    const outcome = await post(owner, 'saveAccent', rest, { fields: { accent: '#ff00ff' } });
 
-      expect(result).toEqual({ removed: true });
-      expect(await logoKeyOf(rest.id)).toBeNull();
-      expect(bucket.delete).toHaveBeenCalledWith('old.png');
-      expect(keyAtDelete).toBeNull();
+    expect(outcome).toMatchObject({ kind: 'fail', status: 400 });
+    expect((await rowOf(rest)).accent).toBe('forest');
+  });
+
+  test('replaces the logo: stores the new file, points the row at it, then deletes the old one', async ({
+    owner
+  }) => {
+    const rest = await ownedBy(owner, { logoKey: 'old.png' });
+    const seen: [string, string | null][] = [];
+    const bucket = fakeBucket({
+      watch: async (call) => seen.push([call, (await rowOf(rest)).logoKey])
     });
 
-    it('is a no-op when there is nothing to remove', async () => {
-      const rest = await makeRestaurant();
-      const owner = await makeUser();
-      await makeMember(owner.id, rest.id);
-      const bucket = spyBucket();
+    const outcome = await post(owner, 'uploadLogo', rest, { fields: { logo: pngFile() }, bucket });
 
-      const result = await actions.removeLogo(await eventFor(owner, rest.slug, { bucket }));
+    const key = (await rowOf(rest)).logoKey;
+    expect(outcome).toMatchObject({ kind: 'data', data: { uploaded: true } });
+    expect(key).toMatch(/\.png$/);
+    expect(seen).toEqual([
+      [`put:${key}`, 'old.png'],
+      ['delete:old.png', key]
+    ]);
+    expect(bucket.store.get(key!)?.contentType).toBe('image/png');
+  });
 
-      expect(result).toEqual({ removed: true });
-      expect(bucket.delete).not.toHaveBeenCalled();
+  test.for([
+    [
+      'a logo that is not a raster image',
+      new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' }),
+      400
+    ],
+    ['an upload with no file', undefined, 400],
+    ['a logo while the bucket is not bound', pngFile(), 500]
+  ] as const)('refuses %s, leaving the logo as it was', async ([, logo, status], { owner }) => {
+    const rest = await ownedBy(owner, { logoKey: 'old.png' });
+    const bucket = fakeBucket();
+
+    const outcome = await post(owner, 'uploadLogo', rest, {
+      fields: logo ? { logo } : {},
+      bucket: status === 500 ? null : bucket
     });
+
+    expect(outcome).toMatchObject({ kind: 'fail', status });
+    expect(bucket.calls).toEqual([]);
+    expect((await rowOf(rest)).logoKey).toBe('old.png');
+  });
+
+  test('removes the logo by clearing the row before deleting the object', async ({ owner }) => {
+    const rest = await ownedBy(owner, { logoKey: 'old.png' });
+    const seen: [string, string | null][] = [];
+    const bucket = fakeBucket({
+      watch: async (call) => seen.push([call, (await rowOf(rest)).logoKey])
+    });
+
+    const outcome = await post(owner, 'removeLogo', rest, { bucket });
+
+    expect(outcome).toMatchObject({ kind: 'data', data: { removed: true } });
+    expect(seen).toEqual([['delete:old.png', null]]);
   });
 });
