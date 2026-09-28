@@ -15,7 +15,8 @@ import {
 import { test } from '../../../../tests/support/test';
 import { actions, load } from './+page.server';
 
-// The library's deletion rules are `deleteTemplate`'s (broadcasts.spec).
+// The library's deletion rules are `deleteTemplate`'s (broadcasts.spec), bar the
+// one this route owes AGENTS.md: an automation's offer is retired, never deleted.
 
 const eventFor = (user: unknown, rest: Restaurant, fields?: Record<string, string>) =>
   routeEvent('/dashboard/[slug]/campaigns', { user, params: { slug: rest.slug }, fields });
@@ -163,5 +164,20 @@ describe('adding to the offer library', () => {
       expect(await addTemplate(admin, rest, fields)).toMatchObject({ kind: 'fail', status: 400 });
     }
     expect(await db.select().from(offerTemplate)).toEqual([]);
+  });
+});
+
+describe('removing from the offer library', () => {
+  test('never deletes an automation’s offer, which is retired instead', async ({ admin }) => {
+    const rest = await makeRestaurant();
+    const { template } = await makeWelcome(rest.id);
+    const event = await eventFor(admin, rest, { templateId: template.id });
+
+    const outcome = await settle(() =>
+      actions.removeTemplate(event as unknown as Parameters<typeof actions.removeTemplate>[0])
+    );
+
+    expect(outcome).toMatchObject({ kind: 'fail', status: 400 });
+    expect((await findRow(offerTemplate, template.id))?.id).toBe(template.id);
   });
 });
