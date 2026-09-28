@@ -9,21 +9,26 @@ import {
   unsubscribeUrl
 } from './guest-links';
 
-describe('guest links', () => {
-  const origin = 'https://customersfly.com';
-
-  it('spells each link a guest is sent in one place', () => {
-    expect(signupUrl(origin, 'lisas')).toBe('https://customersfly.com/lisas/vip');
-    expect(offerPath('tok_1')).toBe('/go/tok_1');
-    expect(offerUrl(origin, 'tok_1')).toBe('https://customersfly.com/go/tok_1');
-    expect(reviewUrl(origin, 'tok_1')).toBe('https://customersfly.com/review/tok_1');
-    expect(referralUrl(origin, 'abc123')).toBe('https://customersfly.com/r/abc123');
-    expect(unsubscribeUrl(origin, 'u-1')).toBe('https://customersfly.com/unsubscribe?token=u-1');
-    expect(resubscribeUrl(origin, 'u-1')).toBe('https://customersfly.com/resubscribe?token=u-1');
-  });
-
-  it('keeps a token that is already URL-safe as it is', () => {
+describe('guest-links', () => {
+  it('spells each link a guest is sent on the given origin, keeping a URL-safe token as it is', () => {
+    const origin = 'https://customersfly.com';
     // Offer and unsubscribe tokens are base64url; nothing to escape.
-    expect(offerPath('a-b_C9')).toBe('/go/a-b_C9');
+    expect([
+      signupUrl(origin, 'lisas'),
+      offerPath('a-b_C9'),
+      offerUrl(origin, 'tok_1'),
+      reviewUrl(origin, 'tok_1'),
+      referralUrl(origin, 'abc123'),
+      unsubscribeUrl(origin, 'u-1'),
+      resubscribeUrl(origin, 'u-1')
+    ]).toEqual([
+      'https://customersfly.com/lisas/vip',
+      '/go/a-b_C9',
+      'https://customersfly.com/go/tok_1',
+      'https://customersfly.com/review/tok_1',
+      'https://customersfly.com/r/abc123',
+      'https://customersfly.com/unsubscribe?token=u-1',
+      'https://customersfly.com/resubscribe?token=u-1'
+    ]);
   });
 });

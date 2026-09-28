@@ -20,7 +20,7 @@ export interface DeckSlide<Id extends string = string> {
 const CARD = 'bg-card';
 
 // The opener and the closer, and nothing else: charcoal with a single flat
-// amber disc. Not `dark` — the deck is pinned light and `deck.spec.ts` says so.
+// amber disc. Not `dark`: the whole deck is pinned light by the page's `.light` wrapper.
 const CHARCOAL = 'bg-foreground text-card';
 
 export const DECK = [
