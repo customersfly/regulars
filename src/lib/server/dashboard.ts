@@ -303,23 +303,26 @@ export async function recentActivity(restaurantId: string): Promise<ActivityItem
 // visitor's signup and taps land on the day they happened. The purge keeps
 // everything counted at most a week old.
 
-// Constants, not rows, so the purge cannot eat them. Self-consistent: 131 of
-// 214 links clicked, 27 redeemed at the counter, 9 did both, so 149 used.
+// Constants, not rows, so the purge cannot eat them. These are the counts from
+// before the generated history begins; all time adds every generated day, so no
+// range can show more than all time. Chosen so the use rate sits near 70%.
 export const DEMO_BASELINE = {
-  totalSignups: 214,
-  offersClicked: 131,
-  offersRedeemed: 27,
-  offersUsed: 149,
+  signupsBefore: 150,
+  clickedBefore: 40,
+  redeemedBefore: 12,
   googleReviewsStart: 87,
   googleReviewsCurrent: 114,
   googleRating: 4.6
 };
 
+const sum = (points: readonly DayPoint[]) => points.reduce((n, p) => n + p.value, 0);
+
 /** The baseline's uses by the same door rule the live count uses. */
-function baselineUsed(mode: Redemption): number {
-  if (mode === 'online') return DEMO_BASELINE.offersClicked;
-  if (mode === 'in-store') return DEMO_BASELINE.offersRedeemed;
-  return DEMO_BASELINE.offersUsed;
+function baselineUsed(mode: Redemption, clicked: number, redeemed: number): number {
+  if (mode === 'online') return clicked;
+  if (mode === 'in-store') return redeemed;
+  // A third of the guests at the counter had tapped their link first.
+  return clicked + redeemed - Math.round(redeemed / 3);
 }
 
 function plus(generated: DayPoint[], live: DayPoint[]): DayPoint[] {
@@ -329,16 +332,19 @@ function plus(generated: DayPoint[], live: DayPoint[]): DayPoint[] {
 
 function withDemoBaseline(live: DashboardStats): DashboardStats {
   const b = DEMO_BASELINE;
-  const issued = b.totalSignups + live.issued;
-  const used = baselineUsed(live.redemption) + live.used;
   const generated = demoHistory(live.today);
+  const signups = b.signupsBefore + sum(generated.signups);
+  const clicked = b.clickedBefore + sum(generated.clicks);
+  const redeemed = b.redeemedBefore + sum(generated.redemptions);
+  const issued = signups + live.issued;
+  const used = baselineUsed(live.redemption, clicked, redeemed) + live.used;
 
   return {
     ...live,
-    signups: b.totalSignups + live.signups,
+    signups: signups + live.signups,
     issued,
-    clicked: b.offersClicked + live.clicked,
-    redeemed: b.offersRedeemed + live.redeemed,
+    clicked: clicked + live.clicked,
+    redeemed: redeemed + live.redeemed,
     used,
     rate: useRate({ used, issued }),
     hasPlaceId: false,

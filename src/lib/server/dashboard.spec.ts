@@ -295,6 +295,7 @@ describe('dashboardStats: the demo', () => {
   const on = (series: DayPoint[], day: string) => series.find((p) => p.day === day)!.value;
 
   it('lays the baseline over the counted figures and rates the sum', async () => {
+    const empty = await dashboardStats(await demo());
     const rest = await demo();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const guest = await makeCustomer(rest.id);
@@ -305,11 +306,11 @@ describe('dashboardStats: the demo', () => {
 
     const stats = await dashboardStats(rest);
     expect(stats).toMatchObject({
-      signups: DEMO_BASELINE.totalSignups + 1,
-      issued: DEMO_BASELINE.totalSignups + 1,
-      clicked: DEMO_BASELINE.offersClicked + 1,
-      redeemed: DEMO_BASELINE.offersRedeemed,
-      used: DEMO_BASELINE.offersUsed + 1,
+      signups: empty.signups + 1,
+      issued: empty.issued + 1,
+      clicked: empty.clicked + 1,
+      redeemed: empty.redeemed,
+      used: empty.used + 1,
       hasPlaceId: false,
       sources: []
     });
@@ -324,8 +325,20 @@ describe('dashboardStats: the demo', () => {
     const online = await makeRestaurant({ isDemo: true, redemption: 'online' });
     const inStore = await makeRestaurant({ isDemo: true, redemption: 'in-store' });
 
-    expect((await dashboardStats(online)).used).toBe(DEMO_BASELINE.offersClicked);
-    expect((await dashboardStats(inStore)).used).toBe(DEMO_BASELINE.offersRedeemed);
+    const both = await dashboardStats(await demo());
+
+    expect((await dashboardStats(online)).used).toBe(both.clicked);
+    expect((await dashboardStats(inStore)).used).toBe(both.redeemed);
+    expect(both.used).toBeGreaterThan(Math.max(both.clicked, both.redeemed));
+    expect(both.used).toBeLessThan(both.clicked + both.redeemed);
+  });
+
+  it('never shows a range with more than all time', async () => {
+    // The history covers every range and the window before it.
+    const stats = await dashboardStats(await demo());
+    expect(total(stats.history.signups)).toBeLessThan(stats.signups);
+    expect(total(stats.history.clicks)).toBeLessThan(stats.clicked);
+    expect(total(stats.history.redemptions)).toBeLessThan(stats.redeemed);
   });
 
   it('puts a visitor’s signup on the day it happened, not all on today', async () => {
