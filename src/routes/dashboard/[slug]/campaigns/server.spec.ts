@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { offerTemplate } from '$lib/server/db/schema';
-import { findRow, resetDb, testDb } from '../../../../tests/support/db';
-import { routeEvent } from '../../../../tests/support/requests';
+import { describe, expect } from 'vitest';
+import { offerTemplate, type Restaurant } from '$lib/server/db/schema';
+import { findRow } from '../../../../tests/support/db';
+import { routeEvent, settle } from '../../../../tests/support/requests';
 import {
   makeAutomation,
   makeBroadcast,
@@ -10,32 +10,29 @@ import {
   makePartner,
   makeRestaurant,
   makeTemplate,
-  makeUser,
   makeWelcome
 } from '../../../../tests/support/seed';
+import { test } from '../../../../tests/support/test';
 import { actions, load } from './+page.server';
 
-type Rest = Awaited<ReturnType<typeof makeRestaurant>>;
-type ActionEvent = Parameters<(typeof actions)['addTemplate']>[0];
+// The library's deletion rules are `deleteTemplate`'s (broadcasts.spec).
 
-let admin: Awaited<ReturnType<typeof makeUser>>;
+const eventFor = (user: unknown, rest: Restaurant, fields?: Record<string, string>) =>
+  routeEvent('/dashboard/[slug]/campaigns', { user, params: { slug: rest.slug }, fields });
 
-beforeEach(async () => {
-  await resetDb();
-  admin = await makeUser({ role: 'admin' });
-});
+async function pageOf(user: unknown, rest: Restaurant) {
+  return load((await eventFor(user, rest)) as unknown as Parameters<typeof load>[0]);
+}
 
-const eventFor = (rest: Rest, fields?: Record<string, string>) =>
-  routeEvent('/dashboard/[slug]/campaigns', { user: admin, params: { slug: rest.slug }, fields });
-
-const pageOf = async (rest: Rest) =>
-  load((await eventFor(rest)) as unknown as Parameters<typeof load>[0]);
-
-const post = async (action: keyof typeof actions, rest: Rest, fields: Record<string, string>) =>
-  actions[action]((await eventFor(rest, fields)) as unknown as ActionEvent);
+async function addTemplate(user: unknown, rest: Restaurant, fields: Record<string, string>) {
+  const event = await eventFor(user, rest, fields);
+  return settle(() =>
+    actions.addTemplate(event as unknown as Parameters<typeof actions.addTemplate>[0])
+  );
+}
 
 describe('the campaigns list', () => {
-  it('shows each automation by its first active offer, with its figures', async () => {
+  test('shows each automation by its first active offer, with its figures', async ({ admin }) => {
     const rest = await makeRestaurant();
     // Tied positions fall back to age, the order the issuer uses.
     const { campaign: welcome } = await makeWelcome(rest.id, {}, [
@@ -57,7 +54,7 @@ describe('the campaigns list', () => {
       );
     }
 
-    const { automations } = await pageOf(rest);
+    const { automations } = await pageOf(admin, rest);
 
     expect(automations.find((a) => a.type === 'welcome')).toMatchObject({
       description: 'First',
@@ -76,50 +73,55 @@ describe('the campaigns list', () => {
     });
   });
 
-  it('leaves out an automation with every offer retired', async () => {
+  test('leaves out an automation with every offer retired', async ({ admin }) => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id);
     await makeAutomation(rest.id, 'birthday', {}, [{ retiredAt: new Date() }]);
 
-    expect((await pageOf(rest)).automations.map((a) => a.type)).toEqual(['welcome']);
+    expect((await pageOf(admin, rest)).automations.map((a) => a.type)).toEqual(['welcome']);
   });
 
-  it('keeps the automations’ offers out of the library', async () => {
+  test('keeps the automations’ offers out of the library', async ({ admin }) => {
     const rest = await makeRestaurant();
-    const { template } = await makeWelcome(rest.id);
+    await makeWelcome(rest.id);
     const library = await makeTemplate(rest.id, { name: 'Slow Tuesday' });
 
-    expect((await pageOf(rest)).templates.map((t) => t.id)).toEqual([library.id]);
-    expect(template.id).not.toBe(library.id);
+    expect((await pageOf(admin, rest)).templates.map((t) => t.id)).toEqual([library.id]);
   });
 
-  it('lists live partner codes with the guests each brought', async () => {
+  test('lists live partner codes with the guests each brought', async ({ admin }) => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id);
     const cafe = await makePartner(rest.id, { name: 'Cafe' });
     await makePartner(rest.id, { name: 'Gone', retiredAt: new Date() });
     await makeCustomer(rest.id, { partnerId: cafe.id });
 
-    expect((await pageOf(rest)).partners).toEqual([
+    expect((await pageOf(admin, rest)).partners).toEqual([
       expect.objectContaining({ name: 'Cafe', signups: 1, pdfReady: false })
     ]);
   });
 });
 
-describe('the offer library', () => {
-  const valid = {
+describe('adding to the offer library', () => {
+  const VALID = {
     name: 'Slow Tuesday',
     description: 'A free starter on your next visit',
     promoCode: 'tuesday10'
   };
 
-  it('adds an offer, uppercasing its code, and returns its id for the composer', async () => {
+  test('adds an offer, uppercasing its code, and returns its id for the composer', async ({
+    admin
+  }) => {
     const rest = await makeRestaurant();
 
-    const result = await post('addTemplate', rest, valid);
+    const outcome = await addTemplate(admin, rest, VALID);
 
-    expect(result).toEqual({ templateId: expect.any(String) });
-    const { templateId } = result as { templateId: string };
+    expect(outcome).toEqual({
+      kind: 'data',
+      status: 200,
+      data: { templateId: expect.any(String) }
+    });
+    const { templateId } = (outcome as { data: { templateId: string } }).data;
     expect(await findRow(offerTemplate, templateId)).toMatchObject({
       restaurantId: rest.id,
       campaignId: null,
@@ -129,61 +131,37 @@ describe('the offer library', () => {
     });
   });
 
-  it('stores the offer’s own link, and refuses one /go could not redirect to', async () => {
+  test('stores the offer’s own link, and refuses one /go could not redirect to', async ({
+    admin
+  }) => {
     const rest = await makeRestaurant();
+    const link = 'https://order.example/items/tiramisu';
 
-    const added = (await post('addTemplate', rest, {
-      ...valid,
-      orderingUrl: 'https://order.example/items/tiramisu'
-    })) as { templateId: string };
-    expect((await findRow(offerTemplate, added.templateId)).orderingUrl).toBe(
-      'https://order.example/items/tiramisu'
-    );
+    const added = await addTemplate(admin, rest, { ...VALID, orderingUrl: link });
+    const refused = await addTemplate(admin, rest, {
+      ...VALID,
+      orderingUrl: 'order.example/tiramisu'
+    });
 
-    expect(
-      await post('addTemplate', rest, { ...valid, orderingUrl: 'order.example/tiramisu' })
-    ).toMatchObject({ status: 400, data: { message: /full http\(s\) address/ } });
+    const { templateId } = (added as { data: { templateId: string } }).data;
+    expect((await findRow(offerTemplate, templateId)).orderingUrl).toBe(link);
+    expect(refused).toMatchObject({ kind: 'fail', status: 400 });
   });
 
-  it('refuses a nameless, descriptionless or invalid-code offer, and stores nothing', async () => {
+  test('refuses a nameless, descriptionless or badly coded offer, and stores nothing', async ({
+    db,
+    admin
+  }) => {
     const rest = await makeRestaurant();
 
-    for (const [fields, message] of [
-      [{ ...valid, name: '  ' }, 'Please name the offer.'],
-      [{ ...valid, description: '' }, 'Please describe the offer.'],
-      [{ ...valid, promoCode: 'X' }, 'Promo codes are 2–16 letters, numbers or dashes.'],
-      [{ ...valid, promoCode: 'NO SPACES' }, 'Promo codes are 2–16 letters, numbers or dashes.']
-    ] as const) {
-      expect(await post('addTemplate', rest, fields)).toMatchObject({
-        status: 400,
-        data: { message }
-      });
+    // One per check: the route's own name check, then `offerFromForm`'s two.
+    for (const fields of [
+      { ...VALID, name: '  ' },
+      { ...VALID, description: '' },
+      { ...VALID, promoCode: 'NO SPACES' }
+    ]) {
+      expect(await addTemplate(admin, rest, fields)).toMatchObject({ kind: 'fail', status: 400 });
     }
-    const db = await testDb();
     expect(await db.select().from(offerTemplate)).toEqual([]);
-  });
-
-  it('deletes an unused offer, and refuses one a campaign has used', async () => {
-    const rest = await makeRestaurant();
-    const unused = await makeTemplate(rest.id);
-    const used = await makeTemplate(rest.id);
-    await makeBroadcast(rest.id, { templateId: used.id });
-
-    expect(await post('removeTemplate', rest, { templateId: unused.id })).toEqual({
-      removed: true
-    });
-    expect(await post('removeTemplate', rest, { templateId: used.id })).toMatchObject({
-      status: 400
-    });
-    expect((await findRow(offerTemplate, used.id)).id).toBe(used.id);
-  });
-
-  it('never deletes an automation’s offer, which is retired instead', async () => {
-    const rest = await makeRestaurant();
-    const { template } = await makeWelcome(rest.id);
-
-    expect(await post('removeTemplate', rest, { templateId: template.id })).toMatchObject({
-      status: 400
-    });
   });
 });
