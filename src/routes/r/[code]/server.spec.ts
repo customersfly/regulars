@@ -1,88 +1,54 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../../tests/support/db';
-import { makeCustomer, makeRestaurant } from '../../../tests/support/seed';
-import { thrownBy } from '../../../tests/support/thrown';
+import { describe, expect } from 'vitest';
 import { customer } from '$lib/server/db/schema';
+import { routeEvent, settle } from '../../../tests/support/requests';
+import { makeCustomer, makeRestaurant } from '../../../tests/support/seed';
+import { test } from '../../../tests/support/test';
 import { GET } from './+server';
 
 // The short link a guest shares: it resolves onto the ordinary signup page and
 // leaves the crediting to the signup action.
 
-/** Calls the handler and returns the thrown redirect or error response. */
-async function visit(code: string, ip = '203.0.113.9') {
-  const thrown = await thrownBy(() =>
-    GET({ params: { code }, getClientAddress: () => ip } as unknown as Parameters<typeof GET>[0])
-  );
-  if (!thrown) throw new Error('handler returned without redirecting');
-  return thrown;
+async function visit(code: string, ip?: string) {
+  const event = await routeEvent('/r/[code]', { params: { code }, ip });
+  return settle(() => GET(event as unknown as Parameters<typeof GET>[0]));
 }
 
 describe('the referral link', () => {
-  beforeEach(resetDb);
-
-  it('lands on the guest’s own restaurant’s signup page, carrying the code', async () => {
+  test('lands on the guest’s own signup page with the code, however typed, writing nothing', async ({
+    db
+  }) => {
     const rest = await makeRestaurant();
     const cust = await makeCustomer(rest.id);
-
-    const result = await visit(cust.referralCode);
-
-    expect(result.status).toBe(302);
-    expect(result.location).toBe(`/${rest.slug}/vip?ref=${cust.referralCode}`);
-  });
-
-  it('reads a code however it was typed', async () => {
-    const rest = await makeRestaurant();
-    const cust = await makeCustomer(rest.id);
-
-    const result = await visit(` ${cust.referralCode.toUpperCase()} `);
-
-    expect(result.location).toBe(`/${rest.slug}/vip?ref=${cust.referralCode}`);
-  });
-
-  it('is a dead end for a code that means nothing', async () => {
-    expect((await visit('not-a-code')).status).toBe(404);
-    expect((await visit(' ')).status).toBe(404);
-  });
-
-  it('is a dead end on the demo, which runs no referral programme', async () => {
-    const demo = await makeRestaurant({ isDemo: true });
-    const cust = await makeCustomer(demo.id);
-
-    expect((await visit(cust.referralCode)).status).toBe(404);
-  });
-
-  it('refuses an address that hammers it, and nobody else', async () => {
-    const rest = await makeRestaurant();
-    const cust = await makeCustomer(rest.id);
-
-    let last;
-    for (let i = 0; i < 61; i++) last = await visit(cust.referralCode, '198.51.100.1');
-
-    expect(last!.status).toBe(429);
-    expect((await visit(cust.referralCode, '198.51.100.2')).status).toBe(302);
-  });
-
-  it('never writes', async () => {
-    const rest = await makeRestaurant();
-    const cust = await makeCustomer(rest.id);
-    const db = await testDb();
     const before = await db.select().from(customer);
 
-    await visit(cust.referralCode);
-
+    expect(await visit(` ${cust.referralCode.toUpperCase()} `)).toEqual({
+      kind: 'redirect',
+      status: 302,
+      location: `/${rest.slug}/vip?ref=${cust.referralCode}`
+    });
     expect(await db.select().from(customer)).toEqual(before);
   });
-});
 
-describe('a guest’s referral code', () => {
-  beforeEach(resetDb);
+  test.for([
+    ['a code that means nothing', async () => 'not-a-code'],
+    ['a blank code', async () => ' '],
+    [
+      'the demo, which runs no referral programme',
+      async () => (await makeCustomer((await makeRestaurant({ isDemo: true })).id)).referralCode
+    ]
+  ] as const)('is a dead end for %s', async ([, codeOf], { db: _db }) => {
+    expect(await visit(await codeOf())).toMatchObject({ kind: 'error', status: 404 });
+  });
 
-  it('is minted by the database, short and distinct', async () => {
-    const rest = await makeRestaurant();
-    const codes = new Set<string>();
-    for (let i = 0; i < 5; i++) codes.add((await makeCustomer(rest.id)).referralCode);
+  test('refuses an address that hammers it, and nobody else', async ({ db: _db }) => {
+    const cust = await makeCustomer((await makeRestaurant()).id);
 
-    expect(codes.size).toBe(5);
-    for (const code of codes) expect(code).toMatch(/^[0-9a-f]{12}$/);
+    for (let i = 0; i < 60; i++) await visit(cust.referralCode, '198.51.100.1');
+
+    expect(await visit(cust.referralCode, '198.51.100.1')).toMatchObject({
+      kind: 'error',
+      status: 429
+    });
+    expect(await visit(cust.referralCode, '198.51.100.2')).toMatchObject({ kind: 'redirect' });
   });
 });

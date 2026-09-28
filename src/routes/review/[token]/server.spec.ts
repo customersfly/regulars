@@ -1,60 +1,51 @@
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../../tests/support/db';
-import { makeWelcomedOffer } from '../../../tests/support/seed';
-import { thrownBy } from '../../../tests/support/thrown';
+import { describe, expect } from 'vitest';
 import { restaurant } from '$lib/server/db/schema';
+import { routeEvent, settle } from '../../../tests/support/requests';
+import { makeWelcomedOffer } from '../../../tests/support/seed';
+import { test } from '../../../tests/support/test';
 import { GET } from './+server';
 
 // The short review link a review-request text carries, because a Google
 // review URL is arbitrary length and cannot be trimmed.
 
-/** Calls the handler and returns the thrown redirect or error response. */
 async function visit(token: string) {
-  const thrown = await thrownBy(() =>
-    GET({ params: { token } } as unknown as Parameters<typeof GET>[0])
-  );
-  if (!thrown) throw new Error('handler returned without redirecting');
-  return thrown;
+  const event = await routeEvent('/review/[token]', { params: { token } });
+  return settle(() => GET(event as unknown as Parameters<typeof GET>[0]));
 }
 
 const offerFor = (over: Parameters<typeof makeWelcomedOffer>[1] = {}) =>
   makeWelcomedOffer({}, over);
 
 describe('the review redirect', () => {
-  beforeEach(resetDb);
-
-  it('sends the guest to their restaurant’s review page', async () => {
+  test('sends the guest to their restaurant’s review page, temporarily', async ({ db: _db }) => {
+    // A 302, never a 301: the review URL is an editable field.
     const { rest, off } = await offerFor();
 
-    const result = await visit(off.token);
-
-    expect(result.status).toBe(302);
-    expect(result.location).toBe(rest.googleReviewUrl);
+    expect(await visit(off.token)).toEqual({
+      kind: 'redirect',
+      status: 302,
+      location: rest.googleReviewUrl
+    });
   });
 
-  it('redirects temporarily, because the review URL is an editable field', async () => {
-    // A 301 would be cached in the guest's browser past an edit.
-    const { off } = await offerFor();
-    expect((await visit(off.token)).status).toBe(302);
+  test('is a dead end for a token that means nothing', async ({ db: _db }) => {
+    expect(await visit('not-a-real-token')).toMatchObject({ kind: 'error', status: 404 });
   });
 
-  it('is a dead end for a token that means nothing', async () => {
-    expect((await visit('not-a-real-token')).status).toBe(404);
-  });
-
-  it('is a dead end once the restaurant clears its review URL', async () => {
+  test('is a dead end once the restaurant clears its review URL', async ({ db }) => {
     const { rest, off } = await offerFor();
-    const db = await testDb();
     await db.update(restaurant).set({ googleReviewUrl: null }).where(eq(restaurant.id, rest.id));
 
-    expect((await visit(off.token)).status).toBe(404);
+    expect(await visit(off.token)).toMatchObject({ kind: 'error', status: 404 });
   });
 
-  it('resolves the right restaurant when several have offers out', async () => {
+  test('resolves the right restaurant when several have offers out', async ({ db: _db }) => {
     const mine = await offerFor({ googleReviewUrl: 'https://g.page/r/mine/review' });
     await offerFor({ googleReviewUrl: 'https://g.page/r/theirs/review' });
 
-    expect((await visit(mine.off.token)).location).toBe('https://g.page/r/mine/review');
+    expect(await visit(mine.off.token)).toMatchObject({
+      location: 'https://g.page/r/mine/review'
+    });
   });
 });
