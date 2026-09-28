@@ -15,8 +15,8 @@ export interface EmailMessage {
   replyTo?: string;
 }
 
-// Cached per key, so a key that changes underneath (the adapter spec varies it
-// per test) builds a new client instead of sending with a stale one.
+// Cached per key, so a key that changes underneath (the adapter spec changes
+// it between two sends) builds a new client instead of sending with a stale one.
 let client: { key: string | undefined; resend: Resend } | undefined;
 
 // "someone@example.com" -> "som***@example.com": enough to debug a bounce
