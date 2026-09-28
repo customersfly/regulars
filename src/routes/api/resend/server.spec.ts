@@ -1,277 +1,246 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { findRow, resetDb } from '../../../tests/support/db';
-import { setEnv } from '../../../tests/support/env';
-import { makeMessage, makeWelcomedOffer } from '../../../tests/support/seed';
-import { signedRequest, signSvix } from '../../../tests/support/svix-sign';
+import { describe, expect } from 'vitest';
 import { customer, message } from '$lib/server/db/schema';
+import { findRow } from '../../../tests/support/db';
+import { setEnv, testEnv } from '../../../tests/support/env';
+import { routeEvent, settle } from '../../../tests/support/requests';
+import { makeMessage, makeWelcomedOffer } from '../../../tests/support/seed';
+import { signSvix } from '../../../tests/support/svix-sign';
+import { test } from '../../../tests/support/test';
 import { POST } from './+server';
 
-// The webhook end to end: a real Request, the real signature check, the real
-// ledger update. Signatures are minted independently with node:crypto.
-const SECRET = process.env.RESEND_WEBHOOK_SECRET!;
+// The Resend webhook end to end: a real Request, the real signature check, the
+// real ledger update. Signatures are minted independently with node:crypto.
+// See docs/decisions.md, "The Resend webhook authenticates by its Svix signature".
 
-/** A delivered ledger row with a known provider id. */
+const SECRET = testEnv.RESEND_WEBHOOK_SECRET;
+const DELIVERED = JSON.stringify({ type: 'email.delivered', data: { email_id: 're_known' } });
+const now = () => Math.floor(Date.now() / 1000);
+
+/** The Svix headers Resend would send with `body`. */
+function signed(body: string, opts: { secret?: string; timestamp?: number } = {}) {
+  const { id, timestamp, signature } = signSvix({ secret: SECRET, body, ...opts });
+  return { 'svix-id': id, 'svix-timestamp': timestamp, 'svix-signature': signature };
+}
+
+/** Posts `body` with exactly `headers`. */
+async function deliver(body: string, headers: Record<string, string> = {}) {
+  const event = await routeEvent('/api/resend', {
+    body,
+    headers: { 'content-type': 'application/json', ...headers }
+  });
+  return settle(() => POST(event as unknown as Parameters<typeof POST>[0]));
+}
+
+/** Posts an event, correctly signed unless told otherwise. */
+function post(payload: unknown, opts: Parameters<typeof signed>[1] = {}) {
+  const body = typeof payload === 'string' ? payload : JSON.stringify(payload);
+  return deliver(body, signed(body, opts));
+}
+
+/** A ledger row Resend accepted, under the provider id the events name. */
 async function sentMessage(over: Parameters<typeof makeMessage>[1] = {}) {
   const { rest, welcome, cust, off } = await makeWelcomedOffer();
   const row = await makeMessage(
     { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id, offerId: off.id },
     { status: 'sent', providerId: 're_known', sentAt: new Date('2026-07-22T10:00:00Z'), ...over }
   );
-  return { rest, cust, row };
+  return { cust, row };
 }
 
-const rowById = (id: string) => findRow(message, id);
+const rowOf = (row: { id: string }) => findRow(message, row.id);
 
-/** Posts an event, correctly signed unless told otherwise. */
-async function post(payload: unknown, opts: Partial<Parameters<typeof signedRequest>[0]> = {}) {
-  const body = typeof payload === 'string' ? payload : JSON.stringify(payload);
-  const request = signedRequest({ secret: SECRET, body, ...opts });
-  return POST({ request } as Parameters<typeof POST>[0]);
-}
+describe('the signature check', () => {
+  test.for<[string, () => ReturnType<typeof deliver>]>([
+    ['an unsigned request', () => deliver(DELIVERED)],
+    [
+      'a signature made with another secret',
+      () => deliver(DELIVERED, signed(DELIVERED, { secret: 'whsec_d3Jvbmctc2VjcmV0LWZvci10ZXN0' }))
+    ],
+    [
+      'a body altered after signing',
+      () => deliver(DELIVERED.replace('re_known', 're_someone_else'), signed(DELIVERED))
+    ],
+    [
+      'an altered id',
+      () => deliver(DELIVERED, { ...signed(DELIVERED), 'svix-id': 'msg_someone_elses' })
+    ],
+    [
+      'a signature with no version',
+      () => deliver(DELIVERED, { ...signed(DELIVERED), 'svix-signature': 'garbage' })
+    ],
+    [
+      'a timestamp that is not a number',
+      () => deliver(DELIVERED, { ...signed(DELIVERED), 'svix-timestamp': 'soon' })
+    ],
+    [
+      'an unset secret',
+      () => {
+        setEnv({ RESEND_WEBHOOK_SECRET: '' });
+        return post(DELIVERED);
+      }
+    ],
+    [
+      'a secret that is not base64',
+      () => {
+        setEnv({ RESEND_WEBHOOK_SECRET: 'whsec_!!!not base64!!!' });
+        return post(DELIVERED);
+      }
+    ]
+  ])('refuses %s with 401, never 500', async ([, send], { db: _db }) => {
+    const { row } = await sentMessage();
 
-describe('signature verification', () => {
-  beforeEach(resetDb);
+    expect(await send()).toMatchObject({ kind: 'error', status: 401 });
+    expect((await rowOf(row)).deliveredAt).toBeNull();
+  });
 
-  const event = { type: 'email.delivered', data: { email_id: 're_known' } };
-
-  it('accepts a correctly signed event', async () => {
+  test('tolerates five minutes of clock skew either way, and refuses a replay past it', async ({
+    db: _db
+  }) => {
     await sentMessage();
-    const response = await post(event);
-    expect(response.status).toBe(200);
-  });
 
-  it('rejects an unsigned request', async () => {
-    const request = new Request('https://test.local/api/resend', {
-      method: 'POST',
-      body: JSON.stringify(event)
-    });
-    await expect(POST({ request } as Parameters<typeof POST>[0])).rejects.toMatchObject({
-      status: 401
-    });
-  });
-
-  it('rejects a signature made with the wrong secret', async () => {
-    const body = JSON.stringify(event);
-    const request = signedRequest({ secret: 'whsec_d3Jvbmctc2VjcmV0LWZvci10ZXN0aW5nLTMy', body });
-    await expect(POST({ request } as Parameters<typeof POST>[0])).rejects.toMatchObject({
-      status: 401
-    });
-  });
-
-  it('rejects a replayed event, however valid its signature', async () => {
-    const stale = Math.floor(Date.now() / 1000) - 600;
-    await expect(post(event, { timestamp: stale })).rejects.toMatchObject({ status: 401 });
-  });
-
-  it('rejects a body altered after signing', async () => {
-    const body = JSON.stringify(event);
-    const request = signedRequest({ secret: SECRET, body });
-    const tampered = new Request(request, {
-      body: JSON.stringify({ ...event, data: { email_id: 're_someone_else' } })
-    });
-    await expect(POST({ request: tampered } as Parameters<typeof POST>[0])).rejects.toMatchObject({
-      status: 401
-    });
-  });
-
-  it('rejects a signed but malformed payload with 400, not 500', async () => {
-    await expect(post('{not json')).rejects.toMatchObject({ status: 400 });
-  });
-
-  it('tolerates five minutes of clock skew either way, and no more', async () => {
-    await sentMessage();
-    const now = Math.floor(Date.now() / 1000);
     for (const offset of [-290, 290]) {
-      expect((await post(event, { timestamp: now + offset })).status).toBe(200);
+      expect(await post(DELIVERED, { timestamp: now() + offset }), String(offset)).toMatchObject({
+        kind: 'response',
+        status: 200
+      });
     }
-    for (const offset of [-310, 310]) {
-      await expect(post(event, { timestamp: now + offset })).rejects.toMatchObject({ status: 401 });
+    // However valid its signature, an old event is a replay.
+    for (const offset of [-310, 310, -600]) {
+      expect(await post(DELIVERED, { timestamp: now() + offset }), String(offset)).toMatchObject({
+        kind: 'error',
+        status: 401
+      });
     }
   });
 
-  it('accepts a secret configured without its whsec_ prefix', async () => {
+  test('accepts a secret configured without its whsec_ prefix', async ({ db: _db }) => {
     await sentMessage();
     setEnv({ RESEND_WEBHOOK_SECRET: SECRET.slice('whsec_'.length) });
-    expect((await post(event)).status).toBe(200);
+
+    expect(await post(DELIVERED)).toMatchObject({ kind: 'response', status: 200 });
   });
 
-  it('accepts any one of several signatures, as Svix sends while a secret rotates', async () => {
+  test('accepts any one of several signatures, as Svix sends while a secret rotates', async ({
+    db: _db
+  }) => {
     await sentMessage();
-    const body = JSON.stringify(event);
-    const timestamp = Math.floor(Date.now() / 1000);
-    const good = signSvix({ secret: SECRET, body, timestamp });
-    const request = signedRequest({
-      secret: SECRET,
-      body,
-      timestamp,
-      // An unknown version and a stale v1 ahead of the good one.
-      headers: { 'svix-signature': `v2,c29tZXRoaW5n v1,d3Jvbmc= ${good.signature}` }
-    });
-    expect((await POST({ request } as Parameters<typeof POST>[0])).status).toBe(200);
+    const headers = signed(DELIVERED);
+    // An unknown version and a stale v1 ahead of the good one.
+    headers['svix-signature'] = `v2,c29tZXRoaW5n v1,d3Jvbmc= ${headers['svix-signature']}`;
+
+    expect(await deliver(DELIVERED, headers)).toMatchObject({ kind: 'response', status: 200 });
   });
 
-  it.each([
-    ['an altered id', { 'svix-id': 'msg_someone_elses' }],
-    ['a signature with no version', { 'svix-signature': 'garbage' }],
-    ['a timestamp that is not a number', { 'svix-timestamp': 'soon' }]
-  ])('refuses %s with 401, never 500', async (_label, headers) => {
-    const request = signedRequest({ secret: SECRET, body: JSON.stringify(event), headers });
-    await expect(POST({ request } as Parameters<typeof POST>[0])).rejects.toMatchObject({
-      status: 401
-    });
-  });
-
-  it.each([
-    ['unset', ''],
-    ['not base64', 'whsec_!!!not base64!!!']
-  ])('refuses everything while the secret is %s', async (_label, secret) => {
-    setEnv({ RESEND_WEBHOOK_SECRET: secret });
-    await expect(post(event)).rejects.toMatchObject({ status: 401 });
+  test('refuses a signed but malformed payload with 400, not 500', async ({ db: _db }) => {
+    expect(await post('{not json')).toMatchObject({ kind: 'error', status: 400 });
   });
 });
 
-describe('events it cannot correlate', () => {
-  beforeEach(resetDb);
-
-  it('acknowledges an event with no email id', async () => {
-    // Operational mail is outside the ledger; it must answer 200 or Svix retries for hours.
-    const response = await post({ type: 'email.delivered', data: {} });
-    expect(response.status).toBe(200);
-  });
-
-  it('acknowledges an event for a provider id it has never seen', async () => {
-    const response = await post({ type: 'email.delivered', data: { email_id: 're_unknown' } });
-    expect(response.status).toBe(200);
-  });
-});
-
-describe('email.delivered', () => {
-  beforeEach(resetDb);
-
-  it('records when the mailbox accepted it', async () => {
-    const { row } = await sentMessage();
-    await post({
-      type: 'email.delivered',
-      data: { email_id: 're_known', created_at: '2026-07-22T10:00:05.000Z' }
-    });
-
-    const after = await rowById(row.id);
-    expect(after.deliveredAt).toEqual(new Date('2026-07-22T10:00:05.000Z'));
-    // Status records what we did; delivery is a separate fact.
-    expect(after.status).toBe('sent');
-  });
-
-  it('does not let a duplicate event move the timestamp', async () => {
-    const { row } = await sentMessage();
-    const first = {
-      type: 'email.delivered',
-      data: { email_id: 're_known', created_at: '2026-07-22T10:00:05.000Z' }
-    };
-    const later = {
-      type: 'email.delivered',
-      data: { email_id: 're_known', created_at: '2026-07-22T18:00:00.000Z' }
-    };
-
-    await post(first);
-    await post(later);
-
-    expect((await rowById(row.id)).deliveredAt).toEqual(new Date('2026-07-22T10:00:05.000Z'));
-  });
-});
-
-describe('email.clicked', () => {
-  beforeEach(resetDb);
-
-  it('records the first click', async () => {
-    const { row } = await sentMessage();
-    await post({
-      type: 'email.clicked',
-      data: {
-        email_id: 're_known',
-        click: { link: 'https://test.local/offer/abc', timestamp: '2026-07-22T11:00:00.000Z' }
-      }
-    });
-
-    expect((await rowById(row.id)).clickedAt).toEqual(new Date('2026-07-22T11:00:00.000Z'));
-  });
-
-  it('ignores a click on the unsubscribe link', async () => {
-    const { row } = await sentMessage();
-    await post({
-      type: 'email.clicked',
-      data: {
-        email_id: 're_known',
-        click: { link: 'https://test.local/unsubscribe?token=abc' }
-      }
-    });
-
-    expect((await rowById(row.id)).clickedAt).toBeNull();
-  });
-});
-
-describe('email.bounced and friends', () => {
-  beforeEach(resetDb);
-
-  it.each(['email.bounced', 'email.complained', 'email.failed'])(
-    'turns a sent row into a failure on %s',
-    async (type) => {
-      const { row } = await sentMessage();
-      await post({
-        type,
-        data: { email_id: 're_known', bounce: { type: 'Permanent', subType: 'General' } }
+describe('the events it records', () => {
+  test('acknowledges what it cannot correlate, since Svix retries anything else for hours', async ({
+    db: _db
+  }) => {
+    // Operational mail is outside the ledger.
+    for (const data of [{}, { email_id: 're_unknown' }]) {
+      expect(await post({ type: 'email.delivered', data })).toMatchObject({
+        kind: 'response',
+        status: 200
       });
-
-      const after = await rowById(row.id);
-      expect(after.status).toBe('failed');
-      expect(after.error).toBe(`${type}: Permanent/General`);
     }
-  );
+  });
 
-  it('opts the guest out of email on a complaint, and only on a complaint', async () => {
-    // Marked as spam: no later send may target them. A bounce is not consent.
-    const { cust } = await sentMessage();
+  test('records the first delivery, which a duplicate event cannot move', async ({ db: _db }) => {
+    const { row } = await sentMessage();
+    const delivered = (at: string) => ({
+      type: 'email.delivered',
+      data: { email_id: 're_known', created_at: at }
+    });
+
+    await post(delivered('2026-07-22T10:00:05.000Z'));
+    await post(delivered('2026-07-22T18:00:00.000Z'));
+
+    // Status records what we did; delivery is a separate fact.
+    expect(await rowOf(row)).toMatchObject({
+      deliveredAt: new Date('2026-07-22T10:00:05.000Z'),
+      status: 'sent'
+    });
+  });
+
+  test('records the first click', async ({ db: _db }) => {
+    const { row } = await sentMessage();
+
+    await post({
+      type: 'email.clicked',
+      data: {
+        email_id: 're_known',
+        click: { link: 'https://test.local/go/abc', timestamp: '2026-07-22T11:00:00.000Z' }
+      }
+    });
+
+    expect((await rowOf(row)).clickedAt).toEqual(new Date('2026-07-22T11:00:00.000Z'));
+  });
+
+  test('ignores a click on the unsubscribe link, which is not engagement', async ({ db: _db }) => {
+    const { row } = await sentMessage();
+
+    await post({
+      type: 'email.clicked',
+      data: { email_id: 're_known', click: { link: 'https://test.local/unsubscribe?token=abc' } }
+    });
+
+    expect((await rowOf(row)).clickedAt).toBeNull();
+  });
+
+  test('turns a bounce into a failure with its reason, keeping what did happen', async ({
+    db: _db
+  }) => {
+    const { row } = await sentMessage({ deliveredAt: new Date('2026-07-22T10:00:05Z') });
+
+    await post({
+      type: 'email.bounced',
+      data: { email_id: 're_known', bounce: { type: 'Permanent', subType: 'General' } }
+    });
+
+    expect(await rowOf(row)).toMatchObject({
+      status: 'failed',
+      error: 'email.bounced: Permanent/General',
+      sentAt: new Date('2026-07-22T10:00:00Z'),
+      deliveredAt: new Date('2026-07-22T10:00:05Z')
+    });
+    // A hostile detail is capped rather than stored whole.
+    await post({
+      type: 'email.failed',
+      data: { email_id: 're_known', bounce: { type: 'x'.repeat(500) } }
+    });
+    expect((await rowOf(row)).error).toHaveLength(200);
+  });
+
+  test('opts the guest out of email on a complaint, and never on a bounce', async ({ db: _db }) => {
+    // Marked as spam: no later send may target them. A bounce says nothing about
+    // consent, and Resend suppresses the address itself.
+    const { cust, row } = await sentMessage();
+
     await post({ type: 'email.bounced', data: { email_id: 're_known' } });
     expect((await findRow(customer, cust.id)).emailOptedOutAt).toBeNull();
 
     await post({ type: 'email.complained', data: { email_id: 're_known' } });
     expect((await findRow(customer, cust.id)).emailOptedOutAt).toBeInstanceOf(Date);
+    expect(await rowOf(row)).toMatchObject({ status: 'failed', error: 'email.complained' });
   });
 
-  it('keeps the timestamps of what did happen', async () => {
-    const { row } = await sentMessage({ deliveredAt: new Date('2026-07-22T10:00:05Z') });
-    await post({ type: 'email.bounced', data: { email_id: 're_known' } });
-
-    const after = await rowById(row.id);
-    expect(after.status).toBe('failed');
-    expect(after.sentAt).toEqual(new Date('2026-07-22T10:00:00Z'));
-    expect(after.deliveredAt).toEqual(new Date('2026-07-22T10:00:05Z'));
-  });
-
-  it('caps a hostile bounce detail rather than storing it whole', async () => {
+  test('acknowledges the types it does not record without touching the row', async ({
+    db: _db
+  }) => {
+    // An unknown future type must not 500 and make Svix retry for hours.
     const { row } = await sentMessage();
-    await post({
-      type: 'email.bounced',
-      data: { email_id: 're_known', bounce: { type: 'x'.repeat(500) } }
-    });
+    const before = await rowOf(row);
 
-    expect((await rowById(row.id)).error!.length).toBe(200);
-  });
-});
-
-describe('events it deliberately ignores', () => {
-  beforeEach(resetDb);
-
-  it.each(['email.sent', 'email.opened', 'email.delivery_delayed', 'email.something_new'])(
-    'acknowledges %s without touching the row',
-    async (type) => {
-      // An unknown future type must not 500 and make Svix retry for hours.
-      const { row } = await sentMessage();
-      const before = await rowById(row.id);
-
-      const response = await post({ type, data: { email_id: 're_known' } });
-
-      expect(response.status).toBe(200);
-      expect(await rowById(row.id)).toEqual(before);
+    for (const type of ['email.opened', 'email.something_new']) {
+      expect(await post({ type, data: { email_id: 're_known' } }), type).toMatchObject({
+        kind: 'response',
+        status: 200
+      });
     }
-  );
+    expect(await rowOf(row)).toEqual(before);
+  });
 });

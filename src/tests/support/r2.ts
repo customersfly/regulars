@@ -4,37 +4,48 @@
  *
  * `calls` records `put:<key>` / `delete:<key>` in sequence, which is how a
  * spec proves the replace order is store-new → point-row → delete-old.
+
+ * `reads` records every `get` with the options it was asked with. An object's
+ * etag is its key, and a read whose `etagDoesNotMatch` names it answers as R2
+ * does when the condition fails: the metadata without a body.
+ *
  * `watch` runs before each write lands, with the same `put:` / `delete:` label,
- * so a spec can read the row as the bucket call found it.
+ * so a spec can read the row as the bucket call found it. `onGet` runs before
+ * a read answers, which is how a spec lands a race mid-request (PGlite is
+ * single-connection, so the interleaving is written out rather than run).
  */
-export function fakeBucket(options: { watch?: (call: string) => unknown } = {}) {
+export function fakeBucket(
+  hooks: { watch?: (call: string) => unknown; onGet?: (key: string) => unknown } = {}
+) {
   const store = new Map<string, { bytes: Uint8Array<ArrayBuffer>; contentType?: string }>();
   const calls: string[] = [];
+  const reads: { key: string; options?: { onlyIf?: { etagDoesNotMatch?: string } } }[] = [];
   return {
     store,
     calls,
+    reads,
     async put(
       key: string,
       value: ArrayBuffer | Blob,
       opts?: { httpMetadata?: { contentType?: string } }
     ) {
       calls.push(`put:${key}`);
-      await options.watch?.(`put:${key}`);
+      await hooks.watch?.(`put:${key}`);
       const bytes = new Uint8Array(value instanceof Blob ? await value.arrayBuffer() : value);
       store.set(key, { bytes, contentType: opts?.httpMetadata?.contentType });
     },
-    async get(key: string) {
+    async get(key: string, options?: { onlyIf?: { etagDoesNotMatch?: string } }) {
+      reads.push({ key, options });
+      await hooks.onGet?.(key);
       const object = store.get(key);
       if (!object) return null;
-      return {
-        body: new Blob([object.bytes]).stream(),
-        httpMetadata: { contentType: object.contentType },
-        httpEtag: `"${key}"`
-      };
+      const meta = { httpMetadata: { contentType: object.contentType }, httpEtag: `"${key}"` };
+      if (options?.onlyIf?.etagDoesNotMatch === key) return meta;
+      return { body: new Blob([object.bytes]).stream(), ...meta };
     },
     async delete(key: string) {
       calls.push(`delete:${key}`);
-      await options.watch?.(`delete:${key}`);
+      await hooks.watch?.(`delete:${key}`);
       store.delete(key);
     }
   };
