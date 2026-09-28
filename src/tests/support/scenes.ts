@@ -119,6 +119,8 @@ interface FailedSendOptions {
   /** The campaign the row is ledgered under. */
   campaign?: Insert<typeof campaign>;
   offer?: OfferOver;
+  /** The run, for the sends that carry one (a broadcast, a birthday, a reward). */
+  run?: Insert<typeof campaignRun>;
   message?: Insert<typeof message>;
 }
 
@@ -219,7 +221,8 @@ async function failedScene(
       const run = await makeRun(p.referral.id, {
         status: 'done',
         plannedRecipients: 1,
-        runKey: rewardRunKey(p.referrer.id, friend.id)
+        runKey: rewardRunKey(p.referrer.id, friend.id),
+        ...opts.run
       });
       const off = await makeOffer(
         {
@@ -238,7 +241,11 @@ async function failedScene(
         campaign: opts.campaign
       });
       const cust = await b.celebrant(custOver);
-      const run = await makeRun(b.campaign.id, { status: 'done', runKey: '2026-07-30' });
+      const run = await makeRun(b.campaign.id, {
+        status: 'done',
+        runKey: '2026-07-30',
+        ...opts.run
+      });
       const off = await makeOffer(
         { restaurantId: b.rest.id, customerId: cust.id, campaignId: b.campaign.id, runId: run.id },
         opts.offer
@@ -254,7 +261,11 @@ async function failedScene(
         smsBody: 'Half price wings tonight.',
         ...opts.campaign
       });
-      const run = await makeRun(blast.id, { status: 'done', finishedAt: new Date() });
+      const run = await makeRun(blast.id, {
+        status: 'done',
+        finishedAt: new Date(),
+        ...opts.run
+      });
       const cust = await makeCustomer(rest.id, custOver);
       return { rest, cust, campaignId: blast.id, off: null, run };
     }
