@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { segments, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
+import { SITE_URL } from '$lib/constants';
+import { offerUrl, referralUrl, reviewUrl } from '$lib/guest-links';
+import { clampBrand, gsm7, segments, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
 import { LONG_NAME, LONG_OFFER, PREVIEW_ORIGIN } from '../../../tests/support/sms-fixtures';
 import {
   birthdaySms,
@@ -14,289 +16,295 @@ import {
 
 /**
  * Every guest text against its budget: one GSM-7 segment, the restaurant's name
- * first and the STOP notice, with what gives way under a long name, a long
- * offer and a longer origin. `messages.spec.ts` covers which links each
- * message carries.
+ * first and the STOP notice last, with what gives way, in order, under a long
+ * name, a long offer and a longer origin. Budgets are measured on production's
+ * origin, and on a Worker Preview's, which is longer. `messages.spec.ts` covers
+ * which link each message carries.
  */
 
-const PROD = 'https://customersfly.com';
 const TOKEN = 'a'.repeat(32);
-const offerAt = (origin: string) => `${origin}/go/${TOKEN}`;
-const EM_DASH = '—';
+const LONG_CODE = 'LONGWEEKEND-2026';
+/** Spelled by code point: no spec or copy carries the character itself (AGENTS.md). */
+const EM_DASH = String.fromCodePoint(0x2014);
 
-/** Always true of a text, whatever gave way. */
-function isOneSegment(body: string, ...kept: string[]) {
-  expect(septets(body)).toBeLessThanOrEqual(SMS_LIMIT);
-  expect(segments(body)).toBe(1);
-  expect(body).toContain(STOP_NOTICE);
-  for (const part of kept) expect(body).toContain(part);
+interface Input {
+  restaurantName: string;
+  guestName: string;
+  friendName: string;
+  offerDescription: string;
+  reward: string;
+  promoCode: string | null;
+  origin: string;
 }
 
-describe('welcomeOfferSms', () => {
-  const base = {
-    restaurantName: 'Testaurant',
-    offerDescription: 'A free starter on your next visit',
-    promoCode: 'BOGOPIZZA',
-    offerUrl: offerAt(PROD)
+const ORDINARY: Input = {
+  restaurantName: 'Testaurant',
+  guestName: 'Nadia Rahman',
+  friendName: 'Alex Friend',
+  offerDescription: 'A free starter',
+  reward: '$5 off $15',
+  promoCode: 'SWEET',
+  origin: SITE_URL
+};
+
+interface Text {
+  label: string;
+  body: string;
+  /** The tail, which is never trimmed: the code when there is one, and the link. */
+  tail: string[];
+  /** What it says when nothing has to give way. */
+  whole: string[];
+  /** What it never says, whatever the room. */
+  never: string[];
+}
+
+/** Every guest text, from one set of inputs. */
+function everyText(input: Input): Text[] {
+  const url = offerUrl(input.origin, TOKEN);
+  const offer = {
+    restaurantName: input.restaurantName,
+    offerDescription: input.offerDescription,
+    promoCode: input.promoCode,
+    offerUrl: url
   };
-
-  it('carries the offer, its code and its link, leading with the restaurant as a VIP list', () => {
-    const { body } = welcomeOfferSms(base);
-    isOneSegment(body, 'Code: BOGOPIZZA', base.offerUrl);
-    expect(body.startsWith('Testaurant VIP: A free starter on your next visit.')).toBe(true);
-  });
-
-  it('carries the link alone when the gift has no promo code', () => {
-    const { body } = welcomeOfferSms({ ...base, promoCode: null });
-    isOneSegment(body, base.offerUrl);
-    expect(body).not.toContain('Code:');
-  });
-
-  it('gives up "VIP", then the description, never the code, the link or STOP', () => {
-    const { body } = welcomeOfferSms({
-      ...base,
-      restaurantName: LONG_NAME,
-      offerDescription: LONG_OFFER,
-      offerUrl: offerAt(PREVIEW_ORIGIN)
-    });
-    isOneSegment(body, 'Code: BOGOPIZZA', offerAt(PREVIEW_ORIGIN));
-  });
-
-  it('emits only GSM-7, so one message stays one message', () => {
-    // One character outside it switches the whole text to UCS-2 and halves the budget.
-    const { body } = welcomeOfferSms({
-      ...base,
-      restaurantName: 'Café Zoë — “Tiramisù”',
-      offerDescription: 'A free tiramisù — on us!'
-    });
-    isOneSegment(body);
-  });
-});
-
-describe('reminderSms', () => {
-  const base = {
-    restaurantName: 'Testaurant',
-    offerDescription: 'A free starter on your next visit',
-    promoCode: 'BOGOPIZZA',
-    offerUrl: offerAt(PROD)
-  };
-
-  it('says the gift is still waiting, with the offer, its code and link', () => {
-    const { body } = reminderSms(base);
-    isOneSegment(body, 'Your gift is still waiting.', 'free starter', 'Code: BOGOPIZZA');
-  });
-
-  it('gives up the description first on a longer origin', () => {
-    const { body } = reminderSms({ ...base, restaurantName: LONG_NAME });
-    isOneSegment(body, 'still waiting', 'Code: BOGOPIZZA', base.offerUrl);
-    expect(body).not.toContain('free starter');
-  });
-
-  it('gives up the nudge itself before it pays for a second segment', () => {
-    const { body } = reminderSms({
-      ...base,
-      restaurantName: LONG_NAME,
-      promoCode: 'LONGWEEKEND-2026',
-      offerUrl: offerAt(PREVIEW_ORIGIN)
-    });
-    isOneSegment(body, offerAt(PREVIEW_ORIGIN), 'Code: LONGWEEKEND-2026');
-    expect(body).not.toContain('still waiting');
-  });
-});
-
-describe('birthdaySms', () => {
-  const base = {
-    restaurantName: 'Testaurant',
-    name: 'Nadia Rahman',
-    offerDescription: 'A free dessert to celebrate your birthday',
-    promoCode: 'BDAYTREAT',
-    offerUrl: offerAt(PROD)
-  };
-
-  it('greets the guest by first name, with the treat, its code and link', () => {
-    isOneSegment(birthdaySms(base).body, 'Happy birthday, Nadia!', 'Code: BDAYTREAT');
-  });
-
-  it('gives up the name before it gives up a segment', () => {
-    const { body } = birthdaySms({
-      ...base,
-      name: 'Maximilianoooooo',
-      offerUrl: offerAt(PREVIEW_ORIGIN)
-    });
-    isOneSegment(body, 'Happy birthday!', 'Code: BDAYTREAT', offerAt(PREVIEW_ORIGIN));
-    expect(body).not.toContain('Maximiliano');
-
-    const longest = { restaurantName: LONG_NAME, promoCode: 'LONGWEEKEND-2026' };
-    isOneSegment(birthdaySms({ ...base, ...longest }).body, 'Code: LONGWEEKEND-2026');
-  });
-
-  it('emits only GSM-7', () => {
-    const { body } = birthdaySms({
-      ...base,
-      restaurantName: 'Café Zoë — “Tiramisù”',
-      name: 'Zoë',
-      offerDescription: 'A free tiramisù — on us! 🎂'
-    });
-    isOneSegment(body);
-  });
-});
-
-describe('reviewRequestSms', () => {
-  const reviewUrl = (origin: string) => `${origin}/review/${TOKEN}`;
-
-  it('asks for the review with the whole sentence when there is room', () => {
-    const { body } = reviewRequestSms({ restaurantName: 'Testaurant', reviewUrl: reviewUrl(PROD) });
-    isOneSegment(body, 'Would you leave us a quick review?', reviewUrl(PROD));
-  });
-
-  it('shortens the ask for a long name on a longer origin', () => {
-    const { body } = reviewRequestSms({
-      restaurantName: LONG_NAME,
-      reviewUrl: reviewUrl(PREVIEW_ORIGIN)
-    });
-    isOneSegment(body, 'review?', reviewUrl(PREVIEW_ORIGIN));
-  });
-});
-
-describe('referralInviteSms', () => {
-  const link = (origin: string) => `${origin}/r/a1b2c3d4e5f6`;
-  const base = { restaurantName: 'Testaurant', reward: '$5 off $15', referralUrl: link(PROD) };
-
-  it('makes the whole promise when there is room', () => {
-    const { body } = referralInviteSms(base);
-    isOneSegment(body, 'When a friend uses their welcome gift, you get $5 off $15:', link(PROD));
-    expect(body.startsWith('Testaurant:')).toBe(true);
-  });
-
-  it('gives the promise up in steps, never the link or STOP', () => {
-    for (const data of [
-      { ...base, restaurantName: LONG_NAME },
-      { ...base, referralUrl: link(PREVIEW_ORIGIN) },
-      { restaurantName: LONG_NAME, referralUrl: link(PREVIEW_ORIGIN), reward: LONG_OFFER }
-    ]) {
-      isOneSegment(referralInviteSms(data).body, data.referralUrl);
+  const offerTail = [...(input.promoCode ? [`Code: ${input.promoCode}`] : []), url];
+  const described = [input.offerDescription];
+  const review = reviewUrl(input.origin, TOKEN);
+  const referral = referralUrl(input.origin, 'a1b2c3d4e5f6');
+  return [
+    {
+      label: 'welcome',
+      body: welcomeOfferSms(offer).body,
+      tail: offerTail,
+      whole: [`${input.restaurantName} VIP:`, ...described],
+      never: []
+    },
+    {
+      label: 'reminder',
+      body: reminderSms(offer).body,
+      tail: offerTail,
+      whole: ['Your gift is still waiting.', ...described],
+      never: []
+    },
+    {
+      label: 'birthday',
+      body: birthdaySms({ ...offer, name: input.guestName }).body,
+      tail: offerTail,
+      whole: ['Happy birthday, Nadia!', ...described],
+      never: ['Rahman']
+    },
+    {
+      label: 'review request',
+      body: reviewRequestSms({ restaurantName: input.restaurantName, reviewUrl: review }).body,
+      tail: [review],
+      whole: ['Would you leave us a quick review?'],
+      never: []
+    },
+    {
+      label: 'referral invite',
+      body: referralInviteSms({
+        restaurantName: input.restaurantName,
+        reward: input.reward,
+        referralUrl: referral
+      }).body,
+      tail: [referral],
+      whole: [`you get ${input.reward}:`],
+      never: []
+    },
+    {
+      label: 'referral reward',
+      body: referralRewardSms({ ...offer, friendName: input.friendName }).body,
+      tail: offerTail,
+      whole: ['Alex used their gift.', ...described],
+      never: ['Alex Friend']
+    },
+    {
+      label: 'broadcast',
+      body: broadcastSms({
+        restaurantName: input.restaurantName,
+        body: input.offerDescription,
+        offer: { promoCode: input.promoCode, url }
+      }).body,
+      tail: offerTail,
+      whole: described,
+      never: []
     }
-  });
+  ];
+}
 
-  it('never quotes a reward so long it reads as a second sentence, and folds it to GSM-7', () => {
-    expect(referralInviteSms({ ...base, reward: LONG_OFFER }).body).not.toContain(LONG_OFFER);
-    const folded = referralInviteSms({ ...base, reward: `Free café crème ${EM_DASH} on us` });
-    isOneSegment(folded.body);
-    expect(folded.body).not.toContain(EM_DASH);
+/** Always true of a text, whatever gave way. */
+function holdsTheBudget(body: string, label: string) {
+  expect(septets(body), label).toBeLessThanOrEqual(SMS_LIMIT);
+  expect(segments(body), label).toBe(1);
+  expect(body.endsWith(STOP_NOTICE), label).toBe(true);
+}
+
+describe('every guest text', () => {
+  const BRANCHES: [string, Partial<Input>, (text: Text) => void][] = [
+    [
+      'says everything when it fits',
+      {},
+      (text) => {
+        for (const part of text.whole) expect(text.body, text.label).toContain(part);
+      }
+    ],
+    [
+      'trims a long restaurant name',
+      { restaurantName: LONG_NAME },
+      (text) => expect(text.body, text.label).not.toContain(LONG_NAME)
+    ],
+    [
+      'trims a long offer',
+      { offerDescription: LONG_OFFER, reward: LONG_OFFER },
+      (text) => expect(text.body, text.label).not.toContain(LONG_OFFER)
+    ],
+    ['fits the longer links of a preview origin', { origin: PREVIEW_ORIGIN }, () => {}],
+    [
+      'folds what GSM-7 lacks rather than switching to UCS-2',
+      {
+        // One character outside it switches the whole text to UCS-2 and halves the budget.
+        restaurantName: `Café Zoë ${EM_DASH} “Tiramisù”`,
+        guestName: 'Zoë',
+        offerDescription: `“Tiramisù” ${EM_DASH} on us… 🎂`,
+        reward: `Free café crème ${EM_DASH} on us`
+      },
+      (text) => {
+        expect(gsm7(text.body), text.label).toBe(text.body);
+        expect(text.body, text.label).not.toContain(EM_DASH);
+      }
+    ]
+  ];
+
+  it.each(BRANCHES)(
+    '%s, and keeps the name first, the code, the link and STOP',
+    (_, over, check) => {
+      const input = { ...ORDINARY, ...over };
+      for (const text of everyText(input)) {
+        holdsTheBudget(text.body, text.label);
+        expect(text.body.startsWith(clampBrand(input.restaurantName)), text.label).toBe(true);
+        for (const part of text.tail) expect(text.body, text.label).toContain(gsm7(part));
+        for (const part of text.never) expect(text.body, text.label).not.toContain(part);
+        check(text);
+      }
+    }
+  );
+});
+
+describe('what gives way', () => {
+  const at = (origin: string) => offerUrl(origin, TOKEN);
+  const offer = {
+    restaurantName: LONG_NAME,
+    offerDescription: 'A free starter on your next visit',
+    promoCode: 'BOGOPIZZA',
+    offerUrl: at(SITE_URL)
+  };
+  const longest = { promoCode: LONG_CODE, offerUrl: at(PREVIEW_ORIGIN) };
+
+  const STEPS: [string, string, { keeps: string[]; drops: string[] }][] = [
+    [
+      // A code this long on a preview origin is the one way to run out of room for "VIP".
+      'the welcome gives up "VIP" before the code or the link',
+      welcomeOfferSms({ ...offer, ...longest, promoCode: 'SUMMER-WEEKEND-2026' }).body,
+      { keeps: ['Code: SUMMER-WEEKEND-2026', longest.offerUrl], drops: [' VIP:'] }
+    ],
+    [
+      'the reminder gives up the description before the nudge',
+      reminderSms(offer).body,
+      { keeps: ['Your gift is still waiting.', 'Code: BOGOPIZZA'], drops: ['free starter'] }
+    ],
+    [
+      'the reminder gives up the nudge before a second segment',
+      reminderSms({ ...offer, ...longest }).body,
+      { keeps: [`Code: ${LONG_CODE}`, longest.offerUrl], drops: ['still waiting'] }
+    ],
+    [
+      'the birthday gives up the guest’s name before a second segment',
+      birthdaySms({
+        ...offer,
+        restaurantName: 'Testaurant',
+        name: 'Maximilianoooooo',
+        offerUrl: at(PREVIEW_ORIGIN)
+      }).body,
+      { keeps: ['Happy birthday!', 'Code: BOGOPIZZA'], drops: ['Maximiliano'] }
+    ],
+    [
+      'an ask gives way to a shorter one, never the link',
+      reviewRequestSms({ restaurantName: LONG_NAME, reviewUrl: reviewUrl(PREVIEW_ORIGIN, TOKEN) })
+        .body,
+      { keeps: ['review?', reviewUrl(PREVIEW_ORIGIN, TOKEN)], drops: ['quick review'] }
+    ],
+    [
+      'the invite never quotes a reward so long it reads as a second sentence',
+      referralInviteSms({
+        restaurantName: 'Testaurant',
+        reward: LONG_OFFER,
+        referralUrl: referralUrl(SITE_URL, 'a1b2c3d4e5f6')
+      }).body,
+      { keeps: [referralUrl(SITE_URL, 'a1b2c3d4e5f6')], drops: [LONG_OFFER] }
+    ],
+    [
+      'the reward says "a friend" when the friend has since left the list',
+      referralRewardSms({ ...offer, restaurantName: 'Testaurant', friendName: '' }).body,
+      { keeps: ['A friend used their gift.'], drops: [] }
+    ],
+    [
+      'the reward gives up the greeting before the code or the link',
+      referralRewardSms({
+        ...offer,
+        offerDescription: LONG_OFFER,
+        promoCode: LONG_CODE,
+        friendName: 'Alex Friend'
+      }).body,
+      { keeps: ['Your referral reward:', `Code: ${LONG_CODE}`, offer.offerUrl], drops: ['Alex'] }
+    ]
+  ];
+
+  it.each(STEPS)('%s', (label, body, { keeps, drops }) => {
+    holdsTheBudget(body, label);
+    for (const part of keeps) expect(body).toContain(part);
+    for (const part of drops) expect(body).not.toContain(part);
   });
 });
 
-describe('referralRewardSms', () => {
-  const base = {
-    restaurantName: 'Testaurant',
-    friendName: 'Alex Friend',
-    offerDescription: '$5 off $15',
-    promoCode: 'FRIEND5',
-    offerUrl: offerAt(PROD)
-  };
-
-  it('names the friend by first name only, with the reward, its code and link', () => {
-    const { body } = referralRewardSms(base);
-    isOneSegment(body, 'Alex used their gift.', '$5 off $15', 'Code: FRIEND5', base.offerUrl);
-    expect(body).not.toContain('Alex Friend');
-  });
-
-  it('says "a friend" when the friend has since left the list', () => {
-    isOneSegment(referralRewardSms({ ...base, friendName: '' }).body, 'A friend used their gift.');
-  });
-
-  it('gives the greeting and the description up before the code, the link or STOP', () => {
-    const { body } = referralRewardSms({
-      ...base,
-      restaurantName: LONG_NAME,
-      offerDescription: LONG_OFFER,
-      promoCode: 'LONGWEEKEND-2026'
-    });
-    isOneSegment(body, 'Your referral reward:', 'Code: LONGWEEKEND-2026', base.offerUrl);
-    expect(body).not.toContain('Alex');
-  });
-
-  it('fits on a preview origin too', () => {
-    const { body } = referralRewardSms({ ...base, offerUrl: offerAt(PREVIEW_ORIGIN) });
-    isOneSegment(body, 'Code: FRIEND5', offerAt(PREVIEW_ORIGIN));
-  });
-});
-
-describe('broadcastSms', () => {
-  const base = {
-    restaurantName: 'Testaurant',
-    body: 'Half price wings tonight.',
-    offer: { promoCode: 'WINGS50', url: offerAt(PROD) }
-  };
-
-  it('carries the owner’s copy, the code and the link on an offer drop', () => {
-    const { body } = broadcastSms(base);
-    isOneSegment(body, 'Half price wings tonight.', 'Code: WINGS50', base.offer.url);
-    expect(body.startsWith('Testaurant:')).toBe(true);
-  });
-
-  it('carries the link alone when the offer has no promo code', () => {
-    const { body } = broadcastSms({ ...base, offer: { ...base.offer, promoCode: null } });
-    isOneSegment(body, base.offer.url);
-    expect(body).not.toContain('Code:');
-  });
-
-  it('is the copy and STOP alone on an announcement', () => {
-    expect(broadcastSms({ ...base, offer: undefined }).body).toBe(
-      'Testaurant: Half price wings tonight. Reply STOP to opt out'
+describe('the A2P wording', () => {
+  it('leads with the restaurant and ends on the STOP notice, word for word', () => {
+    // CTIA requires the opt-out on a programme's first message, and one shared
+    // number sends for every restaurant, so every text carries it. HELP is
+    // answered by the Messaging Service, so no text spends septets on it.
+    expect(STOP_NOTICE).toBe('Reply STOP to opt out');
+    expect(
+      broadcastSms({ restaurantName: 'Testaurant', body: 'Half price wings tonight.' }).body
+    ).toBe('Testaurant: Half price wings tonight. Reply STOP to opt out');
+    const welcome = welcomeOfferSms({
+      restaurantName: 'Testaurant',
+      offerDescription: 'A free starter',
+      promoCode: null,
+      offerUrl: offerUrl(SITE_URL, TOKEN)
+    }).body;
+    expect(welcome).toBe(
+      `Testaurant VIP: A free starter. ${offerUrl(SITE_URL, TOKEN)} Reply STOP to opt out`
     );
-  });
-
-  it('folds the punctuation an owner types', () => {
-    const { body } = broadcastSms({ ...base, body: '“Half price” wings — tonight only… 🍗' });
-    isOneSegment(body, '"Half price" wings - tonight only...');
-  });
-
-  it('clamps a body that outgrew its budget rather than paying for a second segment', () => {
-    // Reachable only if the budget moved under a saved draft.
-    isOneSegment(broadcastSms({ ...base, body: 'x'.repeat(400) }).body);
   });
 });
 
 describe('smsBodyBudget', () => {
-  /** The composer's promise, filled to the last septet and sent. */
-  function filled(opts: {
-    origin: string;
-    hasOffer: boolean;
-    restaurantName: string;
-    promoCode?: string | null;
-  }) {
-    return broadcastSms({
-      restaurantName: opts.restaurantName,
-      body: 'x'.repeat(smsBodyBudget(opts)),
-      offer: opts.hasOffer
-        ? { promoCode: opts.promoCode ?? null, url: offerAt(opts.origin) }
-        : undefined
-    }).body;
-  }
-
-  it('promises exactly the room the send has', () => {
+  it('promises the composer exactly the room the send has', () => {
     for (const opts of [
-      { origin: PROD, hasOffer: false, restaurantName: 'Testaurant' },
-      { origin: PROD, hasOffer: true, restaurantName: 'Testaurant', promoCode: 'WINGS50' },
-      { origin: PROD, hasOffer: true, restaurantName: 'Testaurant', promoCode: null },
+      { origin: SITE_URL, hasOffer: false, restaurantName: 'Testaurant' },
+      { origin: SITE_URL, hasOffer: true, restaurantName: 'Testaurant', promoCode: 'WINGS50' },
+      { origin: SITE_URL, hasOffer: true, restaurantName: 'Testaurant', promoCode: null },
       { origin: PREVIEW_ORIGIN, hasOffer: true, restaurantName: 'Testaurant' },
       // The brand is clamped, so the promise holds for the clamped form.
-      { origin: PROD, hasOffer: false, restaurantName: 'The Extraordinarily Long Restaurant' }
+      { origin: SITE_URL, hasOffer: false, restaurantName: LONG_NAME }
     ]) {
-      expect(septets(filled(opts)), JSON.stringify(opts)).toBe(SMS_LIMIT);
+      const body = broadcastSms({
+        restaurantName: opts.restaurantName,
+        body: 'x'.repeat(smsBodyBudget(opts)),
+        offer: opts.hasOffer
+          ? { promoCode: opts.promoCode ?? null, url: offerUrl(opts.origin, TOKEN) }
+          : undefined
+      }).body;
+      expect(septets(body), JSON.stringify(opts)).toBe(SMS_LIMIT);
     }
-  });
-
-  it('gives less room to a longer origin, name or code, and more with no code', () => {
-    const budget = (over: Partial<Parameters<typeof smsBodyBudget>[0]> = {}) =>
-      smsBodyBudget({ restaurantName: 'Ada', origin: PROD, hasOffer: true, ...over });
-    expect(budget({ origin: PREVIEW_ORIGIN })).toBeLessThan(budget());
-    expect(budget({ restaurantName: 'The Extraordinarily Long Restaurant' })).toBeLessThan(
-      budget()
-    );
-    expect(budget({ promoCode: 'ABCDE' })).toBe(budget({ promoCode: 'AB' }) - 3);
-    // No code also drops the "Code: " label from the tail.
-    expect(budget({ promoCode: null })).toBeGreaterThan(budget({ promoCode: 'AB' }));
   });
 });

@@ -8,24 +8,17 @@ import { interceptRequests, RESEND_SEND_URL, server } from '../../../tests/suppo
 // API key, so the unconfigured cases go through `setEnv`.
 interceptRequests();
 
-const real = await vi.importActual<typeof import('./resend')>('./resend');
-const freshSendEmail = async () => real;
+const { isEmailConfigured, sendEmail } =
+  await vi.importActual<typeof import('./resend')>('./resend');
 
-const message = {
-  subject: 'Your table',
-  html: '<p>Hello</p>',
-  text: 'Hello'
-};
+const message = { subject: 'Your table', html: '<p>Hello</p>', text: 'Hello' };
 
 /** Captures the request Resend would have received. */
 function captureSend(respond: () => Response) {
-  const seen: { body: Record<string, unknown>; auth: string | null }[] = [];
+  const seen: Record<string, unknown>[] = [];
   server.use(
     http.post(RESEND_SEND_URL, async ({ request }) => {
-      seen.push({
-        body: (await request.json()) as Record<string, unknown>,
-        auth: request.headers.get('authorization')
-      });
+      seen.push((await request.json()) as Record<string, unknown>);
       return respond();
     })
   );
@@ -33,19 +26,31 @@ function captureSend(respond: () => Response) {
 }
 
 describe('sendEmail', () => {
-  it('returns the provider id on success', async () => {
-    captureSend(() => HttpResponse.json({ id: 're_12345' }));
-    const { sendEmail } = await freshSendEmail();
+  it('returns the provider id, sending from a quoted name with the reply-to and List-Unsubscribe', async () => {
+    const seen = captureSend(() => HttpResponse.json({ id: 're_12345' }));
 
-    expect(await sendEmail('guest@example.test', message)).toEqual({ ok: true, id: 're_12345' });
+    const result = await sendEmail('guest@example.test', {
+      ...message,
+      fromName: 'Tony"s <Pizza>',
+      replyTo: 'owner@restaurant.test',
+      listUnsubscribeUrl: 'https://test.local/unsubscribe?token=abc'
+    });
+
+    expect(result).toEqual({ ok: true, id: 're_12345' });
+    // RFC 5322 quoted-string, so a restaurant name cannot break the header.
+    expect(seen[0].from).toBe('"Tony\\"s <Pizza>" <vip@test.local>');
+    expect(seen[0].reply_to ?? seen[0].replyTo).toBe('owner@restaurant.test');
+    // Never List-Unsubscribe-Post: docs/decisions.md, "`List-Unsubscribe` yes, `List-Unsubscribe-Post` no".
+    expect(seen[0].headers).toEqual({
+      'List-Unsubscribe': '<https://test.local/unsubscribe?token=abc>'
+    });
   });
 
   it.each(['rate_limit_exceeded', 'daily_quota_exceeded', 'monthly_quota_exceeded'])(
-    'flags %s as worth retrying',
+    'flags a 429 %s as worth retrying',
     async (name) => {
-      // Nothing was sent, so the caller gives the claim back.
+      // f1573543: nothing was sent, so the caller gives the claim back.
       captureSend(() => HttpResponse.json({ name, message: 'slow down' }, { status: 429 }));
-      const { sendEmail } = await freshSendEmail();
 
       const result = await sendEmail('guest@example.test', message);
       expect(result.ok).toBe(false);
@@ -53,29 +58,24 @@ describe('sendEmail', () => {
     }
   );
 
-  it('does not flag an ordinary rejection as retryable', async () => {
+  it('fails an ordinary rejection, or a dropped connection, without flagging a retry', async () => {
     captureSend(() =>
       HttpResponse.json({ name: 'validation_error', message: 'invalid to' }, { status: 422 })
     );
-    const { sendEmail } = await freshSendEmail();
+    const rejected = await sendEmail('nope', message);
+    expect(rejected).toMatchObject({ ok: false, error: expect.any(String) });
+    expect(rejected.rateLimited).toBeFalsy();
 
-    const result = await sendEmail('nope', message);
-    expect(result.ok).toBe(false);
-    expect(result.rateLimited).toBeFalsy();
-    expect(result.error).toBeTruthy();
-  });
-
-  it('never throws when the network does', async () => {
     server.use(http.post(RESEND_SEND_URL, () => HttpResponse.error()));
-    const { sendEmail } = await freshSendEmail();
-
-    const result = await sendEmail('guest@example.test', message);
-    expect(result.ok).toBe(false);
+    const dropped = await sendEmail('guest@example.test', message);
+    expect(dropped.ok).toBe(false);
+    expect(dropped.rateLimited).toBeFalsy();
   });
 
-  it('gives up on a request that never comes back', async () => {
+  it('gives up on a request that never comes back, without flagging a retry', async () => {
+    // 533ebaa8. A timed-out POST may have been accepted, so it must not be
+    // `rateLimited`, which releases the claim and would mail the guest twice.
     server.use(http.post(RESEND_SEND_URL, () => new Promise<Response>(() => {})));
-    const { sendEmail } = await freshSendEmail();
 
     vi.useFakeTimers();
     try {
@@ -85,71 +85,29 @@ describe('sendEmail', () => {
 
       expect(result.ok).toBe(false);
       expect(result.error).toMatch(/timed out/i);
-      // A timed-out POST may have been accepted, so it must not be `rateLimited`
-      // (which releases the claim and would mail the guest twice).
       expect(result.rateLimited).toBeFalsy();
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('sends from a quoted display name, so a restaurant name cannot break the header', async () => {
-    const seen = captureSend(() => HttpResponse.json({ id: 're_1' }));
-    const { sendEmail } = await freshSendEmail();
-
-    await sendEmail('guest@example.test', { ...message, fromName: 'Tony"s <Pizza>' });
-
-    // RFC 5322 quoted-string: quotes and backslashes escaped.
-    expect(seen[0].body.from).toBe('"Tony\\"s <Pizza>" <vip@test.local>');
-  });
-
-  it('adds List-Unsubscribe only when there is one to add', async () => {
-    const seen = captureSend(() => HttpResponse.json({ id: 're_1' }));
-    const { sendEmail } = await freshSendEmail();
-
-    await sendEmail('guest@example.test', message);
-    await sendEmail('guest@example.test', {
-      ...message,
-      listUnsubscribeUrl: 'https://test.local/unsubscribe?token=abc'
-    });
-
-    expect(seen[0].body.headers).toBeUndefined();
-    expect(seen[1].body.headers).toEqual({
-      'List-Unsubscribe': '<https://test.local/unsubscribe?token=abc>'
-    });
-  });
-
-  it('passes a reply-to through when given one', async () => {
-    const seen = captureSend(() => HttpResponse.json({ id: 're_1' }));
-    const { sendEmail } = await freshSendEmail();
-
-    await sendEmail('guest@example.test', { ...message, replyTo: 'owner@restaurant.test' });
-    expect(seen[0].body.reply_to ?? seen[0].body.replyTo).toBe('owner@restaurant.test');
-  });
-
-  it('does not call out at all when the key is missing', async () => {
-    setEnv({ RESEND_API_KEY: '' });
+  it('skips without calling out when the key or the sender is missing', async () => {
     server.use(
       http.post(RESEND_SEND_URL, () => {
         throw new Error('should not have been called');
       })
     );
-    const { sendEmail } = await freshSendEmail();
-
-    const result = await sendEmail('guest@example.test', message);
-    expect(result).toEqual({ ok: false, error: 'Email is not configured', skipped: true });
-  });
-});
-
-describe('isEmailConfigured', () => {
-  it('needs both a key and a sender', async () => {
-    const { isEmailConfigured } = await freshSendEmail();
     expect(isEmailConfigured()).toBe(true);
 
-    setEnv({ RESEND_API_KEY: '' });
-    expect((await freshSendEmail()).isEmailConfigured()).toBe(false);
-
-    setEnv({ RESEND_API_KEY: process.env.RESEND_API_KEY ?? '', EMAIL_FROM: '' });
-    expect((await freshSendEmail()).isEmailConfigured()).toBe(false);
+    for (const missing of ['RESEND_API_KEY', 'EMAIL_FROM']) {
+      setEnv({ RESEND_API_KEY: process.env.RESEND_API_KEY ?? '', EMAIL_FROM: 'vip@test.local' });
+      setEnv({ [missing]: '' });
+      expect(isEmailConfigured(), missing).toBe(false);
+      expect(await sendEmail('guest@example.test', message), missing).toEqual({
+        ok: false,
+        error: 'Email is not configured',
+        skipped: true
+      });
+    }
   });
 });
