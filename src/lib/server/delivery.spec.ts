@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { findRow, resetDb, testDb } from '../../tests/support/db';
-import { emailSpy, resetProviders, smsSpy } from '../../tests/support/providers';
+import { describe, expect } from 'vitest';
+import { findRow, messagesFor } from '../../tests/support/db';
+import { EMAIL_THROTTLED, SMS_STOP, SMS_THROTTLED } from '../../tests/support/providers';
 import { clearRateLimit, exhaustRateLimit, rateLimitCount } from '../../tests/support/rate-limit';
 import {
   makeBroadcast,
@@ -10,7 +10,8 @@ import {
   makeRun,
   makeWelcomedOffer
 } from '../../tests/support/seed';
-import { customer, message } from './db/schema';
+import { test } from '../../tests/support/test';
+import { customer } from './db/schema';
 import {
   claimLedger,
   deliver,
@@ -25,42 +26,44 @@ import {
 /**
  * One message to one guest, at `deliver`'s interface: what an answer from
  * Resend or Twilio means for the ledger, the opt-out cache and the SMS spend.
- * The callers' specs cover selection and lifecycle.
+ * This file is the one owner of those meanings; the callers' specs cover
+ * selection and lifecycle and do not prove them again.
  */
 
 const EMAIL = { subject: 'Hi', html: '<p>Hi</p>', text: 'Hi' };
 const TEXT = { body: 'Hi' };
 
+/** A guest holding a welcome offer, who agreed to texts; and ledgers about that offer. */
 async function scene(over: { phone?: string } = {}) {
   const { rest, welcome, cust, off } = await makeWelcomedOffer(
     {},
     {},
     { smsConsentAt: new Date(), ...over }
   );
-  const base = {
-    restaurantId: rest.id,
-    customerId: cust.id,
-    campaignId: welcome.id,
-    offerId: off.id
-  };
+  const base = { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id };
   return {
     rest,
     cust,
+    off,
     /** A reminder about the scene's offer, claimed before the send. */
     claimed: (channel: 'email' | 'sms', kind: 'reminder' | 'review-request' = 'reminder') =>
-      claimLedger({ ...base, kind, channel }),
-    recorded: (channel: 'email' | 'sms') => recordLedger({ ...base, kind: 'initial', channel })
+      claimLedger({ ...base, offerId: off.id, kind, channel }),
+    /** The welcome, recorded after the send. */
+    recorded: (channel: 'email' | 'sms') =>
+      recordLedger({ ...base, offerId: off.id, kind: 'initial', channel })
   };
 }
 
 type Scene = Awaited<ReturnType<typeof scene>>;
 type Ledger = ReturnType<typeof claimLedger>;
 
-const emailLeg = (
-  s: Scene,
-  ledger: Ledger,
-  over: { recheck?: () => Promise<boolean> } = {}
-): Leg => ({ channel: 'email', to: s.cust.email, render: () => EMAIL, ledger, ...over });
+const emailLeg = (s: Scene, ledger: Ledger, recheck?: () => Promise<boolean>): Leg => ({
+  channel: 'email',
+  to: s.cust.email,
+  render: () => EMAIL,
+  ledger,
+  recheck
+});
 
 const smsLeg = (
   s: Scene,
@@ -76,28 +79,19 @@ const smsLeg = (
   recheck: over.recheck
 });
 
-async function rows() {
-  const db = await testDb();
-  return db.select().from(message);
-}
-
 /** The restaurant's SMS spend counter: what a billed text costs and a refund returns. */
 async function spent(restaurantId: string): Promise<number> {
   return (await rateLimitCount(`sms:rest:${restaurantId}`)) ?? 0;
 }
 
 describe('deliver, by email', () => {
-  beforeEach(async () => {
-    await resetDb();
-    await resetProviders();
-  });
-
-  it('claims the row pending before calling Resend, then settles it with the handle', async () => {
+  test('claims the row pending before calling Resend, then settles it with the handle', async ({
+    email
+  }) => {
     const s = await scene();
-    const { sendEmail } = await emailSpy();
     let during: string | undefined;
-    sendEmail.mockImplementationOnce(async () => {
-      during = (await rows())[0]?.status;
+    email.sendEmail.mockImplementationOnce(async () => {
+      during = (await messagesFor({ offerId: s.off.id }))[0]?.status;
       return { ok: true, id: 're_1' };
     });
 
@@ -105,82 +99,71 @@ describe('deliver, by email', () => {
 
     expect(during).toBe('pending');
     expect(outcome).toEqual({ status: 'sent', providerId: 're_1' });
-    const [row] = await rows();
+    const [row] = await messagesFor({ offerId: s.off.id });
     expect(row).toMatchObject({ status: 'sent', providerId: 're_1', recipient: s.cust.email });
     expect(row.sentAt).toBeInstanceOf(Date);
     // Bumping attempts belongs to the admin retry.
     expect(row.attempts).toBe(1);
   });
 
-  it('keeps a refusal on its merits as failed, for the admin', async () => {
+  test('keeps a refusal on its merits as failed, for the admin', async ({ email }) => {
     const s = await scene();
-    const { sendEmail } = await emailSpy();
-    sendEmail.mockResolvedValueOnce({ ok: false, error: 'invalid address' });
+    email.sendEmail.mockResolvedValueOnce({ ok: false, error: 'x'.repeat(400) });
 
     const outcome = await deliver(emailLeg(s, s.claimed('email')));
 
-    expect(outcome).toEqual({ status: 'failed', error: 'invalid address' });
-    expect(await rows()).toMatchObject([
-      { status: 'failed', error: 'invalid address', sentAt: null }
-    ]);
+    expect(outcome.status).toBe('failed');
+    const [row] = await messagesFor({ offerId: s.off.id });
+    expect(row).toMatchObject({ status: 'failed', sentAt: null });
+    // A provider's words are unbounded; the row's are not.
+    expect(row.error).toHaveLength(200);
   });
 
-  it('gives the claim back when Resend declines on our limits, or was never reached', async () => {
+  test.for([
+    ['declines on our limits', EMAIL_THROTTLED, 'throttled'],
+    ['was never reached', { ok: false, skipped: true, error: 'no key' }, 'not-configured']
+  ] as const)('gives the claim back when Resend %s', async ([, answer, reason], { email }) => {
     const s = await scene();
-    const { sendEmail } = await emailSpy();
-    sendEmail.mockResolvedValueOnce({ ok: false, rateLimited: true, error: 'rate_limit_exceeded' });
+    email.sendEmail.mockResolvedValueOnce(answer);
+
     expect(await deliver(emailLeg(s, s.claimed('email')))).toMatchObject({
       status: 'unsent',
-      reason: 'throttled'
+      reason
     });
     // Still owed: the next pass claims it again.
-    expect(await rows()).toEqual([]);
-
-    sendEmail.mockResolvedValueOnce({ ok: false, skipped: true, error: 'Email is not configured' });
-    expect(await deliver(emailLeg(s, s.claimed('email')))).toMatchObject({
-      status: 'unsent',
-      reason: 'not-configured'
-    });
-    expect(await rows()).toEqual([]);
+    expect(await messagesFor({ offerId: s.off.id })).toEqual([]);
   });
 
-  it('settles a claim the re-check refuses as skipped, without calling the provider', async () => {
+  test('settles a claim the re-check refuses as skipped, without calling the provider', async ({
+    email
+  }) => {
     const s = await scene();
-    const { sendEmail } = await emailSpy();
 
-    const outcome = await deliver(emailLeg(s, s.claimed('email'), { recheck: async () => false }));
+    const outcome = await deliver(emailLeg(s, s.claimed('email'), async () => false));
 
     expect(outcome).toEqual({ status: 'skipped', reason: 'ineligible' });
-    expect(sendEmail).not.toHaveBeenCalled();
-    expect(await rows()).toMatchObject([
-      { status: 'skipped', error: 'offer state changed before send' }
-    ]);
+    expect(email.sendEmail).not.toHaveBeenCalled();
+    expect(await messagesFor({ offerId: s.off.id })).toMatchObject([{ status: 'skipped' }]);
   });
 });
 
 describe('the claim', () => {
-  beforeEach(async () => {
-    await resetDb();
-    await resetProviders();
-  });
-
-  it('is taken once per stage and channel, a failed row included', async () => {
+  test('is taken once per stage and channel, a failed row included', async ({ email }) => {
     // What makes the hourly job safe to run twice; re-sending a failure is the admin's call.
     const s = await scene();
-    const { sendEmail } = await emailSpy();
-    sendEmail.mockResolvedValueOnce({ ok: false, error: 'bounced' });
+    email.sendEmail.mockResolvedValueOnce({ ok: false, error: 'bounced' });
     await deliver(emailLeg(s, s.claimed('email')));
-    sendEmail.mockClear();
+    email.sendEmail.mockClear();
 
     expect(await deliver(emailLeg(s, s.claimed('email')))).toEqual({ status: 'lost-claim' });
-    expect(sendEmail).not.toHaveBeenCalled();
+    expect(email.sendEmail).not.toHaveBeenCalled();
 
     // Another stage or another channel is its own claim.
     expect((await deliver(emailLeg(s, s.claimed('email', 'review-request')))).status).toBe('sent');
     expect((await deliver(smsLeg(s, s.claimed('sms')))).status).toBe('sent');
   });
 
-  it('is scoped to its run, so a later run reaches the same guest again', async () => {
+  test('is scoped to its run, so a later run reaches the same guest again', async ({ email }) => {
     const rest = await makeRestaurant();
     const broadcast = await makeBroadcast(rest.id, { status: 'sending' });
     const cust = await makeCustomer(rest.id);
@@ -203,36 +186,33 @@ describe('the claim', () => {
     expect((await deliver(leg(first.id))).status).toBe('sent');
     expect(await deliver(leg(first.id))).toEqual({ status: 'lost-claim' });
     expect((await deliver(leg(second.id))).status).toBe('sent');
+    expect(email.sendEmail).toHaveBeenCalledTimes(2);
   });
 });
 
 describe('deliver, by text', () => {
-  beforeEach(async () => {
-    await resetDb();
-    await resetProviders();
-  });
-
-  it('dials E.164 and spends the budget on a billed send', async () => {
+  test('dials E.164 and spends the budget on a billed send', async ({ sms }) => {
     const s = await scene({ phone: '(212) 555-0142' });
-    const { sendSms } = await smsSpy();
 
     const outcome = await deliver(smsLeg(s, s.claimed('sms')));
 
     expect(outcome.status).toBe('sent');
-    expect(sendSms).toHaveBeenCalledWith('+12125550142', TEXT);
-    expect(await rows()).toMatchObject([{ status: 'sent', recipient: '+12125550142' }]);
+    expect(sms.sendSms).toHaveBeenCalledWith('+12125550142', TEXT);
+    expect(await messagesFor({ offerId: s.off.id })).toMatchObject([
+      { status: 'sent', recipient: '+12125550142' }
+    ]);
     expect(await spent(s.rest.id)).toBe(1);
   });
 
-  it('caches a STOP and settles it skipped, never failed', async () => {
+  test('caches a STOP and settles it skipped, never failed, keeping the spend', async ({ sms }) => {
     const s = await scene();
-    const { sendSms } = await smsSpy();
-    sendSms.mockResolvedValueOnce({ ok: false, error: 'unsubscribed recipient', code: 21610 });
+    sms.sendSms.mockResolvedValueOnce(SMS_STOP);
 
     const outcome = await deliver(smsLeg(s, s.claimed('sms')));
 
     expect(outcome).toEqual({ status: 'skipped', reason: 'opted-out' });
-    expect(await rows()).toMatchObject([
+    // The admin reads the code on the row.
+    expect(await messagesFor({ offerId: s.off.id })).toMatchObject([
       { status: 'skipped', error: '21610: recipient opted out' }
     ]);
     expect((await findRow(customer, s.cust.id)).smsOptedOutAt).toBeInstanceOf(Date);
@@ -240,53 +220,46 @@ describe('deliver, by text', () => {
     expect(await spent(s.rest.id)).toBe(1);
   });
 
-  it('keeps a billed failure, with Twilio’s code, and spends the budget', async () => {
+  test('keeps a billed failure with Twilio’s code, and spends the budget', async ({ sms }) => {
     const s = await scene();
-    const { sendSms } = await smsSpy();
-    sendSms.mockResolvedValueOnce({ ok: false, error: 'not a valid number', code: 21211 });
+    sms.sendSms.mockResolvedValueOnce({ ok: false, error: 'not a valid number', code: 21211 });
 
     expect(await deliver(smsLeg(s, s.claimed('sms')))).toEqual({
       status: 'failed',
       error: '21211: not a valid number'
     });
-    expect(await rows()).toMatchObject([{ status: 'failed', error: '21211: not a valid number' }]);
+    expect(await messagesFor({ offerId: s.off.id })).toMatchObject([{ status: 'failed' }]);
     expect(await spent(s.rest.id)).toBe(1);
   });
 
-  it('releases the claim and refunds the budget when Twilio throttles', async () => {
+  test('releases the claim and refunds the budget when Twilio throttles', async ({ sms }) => {
     const s = await scene();
-    const { sendSms } = await smsSpy();
-    sendSms.mockResolvedValueOnce({
-      ok: false,
-      error: 'Too many requests',
-      code: 20429,
-      rateLimited: true
-    });
+    sms.sendSms.mockResolvedValueOnce(SMS_THROTTLED);
 
     expect(await deliver(smsLeg(s, s.claimed('sms')))).toMatchObject({
       status: 'unsent',
       reason: 'throttled'
     });
-    expect(await rows()).toEqual([]);
+    expect(await messagesFor({ offerId: s.off.id })).toEqual([]);
     expect(await spent(s.rest.id)).toBe(0);
   });
 
-  it('settles an undialable number skipped, spending no budget', async () => {
+  test('settles an undialable number skipped, spending no budget', async ({ sms }) => {
     const s = await scene({ phone: '555' });
-    const { sendSms } = await smsSpy();
 
     expect(await deliver(smsLeg(s, s.claimed('sms')))).toEqual({
       status: 'skipped',
       reason: 'unusable-number'
     });
-    expect(sendSms).not.toHaveBeenCalled();
-    expect(await rows()).toMatchObject([
-      { status: 'skipped', error: 'unusable phone number', recipient: '555' }
+    expect(sms.sendSms).not.toHaveBeenCalled();
+    // Settled, not left alone: an unsettled leg is owed again on every pass.
+    expect(await messagesFor({ offerId: s.off.id })).toMatchObject([
+      { status: 'skipped', recipient: '555' }
     ]);
     expect(await spent(s.rest.id)).toBe(0);
   });
 
-  it('writes nothing when the day’s budget is gone', async () => {
+  test('writes nothing when the day’s budget is gone', async ({ sms }) => {
     const s = await scene();
     await exhaustRateLimit('sms:global');
 
@@ -294,127 +267,129 @@ describe('deliver, by text', () => {
       status: 'no-budget',
       reason: 'exhausted'
     });
-    expect(await rows()).toEqual([]);
+    expect(sms.sendSms).not.toHaveBeenCalled();
+    expect(await messagesFor({ offerId: s.off.id })).toEqual([]);
   });
 
-  it('refunds the budget whenever nothing was billed', async () => {
+  test('refunds the budget whenever nothing was billed, a budget the caller took included', async ({
+    sms
+  }) => {
     const s = await scene();
-    // Another sender holds the leg.
     await deliver(smsLeg(s, s.claimed('sms')));
     expect(await spent(s.rest.id)).toBe(1);
+
+    // Another sender holds the leg.
     expect(await deliver(smsLeg(s, s.claimed('sms')))).toEqual({ status: 'lost-claim' });
     expect(await spent(s.rest.id)).toBe(1);
 
     // The re-check refuses.
     await deliver(smsLeg(s, s.claimed('sms', 'review-request'), { recheck: async () => false }));
     expect(await spent(s.rest.id)).toBe(1);
-  });
 
-  it('refunds a budget the caller took, when nothing was billed', async () => {
-    const s = await scene();
-    const budget = sendBudget(s.rest.id);
-    expect(await budget.take('+12125550100')).toBe(true);
-    const { sendSms } = await smsSpy();
-    sendSms.mockResolvedValueOnce({ ok: false, error: 'SMS is not configured', skipped: true });
-
-    await deliver(smsLeg(s, s.claimed('sms'), { budget: heldBudget(budget) }));
-
-    expect(await spent(s.rest.id)).toBe(0);
+    // Taken by the caller before the leg (a run does, before minting the offer), then never billed.
+    const other = await scene();
+    const budget = sendBudget(other.rest.id);
+    expect(await budget.take(other.cust.phone)).toBe(true);
+    sms.sendSms.mockResolvedValueOnce({ ok: false, error: 'SMS is not configured', skipped: true });
+    await deliver(smsLeg(other, other.claimed('sms'), { budget: heldBudget(budget) }));
+    expect(await spent(other.rest.id)).toBe(0);
   });
 });
 
-describe('deliver, recorded after the send', () => {
-  beforeEach(async () => {
-    await resetDb();
-    await resetProviders();
-  });
-
-  it('writes the row with the outcome, since nothing claimed it first', async () => {
+describe('deliver, recorded after the send (the welcome)', () => {
+  test('writes the row with the outcome, since nothing claimed it first', async ({ email }) => {
     const s = await scene();
 
     await deliver(emailLeg(s, s.recorded('email')));
 
-    expect(await rows()).toMatchObject([{ status: 'sent', kind: 'initial', channel: 'email' }]);
+    expect(email.sendEmail).toHaveBeenCalledTimes(1);
+    expect(await messagesFor({ offerId: s.off.id })).toMatchObject([
+      { status: 'sent', kind: 'initial', channel: 'email' }
+    ]);
   });
 
-  it('writes a throttled send as failed, with the provider’s words: there is no owed state', async () => {
-    const s = await scene();
-    const { sendSms } = await smsSpy();
-    sendSms.mockResolvedValueOnce({
-      ok: false,
-      error: 'Too many requests',
-      code: 20429,
-      rateLimited: true
-    });
+  test('writes a throttled text and one the day’s budget refused as failed: there is no owed state', async ({
+    sms
+  }) => {
+    const throttled = await scene();
+    sms.sendSms.mockResolvedValueOnce(SMS_THROTTLED);
+    await deliver(smsLeg(throttled, throttled.recorded('sms')));
 
-    await deliver(smsLeg(s, s.recorded('sms')));
+    // With the provider's own words, for the admin.
+    expect(await messagesFor({ offerId: throttled.off.id })).toMatchObject([
+      { status: 'failed', error: '20429: Too many requests' }
+    ]);
+    expect(await spent(throttled.rest.id)).toBe(0);
 
-    expect(await rows()).toMatchObject([{ status: 'failed', error: '20429: Too many requests' }]);
-    expect(await spent(s.rest.id)).toBe(0);
-  });
-
-  it('writes a text the day’s budget refused as failed, for the admin', async () => {
-    const s = await scene();
+    const refused = await scene();
     await exhaustRateLimit('sms:global');
+    sms.sendSms.mockClear();
+    await deliver(smsLeg(refused, refused.recorded('sms')));
 
-    await deliver(smsLeg(s, s.recorded('sms')));
-
-    expect(await rows()).toMatchObject([{ status: 'failed', channel: 'sms' }]);
+    expect(sms.sendSms).not.toHaveBeenCalled();
+    expect(await messagesFor({ offerId: refused.off.id })).toMatchObject([
+      { status: 'failed', channel: 'sms' }
+    ]);
   });
 
-  it('writes nothing for an abuse refusal, an opt-out or an undialable number', async () => {
+  test('writes nothing for an abuse refusal, an opt-out or an undialable number', async ({
+    sms
+  }) => {
     const s = await scene();
     const abuse: SmsBudget = { take: async () => 'abuse', refund: async () => {} };
     await deliver(smsLeg(s, s.recorded('sms'), { budget: abuse }));
 
-    const { sendSms } = await smsSpy();
-    sendSms.mockResolvedValueOnce({ ok: false, error: 'unsubscribed recipient', code: 21610 });
+    sms.sendSms.mockResolvedValueOnce(SMS_STOP);
     await deliver(smsLeg(s, s.recorded('sms')));
 
     const unusable = await scene({ phone: '555' });
     await deliver(smsLeg(unusable, unusable.recorded('sms')));
 
-    expect(await rows()).toEqual([]);
+    expect(await messagesFor({ offerId: s.off.id })).toEqual([]);
+    expect(await messagesFor({ offerId: unusable.off.id })).toEqual([]);
   });
 
-  it('never throws when the row cannot be written: the guest’s signup must not break', async () => {
+  test('never throws when the row cannot be written: the guest’s signup must not break', async ({
+    email
+  }) => {
+    // A delivery that went out is a fact whether or not we wrote it down.
     const s = await scene();
     const orphan = recordLedger({
       channel: 'email',
       kind: 'initial',
       restaurantId: s.rest.id,
       customerId: s.cust.id,
+      // No such campaign: the insert fails on its foreign key.
       campaignId: '00000000-0000-4000-8000-000000000000'
     });
 
     expect((await deliver(emailLeg(s, orphan))).status).toBe('sent');
-    expect(await rows()).toEqual([]);
+    expect(email.sendEmail).toHaveBeenCalledTimes(1);
+    expect(await messagesFor({ customerId: s.cust.id })).toEqual([]);
   });
 });
 
 describe('the SMS spend', () => {
-  beforeEach(resetDb);
-
   const take = (restaurantId: string, opts?: { demo?: boolean }) =>
     sendBudget(restaurantId, opts).take('+12125550100');
 
-  it('refuses a restaurant that has spent its day, and only that restaurant', async () => {
-    await take('rest-1');
+  test('refuses a restaurant that has spent its day, and only that restaurant', async ({
+    db: _db
+  }) => {
     await exhaustRateLimit('sms:rest:rest-1');
     expect(await take('rest-1')).toBe('exhausted');
     expect(await take('rest-2')).toBe(true);
-  });
+    await clearRateLimit('sms:rest:rest-2');
 
-  it('refuses everyone once the global ceiling is spent, without charging the restaurant', async () => {
+    // Everyone, once the global ceiling is spent, without charging the restaurant.
     await exhaustRateLimit('sms:global');
     expect(await take('rest-2')).toBe('exhausted');
     expect(await take('rest-2')).toBe('exhausted');
     expect(await rateLimitCount('sms:rest:rest-2')).toBe(0);
   });
 
-  it('holds the demo to a tighter day than a real restaurant', async () => {
+  test('holds the demo to a tighter day than a real restaurant', async ({ db }) => {
     // The demo's signup form is the one public surface that texts strangers on demand.
-    const db = await testDb();
     await take('demo-rest', { demo: true });
     await take('real-rest');
     await db.execute(sql`update rate_limit set count = 100 where key like 'sms:rest:%'`);
@@ -422,7 +397,7 @@ describe('the SMS spend', () => {
     expect(await take('real-rest')).toBe(true);
   });
 
-  it('refunds both keys, never below zero', async () => {
+  test('refunds both keys, never below zero', async ({ db: _db }) => {
     const budget = sendBudget('rest-1');
     await budget.take('+12125550100');
     await budget.refund();
@@ -431,7 +406,7 @@ describe('the SMS spend', () => {
     expect(await rateLimitCount('sms:global')).toBe(0);
   });
 
-  it('caps one number and one browser at signup, before the day’s spend', async () => {
+  test('caps one number and one browser at signup, before the day’s spend', async ({ db: _db }) => {
     const signup = (to: string, ip = '203.0.113.9') => signupBudget(ip, 'rest-1').take(to);
     for (let i = 0; i < 3; i++) expect(await signup('+15551234567')).toBe(true);
     await clearRateLimit('sms:rest:rest-1');
@@ -446,11 +421,10 @@ describe('the SMS spend', () => {
     expect(await signup('+15559876544')).toBe(true);
     expect(await signup('+15559876545')).toBe('abuse');
     expect(await signup('+15559876545', '198.51.100.4')).toBe(true);
-  });
 
-  it('shares the day’s ceilings with the scheduled sends, and says so', async () => {
-    // 'exhausted', not 'abuse': the welcome ledgers this one, since the guest was real.
+    // The day's ceilings are the scheduled sends' too, and a refusal says so:
+    // 'exhausted', not 'abuse', since the welcome ledgers it for a real guest.
     await exhaustRateLimit('sms:rest:rest-1');
-    expect(await signupBudget('203.0.113.9', 'rest-1').take('+15551234567')).toBe('exhausted');
+    expect(await signup('+15550001111', '192.0.2.1')).toBe('exhausted');
   });
 });
