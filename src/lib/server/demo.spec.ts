@@ -1,9 +1,16 @@
 import { eq, sql } from 'drizzle-orm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { makeCustomer, makeOffer, makeRestaurant, makeWelcome } from '../../tests/support/seed';
 import { customer, demoLead, offer, rateLimit, restaurant } from './db/schema';
-import { DEMO_RETENTION_DAYS, DEMO_SLUG, demoVisitor, purgeDemoData } from './demo';
+import {
+  DEMO_RETENTION_DAYS,
+  DEMO_SLUG,
+  demoVisitor,
+  ensureDemoRestaurant,
+  forgetDemoRestaurant,
+  purgeDemoData
+} from './demo';
 
 /** A demo restaurant with a welcome campaign, as the walkthrough leaves it. */
 async function demoRestaurant() {
@@ -133,10 +140,9 @@ describe('demoVisitor', () => {
 describe('ensureDemoRestaurant', () => {
   beforeEach(resetDb);
 
-  /** The memo is module state, so each test takes a fresh copy of the module. */
+  /** The memo is module state; each test starts without one. */
   async function freshEnsure() {
-    vi.resetModules();
-    const { ensureDemoRestaurant } = await import('./demo');
+    forgetDemoRestaurant();
     return ensureDemoRestaurant;
   }
 
