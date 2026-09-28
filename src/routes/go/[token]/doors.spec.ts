@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect } from 'vitest';
+import type { OfferView } from '$lib/server/offer-doors';
 import { rewardRunKey } from '$lib/server/referral-rewards';
 import { stampsOf } from '../../../tests/support/db';
 import { HOUR, ORIGIN } from '../../../tests/support/clock';
@@ -25,7 +26,6 @@ import { actions, load } from './+page.server';
 
 type LoadEvent = Parameters<typeof load>[0];
 type ActionEvent = Parameters<(typeof actions)['online']>[0];
-type Page = Exclude<Awaited<ReturnType<typeof load>>, void>;
 
 /** Opening the link, as a browser (or a scanner, by its headers or a HEAD) would. */
 async function open(
@@ -40,7 +40,7 @@ async function open(
 async function page(token: string, method?: string) {
   const opened = await open(token, { method });
   if (opened.kind !== 'data') throw new Error(`expected the page, got ${opened.kind}`);
-  return opened.data as Page;
+  return opened.data as OfferView;
 }
 
 /** A door's POST: the token names the offer, the body names the gift. */
@@ -103,11 +103,12 @@ describe('an online-only restaurant’s link', () => {
     // Mail scanners fetch links the guest never tapped.
     const { off } = await offerFor();
 
-    for (const request of [
+    const probes: { method?: string; headers?: Record<string, string> }[] = [
       { headers: { 'sec-purpose': 'prefetch;anonymous-client-ip' } },
       { headers: { purpose: 'prefetch' } },
       { method: 'HEAD' }
-    ]) {
+    ];
+    for (const request of probes) {
       expect(await open(off.token, request), JSON.stringify(request)).toMatchObject({
         kind: 'redirect',
         status: 302

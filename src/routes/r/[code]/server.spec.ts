@@ -29,14 +29,14 @@ describe('the referral link', () => {
     expect(await db.select().from(customer)).toEqual(before);
   });
 
-  test.for([
+  test.for<[string, () => Promise<string>]>([
     ['a code that means nothing', async () => 'not-a-code'],
     ['a blank code', async () => ' '],
     [
       'the demo, which runs no referral programme',
       async () => (await makeCustomer((await makeRestaurant({ isDemo: true })).id)).referralCode
     ]
-  ] as const)('is a dead end for %s', async ([, codeOf], { db: _db }) => {
+  ])('is a dead end for %s', async ([, codeOf], { db: _db }) => {
     expect(await visit(await codeOf())).toMatchObject({ kind: 'error', status: 404 });
   });
 
