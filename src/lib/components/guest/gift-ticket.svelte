@@ -200,8 +200,6 @@
         confirmOpen = false;
         const age = result.data?.redeemedAgoMs;
         onRedeemed(gift.id, typeof age === 'number' ? age : 0);
-        // A short buzz where the phone has one: the redemption landed.
-        navigator.vibrate?.(30);
       }
       await update();
       // `update()` re-fetches only on success; after a refusal the ticket must
