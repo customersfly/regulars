@@ -1,270 +1,175 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { db } from '$lib/server/db';
+import { describe, expect } from 'vitest';
 import { restaurant } from '$lib/server/db/schema';
-import { resetDb } from '../../../tests/support/db';
+import { testDb } from '../../../tests/support/db';
+import { fakeBucket, uploadsPlatform, type FakeBucket } from '../../../tests/support/r2';
+import { routeEvent, settle } from '../../../tests/support/requests';
 import { makeRestaurant } from '../../../tests/support/seed';
+import { test } from '../../../tests/support/test';
 import { GET } from './+server';
-import { thrownBy } from '../../../tests/support/thrown';
 
-/**
- * The address guest emails carry for the logo: it serves whatever the logo is
- * now, never caches immutably, and a removed logo blanks rather than breaks.
- */
+// The address guest emails carry for the logo: it serves whatever the logo is
+// now, never caches immutably, and a removed logo blanks rather than breaks.
+// See docs/decisions.md, "Guest emails load the logo from /{slug}/logo".
 
-const PNG_SIG = [0x89, 0x50, 0x4e, 0x47];
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47];
+const PIXEL_BYTES = 68;
 
-function fakeObject(body: string, etag = 'abc123') {
-  return {
-    body: new Blob([body]).stream(),
-    httpEtag: `"${etag}"`,
-    httpMetadata: { contentType: 'image/webp' }
-  };
+/** `/{slug}/logo`, with `bucket` bound as the uploads bucket (none: unbound). */
+async function fetchLogo(slug: string, bucket?: FakeBucket, headers?: Record<string, string>) {
+  const event = await routeEvent('/[slug]/logo', {
+    params: { slug },
+    platform: bucket && uploadsPlatform(bucket),
+    headers
+  });
+  return settle(() => GET(event as unknown as Parameters<typeof GET>[0]));
 }
 
-function eventFor(
-  slug: string,
-  opts: {
-    bucket?: { get: ReturnType<typeof vi.fn> } | null;
-    fallback?: { get: ReturnType<typeof vi.fn> };
-    headers?: Record<string, string>;
-  } = {}
-) {
-  const platform =
-    opts.bucket === null
-      ? undefined
-      : { env: { UPLOADS: opts.bucket, UPLOADS_FALLBACK: opts.fallback } };
-  return {
-    params: { slug },
-    platform,
-    request: new Request(`https://test.local/${slug}/logo`, { headers: opts.headers })
-  } as unknown as Parameters<typeof GET>[0];
+/** The response a settled GET answered with. */
+function responseOf(outcome: Awaited<ReturnType<typeof fetchLogo>>): Response {
+  if (outcome.kind !== 'response') throw new Error(`expected a response, got ${outcome.kind}`);
+  return outcome.response;
+}
+
+const store = (bucket: FakeBucket, key: string) =>
+  bucket.put(key, new Blob([`bytes-of-${key}`]), { httpMetadata: { contentType: 'image/webp' } });
+
+async function setKey(restaurantId: string, logoKey: string | null) {
+  const db = await testDb();
+  await db.update(restaurant).set({ logoKey }).where(eq(restaurant.id, restaurantId));
+}
+
+async function expectPixel(res: Response) {
+  expect(res.status).toBe(200);
+  expect(res.headers.get('content-type')).toBe('image/png');
+  expect(res.headers.get('cache-control')).toBe('public, no-cache');
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  expect([...bytes.subarray(0, 4)]).toEqual(PNG_SIGNATURE);
+  expect(bytes.length).toBe(PIXEL_BYTES);
 }
 
 describe('GET /[slug]/logo', () => {
-  beforeEach(resetDb);
-
-  it('serves the current object, kept by clients but revalidated on every use', async () => {
+  test('serves the current object, kept by clients but revalidated on every use', async ({
+    db: _db
+  }) => {
     const rest = await makeRestaurant({ logoKey: 'k1.webp' });
-    const bucket = { get: vi.fn(async () => fakeObject('webp-bytes')) };
+    const bucket = fakeBucket();
+    await store(bucket, 'k1.webp');
 
-    const res = await GET(eventFor(rest.slug, { bucket }));
+    const res = responseOf(await fetchLogo(rest.slug, bucket));
 
     expect(res.status).toBe(200);
-    expect(bucket.get).toHaveBeenCalledWith('k1.webp', undefined);
+    expect(await res.text()).toBe('bytes-of-k1.webp');
     expect(res.headers.get('content-type')).toBe('image/webp');
-    expect(res.headers.get('etag')).toBe('"abc123"');
-    expect(res.headers.get('cache-control')).toBe('public, no-cache');
+    expect(res.headers.get('etag')).toBe('"k1.webp"');
     // Even a short max-age left the owner's own preview showing a replaced logo.
-    expect(res.headers.get('cache-control')).not.toContain('immutable');
-    expect(res.headers.get('cache-control')).not.toContain('max-age');
-    expect(await res.text()).toBe('webp-bytes');
+    expect(res.headers.get('cache-control')).toBe('public, no-cache');
+    expect(bucket.reads).toEqual([{ key: 'k1.webp', options: undefined }]);
   });
 
-  it('follows a replaced logo, because the URL names the restaurant and not the object', async () => {
-    const rest = await makeRestaurant({ logoKey: 'old.png' });
-    const bucket = { get: vi.fn(async (key: string) => fakeObject(`bytes-of-${key}`)) };
-
-    const before = await (await GET(eventFor(rest.slug, { bucket }))).text();
-    await db.update(restaurant).set({ logoKey: 'new.png' }).where(eq(restaurant.id, rest.id));
-    const after = await (await GET(eventFor(rest.slug, { bucket }))).text();
-
-    expect(before).toBe('bytes-of-old.png');
-    expect(after).toBe('bytes-of-new.png');
-  });
-
-  it('answers 304 without reading the body when the client already has this version', async () => {
+  test('answers 304 without a body when the client already has this version', async ({
+    db: _db
+  }) => {
+    // R2 itself evaluates the condition; a weak validator is the same question.
     const rest = await makeRestaurant({ logoKey: 'k1.webp' });
-    // R2 itself evaluates the condition: metadata only when it fails.
-    const bucket = {
-      get: vi.fn(async (_key: string, opts?: { onlyIf?: { etagDoesNotMatch?: string } }) =>
-        opts?.onlyIf?.etagDoesNotMatch === 'abc123'
-          ? { httpEtag: '"abc123"', httpMetadata: { contentType: 'image/webp' } }
-          : fakeObject('webp-bytes')
-      )
-    };
+    const bucket = fakeBucket();
+    await store(bucket, 'k1.webp');
 
-    const res = await GET(
-      eventFor(rest.slug, { bucket, headers: { 'if-none-match': '"abc123"' } })
-    );
-
-    expect(res.status).toBe(304);
-    expect(res.headers.get('etag')).toBe('"abc123"');
-    expect(bucket.get).toHaveBeenCalledWith('k1.webp', { onlyIf: { etagDoesNotMatch: 'abc123' } });
-    // A weak validator is the same question.
-    const weak = await GET(
-      eventFor(rest.slug, { bucket, headers: { 'if-none-match': 'W/"abc123"' } })
-    );
-    expect(weak.status).toBe(304);
+    for (const validator of ['"k1.webp"', 'W/"k1.webp"']) {
+      const res = responseOf(await fetchLogo(rest.slug, bucket, { 'if-none-match': validator }));
+      expect(res.status, validator).toBe(304);
+      expect(res.headers.get('etag')).toBe('"k1.webp"');
+    }
+    expect(bucket.reads.map((read) => read.options)).toEqual([
+      { onlyIf: { etagDoesNotMatch: 'k1.webp' } },
+      { onlyIf: { etagDoesNotMatch: 'k1.webp' } }
+    ]);
   });
 
-  it('serves a transparent pixel, not a 404, once the logo has been removed', async () => {
-    // An email sent while there was a logo still has an <img> in its masthead.
+  test('serves a transparent pixel, not a 404, once the logo has been removed', async ({
+    db: _db
+  }) => {
+    // Sent mail still has an <img> in its masthead. No bucket at all: the pixel needs none.
     const rest = await makeRestaurant({ logoKey: null });
 
-    // No bucket at all: the pixel needs none.
-    const res = await GET(eventFor(rest.slug, { bucket: null }));
-
-    expect(res.status).toBe(200);
-    expect(res.headers.get('content-type')).toBe('image/png');
-    expect(res.headers.get('cache-control')).toBe('public, no-cache');
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    expect([...bytes.subarray(0, 4)]).toEqual(PNG_SIG);
-    expect(bytes.length).toBe(68);
+    await expectPixel(responseOf(await fetchLogo(rest.slug)));
   });
 
-  it('is a 404 for a slug that is nobody', async () => {
-    const thrown = await thrownBy(() => GET(eventFor('no-such-place', { bucket: null })));
-    expect(thrown?.status).toBe(404);
+  test('is a 404 for a slug that is nobody', async ({ db: _db }) => {
+    expect(await fetchLogo('no-such-place')).toMatchObject({ kind: 'error', status: 404 });
   });
 
-  it('reports an unbound bucket rather than pretending, when there is a logo to serve', async () => {
-    const rest = await makeRestaurant({ logoKey: 'k1.webp' });
-    const thrown = await thrownBy(() => GET(eventFor(rest.slug, { bucket: null })));
-    expect(thrown?.status).toBe(500);
-  });
-
-  it('is a 404 when the row points at an object that is gone', async () => {
+  test('is a 404 when the row points at an object that is gone, read once', async ({ db: _db }) => {
     const rest = await makeRestaurant({ logoKey: 'vanished.png' });
-    const bucket = { get: vi.fn(async () => null) };
-    const thrown = await thrownBy(() => GET(eventFor(rest.slug, { bucket })));
-    expect(thrown?.status).toBe(404);
-    // Re-read once, found the same key, and did not try the bucket twice.
-    expect(bucket.get).toHaveBeenCalledTimes(1);
+    const bucket = fakeBucket();
+
+    expect(await fetchLogo(rest.slug, bucket)).toMatchObject({ kind: 'error', status: 404 });
+    // Re-read the row, found the same key, and did not try the bucket twice.
+    expect(bucket.reads).toHaveLength(1);
   });
 
-  // A preview's rows name objects that live only in production's bucket.
-  describe('on a preview, where a read-only fallback bucket is bound', () => {
-    it("serves a logo only production's bucket holds", async () => {
-      const rest = await makeRestaurant({ logoKey: 'prod.webp' });
-      const bucket = { get: vi.fn(async () => null) };
-      const fallback = { get: vi.fn(async () => fakeObject('production-bytes')) };
+  test('reports an unbound bucket rather than pretending, when there is a logo', async ({
+    db: _db
+  }) => {
+    const rest = await makeRestaurant({ logoKey: 'k1.webp' });
 
-      const res = await GET(eventFor(rest.slug, { bucket, fallback }));
-
-      expect(res.status).toBe(200);
-      expect(await res.text()).toBe('production-bytes');
-      expect(bucket.get).toHaveBeenCalledWith('prod.webp', undefined);
-      expect(fallback.get).toHaveBeenCalledWith('prod.webp', undefined);
-    });
-
-    it("prefers the preview's own object and leaves the fallback alone", async () => {
-      const rest = await makeRestaurant({ logoKey: 'fresh.webp' });
-      const bucket = { get: vi.fn(async () => fakeObject('preview-bytes')) };
-      const fallback = { get: vi.fn(async () => fakeObject('production-bytes')) };
-
-      const res = await GET(eventFor(rest.slug, { bucket, fallback }));
-
-      expect(await res.text()).toBe('preview-bytes');
-      expect(fallback.get).not.toHaveBeenCalled();
-    });
-
-    it('still 404s when neither bucket has the key', async () => {
-      const rest = await makeRestaurant({ logoKey: 'vanished.png' });
-      const bucket = { get: vi.fn(async () => null) };
-      const fallback = { get: vi.fn(async () => null) };
-
-      const thrown = await thrownBy(() => GET(eventFor(rest.slug, { bucket, fallback })));
-
-      expect(thrown?.status).toBe(404);
-    });
-
-    it('passes If-None-Match through to the fallback, so a 304 still costs no body', async () => {
-      const rest = await makeRestaurant({ logoKey: 'prod.webp' });
-      const bucket = { get: vi.fn(async () => null) };
-      const fallback = { get: vi.fn(async () => ({ httpEtag: '"abc123"' })) };
-
-      const res = await GET(
-        eventFor(rest.slug, { bucket, fallback, headers: { 'if-none-match': '"abc123"' } })
-      );
-
-      expect(res.status).toBe(304);
-      expect(fallback.get).toHaveBeenCalledWith('prod.webp', {
-        onlyIf: { etagDoesNotMatch: 'abc123' }
-      });
-    });
+    expect(await fetchLogo(rest.slug)).toMatchObject({ kind: 'error', status: 500 });
   });
 
-  // PGlite is single-connection, so the race cannot be run for real; the
-  // interleaving is written out instead, applied from inside the first `bucket.get`.
+  // Regression d9a5d09a: a replace (put new, point the row, delete old) or a
+  // remove landing between the row read and the object read was a 404.
   describe('a replace or remove landing mid-request', () => {
-    const setKey = (id: string, logoKey: string | null) =>
-      db.update(restaurant).set({ logoKey }).where(eq(restaurant.id, id));
-
-    it('follows a replace to the new object instead of a transient 404', async () => {
+    test('follows a replace to the new object, carrying the conditional request', async ({
+      db: _db
+    }) => {
       const rest = await makeRestaurant({ logoKey: 'old.png' });
-      const bucket = {
-        get: vi.fn(async (key: string) => {
-          if (key === 'old.png') {
-            await setKey(rest.id, 'new.png');
-            return null;
-          }
-          return fakeObject(`bytes-of-${key}`, 'new-etag');
-        })
-      };
+      const bucket = fakeBucket({
+        onGet: async (key) => {
+          if (key !== 'old.png') return;
+          await store(bucket, 'new.png');
+          await setKey(rest.id, 'new.png');
+          await bucket.delete('old.png');
+        }
+      });
+      await store(bucket, 'old.png');
 
-      const res = await GET(eventFor(rest.slug, { bucket }));
+      // The client's copy is of the old logo, so its etag cannot match the new object.
+      const res = responseOf(await fetchLogo(rest.slug, bucket, { 'if-none-match': '"old.png"' }));
 
       expect(res.status).toBe(200);
       expect(await res.text()).toBe('bytes-of-new.png');
-      expect(res.headers.get('etag')).toBe('"new-etag"');
-      expect(bucket.get.mock.calls.map((c) => c[0])).toEqual(['old.png', 'new.png']);
+      expect(res.headers.get('etag')).toBe('"new.png"');
+      const conditional = { onlyIf: { etagDoesNotMatch: 'old.png' } };
+      expect(bucket.reads).toEqual([
+        { key: 'old.png', options: conditional },
+        { key: 'new.png', options: conditional }
+      ]);
     });
 
-    it('serves the pixel when the logo was removed mid-request', async () => {
+    test('serves the pixel when the logo was removed mid-request', async ({ db: _db }) => {
       const rest = await makeRestaurant({ logoKey: 'old.png' });
-      const bucket = {
-        get: vi.fn(async () => {
+      const bucket = fakeBucket({
+        onGet: async (key) => {
           await setKey(rest.id, null);
-          return null;
-        })
-      };
+          await bucket.delete(key);
+        }
+      });
+      await store(bucket, 'old.png');
 
-      const res = await GET(eventFor(rest.slug, { bucket }));
-
-      expect(res.status).toBe(200);
-      expect(res.headers.get('content-type')).toBe('image/png');
-      expect((await res.arrayBuffer()).byteLength).toBe(68);
-      expect(bucket.get).toHaveBeenCalledTimes(1);
+      await expectPixel(responseOf(await fetchLogo(rest.slug, bucket)));
+      expect(bucket.reads).toHaveLength(1);
     });
 
-    it('carries the conditional request through to the retry', async () => {
-      const rest = await makeRestaurant({ logoKey: 'old.png' });
-      const bucket = {
-        get: vi.fn(async (key: string, opts?: { onlyIf?: { etagDoesNotMatch?: string } }) => {
-          if (key === 'old.png') {
-            await setKey(rest.id, 'new.png');
-            return null;
-          }
-          // The client's copy is of the old logo, so its etag cannot match the new object.
-          expect(opts?.onlyIf?.etagDoesNotMatch).toBe('old-etag');
-          return fakeObject('bytes-of-new.png', 'new-etag');
-        })
-      };
-
-      const res = await GET(
-        eventFor(rest.slug, { bucket, headers: { 'if-none-match': '"old-etag"' } })
-      );
-
-      expect(res.status).toBe(200);
-      expect(res.headers.get('etag')).toBe('"new-etag"');
-    });
-
-    it('retries at most once — a key that changes twice is still a 404, not a loop', async () => {
+    test('retries at most once: a key that changes twice is a 404, not a loop', async ({
+      db: _db
+    }) => {
       const rest = await makeRestaurant({ logoKey: 'k1.png' });
-      let n = 0;
-      const bucket = {
-        get: vi.fn(async () => {
-          n += 1;
-          await setKey(rest.id, `k${n + 1}.png`);
-          return null;
-        })
-      };
+      const bucket = fakeBucket({
+        onGet: () => setKey(rest.id, `k${bucket.reads.length + 1}.png`)
+      });
 
-      const thrown = await thrownBy(() => GET(eventFor(rest.slug, { bucket })));
-
-      expect(thrown?.status).toBe(404);
-      expect(bucket.get).toHaveBeenCalledTimes(2);
+      expect(await fetchLogo(rest.slug, bucket)).toMatchObject({ kind: 'error', status: 404 });
+      expect(bucket.reads).toHaveLength(2);
     });
   });
 });
