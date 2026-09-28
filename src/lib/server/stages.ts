@@ -43,7 +43,7 @@ import { DAY_MS, HOUR_MS } from '$lib/wall-clock';
  * See docs/decisions.md, "Each follow-up stage has its own channel column".
  */
 
-/** Rows per page of a stage. The pass's clock bounds the run. */
+/** Rows per page of a stage, unless a test asks for fewer. The pass's clock bounds the run. */
 export const SEQUENCE_PAGE = 15;
 
 /**
@@ -212,7 +212,12 @@ function withStageJoins<T extends PgSelect>(query: T) {
  * first on the stage's clock. Settling a row is what takes it out of the next
  * page, which is what makes a drain terminate.
  */
-export async function dueFor(kind: ScheduledKind, now: Date, open: OpenChannels) {
+export async function dueFor(
+  kind: ScheduledKind,
+  now: Date,
+  open: OpenChannels,
+  page = SEQUENCE_PAGE
+) {
   const stage = STAGES[kind];
   const { from, to } = stage.window(now);
   const rows = await withStageJoins(
@@ -240,7 +245,7 @@ export async function dueFor(kind: ScheduledKind, now: Date, open: OpenChannels)
       )
     )
     .orderBy(asc(stage.clock))
-    .limit(SEQUENCE_PAGE);
+    .limit(page);
   return rows.map((row) => ({ ...row, items: parseItems(row.items) }));
 }
 
