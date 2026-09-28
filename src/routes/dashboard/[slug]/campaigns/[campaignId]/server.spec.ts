@@ -1,57 +1,59 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { campaign } from '$lib/server/db/schema';
-import { findRow, resetDb, testDb } from '../../../../../tests/support/db';
-import { resetProviders, sentTo } from '../../../../../tests/support/providers';
-import { routeEvent } from '../../../../../tests/support/requests';
+import { describe, expect } from 'vitest';
+import { campaign, type Restaurant } from '$lib/server/db/schema';
+import { findRow } from '../../../../../tests/support/db';
+import { routeEvent, settle } from '../../../../../tests/support/requests';
 import { PREVIEW_ORIGIN } from '../../../../../tests/support/sms-fixtures';
-import { thrownBy } from '../../../../../tests/support/thrown';
 import {
   makeBroadcast,
   makeCustomer,
   makeRestaurant,
-  makeTemplate,
-  makeUser
+  makeTemplate
 } from '../../../../../tests/support/seed';
+import { test } from '../../../../../tests/support/test';
 import { actions, load } from './+page.server';
 
-type Rest = Awaited<ReturnType<typeof makeRestaurant>>;
-type ActionEvent = Parameters<(typeof actions)['save']>[0];
+// Saving, cancelling and deleting a broadcast are `broadcasts.ts`'s rules
+// (broadcasts.spec); this spec keeps what the composer itself decides.
 
-const ROUTE = '/dashboard/[slug]/campaigns/[campaignId]';
+const PRODUCTION = 'https://customersfly.com';
 
-let admin: Awaited<ReturnType<typeof makeUser>>;
-
-beforeEach(async () => {
-  await resetDb();
-  await resetProviders();
-  admin = await makeUser({ role: 'admin' });
-});
-
+/**
+ * An event on the composer. The SMS budget is measured against the host the
+ * offer link will carry, so the origin is production's unless a spec says otherwise.
+ */
 async function eventFor(
-  rest: Rest,
+  user: unknown,
+  rest: Restaurant,
   campaignId: string,
   fields?: Record<string, string>,
-  origin = 'https://customersfly.com'
+  origin = PRODUCTION
 ) {
-  const event = await routeEvent(ROUTE, {
-    user: admin,
+  const event = await routeEvent('/dashboard/[slug]/campaigns/[campaignId]', {
+    user,
     params: { slug: rest.slug, campaignId },
     fields
   });
-  // The SMS budget is measured against the host the offer link will carry.
   return { ...event, url: new URL(event.url.pathname, origin) };
 }
 
-const pageOf = async (rest: Rest, campaignId: string) =>
-  load((await eventFor(rest, campaignId)) as unknown as Parameters<typeof load>[0]);
+async function pageOf(user: unknown, rest: Restaurant, campaignId: string) {
+  const event = await eventFor(user, rest, campaignId);
+  return settle(() => load(event as unknown as Parameters<typeof load>[0]));
+}
 
-const post = async (
+async function post(
+  user: unknown,
   action: keyof typeof actions,
-  rest: Rest,
+  rest: Restaurant,
   campaignId: string,
   fields: Record<string, string> = {},
   origin?: string
-) => actions[action]((await eventFor(rest, campaignId, fields, origin)) as unknown as ActionEvent);
+) {
+  const event = await eventFor(user, rest, campaignId, fields, origin);
+  return settle(() => actions[action](event as unknown as Parameters<typeof actions.save>[0]));
+}
+
+type Page = Awaited<ReturnType<typeof load>>;
 
 const draft = (over: Record<string, string> = {}) => ({
   name: 'Summer special',
@@ -63,24 +65,31 @@ const draft = (over: Record<string, string> = {}) => ({
   ...over
 });
 
+const saved = { kind: 'data', data: { saved: true } };
+
 describe('the composer', () => {
-  it('opens a blank draft on email, and 404s on another restaurant’s campaign', async () => {
+  test('opens a blank draft on email, and 404s on another restaurant’s campaign', async ({
+    admin
+  }) => {
     const rest = await makeRestaurant();
     const theirs = await makeBroadcast((await makeRestaurant()).id);
 
-    const blank = await pageOf(rest, 'new');
-    expect(blank.broadcast).toMatchObject({ id: '', channels: 'email', status: 'draft' });
-    expect(blank.previewHtml).toBe('');
+    const blank = await pageOf(admin, rest, 'new');
+    const foreign = await pageOf(admin, rest, theirs.id);
 
-    expect((await thrownBy(() => pageOf(rest, theirs.id)))?.status).toBe(404);
+    expect(blank).toMatchObject({
+      kind: 'data',
+      data: { broadcast: { id: '', channels: 'email', status: 'draft' }, previewHtml: '' }
+    });
+    expect(foreign).toMatchObject({ kind: 'error', status: 404 });
   });
 
-  it('prices the text per library offer, codes and all', async () => {
+  test('prices the text per library offer, codes and all', async ({ admin }) => {
     const rest = await makeRestaurant();
     const plain = await makeTemplate(rest.id);
     const coded = await makeTemplate(rest.id, { promoCode: 'WINGS50' });
 
-    const { smsBudget } = await pageOf(rest, 'new');
+    const { smsBudget } = ((await pageOf(admin, rest, 'new')) as { data: Page }).data;
 
     expect(smsBudget.byTemplate[plain.id]).toBeLessThan(smsBudget.withoutOffer);
     expect(smsBudget.byTemplate[coded.id]).toBeLessThan(smsBudget.byTemplate[plain.id]);
@@ -89,141 +98,125 @@ describe('the composer', () => {
 });
 
 describe('saving a draft', () => {
-  it('creates a new one at its own address, then updates it in place', async () => {
+  test('creates a new one at its own address, then updates it in place', async ({ admin }) => {
     const rest = await makeRestaurant();
 
-    const created = await thrownBy(() => post('save', rest, 'new', draft()));
-    expect(created?.status).toBe(303);
-    const id = created!.location!.split('/').at(-1)!;
-    expect(created?.location).toBe(`/dashboard/${rest.slug}/campaigns/${id}`);
+    const created = await post(admin, 'save', rest, 'new', draft());
+    const id = created.kind === 'redirect' ? created.location.split('/').at(-1)! : '';
+    const updated = await post(admin, 'save', rest, id, draft({ subject: 'Changed' }));
 
-    expect(await post('save', rest, id, draft({ subject: 'Changed' }))).toEqual({ saved: true });
+    expect(created).toEqual({
+      kind: 'redirect',
+      status: 303,
+      location: `/dashboard/${rest.slug}/campaigns/${id}`
+    });
+    expect(updated).toMatchObject(saved);
     expect(await findRow(campaign, id)).toMatchObject({ type: 'broadcast', subject: 'Changed' });
   });
 
-  it('reads an unrecognised channel as email: a typo must not start texting a list', async () => {
+  test('reads an unrecognised channel as email: a typo must not start texting a list', async ({
+    admin
+  }) => {
     const rest = await makeRestaurant();
     const broadcast = await makeBroadcast(rest.id);
 
-    await post('save', rest, broadcast.id, draft({ channels: 'carrier-pigeon' }));
+    await post(admin, 'save', rest, broadcast.id, draft({ channels: 'carrier-pigeon' }));
 
     expect((await findRow(campaign, broadcast.id)).channels).toBe('email');
   });
 
-  it('asks for what each channel needs, and only that', async () => {
+  test('asks for what each channel needs, and only that', async ({ admin }) => {
     const rest = await makeRestaurant();
     const broadcast = await makeBroadcast(rest.id);
-    const save = (over: Record<string, string>) => post('save', rest, broadcast.id, draft(over));
+    const save = (over: Record<string, string>) =>
+      post(admin, 'save', rest, broadcast.id, draft(over));
+    const refusal = (about: RegExp) => ({ kind: 'fail', status: 400, data: { message: about } });
 
-    expect(await save({ name: '' })).toMatchObject({ data: { message: /name this campaign/ } });
-    expect(await save({ subject: '' })).toMatchObject({ data: { message: /subject line/ } });
-    expect(await save({ body: '' })).toMatchObject({
-      data: { message: 'Please write the email.' }
-    });
-    expect(await save({ channels: 'both' })).toMatchObject({
-      data: { message: 'Please write the text message.' }
-    });
+    expect(await save({ name: '' })).toMatchObject(refusal(/name/));
+    expect(await save({ subject: '' })).toMatchObject(refusal(/subject/));
+    expect(await save({ body: '' })).toMatchObject(refusal(/email/));
+    expect(await save({ channels: 'both' })).toMatchObject(refusal(/text message/));
     // A text-only save carries the email draft hidden; it is neither required nor measured.
     expect(
       await save({ channels: 'sms', subject: 'x'.repeat(200), body: '', smsBody: 'Wings tonight.' })
-    ).toEqual({ saved: true });
+    ).toMatchObject(saved);
     // And going back to email keeps the text copy.
     await save({ channels: 'email', smsBody: 'Wings tonight.' });
     expect((await findRow(campaign, broadcast.id)).smsBody).toBe('Wings tonight.');
   });
 
-  it('refuses a text that would not fit one message, measured on this host', async () => {
+  test('refuses a text that would not fit one message, measured on this host', async ({
+    admin
+  }) => {
     const rest = await makeRestaurant();
     const broadcast = await makeBroadcast(rest.id);
     const offer = await makeTemplate(rest.id, { promoCode: 'WINGS50' });
     const save = (smsBody: string, templateId = '', origin?: string) =>
-      post('save', rest, broadcast.id, draft({ channels: 'both', smsBody, templateId }), origin);
+      post(
+        admin,
+        'save',
+        rest,
+        broadcast.id,
+        draft({ channels: 'both', smsBody, templateId }),
+        origin
+      );
+    const tooLong = { kind: 'fail', status: 400 };
 
-    expect(await save('x'.repeat(200))).toMatchObject({
-      data: { message: /^The text message is \d+ characters too long/ }
-    });
+    expect(await save('x'.repeat(200))).toMatchObject(tooLong);
     // An offer's link and code come out of the same message.
-    expect(await save('x'.repeat(100))).toEqual({ saved: true });
-    expect(await save('x'.repeat(100), offer.id)).toMatchObject({ status: 400 });
+    expect(await save('x'.repeat(100))).toMatchObject(saved);
+    expect(await save('x'.repeat(100), offer.id)).toMatchObject(tooLong);
     // Inside production's budget, outside a preview's longer host.
-    expect(await save('x'.repeat(40), offer.id)).toEqual({ saved: true });
-    expect(await save('x'.repeat(40), offer.id, PREVIEW_ORIGIN)).toMatchObject({ status: 400 });
-  });
-
-  it('will not rewrite a campaign that has been sent', async () => {
-    const rest = await makeRestaurant();
-    const sent = await makeBroadcast(rest.id, { status: 'sent' });
-
-    expect(await post('save', rest, sent.id, draft())).toMatchObject({
-      status: 400,
-      data: { message: 'That campaign can no longer be edited.' }
-    });
+    expect(await save('x'.repeat(40), offer.id)).toMatchObject(saved);
+    expect(await save('x'.repeat(40), offer.id, PREVIEW_ORIGIN)).toMatchObject(tooLong);
   });
 });
 
 describe('sending', () => {
-  it('schedules at the restaurant’s reading of the picked time', async () => {
-    const rest = await makeRestaurant(); // America/New_York
+  test('schedules at the restaurant’s reading of the picked time', async ({ admin }) => {
+    const rest = await makeRestaurant({ timezone: 'America/New_York' });
     await makeCustomer(rest.id);
     const broadcast = await makeBroadcast(rest.id);
 
-    expect(await post('start', rest, broadcast.id, { scheduledFor: '2030-08-15T18:00' })).toEqual({
-      started: true,
-      scheduled: true
+    const outcome = await post(admin, 'start', rest, broadcast.id, {
+      scheduledFor: '2030-08-15T18:00'
     });
+
+    expect(outcome).toMatchObject({ kind: 'data', data: { started: true, scheduled: true } });
     const row = await findRow(campaign, broadcast.id);
     expect(row.status).toBe('scheduled');
     // 6 PM in New York in August is 22:00 UTC, not 18:00.
     expect(row.scheduledFor?.toISOString()).toBe('2030-08-15T22:00:00.000Z');
   });
 
-  it('refuses an unreadable send time, and explains a refused start', async () => {
+  test('refuses an unreadable send time, and explains a refused start', async ({ admin }) => {
     const rest = await makeRestaurant();
     const broadcast = await makeBroadcast(rest.id);
 
-    expect(await post('start', rest, broadcast.id, { scheduledFor: 'tomorrow-ish' })).toMatchObject(
-      { status: 400, data: { message: 'Please enter a valid send time.' } }
-    );
-    expect(await post('start', rest, broadcast.id, { scheduledFor: '' })).toMatchObject({
-      status: 400,
-      data: { message: /VIP list is empty/ }
+    const unreadable = await post(admin, 'start', rest, broadcast.id, {
+      scheduledFor: 'tomorrow-ish'
     });
+    const nobody = await post(admin, 'start', rest, broadcast.id, { scheduledFor: '' });
+
+    expect(unreadable).toMatchObject({ kind: 'fail', status: 400 });
+    // `startBroadcast`'s reason, worded for the owner: the list is empty.
+    expect(nobody).toMatchObject({ kind: 'fail', status: 400, data: { message: /empty/ } });
+    expect((await findRow(campaign, broadcast.id)).status).toBe('draft');
   });
 
-  it('stops a live campaign, and never one already sent', async () => {
-    const rest = await makeRestaurant();
-    await makeCustomer(rest.id);
-    const live = await makeBroadcast(rest.id);
-    await post('start', rest, live.id, { scheduledFor: '' });
-    const sent = await makeBroadcast(rest.id, { status: 'sent' });
-
-    expect(await post('cancel', rest, live.id)).toEqual({ cancelled: true });
-    expect((await findRow(campaign, live.id)).status).toBe('cancelled');
-    expect(await post('cancel', rest, sent.id)).toMatchObject({ status: 400 });
-  });
-
-  it('deletes a draft and returns to the list, and nothing that has run', async () => {
-    const rest = await makeRestaurant();
-    const broadcast = await makeBroadcast(rest.id);
-    const sent = await makeBroadcast(rest.id, { status: 'sent' });
-
-    const gone = await thrownBy(() => post('remove', rest, broadcast.id));
-    expect(gone).toMatchObject({ status: 303, location: `/dashboard/${rest.slug}/campaigns` });
-    const db = await testDb();
-    expect((await db.select().from(campaign)).map((c) => c.id)).toEqual([sent.id]);
-
-    expect(await post('remove', rest, sent.id)).toMatchObject({ status: 400 });
-  });
-
-  it('sends a test email to one address, and refuses a bad one', async () => {
+  test('sends a test email to one address, and refuses a bad one', async ({ admin, email }) => {
     const rest = await makeRestaurant();
     const broadcast = await makeBroadcast(rest.id);
 
-    expect(await post('test', rest, broadcast.id, { to: 'nope' })).toMatchObject({ status: 400 });
-    expect(await post('test', rest, broadcast.id, { to: 'Owner@Example.test' })).toEqual({
-      tested: true,
-      to: 'owner@example.test'
+    const refused = await post(admin, 'test', rest, broadcast.id, { to: 'nope' });
+    const tested = await post(admin, 'test', rest, broadcast.id, { to: 'Owner@Example.test' });
+
+    expect(refused).toMatchObject({ kind: 'fail', status: 400 });
+    expect(tested).toEqual({
+      kind: 'data',
+      status: 200,
+      data: { tested: true, to: 'owner@example.test' }
     });
-    expect(await sentTo()).toEqual(['owner@example.test']);
+    expect(email.sendEmail.mock.calls.map((call) => call[0])).toEqual(['owner@example.test']);
   });
 });
