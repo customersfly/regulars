@@ -1,102 +1,47 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb } from '../../tests/support/db';
-import {
-  makeCustomer,
-  makeMember,
-  makeOffer,
-  makeRestaurant,
-  makeUser,
-  makeWelcome
-} from '../../tests/support/seed';
+import { describe, expect } from 'vitest';
+import { routeEvent, settle } from '../../tests/support/requests';
+import { makeMember, makeRestaurant } from '../../tests/support/seed';
+import { test } from '../../tests/support/test';
 import { load } from './+page.server';
-import { thrownBy } from '../../tests/support/thrown';
-import { routeEvent } from '../../tests/support/requests';
 
-// The chooser is a fork (through, chooser, or refusal) and the empty case
-// forks again by role. Once it renders, the load owes every card its figures.
+// The chooser is a fork: through, chooser, or refusal, and the empty case forks
+// again by role. What each card draws is `restaurantActivity`'s (dashboard.spec).
 
-const eventFor = async (user: unknown) =>
-  (await routeEvent('/dashboard', { user })) as unknown as Parameters<typeof load>[0];
+async function choose(user: unknown) {
+  const event = await routeEvent('/dashboard', { user });
+  return settle(() => load(event as unknown as Parameters<typeof load>[0]));
+}
 
 describe('/dashboard chooser', () => {
-  beforeEach(resetDb);
-
-  it('sends the owner of one restaurant straight through', async () => {
+  test('sends the owner of one restaurant straight through', async ({ owner }) => {
     const rest = await makeRestaurant();
-    const owner = await makeUser();
     await makeMember(owner.id, rest.id);
 
-    const thrown = await thrownBy(async () => load(await eventFor(owner)));
-
-    expect(thrown?.status).toBe(302);
-    expect(thrown?.location).toBe(`/dashboard/${rest.slug}`);
+    expect(await choose(owner)).toEqual({
+      kind: 'redirect',
+      status: 302,
+      location: `/dashboard/${rest.slug}`
+    });
   });
 
-  it('offers an admin every restaurant, flagged as the admin view', async () => {
-    await makeRestaurant();
-    await makeRestaurant();
-    const admin = await makeUser({ role: 'admin' });
+  test('offers an admin every restaurant, flagged as the admin view', async ({ admin }) => {
+    const first = await makeRestaurant({ name: 'Alpha' });
+    const second = await makeRestaurant({ name: 'Zulu' });
 
-    const data = (await load(await eventFor(admin))) as { restaurants: unknown[]; admin: boolean };
-
-    expect(data.restaurants).toHaveLength(2);
-    expect(data.admin).toBe(true);
+    expect(await choose(admin)).toMatchObject({
+      kind: 'data',
+      data: { admin: true, restaurants: [{ id: first.id }, { id: second.id }] }
+    });
   });
 
-  it('draws each restaurant with its mark, its state and its figures', async () => {
-    const busy = await makeRestaurant({ name: 'Alpha', logoKey: 'logos/alpha' });
-    await makeRestaurant({ name: 'Zulu', pausedAt: new Date() });
-    const { campaign } = await makeWelcome(busy.id);
-    const guest = await makeCustomer(busy.id);
-    await makeOffer(
-      { restaurantId: busy.id, customerId: guest.id, campaignId: campaign.id },
-      { clickedAt: new Date() }
-    );
-    const admin = await makeUser({ role: 'admin' });
-
-    const data = (await load(await eventFor(admin))) as {
-      restaurants: {
-        name: string;
-        logoKey: string | null;
-        paused: boolean;
-        vips: number;
-        clicks: number;
-        lastSignup: string | null;
-        signupDays: readonly number[];
-      }[];
-    };
-
-    const [alpha, zulu] = data.restaurants;
-    expect(alpha.name).toBe('Alpha');
-    expect(alpha.logoKey).toBe('logos/alpha');
-    expect(alpha.paused).toBe(false);
-    expect(alpha.vips).toBe(1);
-    expect(alpha.clicks).toBe(1);
-    // A finished string, never the instant: the browser's clock is not the row's.
-    expect(alpha.lastSignup).toBe('just now');
-    // Today's signup lands in the last slot — the series reads oldest first.
-    expect(alpha.signupDays.at(-1)).toBe(1);
-
-    // A week of zeroes rather than a missing series, so every card draws the same shape.
-    expect(zulu.paused).toBe(true);
-    expect(zulu.vips).toBe(0);
-    expect(zulu.lastSignup).toBeNull();
-    expect(zulu.signupDays).toHaveLength(alpha.signupDays.length);
-    expect(zulu.signupDays.every((n) => n === 0)).toBe(true);
+  test('refuses an owner with no restaurants', async ({ owner }) => {
+    expect(await choose(owner)).toMatchObject({ kind: 'error', status: 403 });
   });
 
-  it('still refuses an owner with no restaurants', async () => {
-    const owner = await makeUser();
-    expect((await thrownBy(async () => load(await eventFor(owner))))?.status).toBe(403);
-  });
-
-  it('sends an admin on an empty system to /admin, not a 403 about linking', async () => {
-    // An admin can sign in before the first restaurant exists; /admin is where they are created.
-    const admin = await makeUser({ role: 'admin' });
-
-    const thrown = await thrownBy(async () => load(await eventFor(admin)));
-
-    expect(thrown?.status).toBe(302);
-    expect(thrown?.location).toBe('/admin');
+  // An admin can sign in before the first restaurant exists; /admin is where they are created.
+  test('sends an admin on an empty system to /admin, not a 403 about linking', async ({
+    admin
+  }) => {
+    expect(await choose(admin)).toEqual({ kind: 'redirect', status: 302, location: '/admin' });
   });
 });
