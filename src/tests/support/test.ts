@@ -6,7 +6,7 @@ import { makeUser } from './seed';
 
 type User = typeof user.$inferSelect;
 
-interface Fixtures {
+export interface Fixtures {
   /**
    * The migrated PGlite, emptied before this test, with the provider spies
    * reset. Asking for it is what makes a test a database test: a spec that

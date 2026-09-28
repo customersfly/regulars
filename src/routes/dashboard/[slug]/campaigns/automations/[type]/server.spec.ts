@@ -3,10 +3,10 @@ import { describe, expect } from 'vitest';
 import { campaign, type Restaurant } from '$lib/server/db/schema';
 import { dashboardStats } from '$lib/server/dashboard';
 import { findAutomation, type AutomationType } from '$lib/server/automations';
+import { ago, DAY } from '../../../../../../tests/support/clock';
 import { testDb } from '../../../../../../tests/support/db';
 import { routeEvent, settle } from '../../../../../../tests/support/requests';
 import {
-  daysFromNow,
   makeAutomation,
   makeCustomer,
   makeOffer,
@@ -182,7 +182,7 @@ describe('an automation page', () => {
     // Five days old and unused: inside the reminder window.
     await makeOffer(
       { restaurantId: rest.id, customerId: guest.id, campaignId: welcome.id },
-      { issuedAt: daysFromNow(-5) }
+      { issuedAt: ago(5 * DAY) }
     );
 
     const { audience } = await pageOf(admin, rest);

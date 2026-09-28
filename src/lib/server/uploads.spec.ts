@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeBucket, PDF_TEXT, pdfFile } from '../../tests/support/r2';
-import { thrownBy } from '../../tests/support/thrown';
+import { settle } from '../../tests/support/requests';
 import { getUpload, readCardUpload, removeUpload, replaceUpload } from './uploads';
 
 /** The fallback is consulted only on a miss, never written to, and absent where unbound. */
@@ -35,7 +35,7 @@ function envOf(uploads: Fake, fallback?: Fake) {
 
 describe('getUpload', () => {
   it('fails plainly when no bucket is bound, rather than answering "not found"', async () => {
-    expect((await thrownBy(() => getUpload(undefined, 'logo.webp')))?.status).toBe(500);
+    expect(await settle(() => getUpload(undefined, 'logo.webp'))).toMatchObject({ status: 500 });
   });
 
   describe('where no fallback is bound: production and local dev', () => {

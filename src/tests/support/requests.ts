@@ -9,14 +9,6 @@ export function formOf(fields: Fields = {}): FormData {
   return form;
 }
 
-/** `fields` posted to `url`, as far as a form action reads its event. Specs add the rest. */
-export function formEvent(url: string, fields: Fields = {}) {
-  return {
-    url: new URL(url),
-    request: new Request(url, { method: 'POST', body: formOf(fields) })
-  };
-}
-
 /** The address every event comes from unless a spec says otherwise. */
 export const CLIENT_IP = '203.0.113.9';
 
