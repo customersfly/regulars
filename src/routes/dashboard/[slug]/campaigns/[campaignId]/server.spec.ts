@@ -177,16 +177,18 @@ describe('sending', () => {
     const rest = await makeRestaurant({ timezone: 'America/New_York' });
     await makeCustomer(rest.id);
     const broadcast = await makeBroadcast(rest.id);
+    // Next August, so the time is always ahead and always in daylight saving.
+    const year = new Date().getUTCFullYear() + 1;
 
     const outcome = await post(admin, 'start', rest, broadcast.id, {
-      scheduledFor: '2030-08-15T18:00'
+      scheduledFor: `${year}-08-15T18:00`
     });
 
     expect(outcome).toMatchObject({ kind: 'data', data: { started: true, scheduled: true } });
     const row = await findRow(campaign, broadcast.id);
     expect(row.status).toBe('scheduled');
     // 6 PM in New York in August is 22:00 UTC, not 18:00.
-    expect(row.scheduledFor?.toISOString()).toBe('2030-08-15T22:00:00.000Z');
+    expect(row.scheduledFor?.toISOString()).toBe(`${year}-08-15T22:00:00.000Z`);
   });
 
   test('refuses an unreadable send time, and explains a refused start', async ({ admin }) => {
