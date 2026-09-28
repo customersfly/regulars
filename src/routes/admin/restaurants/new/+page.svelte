@@ -260,7 +260,7 @@
           <span class={pill}>{@render inner()}</span>
         {/if}
         {#if i < steps.length - 1}
-          <span class="h-0.5 w-6 shrink-0 bg-border" aria-hidden="true"></span>
+          <span class="h-0.5 w-6 shrink-0 bg-border max-[359px]:w-3" aria-hidden="true"></span>
         {/if}
       </li>
     {/each}

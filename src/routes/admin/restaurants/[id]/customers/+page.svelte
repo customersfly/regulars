@@ -66,7 +66,7 @@
 
 {#if data.customers.rows.length}
   <!-- Below `md` a stacked row, not a table: the nowrap cells dropped columns off the right edge. -->
-  <Card.Root class="p-5 md:hidden">
+  <Card.Root class="p-5 lg:hidden">
     <ul class="flex flex-col divide-y divide-background">
       {#each data.customers.rows as guest (guest.id)}
         {@const born = birthday(guest)}
@@ -105,7 +105,7 @@
 
   <!-- One line per guest. The table scrolls inside its card between `md` and a
        wide desk, so the last column stays reachable rather than clipped. -->
-  <Card.Root class="hidden py-0 md:flex">
+  <Card.Root class="hidden py-0 lg:flex">
     <Table.Root>
       <Table.Header>
         <Table.Row>
