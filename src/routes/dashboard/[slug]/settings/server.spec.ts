@@ -167,23 +167,28 @@ describe('/dashboard/[slug]/settings', () => {
     [
       'a logo that is not a raster image',
       new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' }),
+      true,
       400
     ],
-    ['an upload with no file', undefined, 400],
-    ['a logo while the bucket is not bound', pngFile(), 500]
-  ] as const)('refuses %s, leaving the logo as it was', async ([, logo, status], { owner }) => {
-    const rest = await ownedBy(owner, { logoKey: 'old.png' });
-    const bucket = fakeBucket();
+    ['an upload with no file', undefined, true, 400],
+    ['a logo while the bucket is not bound', pngFile(), false, 500]
+  ] as const)(
+    'refuses %s, leaving the logo as it was',
+    async ([, logo, bound, status], { owner }) => {
+      const rest = await ownedBy(owner, { logoKey: 'old.png' });
+      const bucket = bound ? fakeBucket() : null;
 
-    const outcome = await post(owner, 'uploadLogo', rest, {
-      fields: logo ? { logo } : {},
-      bucket: status === 500 ? null : bucket
-    });
+      const outcome = await post(owner, 'uploadLogo', rest, {
+        fields: logo ? { logo } : {},
+        bucket
+      });
 
-    expect(outcome).toMatchObject({ kind: 'fail', status });
-    expect(bucket.calls).toEqual([]);
-    expect((await rowOf(rest)).logoKey).toBe('old.png');
-  });
+      expect(outcome).toMatchObject({ kind: 'fail', status });
+      // With no bucket bound there is nothing to write to; the row is the proof.
+      if (bucket) expect(bucket.calls).toEqual([]);
+      expect((await rowOf(rest)).logoKey).toBe('old.png');
+    }
+  );
 
   test('removes the logo by clearing the row before deleting the object', async ({ owner }) => {
     const rest = await ownedBy(owner, { logoKey: 'old.png' });

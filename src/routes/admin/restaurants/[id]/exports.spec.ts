@@ -44,19 +44,21 @@ describe('the admin CSV exports', () => {
   // Regression, 7497fdc1: the unit specs all pass a literal zone, so only this
   // route decides whose it is. Hardcoding UTC is how the off-by-a-day shipped.
   test('prints the offers in the restaurant’s own time zone, from its row', async ({ admin }) => {
+    // Neither UTC nor `makeRestaurant`'s New York default, so a route that
+    // hard-codes either one prints the wrong day.
     const { rest } = await makeWelcomedOffer(
       {
-        issuedAt: new Date('2026-08-08T16:00:00Z'), // noon Aug 8 in New York
-        clickedAt: new Date('2026-08-16T03:30:00Z') // 23:30 on Aug 15 in New York
+        issuedAt: new Date('2026-08-08T00:00:00Z'), // noon Aug 8 in Auckland
+        clickedAt: new Date('2026-08-15T12:30:00Z') // 00:30 on Aug 16 in Auckland
       },
-      { timezone: 'America/New_York' }
+      { timezone: 'Pacific/Auckland' }
     );
 
     const { text } = await bodyOf(await download(admin, 'offers', rest.id));
 
-    // A late-evening click is stored past midnight UTC, which must not leak.
-    expect(text).toContain('2026-08-15 23:30:00');
-    expect(text).not.toContain('2026-08-16');
+    // Just past midnight in Auckland is still Aug 15 in UTC and in New York.
+    expect(text).toContain('2026-08-16 00:30:00');
+    expect(text).not.toContain('2026-08-15');
   });
 
   test.for(Object.keys(EXPORTS) as (keyof typeof EXPORTS)[])(

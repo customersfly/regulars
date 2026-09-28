@@ -22,26 +22,3 @@ export function signSvix(args: {
 
   return { id, timestamp, signature: `v1,${signature}` };
 }
-
-/** A Request shaped the way the webhook route expects one. */
-export function signedRequest(args: {
-  secret: string;
-  body: string;
-  id?: string;
-  timestamp?: number;
-  /** Merged over the computed headers, for the tampering cases. */
-  headers?: Record<string, string>;
-}): Request {
-  const signed = signSvix(args);
-  return new Request('https://test.local/api/resend', {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'svix-id': signed.id,
-      'svix-timestamp': signed.timestamp,
-      'svix-signature': signed.signature,
-      ...args.headers
-    },
-    body: args.body
-  });
-}

@@ -52,7 +52,14 @@ describe('dashboardStats: the headline figures', () => {
   }) => {
     const stats = await dashboardStats(await makeRestaurant({ timezone: 'Asia/Tokyo' }));
 
-    expect(stats).toMatchObject({ signups: 0, clicked: 0, issued: 0, rate: null, reviews: null });
+    expect(stats).toMatchObject({
+      signups: 0,
+      clicked: 0,
+      issued: 0,
+      rate: null,
+      reviews: null,
+      hasPlaceId: false
+    });
     expect(stats.history).toEqual({
       signups: [],
       clicks: [],
@@ -91,6 +98,31 @@ describe('dashboardStats: the headline figures', () => {
     const stats = await dashboardStats(rest);
     expect(stats).toMatchObject({ issued: 2, clicked: 1, rate: 0.5 });
     expect(total(stats.history.clicks)).toBe(1);
+  });
+
+  test('counts an in-store restaurant’s uses by its redemptions alone, and says its listing is connected', async ({
+    db: _db
+  }) => {
+    // The rule is use-rule.spec's; this pins that the tiles pass the
+    // restaurant's own doors. Old online clicks are not uses of a door it no
+    // longer has.
+    const { rest, welcome, cust } = await makeWelcomedGuest({
+      redemption: 'in-store',
+      googlePlaceId: 'ChIJtest'
+    });
+    const other = await makeCustomer(rest.id);
+    const scope = { restaurantId: rest.id, campaignId: welcome.id };
+    await makeOffer({ ...scope, customerId: cust.id }, { clickedAt: new Date() });
+    await makeOffer({ ...scope, customerId: other.id }, { redeemedAt: new Date() });
+
+    expect(await dashboardStats(rest)).toMatchObject({
+      issued: 2,
+      clicked: 1,
+      redeemed: 1,
+      used: 1,
+      rate: 0.5,
+      hasPlaceId: true
+    });
   });
 
   test('counts every campaign’s offers when there is no welcome campaign', async ({ db: _db }) => {

@@ -1,12 +1,13 @@
 import { test as base } from 'vitest';
 import type { user } from '$lib/server/db/schema';
-import { resetDb, testDb, type TestDb } from './db';
+import { markDbInUse, resetDb, testDb, type TestDb } from './db';
+import { forgetDemoRestaurant } from '$lib/server/demo';
 import { emailSpy, resetProviders, smsSpy } from './providers';
 import { makeUser } from './seed';
 
 type User = typeof user.$inferSelect;
 
-interface Fixtures {
+export interface Fixtures {
   /**
    * The migrated PGlite, emptied before this test, with the provider spies
    * reset. Asking for it is what makes a test a database test: a spec that
@@ -15,7 +16,11 @@ interface Fixtures {
    * never queries it directly.
    */
   db: TestDb;
-  /** The mocked email adapter, reset: `email.sendEmail.mock.calls`, or program a throttle. */
+  /**
+   * The mocked email adapter, reset: `email.sendEmail.mock.calls`, or program a
+   * throttle. Depends on `db` (so does every fixture below): asking for any of
+   * them makes the test a database test.
+   */
   email: Awaited<ReturnType<typeof emailSpy>>;
   /** The mocked SMS adapter, reset. */
   sms: Awaited<ReturnType<typeof smsSpy>>;
@@ -34,9 +39,16 @@ export const test = base.extend<Fixtures>({
   // The empty pattern is vitest's spelling for "depends on nothing".
   // eslint-disable-next-line no-empty-pattern
   db: async ({}, use) => {
-    await resetDb();
-    await resetProviders();
-    await use(await testDb());
+    markDbInUse(true);
+    try {
+      await resetDb();
+      await resetProviders();
+      // The demo memo would otherwise point at a row this reset just deleted.
+      forgetDemoRestaurant();
+      await use(await testDb());
+    } finally {
+      markDbInUse(false);
+    }
   },
   email: async ({ db: _db }, use) => {
     await use(await emailSpy());

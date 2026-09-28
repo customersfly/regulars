@@ -2,7 +2,7 @@ import { eq, sql } from 'drizzle-orm';
 import { describe, expect } from 'vitest';
 import { ago, ahead, DAY, MINUTE, ORIGIN } from '../../tests/support/clock';
 import { findRow, messagesFor, rewind } from '../../tests/support/db';
-import { EMAIL_THROTTLED, lastSms } from '../../tests/support/providers';
+import { EMAIL_THROTTLED, lastSms, SMS_THROTTLED } from '../../tests/support/providers';
 import { clearRateLimit, exhaustRateLimit, rateLimitCounts } from '../../tests/support/rate-limit';
 import { makeBroadcastInFlight } from '../../tests/support/scenes';
 import {
@@ -708,6 +708,28 @@ describe('texts in the drain', () => {
     await clearRateLimit('sms:global');
     expect(await drainOnce()).toMatchObject({ sentSms: 2, finished: true });
     expect(await db.select().from(offer).where(eq(offer.runId, run.id))).toHaveLength(2);
+  });
+
+  test('stops texting for the tick on a Twilio throttle, keeps mailing, and texts next tick', async ({
+    email,
+    sms
+  }) => {
+    // The throttle is on the SMS API alone: the emails behind it go, and the
+    // released texts stay owed, so the run stays open for the next tick.
+    await makeBroadcastInFlight({ n: 2, channels: 'both' });
+    sms.sendSms.mockResolvedValue(SMS_THROTTLED);
+
+    expect(await drainOnce()).toMatchObject({
+      sent: 2,
+      sentSms: 0,
+      smsThrottled: true,
+      finished: false
+    });
+    expect(email.sendEmail).toHaveBeenCalledTimes(2);
+    expect(sms.sendSms).toHaveBeenCalledTimes(1);
+
+    sms.sendSms.mockResolvedValue({ ok: true, sid: 'SM_ok', status: 'queued' });
+    expect(await drainOnce()).toMatchObject({ sent: 0, sentSms: 2, finished: true });
   });
 
   test('returns the tokens it held for a text when the email leg is throttled', async ({

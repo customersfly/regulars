@@ -165,6 +165,8 @@ describe('series', () => {
       // Rounds up through 1, 2, 2.5 and 5 times a power of ten.
       [14, undefined, 20],
       [6, undefined, 10],
+      [22, undefined, 25],
+      [45, undefined, 50],
       [180, undefined, 200],
       [830, undefined, 1000],
       // An exact round maximum stays.

@@ -1,15 +1,16 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, vi } from 'vitest';
 import { makeMember, makeRestaurant } from './tests/support/seed';
 import { routeEvent, settle } from './tests/support/requests';
 import { test } from './tests/support/test';
 import { handleGuards } from './hooks.server';
 
-// The hook's guard, the second half of `handle` after the session is
-// resolved, runs `authorize` on the route routing matched. access.spec proves
-// what `authorize` decides; this proves a request is put to it before any page
-// runs. (`handle` itself is a `sequence`, which needs SvelteKit's request store
-// and so cannot run outside the server.) See docs/decisions.md, "Authorization
-// keys on the matched route".
+// Two things: `handleGuards` refuses, by the route routing matched, before any
+// page runs; and `handle` is composed from it, after the session is resolved.
+// access.spec proves what `authorize` decides. `handle` itself is a `sequence`,
+// which needs SvelteKit's request store and so cannot run outside the server,
+// so its composition is read from the source. See docs/decisions.md,
+// "Authorization keys on the matched route".
 
 type HandleInput = Parameters<typeof handleGuards>[0];
 
@@ -79,5 +80,11 @@ describe('the server hook’s guard', () => {
 
     expect(outcome).toMatchObject({ kind: 'response', status: 200 });
     expect(reached).toBe(true);
+  });
+
+  test('is what `handle` runs, after the session is resolved', () => {
+    expect(readFileSync('src/hooks.server.ts', 'utf8')).toMatch(
+      /export const handle\b[^;]*=\s*sequence\(\s*handleBetterAuth\s*,\s*handleGuards\s*\)/
+    );
   });
 });

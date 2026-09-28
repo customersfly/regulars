@@ -375,6 +375,25 @@ describe('the shared module registry', () => {
   });
 });
 
+describe('the database specs', () => {
+  // A spec that seeds rows is a database spec, and the `db` fixture is what
+  // empties the database and resets the providers before each of its tests.
+  // This is the cheap static half; `testDb` itself refuses a test that runs
+  // without the fixture, whatever it imported.
+  const SEEDS = /tests\/support\/(seed|scenes|db|signup|rate-limit)'/;
+  const FIXTURES = /tests\/support\/test'/;
+  const OLD_RESET = /\b(resetDb|resetProviders)\s*\(/;
+
+  it('take their database and providers from the fixtures', () => {
+    const specs = SRC.filter(({ spec }) => spec);
+    const seeding = specs.filter(({ code }) => SEEDS.test(code));
+
+    expect(seeding.length).toBeGreaterThan(30);
+    expect(seeding.filter(({ code }) => !FIXTURES.test(code)).map(({ file }) => file)).toEqual([]);
+    expect(offendersOf(specs, OLD_RESET)).toEqual([]);
+  });
+});
+
 describe('the house style', () => {
   // AGENTS.md "Copy and design", read from code with its comments stripped:
   // a comment may say anything.
@@ -427,30 +446,41 @@ describe('the house style', () => {
     "let['’]s get started"
   ].join('|')})\b`;
 
-  it.each<{ name: string; pattern: RegExp; files: (file: string) => boolean; allow?: string[] }>([
+  it.each<{
+    name: string;
+    /** A line the pattern must match: a guard that matches nothing guards nothing. */
+    probe: string;
+    pattern: RegExp;
+    files: (file: string) => boolean;
+    allow?: string[];
+  }>([
     {
       // `layout.css` draws `:focus-visible` for everything; `focus-ring-within` covers
       // a box whose control is hidden or stretched. A per-component ring drifts, and
       // the old `ring-ring/50` was 1.4:1 on the light ground. The optional `]` catches
       // `has-[a:focus-visible]:ring-3`, where the state sits inside a bracket.
       name: 'draws one focus ring, the base layer’s, which no component overrides',
+      probe: 'class="focus-visible:ring-2"',
       pattern: /(?:focus|focus-visible|focus-within)\]?:(?:ring|outline|border-ring)/,
       files: svelte
     },
     {
       // `sms.ts` maps the character away before a text is measured.
       name: 'keeps em dashes out of user-facing copy',
+      probe: 'a — b',
       pattern: /—/,
       files: copy,
       allow: ['src/lib/sms.ts']
     },
     {
       name: 'writes without the stock words of generated copy',
+      probe: 'a seamless flow',
       pattern: new RegExp(STOCK_WORDS, 'i'),
       files: copy
     },
     {
       name: 'draws with the tokens, not raw palette colours',
+      probe: 'class="bg-red-500"',
       pattern:
         /\b(?:bg|text|border|fill|stroke|ring|outline|from|to|via)-(?:black|(?:red|blue|green|yellow|amber|orange|purple|indigo|violet|pink|rose|emerald|teal|cyan|sky|lime|slate|gray|zinc|neutral|stone)-\d{2,3})\b/,
       files: svelte,
@@ -459,6 +489,7 @@ describe('the house style', () => {
     {
       // White stays white in the dark behind a QR code, which must scan.
       name: 'keeps literal white to the QR codes that must scan in the dark',
+      probe: 'class="bg-white"',
       pattern: /\b(?:bg|text|border)-white\b/,
       files: svelte,
       allow: [
@@ -473,6 +504,7 @@ describe('the house style', () => {
       // lilac, the amber ink 3.8:1 there and 4.3:1 on muted. On those grounds text
       // is the foreground (the handbook's tiles use `text-foreground/80`).
       name: 'keeps grey and amber text off the tinted surfaces they fail on',
+      probe: 'class="bg-peach text-muted-foreground"',
       pattern: new RegExp(
         `${inOneClassList('bg-(?:peach|lilac)', 'text-(?:muted-foreground|primary-ink)')}|${inOneClassList('bg-muted', 'text-primary-ink')}`
       ),
@@ -481,6 +513,7 @@ describe('the house style', () => {
     {
       // No hover lifts, pings, blur, gradient text or gradient fills.
       name: 'adds no ambient motion or decoration',
+      probe: 'class="hover:scale-105"',
       pattern:
         /\b(?:hover:scale-|hover:-translate-y|animate-ping|backdrop-blur|bg-clip-text|bg-(?:linear|gradient|radial|conic)-)/,
       files: svelte
@@ -489,14 +522,23 @@ describe('the house style', () => {
       // `text-caption` is 13px, `text-small` 15px (layout.css). A hand-set size is
       // easy to miss in a long class list, and generated markup reaches for one.
       name: 'sets captions and small copy with the type scale, not by hand',
+      probe: 'class="text-[13px]"',
       pattern: /text-\[(?:13px|15px|0\.8125rem|0\.9375rem)\]/,
       files: copy
     }
-  ])('$name', ({ pattern, files, allow = [] }) => {
-    const allowed = (file: string) =>
-      allow.some((entry) => (entry.endsWith('/') ? file.startsWith(entry) : file === entry));
+  ])('$name', ({ probe, pattern, files, allow = [] }) => {
+    const covers = (entry: string, file: string) =>
+      entry.endsWith('/') ? file.startsWith(entry) : file === entry;
+    const allowed = (file: string) => allow.some((entry) => covers(entry, file));
     const scanned = SRC.filter(({ file, spec }) => !spec && files(file) && !allowed(file));
 
+    expect(pattern.test(probe)).toBe(true);
+    // A stale allow entry would quietly stop excusing anything.
+    for (const entry of allow)
+      expect(
+        SRC.some(({ file }) => covers(entry, file)),
+        entry
+      ).toBe(true);
     expect(scanned.length).toBeGreaterThan(0);
     expect(offendersOf(scanned, pattern)).toEqual([]);
   });
