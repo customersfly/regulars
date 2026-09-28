@@ -21,6 +21,7 @@ export function leadNotificationEmail(data: LeadNotificationData): EmailMessage 
     ['Signed up', escapeHtml(formatDate(data.createdAt, 'UTC'))]
   ];
   const html = platformShell({
+    subject,
     preheader: `${data.name} tried the demo and wants to hear from you`,
     contentHtml: `
 ${heading('New sales lead from the demo')}

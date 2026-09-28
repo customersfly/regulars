@@ -1,4 +1,4 @@
-import { getContext, setContext } from 'svelte';
+import { getContext, setContext, untrack } from 'svelte';
 
 /**
  * What a `Field` knows about the text around its control: the ids of its
@@ -8,11 +8,15 @@ import { getContext, setContext } from 'svelte';
 class FieldState {
   #ids = $state<string[]>([]);
 
-  /** Registers one element's id; the returned function removes it again. */
+  /**
+   * Registers one element's id; the returned function removes it again. Called
+   * from an effect, so the current list is read untracked: tracking it would
+   * make the effect re-run on its own write.
+   */
   describe(id: string): () => void {
-    this.#ids = [...this.#ids, id];
+    this.#ids = [...untrack(() => this.#ids), id];
     return () => {
-      this.#ids = this.#ids.filter((other) => other !== id);
+      this.#ids = untrack(() => this.#ids).filter((other) => other !== id);
     };
   }
 

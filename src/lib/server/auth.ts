@@ -62,8 +62,9 @@ export const auth = betterAuth({
 /**
  * Emails a sign-in code, reporting whether it went out. An unknown address
  * sends nothing and still counts as sent, so the form cannot reveal accounts.
+ * `origin` is the request's, which the email loads its font from.
  */
-export async function sendSignInCode(email: string): Promise<boolean> {
+export async function sendSignInCode(email: string, origin?: string): Promise<boolean> {
   const [account] = await db.select({ id: user.id }).from(user).where(eq(user.email, email));
   if (!account) return true;
 
@@ -71,7 +72,7 @@ export async function sendSignInCode(email: string): Promise<boolean> {
     const otp = await auth.api.createVerificationOTP({ body: { email, type: 'sign-in' } });
     const sent = await sendEmail(
       email,
-      signInOtpEmail({ otp, expiresMinutes: OTP_EXPIRY_SECONDS / 60 })
+      signInOtpEmail({ otp, expiresMinutes: OTP_EXPIRY_SECONDS / 60, origin })
     );
     if (!sent.ok) logError('auth: sign-in OTP email failed', sent.error);
     return sent.ok;

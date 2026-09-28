@@ -73,7 +73,11 @@ describe('every guest message', () => {
     expect(email.listUnsubscribeUrl).toBe(UNSUBSCRIBE);
     expect(email.html).toContain(UNSUBSCRIBE);
     expect(email.text).toContain(UNSUBSCRIBE);
-    expect(email.html).toContain('Powered by');
+    // Who sends it and why the guest is getting it, in both bodies.
+    for (const body of [email.html, email.text]) {
+      expect(body).toContain('on behalf of Testaurant');
+      expect(body).toContain('because you joined the Testaurant VIP list');
+    }
     expect(sms.body.startsWith('Testaurant')).toBe(true);
     expect(segments(sms.body)).toBe(1);
   });
@@ -147,7 +151,8 @@ describe('the restaurant’s mark', () => {
     // By slug and not by object key: the email outlives the object.
     const { html, text } = withLogo(PREVIEW_ORIGIN);
     expect(html).toContain(`<img src="${PREVIEW_ORIGIN}/testaurant/logo"`);
-    expect(html).toContain('alt="Testaurant"');
+    // The name is printed right under it: a blocked image must not say it twice.
+    expect(html).toContain('alt=""');
     expect(html.split('<img').length - 1).toBe(1);
     expect(html).not.toContain('abc.png');
     expect(text).not.toContain('/logo');
@@ -192,18 +197,18 @@ describe('an offer’s wording', () => {
 
   it('sends an online restaurant’s guest to order, with the code at checkout', () => {
     for (const { html, text } of single('online')) {
-      expect(html).toContain('Order now');
+      expect(html).toContain('Order online');
       expect(html).toContain('enter the code at checkout');
-      expect(html).toContain('>Use code at checkout</td>');
-      expect(text).toContain(`Order here: ${OFFER_URL}`);
+      expect(html).toContain('>Use code at checkout</div>');
+      expect(text).toContain(`Order online: ${OFFER_URL}`);
     }
   });
 
   it('sends a counter restaurant’s guest to staff, and says the code is for them', () => {
     for (const { html, text } of single('in-store')) {
-      expect(html).not.toContain('Order now');
+      expect(html).not.toContain('Order online');
       expect(html).toContain('member of staff');
-      expect(html).toContain('>Code for staff</td>');
+      expect(html).toContain('>Code for staff</div>');
       expect(html).not.toContain('checkout');
       expect(text).toContain('SWEET');
     }
@@ -213,8 +218,8 @@ describe('an offer’s wording', () => {
     for (const { html } of single('both')) {
       expect(html).toContain('order online');
       expect(html).toContain('show it to staff');
-      expect(html).toContain('>Code at checkout or at the counter</td>');
-      expect(html).not.toContain('Order now');
+      expect(html).toContain('>Code at checkout or at the counter</div>');
+      expect(html).not.toContain('Order online');
     }
   });
 
@@ -227,7 +232,21 @@ describe('an offer’s wording', () => {
     expect(subject).toBe('Welcome to Testaurant: pick your gift inside');
     expect(html).toContain('Gift 1 of 2');
     expect(html).toContain('Pick my gift');
-    expect(text).toContain('- A free dessert (code SWEET)\n- A free starter');
+    expect(text).toContain('- A free dessert\n  Use code at checkout: SWEET\n- A free starter');
+  });
+
+  it('prints a code whole on its own line under its label, so a phone never splits it', () => {
+    const { html } = emailOf(EXAMPLES.welcome);
+    expect(html).toMatch(/>Use code at checkout<\/div>\n<div [^>]*>SWEET<\/div>/);
+    expect(html).not.toContain('word-break:break-all');
+  });
+
+  it('says how to use the gift in the text body too, without pointing at a button', () => {
+    for (const type of OFFER_TYPES) {
+      const { html, text } = emailOf(EXAMPLES[type]);
+      expect(text, type).toContain('Order online and enter the code at checkout.');
+      expect((html + text).toLowerCase(), type).not.toMatch(/\bbelow\b|\btap\b/);
+    }
   });
 
   it('omits the code stub when the gift has none', () => {
@@ -270,22 +289,42 @@ describe('a one-time campaign', () => {
   });
 
   it('carries the offer on a drop, and no offer or link on an announcement', () => {
-    expect(broadcast('Hi.', true).html).toContain('Order now');
+    expect(broadcast('Hi.', true).html).toContain('Order online');
     const announcement = compose(
       { ...EXAMPLES.broadcast, offer: null } as Message,
       sender,
       guest,
       ORIGIN
     );
-    expect(announcement.email().html).not.toContain('Order now');
+    expect(announcement.email().html).not.toContain('Order online');
     expect(announcement.email().text).not.toContain('/go/');
     expect(announcement.sms().body).not.toContain('/go/');
+  });
+
+  it('heads the email with the owner’s subject and previews the body, not the subject again', () => {
+    const { html, text } = broadcast('We have a new chef.\n\nCome and try the menu.', false);
+    expect(html).toContain('A word from us</h1>');
+    expect(html).toContain('Hi Sam,</p>');
+    expect(html).toMatch(/display:none[^>]*>We have a new chef\./);
+    expect(text.startsWith('A word from us\n\nHi Sam,\n\nWe have a new chef.')).toBe(true);
+  });
+
+  it('cuts a long opening paragraph on a word for the inbox preview', () => {
+    const words =
+      'The patio is back from Friday and so is the long table under the vines, with room for twelve people and a menu made for sharing.';
+    const { html } = broadcast(words, false);
+    const preview = html.match(/display:none[^>]*>([^&]*)&#8199;/)?.[1] ?? '';
+    expect(preview.endsWith('…')).toBe(true);
+    const kept = preview.slice(0, -1);
+    expect(kept.length).toBeLessThanOrEqual(110);
+    expect(words.startsWith(kept)).toBe(true);
+    expect(words.charAt(kept.length)).toMatch(/[\s,.;:]/);
   });
 
   it('words a drop’s button for the restaurant’s doors', () => {
     const counter = emailOf(EXAMPLES.broadcast, { redemption: 'in-store' });
     expect(counter.html).toContain('Show my offer');
-    expect(counter.html).not.toContain('Order now');
+    expect(counter.html).not.toContain('Order online');
   });
 });
 
@@ -298,7 +337,17 @@ describe('the review request', () => {
     expect(email.text).toContain(GOOGLE_URL);
     // The short redirect exists to buy septets; an email has no such budget.
     expect(email.html).not.toContain('/review/');
-    expect(email.subject).toBe('How was your visit to Testaurant?');
+    expect(email.subject).toBe('How was Testaurant?');
+  });
+
+  it('asks every guest the same way and never assumes a visit', () => {
+    // A first use can be an online click, or a mail scanner's; and Google
+    // forbids asking only the guests who enjoyed it.
+    const { html, text } = composed.email();
+    for (const body of [html, text]) {
+      expect(body).not.toMatch(/coming back|see you again|if you enjoyed/i);
+      expect(body).toContain('Review us on Google');
+    }
   });
 
   it('sends the text through the short redirect, never the raw Google URL', () => {
@@ -331,7 +380,7 @@ describe('the resubscribe confirmation', () => {
     const { html, text, listUnsubscribeUrl } = confirm();
     expect(html + text).not.toContain('/unsubscribe');
     expect(listUnsubscribeUrl).toBeUndefined();
-    expect(html).not.toContain('Order now');
+    expect(html).not.toContain('Order online');
   });
 
   it('tells a recipient who did not ask that ignoring it changes nothing', () => {
