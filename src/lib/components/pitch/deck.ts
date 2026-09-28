@@ -41,6 +41,9 @@ export const DECK = [
 
 export type SlideId = (typeof DECK)[number]['id'];
 
+/** Whether a slide is one of the two charcoal ones, so the fixed controls can read on it. */
+export const isCharcoal = (slide: DeckSlide): boolean => slide.class === CHARCOAL;
+
 /** The slides a given deck shows, in order. */
 export function deckFor(prospect: Prospect | null): DeckSlide<SlideId>[] {
   return DECK.filter((s) => !('when' in s) || s.when(prospect));

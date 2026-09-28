@@ -103,9 +103,9 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
   `aria-hidden`, so its tile states the figure in text.
 - **Admin:** restaurant cards expose Manage, Owner view and Guest signup; after creation, admin
   settings edit provisioning facts only and owner fields go through Owner view. The new-restaurant
-  form is one form with a `hidden` fieldset per step (file inputs survive): Continue calls the
-  step's `reportValidity()`, Create is a real submit, and `oninvalidcapture` steps back to the
-  first invalid field with `flushSync`.
+  form is one `novalidate` form with a `hidden` fieldset per step (file inputs survive): Continue
+  checks its step, Create checks all three and steps back to the first problem with `flushSync`;
+  errors show beside each field and in a focused summary, and a refused signup URL returns to step 1.
 - **Landing:** keep the `how-it-works`, `results` and `included` section ids. `/contact` sends
   email only, with no automatic reply.
 - **Seed:** development only, plain Node. Replacing `bella-vista-kitchen` requires its

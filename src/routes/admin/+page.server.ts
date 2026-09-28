@@ -79,27 +79,38 @@ export const load: PageServerLoad = async ({ url }) => {
 
   const owned = new Set(owners.map((o) => o.restaurantId));
 
+  const listed = restaurants.map((r) => {
+    const hasOwner = owned.has(r.id);
+    const seen = activity.get(r.id) ?? EMPTY_ACTIVITY;
+    return {
+      ...r,
+      // The same call the detail page makes, so the two agree on "ready".
+      setup: setupGaps({ ...r, hasOwner }),
+      failedSends: failed.get(r.id) ?? 0,
+      activity: {
+        vips: seen.vips,
+        clicks: seen.clicks,
+        lastSignup: seen.lastSignup,
+        // A reading cue only: nothing alerts on it.
+        quiet: seen.lastSignupAgeSeconds !== null && seen.lastSignupAgeSeconds > QUIET_SECONDS,
+        // The total is summed in the component, so a caption cannot disagree with its series.
+        signupDays: seen.signupDays
+      }
+    };
+  });
+
   return {
     jobs,
     agedOut: { reminders, reviewRequests, referralInvites },
-    restaurants: restaurants.map((r) => {
-      const hasOwner = owned.has(r.id);
-      const seen = activity.get(r.id) ?? EMPTY_ACTIVITY;
-      return {
-        ...r,
-        // The same call the detail page makes, so the two agree on "ready".
-        setup: setupGaps({ ...r, hasOwner }),
-        failedSends: failed.get(r.id) ?? 0,
-        activity: {
-          vips: seen.vips,
-          clicks: seen.clicks,
-          lastSignup: seen.lastSignup,
-          // A reading cue only: nothing alerts on it.
-          quiet: seen.lastSignupAgeSeconds !== null && seen.lastSignupAgeSeconds > QUIET_SECONDS,
-          // The total is summed in the component, so a caption cannot disagree with its series.
-          signupDays: seen.signupDays
-        }
-      };
-    })
+    // Whoever needs the admin first: failed sends, then setup gaps, then the
+    // rest, the demo last. Stable, so each band keeps the query's name order.
+    restaurants: listed.sort((a, b) => attention(a) - attention(b))
   };
 };
+
+/** Where a restaurant sits in the list; lower is sooner. */
+function attention(r: { failedSends: number; setup: { kind: string } }): number {
+  if (r.failedSends > 0) return 0;
+  if (r.setup.kind === 'gaps') return 1;
+  return r.setup.kind === 'demo' ? 3 : 2;
+}

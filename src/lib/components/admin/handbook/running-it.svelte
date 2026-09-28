@@ -21,10 +21,18 @@
       </li>
     </ul>
     <p>
-      Welcome messages run independently during signup. A job that has never run is shown
-      separately. Production sends outage and recovery alerts when notification email is configured;
-      opening this page also checks when every job has stopped. A database outage prevents the
-      dashboard and these alerts from working, so check the platform consoles too.
+      Each job records every successful run, so silence is the only sign one has stopped: the list
+      opens whenever a job is overdue or has never run. Welcome messages run independently during
+      signup. A job that has never run is shown separately. Production sends outage and recovery
+      alerts when notification email is configured; opening this page also checks when every job has
+      stopped. A database outage prevents the dashboard and these alerts from working, so check the
+      platform consoles too.
+    </p>
+    <p>
+      A line under the jobs counts reminders, review requests and referral invites that aged out of
+      their sending window unsent in the last 24 hours. Nothing failed and there is nothing to
+      retry: offers are entering the window faster than the hourly sequence drains it, and those
+      guests get no later catch-up send.
     </p>
   </Topic>
 
@@ -45,7 +53,7 @@
   <Topic id="sms-reality" title="SMS delivery and budgets">
     <Callout title="Check Twilio for delivery failures">
       A sent text means Twilio accepted the request. Carrier delivery failures do not update this
-      app because no SMS webhook is configured. Inspect the provider's message logs and spend
+      app because no SMS webhook is configured. Inspect the provider’s message logs and spend
       alerts.
     </Callout>
     <p>
@@ -63,17 +71,17 @@
   <Topic id="opt-outs" title="Opt-outs">
     <ul>
       <li>
-        <strong>Email:</strong> the message's unsubscribe link removes that restaurant's email consent.
+        <strong>Email:</strong> the message’s unsubscribe link removes that restaurant’s email consent.
         A new signup submission sends a confirmation link; the guest must complete that flow to restore
         it.
       </li>
       <li>
         <strong>Text:</strong> Twilio handles STOP across the shared sender. Fresh signup consent can
-        clear our cached opt-out, but cannot clear Twilio's block.
+        clear our cached opt-out, but cannot clear Twilio’s block.
       </li>
     </ul>
     <p>
-      Admins and owners have no control to undo a guest's STOP. The guest must re-consent through
+      Admins and owners have no control to undo a guest’s STOP. The guest must re-consent through
       the messaging service. Email and text choices remain independent. A paused restaurant sends no
       resubscribe confirmation either.
     </p>
@@ -92,7 +100,7 @@
     <p>
       Use Campaigns to compose an offer drop (one tracked gift per recipient) or an announcement.
       Subject and body are plain text. Preview the message and send an email-only test before
-      sending now or scheduling in the restaurant's timezone.
+      sending now or scheduling in the restaurant’s timezone.
     </p>
     <ul>
       <li>The audience is fixed when sending starts, including guests who already hold offers.</li>
@@ -117,7 +125,7 @@
     <p>
       Customers shows guest history, consent and signup source. Offers shows chosen gifts, clicks,
       redemptions and unused offers. Both support CSV export. Exports exclude the demo and omit
-      offer and unsubscribe tokens. Offer timestamps use the restaurant's timezone; customer and
+      offer and unsubscribe tokens. Offer timestamps use the restaurant’s timezone; customer and
       lead timestamps use UTC.
     </p>
   </Topic>

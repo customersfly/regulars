@@ -222,7 +222,11 @@ accept PNG/JPEG/WebP up to 2 MB; table-card PDFs up to 10 MB. Campaign editing u
 QR and card downloads are private and never cached; a restaurant's card downloads as
 `{slug}-table-card.pdf` from either console.
 
-Restaurant cards show setup gaps, activity and failed-send counts. Scheduled jobs show last
+The new-restaurant form checks each step before Continue and all three before Create, naming every
+problem beside its field and in a summary; a signup URL the server refuses (reserved or taken)
+returns the admin to the first step with the message by that field. Restaurant cards show setup
+gaps, activity (VIPs, signups in the last 7 days, clicks) and failed-send counts, listed with
+failed sends first, then setup gaps, then the rest, the demo last. Scheduled jobs show last
 successful heartbeats. Jobs watch one another; loading `/admin` also checks for outages. Alerts and
 recoveries require the production origin, configured email and notification recipients. An alert
 names what has stopped: for the hourly sequence, reminders, review requests, referral invites and

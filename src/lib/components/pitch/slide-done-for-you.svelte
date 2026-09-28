@@ -77,12 +77,17 @@
     </p>
   {/snippet}
 
-  <!-- the message ledger, which is where "what went out" actually lives -->
+  <!-- the message ledger, which is where "what went out" actually lives. A picture
+       of it, so hidden from a screen reader, which hears the one line below instead. -->
+  <p class="sr-only">A sample of the message ledger, with made-up guests.</p>
   <div use:reveal={280} class="mx-auto w-full max-w-md" aria-hidden="true">
     <div class="rounded-3xl bg-background p-5 shadow-hard">
-      <div class="border-b border-border pb-4">
-        <p class="font-bold">Messages</p>
-        <p class="text-xs text-muted-foreground">Every send, both channels, newest first</p>
+      <div class="flex items-start justify-between gap-3 border-b border-border pb-4">
+        <div>
+          <p class="font-bold">Messages</p>
+          <p class="text-xs text-muted-foreground">Every send, both channels, newest first</p>
+        </div>
+        <Badge variant="ground" size="sm">Sample figures</Badge>
       </div>
       <ol class="flex flex-col divide-y divide-muted">
         {#each ledger as row, i (i)}
@@ -100,13 +105,11 @@
               <p class="truncate text-sm font-bold">{row.who}</p>
               <p class="text-xs text-muted-foreground">{row.kind}</p>
             </div>
+            <!-- `alert` on this ground is 4.39:1; the deeper tint holds 4.5 until the variant does. -->
             <Badge
-              variant={row.status === 'failed' ? 'alert' : 'off'}
+              variant={row.status === 'failed' ? 'alert' : 'ground'}
               size="sm"
-              class={[
-                'px-2 py-0.5 text-[0.65rem] font-bold',
-                row.status === 'failed' ? 'bg-destructive/12' : 'bg-card'
-              ]}
+              class={row.status === 'failed' ? 'bg-destructive/12' : undefined}
             >
               {row.status}
             </Badge>

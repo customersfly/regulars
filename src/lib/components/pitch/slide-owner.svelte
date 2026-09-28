@@ -1,5 +1,6 @@
 <script lang="ts">
   import TableIcon from '@lucide/svelte/icons/table';
+  import { Badge } from '$lib/components/ui/badge';
   import Bullet from './bullet.svelte';
   import SlideShell from './slide-shell.svelte';
   import { GENERIC } from './prospects';
@@ -63,12 +64,18 @@
     </p>
   {/snippet}
 
-  <!-- dashboard mock -->
+  <!-- dashboard mock: a picture, so a screen reader hears the line before it instead.
+       Marked as a sample, as the owner demo is: under the prospect's name, a figure
+       would otherwise read as theirs. -->
+  <p class="sr-only">A sample dashboard, with made-up figures.</p>
   <div class="flex flex-col gap-3" aria-hidden="true">
     <div class="flex items-center justify-between gap-4">
       <div>
         <p class="font-bold">{who.name}</p>
-        <p class="text-xs text-muted-foreground">Results</p>
+        <p class="flex items-center gap-2 text-xs text-muted-foreground">
+          Results
+          <Badge variant="ground" size="sm">Sample figures</Badge>
+        </p>
       </div>
       <!-- The segmented range control: the current item is a charcoal pill, not
            a second lamp. The lit tile below is the only amber on the slide. -->

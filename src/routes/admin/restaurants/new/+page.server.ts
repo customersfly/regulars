@@ -5,6 +5,7 @@ import { restaurant } from '$lib/server/db/schema';
 import { ensureAutomations } from '$lib/server/automations';
 import { isPlacesConfigured } from '$lib/server/places';
 import { parseRestaurantForm } from '$lib/server/restaurant-form';
+import { slugProblem } from '$lib/server/validation';
 import { deleteUpload, LOGO_ACCEPT_ATTR, putUpload } from '$lib/server/uploads';
 import { logError } from '$lib/server/log';
 import type { Actions, PageServerLoad } from './$types';
@@ -18,7 +19,14 @@ export const load: PageServerLoad = () => ({
 export const actions: Actions = {
   default: async (event) => {
     const form = parseRestaurantForm(await event.request.formData());
-    if (form.message) return fail(400, { message: form.message });
+    if (form.message) {
+      // A refused slug is named, so the page can put the message by its field
+      // on step one; the browser has already checked its shape, so this is the
+      // reserved list.
+      const rejectedSlug =
+        form.message === slugProblem(form.parsed.slug) ? form.parsed.slug : undefined;
+      return fail(400, { message: form.message, rejectedSlug });
+    }
 
     const bucket = event.platform?.env.UPLOADS;
     const logo = form.logo.status === 'ok' ? form.logo : null;
@@ -56,7 +64,10 @@ export const actions: Actions = {
     // The slug is the only unique column a new row can collide on.
     if (!created) {
       await discardLogo();
-      return fail(409, { message: 'That signup URL is already taken. Choose another.' });
+      return fail(409, {
+        message: 'That signup URL is already taken. Choose another.',
+        rejectedSlug: form.parsed.slug
+      });
     }
 
     try {

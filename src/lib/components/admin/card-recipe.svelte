@@ -121,7 +121,7 @@
         <div class="min-w-40 flex-1">
           <p class="text-sm font-bold">{fileLabel}</p>
           <p class="text-caption text-muted-foreground">
-            PDF, 5.5 × 8.5 in{pdf.uploadedAt
+            PDF, 5.5&nbsp;×&nbsp;8.5&nbsp;in{pdf.uploadedAt
               ? ` · uploaded ${dateFormat.format(pdf.uploadedAt)}`
               : ''}
           </p>
@@ -151,7 +151,7 @@
         <CircleAlertIcon />
         <Alert.Description>
           This restaurant has no welcome offer, so there is nothing to put on a card, and its signup
-          page won't work until that's fixed.
+          page won’t work until that’s fixed.
         </Alert.Description>
       </Alert.Root>
     {:else}
@@ -269,7 +269,7 @@
                 </Button>
               {:else}
                 <span class="text-caption text-muted-foreground">
-                  PDF, up to 10 MB.{pdf.uploaded ? ' Uploading replaces the stored card.' : ''}
+                  PDF, up to 10&nbsp;MB.{pdf.uploaded ? ' Uploading replaces the stored card.' : ''}
                 </span>
               {/if}
             </form>

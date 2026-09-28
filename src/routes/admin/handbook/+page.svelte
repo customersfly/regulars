@@ -71,7 +71,7 @@
 
 <Seo title="Handbook" description="How CustomersFly works, and how to run it." noindex />
 
-<SectionHeading title="Handbook">
+<SectionHeading title="Handbook" level={1}>
   {#snippet description()}
     How the product works, how a restaurant gets onto it, and what running it involves. Last walked
     against the product on {reviewed}.

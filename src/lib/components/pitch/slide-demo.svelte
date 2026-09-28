@@ -39,7 +39,7 @@
     Try it yourself, right now.
   {/snippet}
   {#snippet lede()}
-    Sign up as a guest, use your own tracked ordering link, and watch the click land on the owner's
+    Sign up as a guest, use your own tracked ordering link, and watch the click land on the owner’s
     dashboard. Real emails, real texts, about three minutes.
   {/snippet}
 

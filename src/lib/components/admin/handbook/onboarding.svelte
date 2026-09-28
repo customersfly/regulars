@@ -7,9 +7,9 @@
 <div class="flex flex-col gap-8">
   <Topic id="before-you-start" title="Before you start">
     <p>
-      Have the restaurant's Google listing, owner email, ordering site, gift wording and any POS
+      Have the restaurant’s Google listing, owner email, ordering site, gift wording and any POS
       code ready. Confirm whether guests redeem online, in store or both. Text sending uses the
-      platform's shared number; there is no per-restaurant sender setup.
+      platform’s shared number; there is no per-restaurant sender setup.
     </p>
   </Topic>
 
@@ -39,11 +39,11 @@
         </li>
         <li>
           <strong>Ordering URL:</strong> required for online modes. Use the general ordering page, not
-          the listing's homepage or a gift-specific page.
+          the listing’s homepage or a gift-specific page.
         </li>
         <li>
-          <strong>Reply-to and postal address:</strong> use the restaurant's own details. A missing reply-to
-          loses replies; a missing address uses CustomersFly's email-footer address.
+          <strong>Reply-to and postal address:</strong> use the restaurant’s own details. A missing reply-to
+          loses replies; a missing address uses CustomersFly’s email-footer address.
         </li>
         <li>
           <strong>Google review link and timezone:</strong> check both. The link enables review requests
@@ -56,7 +56,7 @@
       </ul>
       <p>Check the signup and message previews before saving.</p>
       <Callout title="Creation enables birthday offers too">
-        The birthday campaign starts on email and text with the welcome gift's wording, but without
+        The birthday campaign starts on email and text with the welcome gift’s wording, but without
         its promo code. Check that offer with the restaurant. Owners edit it through Campaigns. If
         an absent birthday campaign is later repaired by an admin settings save, it starts off.
         Creation also sets up Refer a friend with a "$5 off $15" reward, switched off. Agree the
@@ -67,13 +67,13 @@
 
     <Step id="invite-owner" n={2} title="Invite the owner">
       <p>
-        On the restaurant's Manage page, use <strong>Owner access → Invite owner</strong>. Existing
+        On the restaurant’s Manage page, use <strong>Owner access → Invite owner</strong>. Existing
         owners can gain another restaurant, and a restaurant can have several owners. The email
         links to login, where they request a code. An admin address cannot also be invited as an
         owner; use a separate address for testing.
       </p>
       <p>
-        <strong>Remove</strong> revokes only that restaurant's membership. It keeps the account and other
+        <strong>Remove</strong> revokes only that restaurant’s membership. It keeps the account and other
         restaurants, sends no notification, and takes effect on the next protected request.
       </p>
     </Step>
@@ -101,7 +101,7 @@
       </p>
       <p>
         Explain which texts are enabled, that messages cost money, and that STOP blocks every
-        restaurant on the shared number. Show staff the demo's in-store countdown if they will
+        restaurant on the shared number. Show staff the demo’s in-store countdown if they will
         honour gifts at the counter. Owners can download their own reprints.
       </p>
     </Step>
@@ -111,11 +111,11 @@
     <p>
       Check <a href="/admin">/admin</a> for setup gaps: owner access, ordering site for online modes,
       postal address, review link and reply-to. A missing review link suppresses review requests. A missing
-      online destination causes a 404 on a direct redirect or removes that gift's online button; in-store
+      online destination causes a 404 on a direct redirect or removes that gift’s online button; in-store
       redemption can still work.
     </p>
     <p>
-      Test signup with an inbox and phone you control, verify delivery, then check the owner's
+      Test signup with an inbox and phone you control, verify delivery, then check the owner’s
       results after using the gift. If submission fails, inspect the field errors and browser
       validation. Welcome delivery does not prove scheduled sending works: check that
       <a href="/admin">/admin</a> says every scheduled job ran on time.

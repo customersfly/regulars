@@ -35,20 +35,17 @@
     {
       id: 'identity',
       title: 'The restaurant',
-      blurb:
-        'Who this is, where its signup page lives, the clock its send times are read against, and the address the law puts in the footer of every guest email.'
+      blurb: 'Name, timezone and the address in every guest email’s footer.'
     },
     {
       id: 'offer',
       title: 'How guests redeem',
-      blurb:
-        'Whether an offer link opens the ordering site, a page for staff, or both. Set by us, not the owner.'
+      blurb: 'What an offer link opens. Set by us, not the owner.'
     },
     {
       id: 'contact',
       title: 'Reviews',
-      blurb:
-        'A day or two after a guest uses their gift, the review request sends them here. Without it, no review request is ever sent.'
+      blurb: 'Without a review link, no review request is sent.'
     }
   ];
 
@@ -151,7 +148,7 @@
             : 'That owner was already removed.'
         );
       } else if (result.type === 'failure') {
-        toast.error(result.data?.removeMessage ?? "Couldn't remove that owner.");
+        toast.error(result.data?.removeMessage ?? 'Couldn’t remove that owner.');
       }
     };
   };
@@ -164,7 +161,7 @@
     <CircleAlertIcon />
     <Alert.Title>Invite email not sent</Alert.Title>
     <Alert.Description>
-      {unsentInvite}'s account exists and they can sign in with an emailed code, but the invite
+      {unsentInvite}’s account exists and they can sign in with an emailed code, but the invite
       could not be delivered. Let them know directly, or invite again to retry.
     </Alert.Description>
   </Alert.Root>
@@ -218,11 +215,11 @@
   {/if}
 
   <div class={[data.setup.kind === 'gaps' ? 'flex flex-col gap-4' : 'contents']}>
-    <Card.Root id="access" class="scroll-mt-24 gap-0 p-6">
+    <Card.Root id="access" class="gap-0 p-6">
       <h2 class="text-xl font-bold">Owner access</h2>
       <p class="mt-1.5 text-caption leading-relaxed text-muted-foreground">
         {#if data.owners.length}
-          {data.owners.length === 1 ? 'One owner sees' : `${data.owners.length} owners see`} this restaurant's
+          {data.owners.length === 1 ? 'One owner sees' : `${data.owners.length} owners see`} this restaurant’s
           dashboard, its campaigns and these settings.
         {:else}
           Nobody at the restaurant can see their results yet.
@@ -269,7 +266,7 @@
     </Card.Root>
 
     <!-- Last: the only control here that changes what guests receive the moment it is clicked. -->
-    <Card.Root id="sending" class="scroll-mt-24 gap-0 p-6">
+    <Card.Root id="sending" class="gap-0 p-6">
       <h2 class="text-xl font-bold">{paused ? 'Paused' : 'Sending'}</h2>
       <p class="mt-1.5 text-caption leading-relaxed text-muted-foreground">
         {#if paused}
@@ -311,7 +308,7 @@
   <!-- Keyed: the fields keep per-restaurant state (a Places match) that must not follow a switch. -->
   {#key data.restaurant.id}
     {#each SECTIONS as section (section.id)}
-      <Card.Root id={section.id} class="scroll-mt-24 gap-0 p-6">
+      <Card.Root id={section.id} class="gap-0 p-6">
         <h2 class="text-xl font-bold">{section.title}</h2>
         <p class="mt-1.5 max-w-prose text-caption leading-relaxed text-muted-foreground">
           {section.blurb}
@@ -368,7 +365,7 @@
     <Dialog.Header>
       <Dialog.Title>Invite an owner to {data.restaurant.name}</Dialog.Title>
       <Dialog.Description>
-        We'll create their account and email them a link to sign in. There's no password. They get a
+        We’ll create their account and email them a link to sign in. There’s no password. They get a
         code by email each time. An address that already owns somewhere gains this restaurant rather
         than being refused.
       </Dialog.Description>

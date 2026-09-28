@@ -48,24 +48,30 @@
   );
 </script>
 
-<Seo title="Admin" description="CustomersFly administration." noindex />
+<Seo title="Restaurants" description="CustomersFly administration." noindex />
 
 <!-- First: this page is the last alert trigger, the one that fires when every schedule has stopped. -->
 <section aria-labelledby="jobs-heading" class="mb-8">
   {#if jobsHealthy}
-    <p class="flex items-start gap-2 text-sm text-muted-foreground">
+    <p class="flex items-start gap-2 text-sm text-pretty text-muted-foreground">
       <span class="mt-[0.4rem] size-2 shrink-0 rounded-full bg-primary" aria-hidden="true"></span>
       <span>
         <span id="jobs-heading" class="font-bold text-foreground">Scheduled jobs ran on time:</span>
-        {lastRuns}.
+        <span class="tabular-nums">{lastRuns}</span>.
       </span>
     </p>
   {:else}
     <Card.Root class="gap-0 p-6">
-      <h2 id="jobs-heading" class="text-xl font-bold">Scheduled jobs</h2>
-      <p class="mt-1.5 text-caption leading-relaxed text-muted-foreground">
-        Each job records every successful run. Silence is the only sign one has stopped.
-      </p>
+      <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 id="jobs-heading" class="text-xl font-bold">Scheduled jobs</h2>
+        <!-- Why silence is the signal lives in the handbook, not on every unhealthy render. -->
+        <a
+          href="/admin/handbook#daily-check"
+          class="text-caption font-medium underline underline-offset-[3px]"
+        >
+          What these mean
+        </a>
+      </div>
       <ul class="mt-4 grid gap-x-5 gap-y-4 sm:grid-cols-3 sm:divide-x sm:divide-background">
         {#each data.jobs as job (job.job)}
           <li class="flex flex-col gap-1.5 sm:not-first:pl-5">
@@ -82,7 +88,7 @@
               ></span>
               <p class="text-sm font-bold first-letter:uppercase">{job.label}</p>
             </div>
-            <p class="text-caption leading-relaxed">
+            <p class="pl-4 text-caption leading-relaxed tabular-nums">
               {#if job.status === 'stale'}
                 <span class="font-medium text-destructive">Overdue</span>
                 <span class="text-muted-foreground">· last success {job.ageLabel}</span>
@@ -100,22 +106,28 @@
   {/if}
 
   {#if agedOut}
-    <!-- Not red: nothing failed, and there is no row to retry. -->
-    <p class="mt-3 text-sm text-muted-foreground">
-      <span class="font-bold text-foreground">{agedOut}</span> reached the end of the sending window unsent
-      in the last 24 hours. Offers are entering the window faster than the sequence drains it.
+    <!-- Not red: nothing failed, and there is no row to retry. The why is the handbook's. -->
+    <p class="mt-3 text-sm text-pretty text-muted-foreground">
+      <span class="font-bold text-foreground tabular-nums">{agedOut}</span> aged out of their
+      sending window unsent in the last 24 hours.
+      <a
+        href="/admin/handbook#daily-check"
+        class="font-medium text-foreground underline underline-offset-[3px]"
+      >
+        What this means
+      </a>
     </p>
   {/if}
 </section>
 
-<SectionHeading title="Restaurants">
+<SectionHeading title="Restaurants" level={1}>
   {#snippet description()}
     {#if needAttention > 0}
       <!-- Counted, not a ratio: the demo can never be in the numerator. -->
       {countOf(needAttention, 'restaurant')} still {needAttention === 1 ? 'needs' : 'need'} something
-      before {needAttention === 1 ? 'it is' : "they're"} fully set up.
-    {:else}
-      Every restaurant account, what it still needs, and whether guests are actually using it.
+      before {needAttention === 1 ? 'it is' : 'they’re'} fully set up.
+    {:else if data.restaurants.length}
+      Every restaurant is fully set up.
     {/if}
   {/snippet}
   {#snippet actions()}
@@ -127,7 +139,9 @@
 </SectionHeading>
 
 {#if showFilter}
-  <InputGroup.Root class="mb-4 min-h-12 rounded-xl border-2 border-card bg-card sm:max-w-xs">
+  <InputGroup.Root
+    class="mb-4 min-h-11 rounded-xl border-2 border-input bg-card sm:max-w-xs dark:bg-card"
+  >
     <InputGroup.Addon>
       <SearchIcon />
     </InputGroup.Addon>
@@ -142,7 +156,7 @@
 {/if}
 
 {#if shown.length}
-  <div class="grid gap-4 md:grid-cols-2">
+  <div class="grid gap-4 lg:grid-cols-2">
     {#each shown as restaurant (restaurant.id)}
       <RestaurantCard {restaurant} />
     {/each}
@@ -156,7 +170,7 @@
         </Empty.Title>
         <Empty.Description class="text-small">
           {data.restaurants.length
-            ? "Try part of the name, or the slug printed on the restaurant's QR code."
+            ? 'Try part of the name, or the slug printed on the restaurant’s QR code.'
             : 'The first one you create gets a signup page, a QR code and a welcome campaign.'}
         </Empty.Description>
       </Empty.Header>

@@ -24,3 +24,13 @@ function listWith(parts: readonly string[], conjunction: string): string {
     ? `${parts.slice(0, -1).join(', ')} ${conjunction} ${parts.at(-1)}`
     : (parts[0] ?? '');
 }
+
+/**
+ * A stored E.164 number as a person reads it: "+16175551933" → "(617) 555-1933".
+ * North American numbers only; anything else comes back as stored. For the
+ * screen only: exports and `tel:` links keep E.164.
+ */
+export function formatPhone(e164: string): string {
+  const nanp = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(e164);
+  return nanp ? `(${nanp[1]}) ${nanp[2]}-${nanp[3]}` : e164;
+}

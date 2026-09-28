@@ -44,12 +44,12 @@
         <ol class="mt-3.5 flex flex-col divide-y divide-muted">
           {#each items as p (p.tier)}
             <li class="flex gap-4 py-2.5 first:pt-0 last:pb-0">
+              <!-- A faint ranking mark, drawn as generated content; the list is ordered. -->
               <span
-                class="w-8 shrink-0 font-display text-[2rem] leading-none text-foreground/15"
+                class="w-8 shrink-0 font-display text-[2rem] leading-none text-foreground/15 before:content-[attr(data-n)]"
+                data-n={p.tier}
                 aria-hidden="true"
-              >
-                {p.tier}
-              </span>
+              ></span>
               <div class="min-w-0">
                 <p class="font-bold">{p.place}</p>
                 {#if p.traffic}

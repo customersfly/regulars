@@ -13,7 +13,7 @@
         plain: 'bg-background text-foreground [a]:hover:bg-muted',
         ground: 'bg-card text-foreground shadow-hard',
         ink: 'bg-foreground text-background',
-        alert: 'bg-destructive/15 text-destructive',
+        alert: 'bg-destructive/12 text-destructive',
         off: 'bg-background text-muted-foreground'
       },
       size: {

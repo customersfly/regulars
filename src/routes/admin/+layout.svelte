@@ -1,10 +1,11 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { Badge } from '$lib/components/ui/badge';
   import TabRail, { type RailTab } from '$lib/components/tab-rail.svelte';
   import type { LayoutData } from './$types';
 
-  // The console's opening: the title, who is signed in, and its sections.
+  // The console's opening: its name and its sections. The name is chrome, not
+  // the page's heading: each page below carries its own `h1`. Who is signed in
+  // is the site header's account menu.
   let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();
 
   // /admin is an allowlist, not a prefix test: it matches everything under it,
@@ -43,13 +44,7 @@
   </nav>
 {:else}
   <header class="mx-auto w-full max-w-5xl px-4 pt-7">
-    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-      <h1 class="font-display text-4xl">Admin console</h1>
-      <!-- `max-w-full` so a long address wraps inside its pill instead of widening the line. -->
-      <Badge variant="ground" class="max-w-full">
-        <span class="truncate">{data.admin.email}</span>
-      </Badge>
-    </div>
+    <p class="font-display text-4xl">Admin console</p>
 
     <TabRail label="Admin sections" {tabs} class="mt-5 pb-1" />
   </header>
