@@ -354,7 +354,10 @@ describe('a restaurant with an in-store door', () => {
       expect(new URL((outcome as { location: string }).location).origin).not.toBe(ORIGIN);
 
       const ticket = readFileSync('src/lib/components/guest/gift-ticket.svelte', 'utf8');
-      const form = ticket.match(/<form\b[^>]*action="\?\/online"[^>]*>/)?.[0];
+      // Brace-aware: an attribute such as `onsubmit={() => ...}` holds a `>`.
+      const form = ticket
+        .match(/<form\b(?:[^>{]|\{[^}]*\})*>/g)
+        ?.find((tag) => tag.includes('action="?/online"'));
       expect(form).toMatch(/method="post"/);
       expect(form).not.toMatch(/use:enhance/);
     });
@@ -440,17 +443,23 @@ describe('a restaurant with an in-store door', () => {
       const { off } = await offerFor({ redemption: 'both' }, TWO);
       const [starter, dessert] = off.items;
 
-      const outcomes = await Promise.all([
-        redeem(off.token, starter.id),
+      // One at each door, so only the pick, not the redemption stamp, can refuse the loser.
+      const [tapped, redeemed] = await Promise.all([
+        online(off.token, starter.id),
         redeem(off.token, dessert.id)
       ]);
 
-      expect(outcomes.map((o) => o.kind).sort()).toEqual(['data', 'fail']);
-      const winner = outcomes[0].kind === 'data' ? starter : dessert;
-      expect(await stampsOf(off.id)).toMatchObject({
-        chosenItemId: winner.id,
-        redeemedAt: expect.any(Date)
+      const onlineWon = tapped.kind === 'redirect';
+      expect(onlineWon ? redeemed : tapped).toMatchObject({
+        kind: 'fail',
+        status: 409,
+        data: { refused: 'chosen' }
       });
+      expect(await stampsOf(off.id)).toMatchObject(
+        onlineWon
+          ? { chosenItemId: starter.id, redeemedAt: null }
+          : { chosenItemId: dessert.id, redeemedAt: expect.any(Date), clickedAt: null }
+      );
     });
 
     test('carries a redemption back through the load as its age, recent or old', async ({
