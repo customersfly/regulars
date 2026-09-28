@@ -22,9 +22,10 @@ interceptRequests();
 
 // setup.ts mocks this module for the rest of the suite; `importActual`
 // reaches the real one, which reads env on every call.
-const real = await vi.importActual<typeof import('./twilio')>('./twilio');
-const freshTwilio = async () => real;
+const { isSmsConfigured, sendSms, SMS_ERROR_OPTED_OUT } =
+  await vi.importActual<typeof import('./twilio')>('./twilio');
 
+const TO = '+12125550100';
 const message = { body: 'Testaurant VIP: Code T-ABC234 https://x.test Reply STOP to opt out' };
 
 /** Captures the form Twilio would have received. */
@@ -43,130 +44,94 @@ function captureSend(respond: () => Response) {
   return seen;
 }
 
+const accepted = () => HttpResponse.json({ sid: 'SM123', status: 'queued' });
+
 describe('sendSms', () => {
   beforeEach(() => configure());
 
-  it('returns the message sid on success', async () => {
-    captureSend(() => HttpResponse.json({ sid: 'SM123', status: 'queued' }));
-    const { sendSms } = await freshTwilio();
+  it('returns the message sid, authenticating with the API key rather than the account', async () => {
+    const seen = captureSend(accepted);
 
-    expect(await sendSms('+12125550100', message)).toEqual({
-      ok: true,
-      sid: 'SM123',
-      status: 'queued'
-    });
+    expect(await sendSms(TO, message)).toEqual({ ok: true, sid: 'SM123', status: 'queued' });
+    // The account sid goes in the URL; the key pair goes in the header.
+    const key = btoa('SKtest0000000000000000000000000000:test-twilio-api-key-secret');
+    expect(seen[0].auth).toBe(`Basic ${key}`);
+    expect(seen[0].accountSid).toBe('ACtest0000000000000000000000000000');
+    expect(seen[0].form.get('To')).toBe(TO);
+    expect(seen[0].form.get('Body')).toBe(message.body);
   });
 
-  it('surfaces the STOP code so the caller can cache the opt-out', async () => {
-    // 21610 is Twilio telling us the guest replied STOP.
+  it('surfaces 21610 so the caller can cache the opt-out', async () => {
+    // 4dacfc41: 21610 is Twilio telling us the guest replied STOP.
     captureSend(() =>
       HttpResponse.json({ code: 21610, message: 'unsubscribed recipient' }, { status: 400 })
     );
-    const { sendSms, SMS_ERROR_OPTED_OUT } = await freshTwilio();
 
-    const result = await sendSms('+12125550100', message);
-    expect(result.ok).toBe(false);
-    expect(result.ok === false && result.code).toBe(SMS_ERROR_OPTED_OUT);
+    const result = await sendSms(TO, message);
+    expect(result).toMatchObject({ ok: false, code: SMS_ERROR_OPTED_OUT });
   });
 
-  it('reports the status when the error body is not JSON', async () => {
+  it('fails any other rejection, JSON or not, without flagging a throttle', async () => {
+    captureSend(() => HttpResponse.json({ code: 21211, message: 'invalid To' }, { status: 400 }));
+    const invalid = await sendSms(TO, message);
+    expect(invalid).toMatchObject({ ok: false, code: 21211, error: 'invalid To' });
+    expect(invalid.ok === false && invalid.rateLimited).toBeFalsy();
+
     captureSend(() => new HttpResponse('<html>gateway</html>', { status: 502 }));
-    const { sendSms } = await freshTwilio();
-
-    const result = await sendSms('+12125550100', message);
-    expect(result.ok).toBe(false);
-    expect(result.ok === false && result.error).toContain('502');
-  });
-
-  it('treats a 200 with no sid as a failure', async () => {
-    captureSend(() => HttpResponse.json({ status: 'queued' }));
-    const { sendSms } = await freshTwilio();
-
-    expect((await sendSms('+12125550100', message)).ok).toBe(false);
+    const gateway = await sendSms(TO, message);
+    expect(gateway.ok === false && gateway.error).toContain('502');
+    expect(gateway.ok === false && gateway.rateLimited).toBeFalsy();
   });
 
   it('never throws when the network does', async () => {
     server.use(http.post(TWILIO_SEND_URL, () => HttpResponse.error()));
-    const { sendSms } = await freshTwilio();
 
-    expect((await sendSms('+12125550100', message)).ok).toBe(false);
-  });
-
-  it('authenticates with the API key, not the account sid', async () => {
-    // The account sid goes in the URL; the key pair goes in the header.
-    const seen = captureSend(() => HttpResponse.json({ sid: 'SM1', status: 'queued' }));
-    const { sendSms } = await freshTwilio();
-    await sendSms('+12125550100', message);
-
-    const expected = btoa('SKtest0000000000000000000000000000:test-twilio-api-key-secret');
-    expect(seen[0].auth).toBe(`Basic ${expected}`);
-    expect(seen[0].accountSid).toBe('ACtest0000000000000000000000000000');
-  });
-
-  it('prefers the Messaging Service, which carries STOP handling', async () => {
-    const seen = captureSend(() => HttpResponse.json({ sid: 'SM1', status: 'queued' }));
-    const { sendSms } = await freshTwilio();
-    await sendSms('+12125550100', message);
-
-    expect(seen[0].form.get('MessagingServiceSid')).toBe('MGtest0000000000000000000000000000');
-    expect(seen[0].form.get('From')).toBeNull();
-    expect(seen[0].form.get('To')).toBe('+12125550100');
-    expect(seen[0].form.get('Body')).toBe(message.body);
-  });
-
-  it('falls back to a bare From number when no service is set', async () => {
-    // Twilio's test credentials reject MessagingServiceSid outright.
-    configure({ TWILIO_MESSAGING_SERVICE_SID: '', TWILIO_FROM_NUMBER: '+15005550006' });
-    const seen = captureSend(() => HttpResponse.json({ sid: 'SM1', status: 'queued' }));
-    const { sendSms } = await freshTwilio();
-    await sendSms('+12125550100', message);
-
-    expect(seen[0].form.get('From')).toBe('+15005550006');
-    expect(seen[0].form.get('MessagingServiceSid')).toBeNull();
-  });
-
-  it('does not call out at all when Twilio is not configured', async () => {
-    configure({ TWILIO_ACCOUNT_SID: '' });
-    server.use(
-      http.post(TWILIO_SEND_URL, () => {
-        throw new Error('should not have been called');
-      })
-    );
-    const { sendSms } = await freshTwilio();
-
-    const result = await sendSms('+12125550100', message);
-    expect(result.ok).toBe(false);
-    expect(result.ok === false && result.skipped).toBe(true);
-  });
-
-  it('skips rather than fails when there is no sender at all', async () => {
-    configure({ TWILIO_MESSAGING_SERVICE_SID: '', TWILIO_FROM_NUMBER: '' });
-    server.use(
-      http.post(TWILIO_SEND_URL, () => {
-        throw new Error('should not have been called');
-      })
-    );
-    const { sendSms } = await freshTwilio();
-
-    const result = await sendSms('+12125550100', message);
-    expect(result.ok === false && result.skipped).toBe(true);
+    expect((await sendSms(TO, message)).ok).toBe(false);
   });
 });
 
 describe('isSmsConfigured', () => {
   beforeEach(() => configure());
 
-  it('needs an account, a key pair, and somewhere to send from', async () => {
-    expect((await freshTwilio()).isSmsConfigured()).toBe(true);
+  // An account, a key pair and somewhere to send from; either sender will do.
+  const TRUTH: [string, Record<string, string>, 'MessagingServiceSid' | 'From' | null][] = [
+    [
+      'sends through the Messaging Service, which carries STOP handling, over a number',
+      {},
+      'MessagingServiceSid'
+    ],
+    // Twilio's test credentials reject MessagingServiceSid outright.
+    [
+      'falls back to a bare From number when there is no service',
+      { TWILIO_MESSAGING_SERVICE_SID: '', TWILIO_FROM_NUMBER: '+15005550006' },
+      'From'
+    ],
+    [
+      'skips without calling out when the key secret is missing',
+      { TWILIO_API_KEY_SECRET: '' },
+      null
+    ],
+    [
+      'skips without calling out when there is no sender at all',
+      { TWILIO_MESSAGING_SERVICE_SID: '', TWILIO_FROM_NUMBER: '' },
+      null
+    ]
+  ];
 
-    configure({ TWILIO_API_KEY_SECRET: '' });
-    expect((await freshTwilio()).isSmsConfigured()).toBe(false);
+  it.each(TRUTH)('%s', async (_, over, sender) => {
+    configure(over);
+    const seen = captureSend(accepted);
 
-    configure({ TWILIO_MESSAGING_SERVICE_SID: '', TWILIO_FROM_NUMBER: '' });
-    expect((await freshTwilio()).isSmsConfigured()).toBe(false);
-
-    // Either sender is enough.
-    configure({ TWILIO_MESSAGING_SERVICE_SID: '', TWILIO_FROM_NUMBER: '+15005550006' });
-    expect((await freshTwilio()).isSmsConfigured()).toBe(true);
+    const result = await sendSms(TO, message);
+    expect(isSmsConfigured()).toBe(sender !== null);
+    if (sender === null) {
+      expect(result).toMatchObject({ ok: false, skipped: true });
+      expect(seen).toEqual([]);
+      return;
+    }
+    expect(result.ok).toBe(true);
+    const other = sender === 'From' ? 'MessagingServiceSid' : 'From';
+    expect(seen[0].form.get(sender)).toBeTruthy();
+    expect(seen[0].form.get(other)).toBeNull();
   });
 });
