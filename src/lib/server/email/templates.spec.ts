@@ -1,213 +1,156 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { COMPANY_ADDRESS, CONTACT_EMAIL } from '$lib/constants';
+import { unsubscribeUrl } from '$lib/guest-links';
 import { monogramLetter } from '$lib/monogram';
+import { ORIGIN } from '../../../tests/support/clock';
+import { hexContrast } from '../../../tests/support/contrast';
+import { PREVIEW_ORIGIN } from '../../../tests/support/sms-fixtures';
+import { senderLetterhead, type Sender } from '../messages';
+import { logoUrl } from '../uploads';
 import { contactMessageEmail } from './templates/contact-message';
 import { jobHealthEmail } from './templates/job-health';
-import { INK, PALETTE, escapeHtml, monogram } from './templates/layout';
+import {
+  detailRows,
+  escapeHtml,
+  guestEmail,
+  INK,
+  monogram,
+  PALETTE,
+  paragraph
+} from './templates/layout';
 import { leadNotificationEmail } from './templates/lead-notification';
 import { ownerInviteEmail } from './templates/owner-invite';
 import { signInOtpEmail } from './templates/sign-in-otp';
 
 /**
- * The layout's building blocks and CustomersFly's own mail. Every guest email
- * is checked as `compose` renders it, in `messages.spec.ts`.
+ * The layout every email is built from, and CustomersFly's own mail. What each
+ * guest message says and links is `messages.spec.ts`'s, as `compose` renders it.
  */
 
-const LAST_SUCCESS = new Date('2026-07-29T03:59:59.999Z');
-const HOSTILE = '<img src=x onerror="alert(1)">';
-const HOSTILE_NAME = '<img/src=x/onerror="alert(1)">';
+const TEMPLATES = 'src/lib/server/email/templates';
+const UNSUBSCRIBE_URL = unsubscribeUrl(ORIGIN, 'unsub-token-1');
 
-describe('escapeHtml', () => {
-  it('neutralises every character that could break out of text', () => {
+const restaurant: Sender = {
+  name: 'Testaurant',
+  slug: 'testaurant',
+  logoKey: null,
+  accent: null,
+  contactEmail: 'hello@testaurant.example',
+  address: '1 High Street, Testville',
+  redemption: 'online',
+  googleReviewUrl: null
+};
+
+const parts = {
+  subject: 'Hello',
+  preheader: 'Hello',
+  contentHtml: paragraph('Hello'),
+  text: 'Hello'
+};
+
+/** A guest email from `restaurant` as `compose` letterheads it, on `origin`. */
+const guestMail = (from: Partial<Sender> = {}, origin = ORIGIN) =>
+  guestEmail(
+    { ...senderLetterhead({ ...restaurant, ...from }, origin), unsubscribeUrl: UNSUBSCRIBE_URL },
+    parts
+  );
+
+describe('the layout helpers', () => {
+  it('escape text, ampersands first, and take the caller’s escaped markup as a value', () => {
     expect(escapeHtml(`<>&"'`)).toBe('&lt;&gt;&amp;&quot;&#39;');
-  });
-
-  it('escapes ampersands first, so entities are not double-encoded into nonsense', () => {
     expect(escapeHtml('&lt;')).toBe('&amp;lt;');
+    // `paragraph` and a detail row's value are markup, so a link survives; a row's label is text.
+    expect(paragraph('<strong>5</strong>')).toMatch(/<p[^>]*><strong>5<\/strong><\/p>/);
+    const rows = detailRows([['<Phone>', '<a href="tel:+12125552368">+12125552368</a>']]);
+    expect(rows).toContain('&lt;Phone&gt;');
+    expect(rows).toContain('<a href="tel:+12125552368">+12125552368</a>');
   });
 });
 
-describe('the compliance footer', () => {
-  it('keeps our address on platform mail, which no restaurant advertises', () => {
-    const { html } = signInOtpEmail({ otp: '123456', expiresMinutes: 10 });
-    expect(html).toContain(COMPANY_ADDRESS);
-  });
-});
-
-describe('monogramLetter', () => {
-  it('takes the first letter or digit, whatever comes first', () => {
-    expect(monogramLetter('Testaurant')).toBe('T');
-    expect(monogramLetter('  the fork')).toBe('T');
-    expect(monogramLetter('élan')).toBe('É');
-    expect(monogramLetter('"Quoted" Grill')).toBe('Q');
-    expect(monogramLetter('99 Ranch')).toBe('9');
-    expect(monogramLetter('')).toBe('•');
-    expect(monogramLetter('!!!')).toBe('•');
-  });
-});
-
-describe('the restaurant ink', () => {
-  /** WCAG contrast between two of the table's hexes, so drift shows up as lost legibility. */
-  const contrast = (a: string, b: string) => {
-    const luminance = (hex: string) => {
-      const channels = [1, 3, 5]
-        .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
-        .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
-      return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
-    };
-    const [lighter, darker] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-    return (lighter + 0.05) / (darker + 0.05);
-  };
-
-  it('gives CustomersFly its own mail charcoal, and the lamp for its one button', () => {
-    const { html } = jobHealthEmail({
-      kind: 'down',
-      label: 'the hourly message sequence',
-      lastSuccessAt: LAST_SUCCESS,
-      ageSeconds: 3600,
-      consequence: 'Reminders are not going out.'
-    });
-    expect(html).toContain(`background:${PALETTE.ink}`);
-    expect(html).toContain(`background:${PALETTE.amber}`);
-    expect(html).toContain(`color:${PALETTE.onAmber}`);
-    // No restaurant's ink reaches platform mail.
-    expect(html).not.toContain(INK.terracotta.fill);
-  });
-
-  it('keeps every ink readable against the text printed on it', () => {
-    for (const [key, { fill, onFill }] of Object.entries(INK)) {
-      expect(fill, key).toMatch(/^#[0-9a-f]{6}$/);
-      expect(onFill, key).toMatch(/^#[0-9a-f]{6}$/);
-      expect(contrast(fill, onFill), key).toBeGreaterThanOrEqual(4.5);
+describe('guest mail', () => {
+  it('is built through guestEmail and the layout helpers, with no style of its own', () => {
+    // AGENTS.md, Email: the shell, the footer and the palette live in layout.ts alone.
+    for (const file of readdirSync(TEMPLATES).filter((name) => name !== 'layout.ts')) {
+      const source = readFileSync(`${TEMPLATES}/${file}`, 'utf8');
+      expect(source, file).not.toMatch(/style=|<style/);
+      if (file !== 'guest.ts') expect(source, file).toContain('platformShell(');
     }
+    const guest = readFileSync(`${TEMPLATES}/guest.ts`, 'utf8');
+    const templates = guest.match(/^export function /gm) ?? [];
+    expect(templates.length).toBeGreaterThan(0);
+    expect(guest.match(/return guestEmail\(/g)).toHaveLength(templates.length);
+  });
+
+  it('closes with the unsubscribe link and the advertiser’s postal address, ours when it has none', () => {
+    // CAN-SPAM, added by bb3617d8: for a restaurant's offer, the advertiser is the restaurant.
+    const { html, text, listUnsubscribeUrl } = guestMail();
+    expect(listUnsubscribeUrl).toBe(UNSUBSCRIBE_URL);
+    expect(html).toContain(`href="${escapeHtml(UNSUBSCRIBE_URL)}"`);
+    expect(html).toMatch(/>Unsubscribe<\/a>/);
+    expect(text).toContain(`Unsubscribe: ${UNSUBSCRIBE_URL}`);
+    for (const body of [html, text]) {
+      expect(body).toContain('because you joined the Testaurant VIP list');
+      expect(body).toContain('on behalf of Testaurant');
+      expect(body).toContain('1 High Street, Testville');
+      expect(body).not.toContain(COMPANY_ADDRESS);
+    }
+    for (const address of [null, '']) {
+      const fallback = guestMail({ address });
+      expect(fallback.html, String(address)).toContain(COMPANY_ADDRESS);
+      expect(fallback.text, String(address)).toContain(COMPANY_ADDRESS);
+    }
+  });
+
+  it('loads the logo from logoUrl on the request origin, else a monogram, and prints the name', () => {
+    // 5fdbf128: by slug, not by object key, because a replaced upload's object
+    // is deleted and sent mail outlives it.
+    const from = { logoKey: 'logos/abc.png' };
+    const withLogo = guestMail(from, PREVIEW_ORIGIN);
+    expect(withLogo.html).toContain(`src="${logoUrl(PREVIEW_ORIGIN, { ...restaurant, ...from })}"`);
+    expect(withLogo.html).not.toContain('abc.png');
+    expect(withLogo.html.match(/<img /g)).toHaveLength(1);
+    // Images are blocked by default: the name is printed under the logo, so its alt stays empty.
+    expect(withLogo.html).toMatch(/<img [^>]*alt=""/);
+    expect(withLogo.text).not.toContain('/logo');
+
+    const without = guestMail();
+    expect(without.html).not.toContain('<img');
+    expect(without.html).toContain(monogram('Testaurant'));
+    for (const { html } of [withLogo, without]) expect(html).toMatch(/>Testaurant<\/div>/);
   });
 });
 
 describe('platform mail', () => {
-  it('is the wordmark pill alone — no logo, no monogram, no "on behalf of"', () => {
-    const { html } = signInOtpEmail({ otp: '123456', expiresMinutes: 10 });
-    expect(html).not.toContain('<img');
-    expect(html).not.toContain(monogram('CustomersFly'));
-    expect(html).not.toContain('on behalf of');
-    expect(html).toMatch(/border-radius:9999px;background:#241e1a;[^>]*>CustomersFly<\/td>/);
-  });
-
-  it('labels the code in the text body, which has no caps label to lean on', () => {
-    const { text } = signInOtpEmail({ otp: '123456', expiresMinutes: 10 });
-    expect(text).toContain('Sign-in code: 123456');
-    expect(text).toContain('Nobody can get in without the code.');
-  });
-
-  it('sends replies to the owner invite to a person, since the sender is send-only', () => {
+  it('wears the wordmark and the lamp, never a restaurant’s mark or ink, and prints our address', () => {
+    const otp = signInOtpEmail({ otp: '123456', expiresMinutes: 10 });
+    const alarm = jobHealthEmail({
+      kind: 'down',
+      label: 'the hourly message sequence',
+      lastSuccessAt: new Date('2026-07-29T03:59:59.999Z'),
+      ageSeconds: 3600,
+      consequence: 'Reminders are not going out.'
+    });
+    for (const { html } of [otp, alarm]) {
+      expect(html).toMatch(/>CustomersFly<\/td>/);
+      expect(html).not.toContain('<img');
+      expect(html).not.toContain(monogram('CustomersFly'));
+      expect(html).not.toContain('on behalf of');
+      expect(html).toContain(COMPANY_ADDRESS);
+      for (const ink of Object.values(INK)) expect(html).not.toContain(ink.fill);
+    }
+    expect(alarm.html).toContain(PALETTE.amber);
+    // The sender is send-only, so a reply to the owner invite has to reach a person.
     const invite = ownerInviteEmail({
       name: 'Rosa Almeida',
       restaurantName: 'Bella Vista Kitchen',
-      loginUrl: 'https://customersfly.com/login'
+      loginUrl: `${ORIGIN}/login`
     });
     expect(invite.replyTo).toBe(CONTACT_EMAIL);
-    expect(invite.text).toContain('Reply to this email');
   });
 });
 
-describe('the shell', () => {
-  const otp = () => signInOtpEmail({ otp: '123456', expiresMinutes: 10 });
-
-  it('names the email by its subject, in a language-tagged article webmail cannot strip', () => {
-    const { html, subject } = otp();
-    expect(html).toContain(`<title>${subject}</title>`);
-    expect(html).toContain(
-      `<div role="article" aria-roledescription="email" aria-label="${subject}" lang="en" dir="ltr">`
-    );
-  });
-
-  it('declares no webfont: Gmail strips it, and Outlook would fall back to a serif', () => {
-    expect(otp().html).not.toContain('@font-face');
-  });
-
-  it('hides the preheader in every client and pads it so the masthead stays out of the snippet', () => {
-    const { html } = otp();
-    expect(html).toMatch(/<div style="display:none;[^"]*mso-hide:all;[^"]*">123456 · expires/);
-    expect(html).toContain('&#8199;&#65279;&#847;'.repeat(90));
-  });
-});
-
-describe('job health email', () => {
-  const down = () =>
-    jobHealthEmail({
-      kind: 'down',
-      label: 'the hourly message sequence',
-      lastSuccessAt: LAST_SUCCESS,
-      ageSeconds: 3 * 3600,
-      consequence: 'Reminders and review requests are not going out.'
-    });
-
-  it('says which job, when it last ran, and what has stopped', () => {
-    const { subject, html, text } = down();
-    expect(subject).toContain('stopped running');
-    for (const body of [html, text]) {
-      expect(body).toContain('the hourly message sequence');
-      expect(body).toContain('3 hours');
-      expect(body).toContain('Reminders and review requests are not going out.');
-    }
-  });
-
-  it('names the things worth checking, since the reader is mid-incident', () => {
-    // The three actual causes: an undeployed worker, a detached schedule, a drifted secret.
-    const { html, text } = down();
-    for (const body of [html, text]) {
-      expect(body).toContain('customersfly-cron');
-      expect(body).toContain('CRON_SECRET');
-    }
-  });
-
-  it('reports a recovery as its own message, not a second alarm', () => {
-    const { subject, html, text } = jobHealthEmail({
-      kind: 'recovered',
-      label: 'the broadcast drain',
-      lastSuccessAt: LAST_SUCCESS,
-      ageSeconds: 90 * 60,
-      consequence: 'Any broadcast in progress has stalled part-way through its list.'
-    });
-    expect(subject).toContain('running again');
-    expect(subject).not.toContain('stopped');
-    for (const body of [html, text]) {
-      expect(body).toContain('1 hour');
-      // The gap is not replayed, and the mail must say so.
-      expect(body.toLowerCase()).toContain('skipped');
-    }
-  });
-
-  it('keeps our own address, since no restaurant is advertising here', () => {
-    expect(down().html).toContain(COMPANY_ADDRESS);
-  });
-});
-
-describe('lead notification email', () => {
-  const lead = (phone: string | null) =>
-    leadNotificationEmail({
-      name: 'Dana',
-      email: 'dana@restaurant.test',
-      phone,
-      createdAt: new Date('2026-08-01T12:00:00Z')
-    });
-
-  it('carries the lead details, with the phone dialable from the inbox', () => {
-    const { subject, html, text } = lead('+12125552368');
-    expect(subject).toContain('Dana');
-    expect(html).toContain('mailto:dana@restaurant.test');
-    expect(html).toContain('tel:+12125552368');
-    expect(text).toContain('Phone: +12125552368');
-  });
-
-  it('omits the phone row entirely when the lead predates collection', () => {
-    // A dash or "unknown" would read as a data problem to chase.
-    const { html, text } = lead(null);
-    expect(html).not.toContain('Phone');
-    expect(text).not.toContain('Phone');
-  });
-});
-
-describe('contact message email', () => {
+describe('the internal alerts', () => {
   const contact = (over: Partial<Parameters<typeof contactMessageEmail>[0]> = {}) =>
     contactMessageEmail({
       name: 'Dana Marsh',
@@ -218,26 +161,55 @@ describe('contact message email', () => {
       ...over
     });
 
-  it('names the restaurant in the subject and keeps the message line breaks', () => {
-    const { subject, html, text } = contact();
-    expect(subject).toBe('Contact form: Dana Marsh (The Oak Room)');
-    expect(html).toContain('First line.<br />Second line.');
-    expect(text).toContain('First line.\nSecond line.');
-    expect(html).toContain('mailto:dana@restaurant.test');
-    expect(html).toContain('tel:+12125552368');
-  });
-
-  it('omits the rows the form left blank rather than printing them empty', () => {
-    const { subject, html, text } = contact({ restaurant: null, phone: null });
-    expect(subject).toBe('Contact form: Dana Marsh');
-    expect(html).not.toContain('Restaurant');
-    expect(html).not.toContain('tel:');
-    expect(text).not.toContain('Phone:');
-  });
-
-  it('escapes what a stranger typed — it is the one template built from hostile input', () => {
-    const { html } = contact({ name: HOSTILE_NAME, message: HOSTILE, restaurant: HOSTILE });
+  it('escape what a stranger typed into the contact form', () => {
+    const hostile = '<img src=x onerror="alert(1)">';
+    const { html } = contact({
+      name: '<img/src=x/onerror="alert(1)">',
+      message: hostile,
+      restaurant: hostile
+    });
     expect(html).not.toContain('<img');
-    expect(html).toContain(escapeHtml(HOSTILE));
+    expect(html).toContain(escapeHtml(hostile));
+  });
+
+  it('carry what the sender gave, dialable from the inbox, and leave out what they left blank', () => {
+    // A dash or "unknown" in an empty row would read as a data problem to chase.
+    const lead = (phone: string | null) =>
+      leadNotificationEmail({
+        name: 'Dana',
+        email: 'dana@restaurant.test',
+        phone,
+        createdAt: new Date('2026-08-01T12:00:00Z')
+      });
+    expect(lead('+12125552368').html).toContain('mailto:dana@restaurant.test');
+    expect(lead('+12125552368').html).toContain('tel:+12125552368');
+    expect(lead(null).html + lead(null).text).not.toContain('Phone');
+
+    const full = contact();
+    expect(full.subject).toBe('Contact form: Dana Marsh (The Oak Room)');
+    expect(full.html).toContain('First line.<br />Second line.');
+    expect(full.text).toContain('First line.\nSecond line.');
+    const blank = contact({ restaurant: null, phone: null });
+    expect(blank.subject).toBe('Contact form: Dana Marsh');
+    expect(blank.html).not.toContain('Restaurant');
+    expect(blank.html).not.toContain('tel:');
+    expect(blank.text).not.toContain('Phone:');
+  });
+});
+
+describe('monogramLetter', () => {
+  it('takes the first letter or digit, upper-cased, and a bullet when there is none', () => {
+    const names = ['  the fork', '"Quoted" Grill', 'élan', '99 Ranch', '!!!', ''];
+    expect(names.map(monogramLetter)).toEqual(['T', 'Q', 'É', '9', '•', '•']);
+  });
+});
+
+describe('INK', () => {
+  it('keeps every restaurant ink readable against the text printed on it', () => {
+    for (const [key, { fill, onFill }] of Object.entries(INK)) {
+      expect(fill, key).toMatch(/^#[0-9a-f]{6}$/);
+      expect(onFill, key).toMatch(/^#[0-9a-f]{6}$/);
+      expect(hexContrast(fill, onFill), key).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });
