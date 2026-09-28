@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
-import { unpaced, virtuallyPaced } from '../../tests/support/pacing';
+import { virtuallyPaced } from '../../tests/support/pacing';
 import { emailSpy, resetProviders, sentTo } from '../../tests/support/providers';
 import {
   makeCustomer,
@@ -345,7 +345,6 @@ describe('draining the window', () => {
   });
 
   it('sends a cohort larger than one page in a single run', async () => {
-    unpaced();
     await cohort(SEQUENCE_PAGE + 5);
 
     const first = await runSequence(ORIGIN, NOW);

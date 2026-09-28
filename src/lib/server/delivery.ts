@@ -6,6 +6,7 @@ import { consumeRateLimit, refundRateLimit } from './rate-limit';
 import { toE164 } from './sms/phone';
 import { SMS_ERROR_OPTED_OUT, sendSms, type SmsMessage } from './sms/twilio';
 import { logError } from './log';
+import { Pacer, RUN_GAP_MS, SEQUENCE_GAP_MS } from './pacer';
 
 /**
  * One message to one guest on one channel: the SMS spend, the ledger claim,
@@ -385,34 +386,9 @@ export function heldBudget(budget: SmsBudget): SmsBudget {
 }
 
 // ---------------------------------------------------------------------------
-// Pacing and the send itself.
+// The send itself. Pacing lives in ./pacer and is re-exported for its callers.
 
-/**
- * Spacing between provider calls. A run (a broadcast, a birthday) paces at 8/s,
- * under Resend's 10 requests/second per team. The hourly sequence goes far
- * slower on purpose: it shares that limit with the broadcast drain, and a 429
- * ends its email for the pass.
- */
-export const RUN_GAP_MS = 125;
-export const SEQUENCE_GAP_MS = 500;
-
-/** Spaces provider calls: each send may start no sooner than `gapMs` after the last one started. */
-export class Pacer {
-  private nextSlot = Date.now();
-  constructor(private readonly gapMs: number) {}
-
-  /** The earliest the next send may start: what a deadline has to be checked against. */
-  readyAt(): number {
-    return Math.max(Date.now(), this.nextSlot);
-  }
-
-  /** Waits for this send's slot, counting the provider's own latency toward the gap. */
-  async wait(): Promise<void> {
-    const wait = this.nextSlot - Date.now();
-    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-    this.nextSlot = Date.now() + this.gapMs;
-  }
-}
+export { Pacer, RUN_GAP_MS, SEQUENCE_GAP_MS };
 
 interface LegCommon {
   ledger: Ledger;

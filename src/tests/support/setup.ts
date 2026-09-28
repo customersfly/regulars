@@ -1,6 +1,12 @@
 import { beforeEach, vi } from 'vitest';
+import { Pacer } from '$lib/server/pacer';
 
 /** Runs before every spec file, in every worker. The order of the three jobs matters. */
+
+// 0. No spec sleeps for a real provider gap. `pacer.ts` imports nothing, so
+//    this loads no server module. `virtuallyPaced` (./pacing) moves a faked
+//    clock through the same hook for the deadline tests.
+Pacer.sleep = async () => {};
 
 // 1. Environment, before anything can read it: `db/index.ts` throws at import
 //    time if DATABASE_URL is missing. Does not overwrite variables already set.

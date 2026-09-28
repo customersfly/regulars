@@ -9,18 +9,20 @@ concurrency:
 
 jobs:
   production:
-    runs-on: ubuntu-latest
+    # Pinned: `ubuntu-latest` moves to 26.04 during October 2026. Bump on purpose.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
       # The same reasoning as the Test step below: a commit pushed straight to
       # main never saw the PR's typecheck, and this is the cheaper of the two.
+      # `svelte-kit sync` already ran as npm's `prepare` script during `npm ci`.
       - name: Type-check
-        run: npm run check
+        run: npx svelte-check --tsconfig ./tsconfig.json
       - name: Type-check the cron Worker
         run: npm run check:cron
       # Gates the build, the migration and both worker deploys. The preview

@@ -27,6 +27,16 @@ fallback's name inside `uploads.ts`.
 engine. PGlite's single connection means races are written as interleavings, and its
 transaction support must not hide neon-http's lack of one, so `meta.spec.ts` bans `db.transaction`.
 
+**Tests reset the database with DELETE, not TRUNCATE.** TRUNCATE rewrites the catalogue for every
+table, about 16ms even when all are empty, and a run resets about a thousand times. `resetDb` runs
+one DELETE per table with `session_replication_role = replica` (no foreign-key order to respect)
+in under 1ms. The schema has no sequences, so nothing needs restarting. A rolled-back transaction
+per test was rejected: `now()` freezes inside it and a caught unique violation aborts the rest.
+
+**Tests never sleep.** `Pacer` (`pacer.ts`, kept import-free) waits through a static `sleep` the
+test setup replaces with an instant one; `virtuallyPaced` moves a faked `Date` through the same
+hook for the deadline tests. Real gaps cost the serial CI run eleven seconds and proved nothing.
+
 **The `server` test project shares one module registry per worker.** With `isolate: false`, a
 per-file mock can differ from the one cached modules call. Mocks live in `src/tests/support/`;
 specs needing `vi.resetModules()` run in the `isolated` project.

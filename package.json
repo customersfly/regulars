@@ -19,7 +19,7 @@
     "auth:schema": "auth generate --config src/lib/server/auth.ts --output src/lib/server/db/auth.schema.ts --yes",
     "test:unit": "vitest",
     "test": "npm run test:unit -- --run",
-    "lint": "prettier --check .",
+    "lint": "prettier --check . --cache --cache-strategy content --cache-location .cache/prettier",
     "format": "prettier --write ."
   },
   "devDependencies": {
