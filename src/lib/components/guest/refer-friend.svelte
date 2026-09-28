@@ -6,9 +6,11 @@
   import ShareIcon from '@lucide/svelte/icons/share-2';
 
   /**
-   * The guest's own referral link, offered once their gift is spent: the
-   * phone's share sheet where there is one, the clipboard where there is not.
-   * Guest pages carry no toaster, so the outcome is said on the button and under it.
+   * The guest's own referral link, offered once their gift is spent: a small
+   * paper card with the reward first, then the button, filled in the ink as
+   * the screen's one lamp. The phone's share sheet where there is one, the
+   * clipboard where there is not. Guest pages carry no toaster, so the outcome
+   * is said on the button and in the status line.
    */
   let {
     code,
@@ -53,21 +55,30 @@
   }
 </script>
 
-<div class="mt-3 flex flex-col gap-2">
-  <Button size="guest" variant="guest-outline" class="w-full" onclick={share}>
+<section class="paper-card mt-4 flex flex-col gap-4 p-5" aria-labelledby="refer-heading">
+  <div class="flex flex-col gap-1.5">
+    <h2 id="refer-heading" class="text-lg leading-snug font-bold text-balance">
+      Give a friend a welcome gift
+    </h2>
+    <p class="text-small leading-snug text-balance text-muted-foreground">
+      When they use it, you get {reward}.
+    </p>
+  </div>
+  <Button size="guest" class="w-full" onclick={share}>
     {#if copied}
-      <CheckIcon class="size-5" data-icon="inline-start" />
+      <CheckIcon data-icon="inline-start" />
       Link copied
     {:else}
-      <ShareIcon class="size-5" data-icon="inline-start" />
+      <ShareIcon data-icon="inline-start" />
       Refer a friend
     {/if}
   </Button>
-  <p class="px-3 text-center text-caption leading-snug text-muted-foreground" aria-live="polite">
+  <!-- Always mounted, so the copy is announced as well as shown on the button. -->
+  <p role="status" class={failed ? 'text-center text-caption text-muted-foreground' : 'sr-only'}>
     {#if failed}
       Could not copy. Your link is <span class="break-all">{url}</span>
-    {:else}
-      Share your link. When a friend uses their welcome gift, you get {reward}.
+    {:else if copied}
+      Link copied
     {/if}
   </p>
-</div>
+</section>

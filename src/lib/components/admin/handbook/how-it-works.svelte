@@ -24,7 +24,8 @@
       </li>
       <li>
         <strong>In store:</strong> the guest confirms redemption in front of staff. The screen shows a
-        ten-minute countdown, then a dated redeemed badge. The gift cannot be redeemed again.
+        ten-minute staff screen with the gift, its code and a countdown, then a dated “Enjoyed” stamp.
+        The gift cannot be redeemed again.
       </li>
       <li>
         <strong>Both:</strong> the guest can use both actions on their chosen gift, but cannot switch

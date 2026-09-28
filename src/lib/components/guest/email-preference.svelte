@@ -74,9 +74,9 @@
 />
 
 <GuestPage {accent}>
-  <GuestMasthead name={restaurantName} {logoKey} />
+  <GuestMasthead name={restaurantName} {logoKey} size="sm" />
 
-  <section class="paper-card mt-7 flex flex-col gap-3.5 px-5 py-6">
+  <section class="paper-card mt-6 flex flex-col gap-3.5 px-5 py-6">
     <h1 class="font-display text-[2rem] text-balance">{heading}</h1>
     <p class="text-small leading-normal text-pretty text-muted-foreground">{body}</p>
 
@@ -86,7 +86,7 @@
           href={next.href}
           size="guest"
           variant="guest-outline"
-          class="h-auto min-h-13 py-3 text-wrap"
+          class="h-auto min-h-13 py-3 text-center text-balance whitespace-normal"
         >
           {next.label}
         </Button>

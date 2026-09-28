@@ -52,9 +52,12 @@
     </div>
   </div>
 
-  <p class="flex justify-center pb-7 text-[11px] text-muted-foreground">
+  <p class="flex items-center justify-center pb-4 text-[11px] text-muted-foreground">
     Powered by
-    <a href="/" class="ms-1.5 inline-flex items-center gap-1 underline-offset-4 hover:underline">
+    <a
+      href="/"
+      class="ms-1.5 inline-flex items-center gap-1 py-3 underline-offset-4 hover:underline"
+    >
       <Logo class="size-3.5 text-muted-foreground" />
       <span class="font-display text-[10px] leading-none">CustomersFly</span>
     </a>

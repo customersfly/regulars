@@ -8,6 +8,7 @@ Current implemented behavior. [Product](product-spec.md) covers scope; the admin
 Each restaurant is one location with a branded, chrome-free `/{slug}/vip` page and QR code.
 Signup requires name, email, a normalised E.164 phone number and consent to email and text.
 Birthday is optional, month and day only. Messages greet the guest by the first word of their name.
+The page checks every required field at once and says what to fix under each; the server checks again.
 
 Guests are unique by email and by phone within a restaurant. Signup matches email first:
 
@@ -55,8 +56,10 @@ The admin sets redemption mode, including on later settings saves:
 | Both     | Shows available online and in-store buttons.                                                                         |
 
 Hosted-page doors are POSTs. Expanding a gift to see its code does not select it. Online submits
-redirect to the ordering site; in-store submits ask the guest to confirm they are in front of
-staff, then show a ten-minute countdown followed by a dated redemption badge. Once the countdown
+redirect to the ordering site, copying the gift's code to the clipboard on the way (the code also
+copies on tap); in-store submits ask the guest to confirm they are in front of staff, then show a
+ten-minute staff screen with the gift, its code and a countdown, kept awake where the browser
+allows, followed by a dated "Enjoyed" stamp. Once the countdown
 has run out, a restaurant with a Google review URL also offers a review link through
 `/review/{token}`, and a guest the referral programme applies to (below) is offered a "Refer a
 friend" button that opens the phone's share sheet, or copies their link where there is none. Repeat redemption and switching to another gift are refused. In `both` mode a guest can use both doors on their pick.

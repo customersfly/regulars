@@ -11,7 +11,7 @@ import type { Actions, PageServerLoad } from './$types';
  * a 301, since the destination is editable.
  */
 
-const GONE = 'That link is no longer available.';
+const GONE = 'This gift link doesn’t work';
 
 /** Mail clients and link scanners fetch links the guest never tapped. */
 function isPrefetch(request: Request): boolean {

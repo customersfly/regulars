@@ -18,6 +18,11 @@
     heading?: boolean;
     size?: 'lg' | 'sm';
   } = $props();
+
+  // A long name steps down rather than stacking five lines deep at 320px.
+  let large = $derived(
+    name.length <= 22 ? 'text-[2.375rem]' : name.length <= 40 ? 'text-[1.875rem]' : 'text-[1.5rem]'
+  );
 </script>
 
 <header
@@ -27,10 +32,7 @@
   <BrandMark {name} {logoKey} size="xl" tone="filled" framed={false} />
   <svelte:element
     this={heading ? 'h1' : 'p'}
-    class={[
-      'font-display text-balance',
-      size === 'lg' ? 'text-[2.375rem]' : 'text-lg -tracking-[0.02em]'
-    ]}
+    class={['font-display text-balance', size === 'lg' ? large : 'text-lg -tracking-[0.02em]']}
   >
     {name}
   </svelte:element>

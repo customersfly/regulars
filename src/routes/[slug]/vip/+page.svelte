@@ -1,11 +1,13 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { enhance } from '$app/forms';
   import Seo from '$lib/components/seo.svelte';
   import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
   import GuestPage from '$lib/components/guest/guest-page.svelte';
   import GuestMasthead from '$lib/components/guest/guest-masthead.svelte';
+  import Ticket from '$lib/components/guest/ticket.svelte';
+  import Stamp from '$lib/components/guest/stamp.svelte';
   import { offerPath } from '$lib/guest-links';
-  import { midSentence } from '$lib/offer-text';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
   import { Checkbox } from '$lib/components/ui/checkbox';
@@ -14,8 +16,6 @@
   import * as NativeSelect from '$lib/components/ui/native-select';
   import * as Alert from '$lib/components/ui/alert';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
-  import CheckIcon from '@lucide/svelte/icons/check';
-  import MailIcon from '@lucide/svelte/icons/mail';
   import SendIcon from '@lucide/svelte/icons/send';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import type { ActionData, PageData } from './$types';
@@ -37,19 +37,51 @@
     'December'
   ];
   const days = Array.from({ length: 31 }, (_, i) => i + 1);
-  // Printed under the gifts: the list card's last row, or a line of its own.
+  // Printed on the gift ticket's stub.
   const TREAT = 'Plus the occasional treat, only for VIPs.';
 
+  // The fields in page order: the first one with a problem takes focus.
+  type SignupField = 'name' | 'email' | 'phone' | 'birthday' | 'consent';
+  const FIELDS: SignupField[] = ['name', 'email', 'phone', 'birthday', 'consent'];
+  const controlId = (field: string) => (field === 'birthday' ? 'birthdayMonth' : field);
+  // The server's `EMAIL_RE`. The server stays the authority; this only saves a
+  // round trip and lets every problem show at once.
+  const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
   let submitting = $state(false);
-  let consentError = $state(false);
+  /** Problems the page found before sending, all at once, in the server's words. */
+  let clientErrors = $state<Partial<Record<SignupField, string>>>({});
+  /** A new attempt is under way, so the last refusal no longer describes the form. */
+  let stale = $state(false);
+  let resultHeading = $state<HTMLElement>();
 
   // The input a server refusal is about, shown under it and focused. A refusal
   // about the whole signup has no field and stays above the button.
   let invalidField = $derived(form && 'field' in form ? form.field : null);
   let formMessage = $derived(form && 'message' in form ? form.message : null);
-  const errorId = (field: string) => `${field}-error`;
+  const errorFor = (field: SignupField) =>
+    clientErrors[field] ?? (!stale && invalidField === field ? formMessage : null);
   // `true` or absent, as `data-invalid` and `aria-invalid` want it.
-  const invalid = (field: string) => invalidField === field || undefined;
+  const invalid = (field: SignupField) => Boolean(errorFor(field)) || undefined;
+  const clear = (field: SignupField) => {
+    if (clientErrors[field]) clientErrors = { ...clientErrors, [field]: undefined };
+  };
+
+  function check(formData: FormData): Partial<Record<SignupField, string>> {
+    const text = (name: string) => String(formData.get(name) ?? '').trim();
+    const errors: Partial<Record<SignupField, string>> = {};
+    if (!text('name')) errors.name = 'Please enter your name.';
+    if (!EMAIL_SHAPE.test(text('email'))) errors.email = 'Please enter a valid email address.';
+    if (!text('phone')) errors.phone = 'Please enter your phone number.';
+    if (Boolean(text('birthdayMonth')) !== Boolean(text('birthdayDay'))) {
+      errors.birthday = 'Please pick a valid birthday month and day, or leave both empty.';
+    }
+    if (formData.get('consent') !== 'on') {
+      errors.consent = 'Please tick the box so we can send you your gift.';
+    }
+    return errors;
+  }
+
   let succeeded = $derived(form && 'status' in form ? form : null);
   // Only for a new signup of the demo restaurant. A real restaurant's guest
   // gets the token by message alone: it is the credential.
@@ -59,42 +91,67 @@
   let emailSent = $derived(Boolean(succeeded && 'emailSent' in succeeded && succeeded.emailSent));
   let smsSent = $derived(Boolean(succeeded && 'smsSent' in succeeded && succeeded.smsSent));
   let anySent = $derived(emailSent || smsSent);
-  // "your phone and your email" / "your phone" / "your email"
+  // "your phone and email" / "your phone" / "your email"
   let inbox = $derived(
-    emailSent && smsSent ? 'your phone and your email' : smsSent ? 'your phone' : 'your email'
+    emailSent && smsSent ? 'your phone and email' : smsSent ? 'your phone' : 'your email'
   );
-  // "text and email" / "text" / "email"
-  let channel = $derived(emailSent && smsSent ? 'text and email' : smsSent ? 'text' : 'email');
 
   // Blanks dropped, as `joinOffers` drops them.
   let welcomeGifts = $derived(
     data.restaurant.offerDescriptions.map((d) => d.trim()).filter(Boolean)
   );
 
-  // The one line under the restaurant's name. Several gifts are a count and
-  // the card below names them; a lone gift is named here instead. A guest who
-  // came through a friend's link is told whose.
+  // The one line under the restaurant's name; the ticket below names the
+  // gifts. A guest who came through a friend's link is told whose.
   let opening = $derived(data.invitedBy ? `${data.invitedBy} invited you. Join` : 'Join');
   let intro = $derived(
     welcomeGifts.length > 1
       ? `${opening} the VIP club for free and pick one of ${welcomeGifts.length} welcome gifts.`
-      : `${opening} the VIP club for free and get ${midSentence(welcomeGifts[0] ?? 'a welcome gift').replace(/\.+$/, '')}.`
+      : `${opening} the VIP club for free and get a welcome gift.`
   );
 
-  // The ticket stub on the success panel: the gift, and where it went. Only
-  // where something is on its way or waiting. A re-send names no gift: a
-  // guest who has picked is re-sent their pick, which this page cannot see.
-  let stub = $derived.by(() => {
+  // The result, said once: the headline, a line only where something went
+  // wrong or is still to do, and the ticket, whose stub says where it went.
+  let headline = $derived(
+    succeeded?.status === 'new'
+      ? 'You’re on the list'
+      : succeeded?.status === 'confirm'
+        ? 'Almost there. Check your email'
+        : 'You’re already on the list'
+  );
+  let note = $derived.by(() => {
+    if (!succeeded) return null;
+    // An unsubscribed address: nothing changes until the emailed link is
+    // clicked. The reason is left to the email, which reaches the address's
+    // owner rather than whoever filled the form in.
+    if (succeeded.status === 'confirm') {
+      return 'We’ve just sent you a message with a confirmation link. Click it to finish joining.';
+    }
+    if (anySent) return null;
+    if (succeeded.status === 'new') {
+      return continueToken
+        ? 'We couldn’t send your gift just now. Open it right here instead.'
+        : 'We couldn’t send your gift just now. Please try again in a few minutes.';
+    }
+    return 'We couldn’t re-send your gift just now. Please try again in a few minutes.';
+  });
+
+  // The ticket on the success panel: the gift, and where it went. Only where
+  // something is on its way or waiting. A re-send names no gift: a guest who
+  // has picked is re-sent their pick, which this page cannot see.
+  let receipt = $derived.by(() => {
     if (!succeeded || succeeded.status === 'confirm' || !(anySent || continueToken)) return null;
     const count = welcomeGifts.length;
-    const gift =
-      succeeded.status !== 'new'
+    const resent = succeeded.status !== 'new';
+    return {
+      label: resent ? 'Sent again' : count > 1 ? 'Your welcome gifts' : 'Your welcome gift',
+      gift: resent
         ? 'Your welcome gift'
         : count > 1
-          ? `${count} gifts: pick yours from ${anySent ? 'the message' : 'the page below'}`
-          : (welcomeGifts[0] ?? 'Your welcome gift');
-    const where = anySent ? `On its way to ${inbox}` : 'Saved and waiting below';
-    return { gift, where };
+          ? `${count} gifts to pick from`
+          : (welcomeGifts[0] ?? 'Your welcome gift'),
+      where: anySent ? `On its way to ${inbox}` : 'Saved and waiting below'
+    };
   });
 </script>
 
@@ -102,6 +159,13 @@
   title="{data.restaurant.name} VIP Club"
   description="Join the {data.restaurant.name} VIP list and get a welcome gift on your next visit."
 />
+
+{#snippet caps(text: string)}
+  <span
+    class="block text-[11px] leading-none font-bold tracking-[0.14em] text-muted-foreground uppercase"
+    >{text}</span
+  >
+{/snippet}
 
 <GuestPage accent={data.restaurant.accent}>
   {#snippet stepper()}
@@ -116,98 +180,61 @@
     </p>
   {/if}
 
-  <!-- The name heads the form; after it, the result's own headline does. -->
+  <!-- The name heads the form; after it, the result's own headline does, and
+       the name steps down so it is printed once at size. -->
   <GuestMasthead
     name={data.restaurant.name}
     logoKey={data.restaurant.logoKey}
     heading={!succeeded}
+    size={succeeded ? 'sm' : 'lg'}
   />
 
   {#if succeeded}
-    <section class="mt-8 flex flex-col items-center gap-7 text-center">
-      <div class="flex flex-col items-center gap-4 px-2">
-        <!-- A stamp over the headline: what just happened, before the words say it. -->
-        <span
-          class="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1.5 text-caption font-bold"
+    <section class="mt-6 flex flex-col items-center gap-6 text-center">
+      <div class="flex flex-col items-center gap-3 px-2">
+        <!-- Focused when the result arrives, so it is read out and keyboard users start here. -->
+        <h1
+          bind:this={resultHeading}
+          tabindex="-1"
+          class="font-display text-[2.5rem] text-balance outline-none"
         >
-          {#if succeeded.status === 'confirm'}
-            <MailIcon class="size-4 text-primary-ink" aria-hidden="true" />
-            One more step
-          {:else}
-            <CheckIcon class="size-4 text-primary-ink" aria-hidden="true" />
-            {succeeded.status === 'new' ? "You're on the list" : 'Already on the list'}
-          {/if}
-        </span>
-
-        {#if succeeded.status === 'new'}
-          <h1 class="font-display text-4xl text-balance">
-            You're officially a {data.restaurant.name} VIP!
-          </h1>
-          <p class="text-base leading-normal text-muted-foreground">
-            {anySent
-              ? `Check ${inbox} for your complimentary gift.`
-              : continueToken
-                ? "We couldn't send your gift just now. Open it right here instead."
-                : "We couldn't send your gift just now. Please try again in a few minutes."}
-          </p>
-        {:else if succeeded.status === 'confirm'}
-          <!-- An unsubscribed address: nothing changes until the emailed link is
-               clicked. The reason is left to the email, which reaches the
-               address's owner rather than whoever filled the form in. -->
-          <h1 class="font-display text-4xl text-balance">Almost there. Check your email</h1>
-          <p class="text-base leading-normal text-muted-foreground">
-            We've just sent you a message with a confirmation link. Click it to finish joining.
-          </p>
-        {:else}
-          <h1 class="font-display text-4xl text-balance">You're already a VIP</h1>
-          <p class="text-base leading-normal text-muted-foreground">
-            {anySent
-              ? `We've re-sent your offer by ${channel}.`
-              : "We couldn't re-send your offer just now. Please try again in a few minutes."}
-          </p>
+          {headline}
+        </h1>
+        {#if note}
+          <p class="text-base leading-normal text-pretty text-muted-foreground">{note}</p>
         {/if}
       </div>
 
-      <!-- The gift as the voucher the email carries: a charcoal outline, the
-           restaurant's ink as the tab, a tear line, and where it went on the
-           stub. An outline, not a fill, so the screen's one lit thing is the tab. -->
-      {#if stub}
-        <div
-          class="w-full overflow-hidden rounded-3xl border-2 border-foreground bg-card text-left"
-        >
-          <div class="flex flex-col items-start gap-3 px-5 pt-5 pb-6">
-            <span
-              class="rounded-full bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground"
-            >
-              Your gift
-            </span>
-            <p class="font-display text-[1.75rem] text-balance">{stub.gift}</p>
-          </div>
-          <p
-            class="flex items-center gap-2.5 border-t-2 border-dashed border-foreground px-5 py-3.5 text-sm text-muted-foreground"
-          >
-            <SendIcon class="size-4 shrink-0 text-primary-ink" aria-hidden="true" />
-            {stub.where}
+      <!-- The gift as the ticket the email carries, stamped: the guest sees
+           the object they just earned, and where it went. -->
+      {#if receipt}
+        <Ticket class="w-full text-left">
+          {@render caps(receipt.label)}
+          <p class="mt-2.5 font-display text-[1.75rem] text-balance text-primary-ink">
+            {receipt.gift}
           </p>
-        </div>
+          {#snippet stub()}
+            <div class="flex items-center justify-between gap-4">
+              <p class="flex items-start gap-2.5 text-small leading-snug text-pretty">
+                <SendIcon class="mt-0.5 size-4 shrink-0 text-primary-ink" aria-hidden="true" />
+                {receipt.where}
+              </p>
+              <Stamp label="Joined" detail="VIP club" class="-my-1 me-1" />
+            </div>
+          {/snippet}
+        </Ticket>
       {/if}
 
       <div class="flex w-full flex-col items-center gap-3">
         {#if continueToken}
           {#if anySent && data.restaurant.isDemo}
-            <p class="text-sm text-muted-foreground">
+            <p class="text-sm text-pretty text-muted-foreground">
               In real life your guest opens the message on their phone. To keep the demo moving,
               continue right here.
             </p>
           {/if}
-          <!-- The same tracked link the message carries. An outline door: the
-               gift's tab above it is the screen's one filled thing. -->
-          <Button
-            href={offerPath(continueToken)}
-            size="guest"
-            variant="guest-outline"
-            class="w-full"
-          >
+          <!-- The same tracked link the message carries: the screen's one action. -->
+          <Button href={offerPath(continueToken)} size="guest" class="w-full">
             Open your gift
             <ArrowRightIcon data-icon="inline-end" />
           </Button>
@@ -215,17 +242,13 @@
             <!-- Without this the demo's second beat is only reachable from the hub. -->
             <a
               href="/demo/messages"
-              class="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+              class="inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
             >
               Or read the message it came in
             </a>
           {/if}
-        {:else if succeeded.status === 'resent' && anySent}
-          <p class="text-sm text-muted-foreground">
-            We just sent it to {inbox}. Open it to view your offer.
-          </p>
         {:else if data.restaurant.isDemo}
-          <Button href="/demo/dashboard" size="guest" variant="guest-outline" class="w-full">
+          <Button href="/demo/dashboard" size="guest" class="w-full">
             See the owner dashboard
             <ArrowRightIcon data-icon="inline-end" />
           </Button>
@@ -235,57 +258,80 @@
   {:else}
     <p class="mt-5 px-3 text-center text-[17px] leading-[1.5] text-balance">{intro}</p>
 
-    {#if welcomeGifts.length > 1}
-      <!-- The gifts as a printed list: an ink numeral against the card title. -->
-      <ul class="paper-card mt-7 overflow-hidden">
-        {#each welcomeGifts as description, index (index)}
-          <li
-            class={[
-              'grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-2.5 px-4 py-3',
-              index > 0 && 'border-t border-border'
-            ]}
-          >
-            <span class="font-display text-xl text-primary-ink" aria-hidden="true">{index + 1}</span
-            >
-            <span class="text-[17px] leading-snug font-bold -tracking-[0.01em]">{description}</span>
-          </li>
-        {/each}
-        <li class="border-t border-border px-4 pt-2.5 pb-3 text-caption text-muted-foreground">
-          {TREAT}
-        </li>
-      </ul>
+    <!-- What the guest gets, printed as the ticket the email and the offer
+         page carry, before the four fields they give for it. -->
+    {#if welcomeGifts.length > 0}
+      <Ticket class="mt-6">
+        {#if welcomeGifts.length > 1}
+          <ol class="-my-2">
+            {#each welcomeGifts as description, index (index)}
+              <li
+                class={[
+                  'grid grid-cols-[1.75rem_minmax(0,1fr)] items-baseline gap-2 py-2.5',
+                  index > 0 && 'border-t border-border'
+                ]}
+              >
+                <span class="font-display text-xl text-primary-ink" aria-hidden="true"
+                  >{index + 1}</span
+                >
+                <span class="text-[17px] leading-snug font-bold -tracking-[0.01em] text-pretty"
+                  >{description}</span
+                >
+              </li>
+            {/each}
+          </ol>
+        {:else}
+          {@render caps('Your welcome gift')}
+          <p class="mt-2.5 font-display text-[1.75rem] text-balance text-primary-ink">
+            {welcomeGifts[0]}
+          </p>
+        {/if}
+        {#snippet stub()}
+          <p class="text-caption leading-snug text-muted-foreground">{TREAT}</p>
+        {/snippet}
+      </Ticket>
     {:else}
       <p class="mt-3 text-center text-caption text-muted-foreground">{TREAT}</p>
     {/if}
 
-    <section class="mt-7">
+    <section class="mt-8">
+      <!-- `novalidate`: the page checks every field at once and says what to
+           fix under each in one voice, rather than the browser's bubbles one
+           at a time. The server checks again and has the last word. -->
       <form
         method="post"
+        novalidate
         use:enhance={({ formData, cancel }) => {
-          // Not native `required`: the browser would anchor its bubble to the
-          // visually-hidden input, which reads as a dead submit button.
-          if (formData.get('consent') !== 'on') {
-            consentError = true;
+          const errors = check(formData);
+          clientErrors = errors;
+          stale = true;
+          const first = FIELDS.find((field) => errors[field]);
+          if (first) {
             cancel();
+            void tick().then(() => document.getElementById(controlId(first))?.focus());
             return;
           }
           submitting = true;
           return async ({ result, update }) => {
             submitting = false;
             await update();
+            stale = false;
+            await tick();
+            if (result.type === 'success') {
+              resultHeading?.focus();
+              return;
+            }
             const field =
               result.type === 'failure' && typeof result.data?.field === 'string'
                 ? result.data.field
                 : null;
-            if (field) {
-              document.getElementById(field === 'birthday' ? 'birthdayMonth' : field)?.focus();
-            }
+            if (field) document.getElementById(controlId(field))?.focus();
           };
         }}
       >
-        {#snippet fieldError(field: string)}
-          {#if invalid(field) && formMessage}
-            <Field.FieldError id={errorId(field)}>{formMessage}</Field.FieldError>
+        {#snippet fieldError(field: SignupField)}
+          {#if errorFor(field)}
+            <Field.FieldError>{errorFor(field)}</Field.FieldError>
           {/if}
         {/snippet}
         {#snippet textField(
@@ -304,10 +350,13 @@
               {type}
               {autocomplete}
               inputmode={type === 'tel' ? 'tel' : undefined}
+              autocapitalize={field === 'name' ? 'words' : field === 'email' ? 'none' : undefined}
+              spellcheck={field === 'email' ? false : undefined}
+              enterkeyhint="next"
               required
               aria-invalid={invalid(field)}
-              aria-describedby={invalid(field) && errorId(field)}
               value={form?.values?.[field] ?? ''}
+              oninput={() => clear(field)}
             />
             {@render fieldError(field)}
           </Field.Field>
@@ -318,21 +367,23 @@
           {@render textField('phone', 'Phone number', 'tel', 'tel')}
 
           <Field.Field data-invalid={invalid('birthday')}>
-            <Field.FieldLabel for="birthdayMonth"
-              >Birthday <span class="font-normal text-muted-foreground">(optional)</span
-              ></Field.FieldLabel
-            >
+            <!-- The reason is the label: one line instead of a label and a hint. -->
+            <Field.FieldLabel for="birthdayMonth">
+              Birthday treat <span class="font-normal text-muted-foreground">(optional)</span>
+              <span class="sr-only">, month</span>
+            </Field.FieldLabel>
             <!-- Option values are strings so a restored form value re-selects
                  after a failed submit. -->
             <div class="grid grid-cols-2 gap-2">
               <NativeSelect.Root
                 id="birthdayMonth"
                 name="birthdayMonth"
+                autocomplete="bday-month"
                 size="lg"
                 class="w-full [&>select]:bg-card"
                 aria-invalid={invalid('birthday')}
-                aria-describedby={invalid('birthday') && errorId('birthday')}
                 value={form?.values?.birthdayMonth ?? ''}
+                onchange={() => clear('birthday')}
               >
                 <NativeSelect.Option value="">Month</NativeSelect.Option>
                 {#each months as month, i (month)}
@@ -341,10 +392,13 @@
               </NativeSelect.Root>
               <NativeSelect.Root
                 name="birthdayDay"
-                aria-label="Birthday day"
+                autocomplete="bday-day"
+                aria-label="Birthday treat, day"
                 size="lg"
                 class="w-full [&>select]:bg-card"
+                aria-invalid={invalid('birthday')}
                 value={form?.values?.birthdayDay ?? ''}
+                onchange={() => clear('birthday')}
               >
                 <NativeSelect.Option value="">Day</NativeSelect.Option>
                 {#each days as day (day)}
@@ -352,24 +406,23 @@
                 {/each}
               </NativeSelect.Root>
             </div>
-            <Field.FieldDescription>So we can send you a birthday treat.</Field.FieldDescription>
             {@render fieldError('birthday')}
           </Field.Field>
           <!-- The whole row is the tap target: the label's ::after stretches
-               over it. The privacy link sits above that layer. -->
+               over it. The privacy link sits above that layer. Invalid, only
+               the row's edge and the message turn red; the words stay dark. -->
           <Field.Field
             orientation="horizontal"
-            class="relative min-h-12 w-auto gap-3 rounded-xl bg-secondary p-3.5"
-            data-invalid={consentError || invalid('consent')}
+            class="relative min-h-12 w-auto gap-3 rounded-xl border-2 border-transparent bg-secondary p-3 data-invalid:border-destructive"
+            data-invalid={invalid('consent')}
           >
             <Checkbox
               id="consent"
               name="consent"
               size="lg"
-              aria-invalid={consentError || invalid('consent')}
-              aria-describedby={(consentError || invalid('consent')) && errorId('consent')}
+              aria-invalid={invalid('consent')}
               onCheckedChange={(checked) => {
-                if (checked) consentError = false;
+                if (checked) clear('consent');
               }}
             />
             <Field.FieldContent>
@@ -381,14 +434,8 @@
                 and text.
               </Field.FieldLabel>
               <!-- Before the compliance text, or the error lands 130px below the box. -->
-              {#if consentError}
-                <Field.FieldError id={errorId('consent')}
-                  >Please tick the box so we can send you your gift.</Field.FieldError
-                >
-              {:else}
-                {@render fieldError('consent')}
-              {/if}
-              <Field.FieldDescription class="text-[11.5px] leading-[1.45]">
+              {@render fieldError('consent')}
+              <Field.FieldDescription class="text-caption leading-[1.45]">
                 Sent by {data.restaurant.name} via CustomersFly. Up to about 6 messages a month. Msg &amp;
                 data rates may apply. Reply STOP to opt out, HELP for help. Unsubscribe anytime. See our
                 <a
@@ -407,7 +454,7 @@
             </Field.Field>
           {/if}
 
-          {#if formMessage && !invalidField}
+          {#if formMessage && !invalidField && !stale}
             <Alert.Root variant="destructive">
               <CircleAlertIcon />
               <Alert.Description>{formMessage}</Alert.Description>

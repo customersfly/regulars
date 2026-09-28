@@ -19,7 +19,7 @@ export const GET: RequestHandler = async ({ params }) => {
     .limit(1);
 
   // No row and no review URL are the same answer: nowhere to send this person.
-  if (!row?.url) error(404, 'That review link is no longer available.');
+  if (!row?.url) error(404, 'This review link doesn’t work');
 
   redirect(302, row.url);
 };
