@@ -1,2 +1,0 @@
-# Rendered-email snapshots are compared byte for byte, so they keep LF on every checkout.
-src/lib/server/email/__rendered__/** text eol=lf

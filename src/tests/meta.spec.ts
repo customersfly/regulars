@@ -534,7 +534,8 @@ describe('the house style', () => {
       ].join('|')})\b`,
       'i'
     );
-    const emails = filesUnder('src/lib/server/email/__rendered__', () => true);
+    // Every rendered email, as `email/rendered.spec.ts` keeps them.
+    const emails = ['src/lib/server/email/__snapshots__/rendered.spec.ts.snap'];
     expect(offenders([...copyFiles, ...emails, 'src/error.html'], stock)).toEqual([]);
   });
 

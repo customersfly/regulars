@@ -16,4 +16,3 @@ bun.lockb
 # prettier cannot parse their sample snippets.
 /.claude/
 /.agents/
-src/lib/server/email/__rendered__/

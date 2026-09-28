@@ -6,7 +6,7 @@ import { signInOtpEmail } from './templates/sign-in-otp';
 import { ownerInviteEmail } from './templates/owner-invite';
 
 /**
- * Every email as it renders, kept as a file beside this spec so a change to the
+ * Every email as it renders, kept in this spec's snapshot so a change to the
  * markup shows up as a diff in review. Update with `npx vitest run -u` after
  * reading what changed. Content rules live in `messages.spec.ts`.
  */
@@ -88,37 +88,29 @@ const CASES: [string, Message, Sender][] = [
 
 describe('rendered emails', () => {
   for (const [name, message, from] of CASES) {
-    it(name, async () => {
+    it(name, () => {
       const email = compose(message, from, guest, ORIGIN).email();
-      await expect(`Subject: ${email.subject}\n\n${email.html}`).toMatchFileSnapshot(
-        `./__rendered__/${name}.html`
-      );
-      await expect(email.text).toMatchFileSnapshot(`./__rendered__/${name}.txt`);
+      expect(`Subject: ${email.subject}\n\n${email.html}`).toMatchSnapshot('html');
+      expect(email.text).toMatchSnapshot('text');
     });
   }
 
-  it('resubscribe confirmation', async () => {
+  it('resubscribe confirmation', () => {
     const email = confirmResubscribeEmail({
       ...senderLetterhead(sender('both', { accent: 'olive' }), ORIGIN),
       resubscribeUrl: `${ORIGIN}/resubscribe?token=unsub-token-1`
     });
-    await expect(`Subject: ${email.subject}\n\n${email.html}`).toMatchFileSnapshot(
-      './__rendered__/resubscribe.html'
-    );
+    expect(`Subject: ${email.subject}\n\n${email.html}`).toMatchSnapshot('html');
   });
 
-  it('sign-in code and owner invite', async () => {
+  it('sign-in code and owner invite', () => {
     const otp = signInOtpEmail({ otp: '482913', expiresMinutes: 10 });
-    await expect(`Subject: ${otp.subject}\n\n${otp.html}`).toMatchFileSnapshot(
-      './__rendered__/sign-in-otp.html'
-    );
+    expect(`Subject: ${otp.subject}\n\n${otp.html}`).toMatchSnapshot('sign-in code');
     const invite = ownerInviteEmail({
       name: 'Rosa Almeida',
       restaurantName: 'Bella Vista Kitchen',
       loginUrl: `${ORIGIN}/login`
     });
-    await expect(`Subject: ${invite.subject}\n\n${invite.html}`).toMatchFileSnapshot(
-      './__rendered__/owner-invite.html'
-    );
+    expect(`Subject: ${invite.subject}\n\n${invite.html}`).toMatchSnapshot('owner invite');
   });
 });
