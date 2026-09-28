@@ -1,8 +1,8 @@
 /**
  * The walkthrough's four beats, written once; their order is their number, and
  * the hub's per-step icons, links and calls to action are arrays in the same
- * order (`steps.spec.ts` pins the count). Imports no component, so the spec can
- * pin its shape without rendering a `.svelte` file.
+ * order. The tuple type pins the count to `DemoStepNumber`: a fifth step is a
+ * type error here before it is a card with no link. Imports no component.
  */
 export interface DemoStep {
   /** One or two words; the rail has room for no more. */
@@ -13,7 +13,7 @@ export interface DemoStep {
   takes: string;
 }
 
-export const DEMO_STEPS: DemoStep[] = [
+export const DEMO_STEPS: readonly [DemoStep, DemoStep, DemoStep, DemoStep] = [
   {
     label: 'Sign up',
     title: 'Scan the table card and join',

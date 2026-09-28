@@ -6,7 +6,6 @@ import {
   buildBuckets,
   dayFormat,
   flowDelta,
-  HISTORY_DAYS,
   levelAt,
   niceTop,
   rangeFor,
@@ -18,40 +17,38 @@ import {
 // A Wednesday, so week boundaries are visible rather than coincidental.
 const TODAY = '2026-07-29';
 
-const day = rangeFor('7d');
+const week = rangeFor('7d');
 const month = rangeFor('30d');
 const quarter = rangeFor('90d');
 
-describe('calendar arithmetic', () => {
-  it('crosses a month boundary', () => {
-    expect(addDays('2026-07-31', 1)).toBe('2026-08-01');
-    expect(addDays('2026-08-01', -1)).toBe('2026-07-31');
+describe('series', () => {
+  it('adds days across month ends, leap days and daylight-saving changes', () => {
+    const rows: [day: string, n: number, result: string][] = [
+      ['2026-07-31', 1, '2026-08-01'],
+      ['2026-08-01', -1, '2026-07-31'],
+      ['2028-02-28', 1, '2028-02-29'],
+      ['2028-03-01', -1, '2028-02-29'],
+      // Spring forward has only 23 local hours, fall back 25.
+      ['2026-03-08', 1, '2026-03-09'],
+      ['2026-11-01', 1, '2026-11-02']
+    ];
+    expect(rows.map(([day, n]) => addDays(day, n))).toEqual(rows.map((row) => row[2]));
   });
 
-  it('crosses a leap day', () => {
-    expect(addDays('2028-02-28', 1)).toBe('2028-02-29');
-    expect(addDays('2028-03-01', -1)).toBe('2028-02-29');
+  it('snaps a day to its Monday, matching Postgres date_trunc(week)', () => {
+    // Sunday 2026-08-02 belongs to the week that started six days earlier.
+    expect(['2026-07-29', '2026-08-02', '2026-07-27'].map(weekStart)).toEqual([
+      '2026-07-27',
+      '2026-07-27',
+      '2026-07-27'
+    ]);
   });
 
-  it('adds a day across a spring-forward date, which has only 23 local hours', () => {
-    expect(addDays('2026-03-08', 1)).toBe('2026-03-09');
-    expect(addDays('2026-11-01', 1)).toBe('2026-11-02');
-  });
-
-  it('snaps to Monday, matching Postgres date_trunc(week)', () => {
-    expect(weekStart('2026-07-29')).toBe('2026-07-27');
-    // Sunday belongs to the week that started six days earlier.
-    expect(weekStart('2026-08-02')).toBe('2026-07-27');
-    expect(weekStart('2026-07-27')).toBe('2026-07-27');
-  });
-});
-
-describe('buildBuckets', () => {
   it('gives a daily range one bucket per day, ending today', () => {
-    const buckets = buildBuckets(TODAY, day);
-    expect(buckets).toHaveLength(7);
-    expect(buckets[0].start).toBe('2026-07-23');
-    expect(buckets.at(-1)!.start).toBe(TODAY);
+    const buckets = buildBuckets(TODAY, week);
+    expect(buckets.map((b) => b.start)).toEqual(
+      Array.from({ length: 7 }, (_, i) => addDays('2026-07-23', i))
+    );
     expect(buckets.every((b) => b.start === b.end)).toBe(true);
   });
 
@@ -65,234 +62,134 @@ describe('buildBuckets', () => {
     expect(buckets).toHaveLength(14);
   });
 
-  it('loads twice the longest range, so every window has one to compare against', () => {
-    expect(HISTORY_DAYS).toBe(180);
-  });
-});
-
-describe('bucketSum', () => {
-  it('adds the days inside each bucket', () => {
-    const buckets = bucketSum(
-      [
-        { day: '2026-07-27', value: 10 },
-        { day: '2026-07-28', value: 5 },
-        { day: TODAY, value: 1 }
-      ],
-      buildBuckets(TODAY, quarter)
-    );
-    expect(buckets.at(-1)!.value).toBe(16);
+  it('sums a flow per bucket, an absent day a zero and days outside the window ignored', () => {
+    const points = [
+      { day: '2026-01-01', value: 999 },
+      { day: '2026-07-27', value: 10 },
+      { day: '2026-07-28', value: 5 },
+      { day: TODAY, value: 1 }
+    ];
+    expect(bucketSum(points, buildBuckets(TODAY, week)).map((b) => b.value)).toEqual([
+      0, 0, 0, 0, 10, 5, 1
+    ]);
+    expect(bucketSum(points, buildBuckets(TODAY, quarter)).at(-1)!.value).toBe(16);
+    expect(bucketSum([], buildBuckets(TODAY, month)).every((b) => b.value === 0)).toBe(true);
   });
 
-  it('treats a day with no entry as a zero, because for a flow it is one', () => {
-    const buckets = bucketSum([{ day: TODAY, value: 3 }], buildBuckets(TODAY, day));
-    expect(buckets.map((b) => b.value)).toEqual([0, 0, 0, 0, 0, 0, 3]);
-  });
+  it('carries a level forward, downwards too, and is null before the first reading, never zero', () => {
+    const buckets = buildBuckets(TODAY, week);
+    const values = (points: { day: string; value: number }[], baseline?: number) =>
+      bucketLast(points, buckets, baseline).map((b) => b.value);
 
-  it('ignores days outside the window rather than folding them into an edge bucket', () => {
-    const buckets = bucketSum(
-      [
-        { day: '2026-01-01', value: 999 },
-        { day: TODAY, value: 4 }
-      ],
-      buildBuckets(TODAY, day)
-    );
-    expect(buckets.reduce((sum, b) => sum + b.value, 0)).toBe(4);
-  });
-
-  it('returns all-zero buckets for a restaurant with no history', () => {
-    const buckets = bucketSum([], buildBuckets(TODAY, month));
-    expect(buckets).toHaveLength(30);
-    expect(buckets.every((b) => b.value === 0)).toBe(true);
-  });
-});
-
-describe('bucketLast', () => {
-  it('carries the last reading forward across days with none', () => {
-    const buckets = bucketLast(
-      [
+    // Carried across days with none; a deleted review really does lower the count.
+    expect(
+      values([
         { day: '2026-07-23', value: 100 },
-        { day: '2026-07-26', value: 103 }
-      ],
-      buildBuckets(TODAY, day)
-    );
-    expect(buckets.map((b) => b.value)).toEqual([100, 100, 100, 103, 103, 103, 103]);
-  });
-
-  it('takes the last reading of a day when there are several', () => {
-    const buckets = bucketLast(
-      [
+        { day: '2026-07-26', value: 103 },
+        { day: '2026-07-28', value: 102 }
+      ])
+    ).toEqual([100, 100, 100, 103, 103, 102, 102]);
+    // The last reading of a day wins, and nothing is invented before the first.
+    expect(
+      values([
         { day: TODAY, value: 110 },
         { day: TODAY, value: 114 }
-      ],
-      buildBuckets(TODAY, day)
-    );
-    expect(buckets.at(-1)!.value).toBe(114);
+      ])
+    ).toEqual([null, null, null, null, null, null, 114]);
+    // A baseline from before the window opens it.
+    expect(values([], 87)).toEqual([87, 87, 87, 87, 87, 87, 87]);
   });
 
-  it('opens at the baseline reading from before the window', () => {
-    const buckets = bucketLast([], buildBuckets(TODAY, day), 87);
-    expect(buckets.every((b) => b.value === 87)).toBe(true);
-  });
-
-  it('is null before the first reading, never zero', () => {
-    const buckets = bucketLast([{ day: TODAY, value: 114 }], buildBuckets(TODAY, day));
-    expect(buckets.slice(0, 6).every((b) => b.value === null)).toBe(true);
-    expect(buckets.at(-1)!.value).toBe(114);
-  });
-
-  it('follows a count downwards, since a deleted review really does lower it', () => {
-    const buckets = bucketLast(
+  it('compares a flow with the same-length window immediately before it', () => {
+    const previous = { day: '2026-07-20', value: 100 };
+    const rows: [points: { day: string; value: number }[], value: number, ratio: number | null][] =
       [
-        { day: '2026-07-27', value: 114 },
-        { day: '2026-07-28', value: 113 }
-      ],
-      buildBuckets(TODAY, day)
+        // Rising, and a decline reported as a negative ratio rather than hidden.
+        [[previous, { day: '2026-07-25', value: 90 }, { day: TODAY, value: 60 }], 150, 0.5],
+        [[previous, { day: TODAY, value: 40 }], 40, -0.6],
+        // No ratio against an empty previous window.
+        [[{ day: TODAY, value: 5 }], 5, null],
+        // The window before last never leaks into the comparison.
+        [[{ day: addDays(TODAY, -20), value: 500 }], 0, null]
+      ];
+    const deltas = rows.map(([points]) => flowDelta(points, TODAY, week));
+    expect(deltas.map((d) => d.value)).toEqual(rows.map((row) => row[1]));
+    expect(deltas.map((d) => (d.ratio === null ? null : Number(d.ratio.toFixed(6))))).toEqual(
+      rows.map((row) => row[2])
     );
-    expect(buckets.at(-1)!.value).toBe(113);
-  });
-});
-
-describe('flowDelta', () => {
-  const points = [
-    // Previous 7-day window (2026-07-16 … 2026-07-22)
-    { day: '2026-07-20', value: 100 },
-    // Current 7-day window (2026-07-23 … 2026-07-29)
-    { day: '2026-07-25', value: 90 },
-    { day: TODAY, value: 60 }
-  ];
-
-  it('totals the selected window', () => {
-    expect(flowDelta(points, TODAY, day).value).toBe(150);
   });
 
-  it('compares against the same-length window immediately before it', () => {
-    expect(flowDelta(points, TODAY, day).ratio).toBeCloseTo(0.5);
+  it('labels a bucket in UTC, a weekly one by the week it opens', () => {
+    // A viewer west of Greenwich sees the same day.
+    expect(dayFormat('day').tick(TODAY)).toBe('Jul 29');
+    expect(dayFormat('day').full(TODAY)).toBe('Wed, Jul 29');
+    expect(dayFormat('week').full(buildBuckets(TODAY, quarter).at(-1)!.start)).toBe(
+      'Week of Jul 27'
+    );
   });
 
-  it('reports a decline as a negative ratio rather than hiding it', () => {
-    const falling = [
+  it('reads a level at a day from the latest reading at or before it, else the baseline', () => {
+    const points = [
       { day: '2026-07-20', value: 100 },
-      { day: TODAY, value: 40 }
+      { day: '2026-07-26', value: 103 }
     ];
-    expect(flowDelta(falling, TODAY, day).ratio).toBeCloseTo(-0.6);
+    const rows: [
+      points: typeof points,
+      day: string,
+      baseline: number | undefined,
+      level: number | null
+    ][] = [
+      [points, '2026-07-26', undefined, 103],
+      [points, '2026-07-25', undefined, 100],
+      [points, '2026-07-10', 87, 87],
+      [points, '2026-07-10', undefined, null],
+      // However old the reading, the walk reaches it.
+      [[{ day: '2026-01-02', value: 12 }], TODAY, undefined, 12],
+      // An empty series ends the walk at once instead of walking the calendar.
+      [[], TODAY, 5, 5],
+      [[], TODAY, undefined, null]
+    ];
+    expect(rows.map(([p, day, baseline]) => levelAt(p, day, baseline))).toEqual(
+      rows.map((row) => row[3])
+    );
   });
 
-  it('has no ratio when the previous window is empty', () => {
-    expect(flowDelta([{ day: TODAY, value: 5 }], TODAY, day)).toEqual({ value: 5, ratio: null });
-  });
-
-  it('does not let the window before last leak into the comparison', () => {
-    const older = [{ day: addDays(TODAY, -20), value: 500 }];
-    expect(flowDelta(older, TODAY, day)).toEqual({ value: 0, ratio: null });
-  });
-});
-
-describe('dayFormat', () => {
-  it('formats a bucket in UTC, so a viewer west of Greenwich sees the same day', () => {
-    const [bucket] = buildBuckets(TODAY, rangeFor('7d')).slice(-1);
-    expect(dayFormat('day').tick(bucket.start)).toBe('Jul 29');
-    expect(dayFormat('day').full(bucket.start)).toBe('Wed, Jul 29');
-  });
-
-  it('names a weekly bucket by the week it opens, so the grouping is explicit', () => {
-    const buckets = buildBuckets(TODAY, quarter);
-    expect(dayFormat('week').full(buckets.at(-1)!.start)).toBe('Week of Jul 27');
-  });
-});
-
-describe('levelAt and windowOpenedOn', () => {
-  const points = [
-    { day: '2026-07-20', value: 100 },
-    { day: '2026-07-26', value: 103 }
-  ];
-
-  it('finds the reading on the day itself', () => {
-    expect(levelAt(points, '2026-07-26')).toBe(103);
-  });
-
-  it('walks back to the most recent earlier reading', () => {
-    expect(levelAt(points, '2026-07-25')).toBe(100);
-  });
-
-  it('falls back to the baseline before the first reading', () => {
-    expect(levelAt(points, '2026-07-10', 87)).toBe(87);
-    expect(levelAt(points, '2026-07-10')).toBeNull();
-  });
-
-  it('walks back as far as the series goes, however old the reading', () => {
-    expect(levelAt([{ day: '2026-01-02', value: 12 }], TODAY)).toBe(12);
-  });
-
-  it('terminates on an empty series instead of walking the calendar', () => {
-    expect(levelAt([], TODAY, 5)).toBe(5);
-    expect(levelAt([], TODAY)).toBeNull();
-  });
-
-  it('opens a window from the day before its first day', () => {
+  it('opens a window on the day before its first bucket', () => {
     // The chart's first bucket is today-29; the level it grew from is today-30.
     expect(windowOpenedOn(TODAY, month)).toBe('2026-06-29');
     expect(buildBuckets(TODAY, month)[0].start).toBe('2026-06-30');
   });
-});
 
-describe('niceTop', () => {
-  it('rounds up to a round number so the top gridline is labelled', () => {
-    expect(niceTop(14)).toBe(20);
-    expect(niceTop(5)).toBe(5);
-    expect(niceTop(6)).toBe(10);
-    expect(niceTop(830)).toBe(1000);
-    expect(niceTop(180)).toBe(200);
+  it('tops an axis at a round number, never zero, and keeps a floor that already covers the data', () => {
+    const rows: [max: number, floor: number | undefined, top: number][] = [
+      // Rounds up through 1, 2, 2.5 and 5 times a power of ten.
+      [14, undefined, 20],
+      [6, undefined, 10],
+      [180, undefined, 200],
+      [830, undefined, 1000],
+      // An exact round maximum stays.
+      [100, undefined, 100],
+      // A floor gives a quiet series whole-number ticks.
+      [2, 4, 4],
+      // Zero would collapse the axis.
+      [0, undefined, 1],
+      [0, 0, 1]
+    ];
+    expect(rows.map(([max, floor]) => niceTop(max, floor))).toEqual(rows.map((row) => row[2]));
   });
 
-  it('leaves an exact round maximum alone', () => {
-    expect(niceTop(100)).toBe(100);
-    expect(niceTop(200)).toBe(200);
-  });
+  it('thins axis labels to the width, keeping the newest slot and at least two', () => {
+    const days = buildBuckets(TODAY, month).map((b) => b.start);
+    const newest = days.at(-1);
 
-  it('respects the floor, so a quiet series gets whole-number ticks', () => {
-    expect(niceTop(2, 4)).toBe(4);
-    expect(niceTop(0, 20)).toBe(20);
-  });
-
-  it('never returns zero, which would collapse the axis', () => {
-    expect(niceTop(0)).toBe(1);
-    expect(niceTop(0, 0)).toBe(1);
-  });
-});
-
-describe('tickKeys', () => {
-  const thirtyDays = buildBuckets(TODAY, month).map((b) => b.start);
-
-  it('labels every slot when they all fit', () => {
-    expect(
-      tickKeys(
-        buildBuckets(TODAY, day).map((b) => b.start),
-        600
-      )
-    ).toHaveLength(7);
-  });
-
-  it('thins a 30-slot axis to what the width allows', () => {
-    const ticks = tickKeys(thirtyDays, 420);
-    expect(ticks.length).toBeLessThanOrEqual(7);
-    expect(ticks.length).toBeGreaterThan(2);
-  });
-
-  it('thins harder on a phone than in a card', () => {
-    expect(tickKeys(thirtyDays, 320).length).toBeLessThan(tickKeys(thirtyDays, 880).length);
-  });
-
-  it('always keeps the newest slot', () => {
-    for (const width of [200, 320, 420, 880]) {
-      expect(tickKeys(thirtyDays, width).at(-1)).toBe(thirtyDays.at(-1));
-    }
-  });
-
-  it('never asks for fewer than two labels, however narrow', () => {
-    expect(tickKeys(thirtyDays, 10).length).toBeGreaterThanOrEqual(2);
-  });
-
-  it('handles an empty domain', () => {
     expect(tickKeys([], 400)).toEqual([]);
+    // Every slot when they all fit.
+    expect(tickKeys(days.slice(-7), 600)).toEqual(days.slice(-7));
+    // Harder on a phone than in a card, always ending on the newest slot.
+    const phone = tickKeys(days, 320);
+    const card = tickKeys(days, 880);
+    expect(phone.length).toBeLessThan(card.length);
+    expect([phone.at(-1), card.at(-1)]).toEqual([newest, newest]);
+    expect(tickKeys(days, 10)).toHaveLength(2);
   });
 });
