@@ -38,7 +38,7 @@ describe('the handbook', () => {
   it('names each topic once, so the contents and the headings say the same words', () => {
     // `Topic` and `Step` print the registry's title for their id (`topics.ts`);
     // a `title` written in the prose would be a second name that could drift.
-    const retitled = PROSE.filter((file) => /<(?:Topic|Step)[^>]*title=/.test(read(file)));
+    const retitled = PROSE.filter((file) => /<(?:Topic|Step)\b[^>]*\btitle=/.test(read(file)));
     expect(retitled).toEqual([]);
 
     for (const topic of HANDBOOK_SECTIONS.flatMap((section) => section.topics)) {

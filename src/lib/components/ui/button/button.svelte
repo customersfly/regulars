@@ -76,6 +76,12 @@
     WithElementRef<HTMLAnchorAttributes> & {
       variant?: ButtonVariant;
       size?: ButtonSize;
+      /**
+       * A submit in flight: announced as busy and refusing a second press, but
+       * still focusable. `disabled` would drop focus to the page body mid-request,
+       * so a keyboard or screen-reader user loses their place.
+       */
+      pending?: boolean;
     };
 </script>
 
@@ -88,6 +94,8 @@
     href = undefined,
     type = 'button',
     disabled,
+    pending = false,
+    onclick,
     children,
     ...restProps
   }: ButtonProps = $props();
@@ -102,6 +110,7 @@
     aria-disabled={disabled}
     role={disabled ? 'link' : undefined}
     tabindex={disabled ? -1 : undefined}
+    {onclick}
     {...restProps}
   >
     {@render children?.()}
@@ -110,9 +119,16 @@
   <button
     bind:this={ref}
     data-slot="button"
-    class={cn(buttonVariants({ variant, size }), className)}
+    class={cn(buttonVariants({ variant, size }), pending && 'cursor-progress', className)}
     {type}
     {disabled}
+    aria-disabled={pending || undefined}
+    aria-busy={pending || undefined}
+    onclick={(event) => {
+      // A second press while the first is in flight does nothing, Enter included.
+      if (pending) event.preventDefault();
+      else onclick?.(event as MouseEvent & { currentTarget: EventTarget & HTMLButtonElement });
+    }}
     {...restProps}
   >
     {@render children?.()}

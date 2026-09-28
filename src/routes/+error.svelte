@@ -10,7 +10,13 @@
   import HouseIcon from '@lucide/svelte/icons/house';
 
   let notFound = $derived(page.status === 404);
-  let title = $derived(notFound ? 'Nothing at this address' : 'This page didn’t load');
+  let title = $derived(
+    notFound
+      ? 'Nothing at this address'
+      : page.status === 403
+        ? 'This page isn’t open to your account'
+        : 'This page didn’t load'
+  );
   // A 403 carries a sentence written for people (`authorize` in access.ts);
   // anything else may be SvelteKit's own "Internal Error", so it is never shown.
   let description = $derived(
@@ -18,7 +24,7 @@
       ? 'The address may be mistyped, or the page may have moved. If you followed a link from a restaurant, ask them for a fresh one.'
       : page.status === 403 && page.error?.message
         ? page.error.message
-        : 'The page did not load this time. Try again in a moment.'
+        : 'Try again in a moment. Nothing you did caused it.'
   );
 
   // Opened from a bookmark or a pasted link there is no page to go back to.

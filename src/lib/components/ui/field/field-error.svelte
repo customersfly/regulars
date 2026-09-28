@@ -47,7 +47,6 @@
 {#if hasContent}
   <div
     bind:this={ref}
-    role="alert"
     id={ownId}
     data-slot="field-error"
     class={cn(

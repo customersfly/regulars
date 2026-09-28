@@ -14,10 +14,12 @@
         ground: 'bg-card text-foreground shadow-hard',
         ink: 'bg-foreground text-background',
         alert: 'bg-destructive/12 text-destructive',
-        off: 'bg-background text-muted-foreground'
+        off: 'bg-background text-muted-foreground',
+        // On a card, for a quiet state (retired, demo): the card's own muted fill.
+        muted: 'bg-muted text-muted-foreground'
       },
       size: {
-        sm: 'px-2.5 py-1 text-xs font-semibold',
+        sm: 'px-2.5 py-1 text-xs font-bold',
         md: 'px-3 py-1.5 text-caption font-bold'
       }
     },

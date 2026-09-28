@@ -108,6 +108,8 @@
      small body copy. */
   --text-caption: 0.8125rem;
   --text-small: 0.9375rem;
+  /* The lede under a display heading. */
+  --text-lede: 1.0625rem;
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);

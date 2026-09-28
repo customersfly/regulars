@@ -98,8 +98,13 @@
   let savedOffer = $derived(templates.find((t) => t.id === saved.templateId));
 
   // Anything the send would take from the saved row, the recipient count included (by channel).
+  // Compared as the server stores them: a browser posts a textarea's line breaks as CRLF and
+  // the save trims, so the raw strings never match after a multi-line body is saved.
+  const stored = (value: string) => value.replace(/\r\n?/g, '\n').trim();
   let changed = $derived(
-    (Object.keys(saved) as (keyof typeof saved)[]).some((key) => values[key] !== saved[key])
+    (Object.keys(saved) as (keyof typeof saved)[]).some(
+      (key) => stored(values[key]) !== stored(saved[key])
+    )
   );
   // The preview is of the saved email, so it says when the form has moved on.
   let previewStale = $derived(

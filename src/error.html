@@ -151,13 +151,18 @@
         color: var(--muted-foreground);
         text-wrap: pretty;
       }
-      /* Only a 403 carries a sentence written for people (the hook's refusal);
-         any other status may be a raw "Internal Error", so it is replaced. */
-      .message-raw,
-      body[data-status='403'] .message-friendly {
+      /* One heading and sentence per status, chosen without script. Only a 403
+         carries a sentence written for people (the hook's refusal); any other
+         status may be a raw "Internal Error", so it is replaced. A 404 here is a
+         dead guest link (/r, /review), so it speaks to a guest. */
+      .for-404,
+      .for-403,
+      body[data-status='404'] .for-other,
+      body[data-status='403'] .for-other {
         display: none;
       }
-      body[data-status='403'] .message-raw {
+      body[data-status='404'] .for-404,
+      body[data-status='403'] .for-403 {
         display: block;
       }
       /* Two equal doors: stacked full width on a phone, side by side from 640px. */
@@ -234,11 +239,17 @@
     <main>
       <div class="content">
         <div class="lamp"><p class="status">%sveltekit.status%</p></div>
-        <h1>This page didn’t load</h1>
-        <p class="message message-raw">%sveltekit.error.message%</p>
-        <p class="message message-friendly">
-          The page did not load this time. Try again in a moment.
+        <h1>
+          <span class="for-404">This link doesn’t work</span>
+          <span class="for-403">This page isn’t open to your account</span>
+          <span class="for-other">This page didn’t load</span>
+        </h1>
+        <p class="message for-404">
+          It may be missing a character. Open it from the text or email again, or ask a member of
+          staff.
         </p>
+        <p class="message for-403">%sveltekit.error.message%</p>
+        <p class="message for-other">Try again in a moment. Nothing you did caused it.</p>
 
         <div class="actions">
           <a class="button button-primary" href="/">

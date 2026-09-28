@@ -25,7 +25,7 @@
     data-slot="alert-dialog-content"
     data-size={size}
     class={cn(
-      'group/alert-dialog-content fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-3.5 rounded-3xl bg-popover p-6 text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none data-[size=sheet]:top-auto data-[size=sheet]:bottom-2.5 data-[size=sheet]:max-w-[min(28rem,calc(100%-1.25rem))] data-[size=sheet]:translate-y-0 data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-lg data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0',
+      'group/alert-dialog-content fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-1.25rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-3.5 overflow-y-auto rounded-3xl bg-popover p-6 text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none data-[size=sheet]:top-auto data-[size=sheet]:bottom-2.5 data-[size=sheet]:max-w-[min(28rem,calc(100%-1.25rem))] data-[size=sheet]:translate-y-0 data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-lg data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0',
       className
     )}
     {...restProps}

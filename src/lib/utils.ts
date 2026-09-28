@@ -6,7 +6,7 @@ import { createTV } from 'tailwind-variants';
  * The type sizes `layout.css` adds to Tailwind's scale. Without them the merge
  * reads `text-caption` as a colour and drops it beside `text-muted-foreground`.
  */
-const twMergeConfig = { extend: { theme: { text: ['caption', 'small'] } } };
+const twMergeConfig = { extend: { theme: { text: ['caption', 'small', 'lede'] } } };
 
 const twMerge = extendTailwindMerge(twMergeConfig);
 

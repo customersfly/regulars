@@ -490,7 +490,7 @@ describe('the house style', () => {
     // box whose control is hidden or stretched. A per-component ring drifts, and the
     // old `ring-ring/50` was 1.4:1 on the light ground.
     // Also `has-[a:focus-visible]:ring-3`, where the state sits inside a bracket.
-    const override = /(?:focus|focus-visible|focus-within)\]?:(?:ring|outline|border-ring)/;
+    const override = /(?:focus|focus-visible|focus-within)\]?:(?:ring|outline|border-ring)/;
     expect(offenders(svelteFiles, override)).toEqual([]);
   });
 
@@ -560,6 +560,22 @@ describe('the house style', () => {
         /\b(?:bg|text|border)-white\b/
       )
     ).toEqual([]);
+  });
+
+  it('keeps grey and amber text off the tinted surfaces they fail on', () => {
+    // Measured in layout.spec's terms: the caption grey is 4.3-4.5:1 on peach and
+    // lilac, the amber ink 3.8:1 there and 4.3:1 on muted. On those grounds text
+    // is the foreground (the handbook's tiles use `text-foreground/80`).
+    const classLists = (source: string) => source.match(/class(?:Name)?=(?:"[^"]*"|\{[^}]*\})/g) ?? [];
+    const failing = svelteFiles.filter((file) =>
+      classLists(withoutMarkupComments(readFileSync(file, 'utf8'))).some(
+        (list) =>
+          (/\bbg-(?:peach|lilac)\b/.test(list) &&
+            /\btext-(?:muted-foreground|primary-ink)\b/.test(list)) ||
+          (/\bbg-muted\b/.test(list) && /\btext-primary-ink\b/.test(list))
+      )
+    );
+    expect(failing).toEqual([]);
   });
 
   it('adds no ambient motion or decoration', () => {

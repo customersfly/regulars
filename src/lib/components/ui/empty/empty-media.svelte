@@ -7,7 +7,8 @@
     variants: {
       variant: {
         default: 'bg-transparent',
-        icon: "flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground [&_svg:not([class*='size-'])]:size-4"
+        // The house icon tile: charcoal, like the sent-campaign and library tiles.
+        icon: "flex size-12 shrink-0 items-center justify-center rounded-xl bg-foreground text-background [&_svg:not([class*='size-'])]:size-5"
       }
     },
     defaultVariants: {
