@@ -55,12 +55,13 @@ export interface StageResult extends StageSummary {
 
 /**
  * Runs every stage. `origin` builds the links in the mail, so it must be the
- * public origin, not the cron caller's request. `opts` exists for the tests.
+ * public origin, not the cron caller's request. `opts` exists for the tests:
+ * a shorter clock, and a smaller page so a page boundary needs few rows.
  */
 export async function runSequence(
   origin: string,
   now = new Date(),
-  opts: { deadlineMs?: number } = {}
+  opts: { deadlineMs?: number; page?: number } = {}
 ): Promise<{
   reminders: StageResult;
   reviewRequests: StageResult;
@@ -68,6 +69,7 @@ export async function runSequence(
   rewards: RewardSummary;
 }> {
   const pass = new Pass(opts.deadlineMs ?? SEQUENCE_DEADLINE_MS);
+  const page = opts.page ?? SEQUENCE_PAGE;
 
   /** Whether the offer still deserves the stage, read fresh: a guest can use their gift between the select and the send. */
   const stillAwaits = async (offerId: string, kind: ScheduledKind) => {
@@ -143,7 +145,7 @@ export async function runSequence(
         return;
       }
 
-      const rows = await dueFor(kind, now, pass.open());
+      const rows = await dueFor(kind, now, pass.open(), page);
       summary.due += rows.length;
       if (rows.length === 0) return;
 
@@ -157,7 +159,7 @@ export async function runSequence(
       }
 
       // A short page is the window's tail.
-      if (rows.length < SEQUENCE_PAGE) return;
+      if (rows.length < page) return;
 
       // Nothing claimed off a full page and nothing learned: the next page would
       // be the same rows. A page that claimed nothing still moves the pass on if
@@ -188,7 +190,7 @@ export async function runSequence(
 
   let rewards: RewardSummary = { ...emptyStage(), issued: 0, capped: 0 };
   await guarded('referral-reward', rewards, async () => {
-    rewards = await runReferralRewards(origin, now, pass, pass.leaving(1 - REWARD_SHARE));
+    rewards = await runReferralRewards(origin, now, pass, pass.leaving(1 - REWARD_SHARE), page);
   });
 
   const fresh = (): StageResult => ({ ...emptyStage(), agedOut: 0 });

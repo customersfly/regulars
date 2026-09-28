@@ -419,3 +419,69 @@ export const FIRST_PAGE: PageRequest = { page: 1, perPage: DEFAULT_PER_PAGE, off
 export function daysFromNow(days: number, from: Date = new Date()): Date {
   return new Date(from.getTime() + days * 86_400_000);
 }
+
+/**
+ * `n` guests of one restaurant in one multi-row insert, and with `campaignId`
+ * an offer each from that campaign (its first active template as the gift),
+ * also in one insert per table. For the specs that need a crowd: a page, a
+ * cohort, a run's audience. Oldest first, as the jobs select them.
+ */
+export async function makeCohort(
+  where: { restaurantId: string; campaignId?: string },
+  opts: { n: number; customer?: Insert<typeof customer>; offer?: Insert<typeof offer> }
+) {
+  const db = await testDb();
+  const customers = await db
+    .insert(customer)
+    .values(
+      Array.from({ length: opts.n }, (_, k) => {
+        const i = uniq();
+        return {
+          restaurantId: where.restaurantId,
+          name: `Guest${i}`,
+          email: `guest${i}@example.test`,
+          phone: `+1212555${String(1000 + (i % 9000)).padStart(4, '0')}`,
+          emailConsentAt: new Date(),
+          unsubscribeToken: `unsub-${i}-${generateToken()}`,
+          // A millisecond apart, so "oldest first" is the insert order.
+          createdAt: new Date(Date.now() - (opts.n - k)),
+          ...opts.customer
+        };
+      })
+    )
+    .returning();
+  customers.sort((a, b) => +a.createdAt - +b.createdAt);
+  if (!where.campaignId || customers.length === 0) return { customers, offers: [] };
+
+  const [template] = await db
+    .select()
+    .from(offerTemplate)
+    .where(and(eq(offerTemplate.campaignId, where.campaignId), isNull(offerTemplate.retiredAt)))
+    .orderBy(asc(offerTemplate.position), asc(offerTemplate.createdAt))
+    .limit(1);
+  const gift = template ?? (await makeTemplate(where.restaurantId));
+  const campaignId = where.campaignId;
+  const offers = await db
+    .insert(offer)
+    .values(
+      customers.map((c) => ({
+        restaurantId: where.restaurantId,
+        customerId: c.id,
+        campaignId,
+        token: generateToken(),
+        ...opts.offer
+      }))
+    )
+    .returning();
+  await db.insert(offerItem).values(
+    offers.map((o) => ({
+      offerId: o.id,
+      position: 0,
+      templateId: gift.id,
+      description: gift.description,
+      promoCode: gift.promoCode,
+      orderingUrl: gift.orderingUrl
+    }))
+  );
+  return { customers, offers };
+}

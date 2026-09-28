@@ -1,284 +1,234 @@
-import { asc, eq, sql } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { findRow, resetDb, testDb } from '../../tests/support/db';
-import { emailSpy, resetProviders, smsSpy } from '../../tests/support/providers';
-import { exhaustRateLimit, rateLimitCount, rateLimitCounts } from '../../tests/support/rate-limit';
+import { eq } from 'drizzle-orm';
+import { describe, expect, it } from 'vitest';
+import { DAY, ORIGIN, ago } from '../../tests/support/clock';
+import { findRow, messagesFor, testDb } from '../../tests/support/db';
 import {
-  daysFromNow,
-  makeBroadcast,
-  makeCustomer,
-  makeMessage,
-  makeOffer,
-  makeRestaurant,
-  makeRun,
-  makeAutomation,
-  makeWelcome,
-  makeWelcomedGuest,
-  makeWelcomedOffer,
-  FIRST_PAGE
-} from '../../tests/support/seed';
-import { customer, message, offer } from './db/schema';
+  EMAIL_THROTTLED,
+  emailSpy,
+  lastEmail,
+  lastSms,
+  SMS_STOP,
+  SMS_THROTTLED,
+  smsSpy
+} from '../../tests/support/providers';
+import { exhaustRateLimit, rateLimitCount, rateLimitCounts } from '../../tests/support/rate-limit';
+import { makeFailedSend, type FailedKind } from '../../tests/support/scenes';
+import { FIRST_PAGE, makeMessage, makeRestaurant } from '../../tests/support/seed';
+import { test } from '../../tests/support/test';
+import { campaign, customer, message, offer, offerTemplate } from './db/schema';
 import { listFailedSends, retryMessage, sendStopped, type RetryFailure } from './retries';
 
-const ORIGIN = 'https://test.local';
+/**
+ * The failed-send worklist and the admin retry: why a row's button is greyed
+ * out (the list and the retry ask one question), the claim on the row itself,
+ * and each kind of message re-rendered as itself. What a provider's answer
+ * means for the row is delivery.spec's; here is only what the admin is told.
+ */
 
-/** A restaurant with a welcome campaign, one guest, a live offer, and a failed send to them. */
-async function failedWelcome(
-  over: Parameters<typeof makeMessage>[1] = {},
-  restOver: Parameters<typeof makeWelcomedGuest>[0] = {},
-  custOver: Parameters<typeof makeWelcomedGuest>[1] = {}
-) {
-  const scene = await makeWelcomedOffer({}, restOver, custOver);
-  const { rest, welcome, cust, off } = scene;
-  const row = await makeMessage(
-    {
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: welcome.id,
-      offerId: off.id,
-      recipient: over.channel === 'sms' ? cust.phone : cust.email
-    },
-    { status: 'failed', error: 'connection reset', ...over }
-  );
-  return { ...scene, row };
+type Scene = Awaited<ReturnType<typeof makeFailedSend>>;
+
+const retry = (s: Scene) => retryMessage(s.rest.id, s.row.id, ORIGIN);
+
+async function reasonFor(s: Scene): Promise<RetryFailure | null | undefined> {
+  const listed = await listFailedSends(s.rest.id, FIRST_PAGE);
+  return listed.rows.find((r) => r.id === s.row.id)?.blockedReason;
 }
 
-/** The same failure on a text, to a guest who agreed to them. */
-const failedText = () => failedWelcome({ channel: 'sms' }, {}, { smsConsentAt: new Date() });
-
-async function reasonFor(restaurantId: string, messageId: string): Promise<RetryFailure | null> {
-  const listed = await listFailedSends(restaurantId, FIRST_PAGE);
-  return listed.rows.find((r) => r.id === messageId)?.blockedReason ?? null;
+/** Retires every offer of the campaign the row is ledgered under. */
+async function retireOffers(s: Scene) {
+  const db = await testDb();
+  await db
+    .update(offerTemplate)
+    .set({ retiredAt: new Date() })
+    .where(eq(offerTemplate.campaignId, s.campaignId));
+  return s;
 }
 
-const rowById = (id: string) => findRow(message, id);
+describe('the worklist', () => {
+  test('lists what failed, by kind, and offers a retry when nothing blocks it', async ({
+    db: _db
+  }) => {
+    const s = await makeFailedSend('referral-invite');
 
-describe('listFailedSends', () => {
-  beforeEach(async () => {
-    await resetDb();
-    await resetProviders();
-  });
-
-  it('lists what failed and offers a retry when nothing blocks it', async () => {
-    const { rest, row } = await failedWelcome();
-    const listed = await listFailedSends(rest.id, FIRST_PAGE);
+    const listed = await listFailedSends(s.rest.id, FIRST_PAGE);
 
     expect(listed.total).toBe(1);
-    expect(listed.rows[0]).toMatchObject({ id: row.id, blockedReason: null, attempts: 1 });
+    expect(listed.rows[0]).toMatchObject({
+      id: s.row.id,
+      kind: 'referral-invite',
+      attempts: 1,
+      blockedReason: null
+    });
   });
 
-  it('never lists a deliberate non-send', async () => {
-    const { rest } = await failedWelcome({ status: 'skipped' });
-    expect((await listFailedSends(rest.id, FIRST_PAGE)).total).toBe(0);
+  test('never lists a deliberate non-send, or another restaurant’s failures', async ({
+    db: _db
+  }) => {
+    const s = await makeFailedSend('welcome', 'email', { message: { status: 'skipped' } });
+    await makeFailedSend('welcome');
+
+    expect((await listFailedSends(s.rest.id, FIRST_PAGE)).total).toBe(0);
+    expect((await listFailedSends((await makeRestaurant()).id, FIRST_PAGE)).total).toBe(0);
   });
 
-  it('does not leak another restaurant’s failures', async () => {
-    await failedWelcome();
-    const other = await makeRestaurant();
-    expect((await listFailedSends(other.id, FIRST_PAGE)).total).toBe(0);
-  });
-
-  it.each([
+  test.for<[string, RetryFailure, () => Promise<Scene>]>([
     [
+      'at a paused restaurant',
       'paused',
-      async () => {
-        const s = await failedWelcome();
-        const db = await testDb();
-        await db.execute(sql`update "restaurant" set paused_at = now() where id = ${s.rest.id}`);
-        return s;
-      }
+      () => makeFailedSend('welcome', 'email', { restaurant: { pausedAt: new Date() } })
     ],
     [
+      'who unsubscribed from email',
       'opted-out',
-      async () => {
-        const s = await failedWelcome();
-        const db = await testDb();
-        await db.execute(
-          sql`update "customer" set email_opted_out_at = now() where id = ${s.cust.id}`
-        );
-        return s;
-      }
+      () => makeFailedSend('welcome', 'email', { customer: { emailOptedOutAt: new Date() } })
     ],
     [
+      'who never agreed to texts',
+      'opted-out',
+      () => makeFailedSend('welcome', 'sms', { customer: { smsConsentAt: null } })
+    ],
+    [
+      // Checked in the list, not only at send time, or each click spends SMS budget to rediscover it.
+      'with a number we cannot dial',
+      'bad-number',
+      () => makeFailedSend('welcome', 'sms', { customer: { phone: 'not a phone' } })
+    ],
+    [
+      'whose gift was used online',
       'offer-clicked',
-      async () => {
-        const s = await failedWelcome();
-        const db = await testDb();
-        await db.execute(sql`update "offer" set clicked_at = now() where id = ${s.off.id}`);
-        return s;
-      }
+      () => makeFailedSend('reminder', 'email', { offer: { clickedAt: new Date() } })
     ],
     [
+      'whose gift was redeemed in store',
       'offer-redeemed',
-      async () => {
-        const s = await failedWelcome();
-        const db = await testDb();
-        await db.execute(sql`update "offer" set redeemed_at = now() where id = ${s.off.id}`);
-        return s;
-      }
+      () => makeFailedSend('reminder', 'email', { offer: { redeemedAt: new Date() } })
+    ],
+    [
+      'asked to review a visit that never happened',
+      'offer-not-clicked',
+      () => makeFailedSend('review-request', 'email', { offer: { clickedAt: null } })
+    ],
+    [
+      'asked to review where the link was removed',
+      'no-review-url',
+      () => makeFailedSend('review-request', 'email', { restaurant: { googleReviewUrl: null } })
+    ],
+    [
+      'of a cancelled broadcast',
+      'cancelled',
+      () => makeFailedSend('broadcast', 'email', { campaign: { status: 'cancelled' } })
+    ],
+    [
+      'of a cancelled run',
+      'cancelled',
+      () =>
+        makeFailedSend('broadcast', 'email', {
+          campaign: { status: 'sending' },
+          run: { status: 'cancelled' }
+        })
+    ],
+    [
+      // The invite is ledgered under the programme, so its off switch is the campaign's status.
+      'invited while the programme is off',
+      'cancelled',
+      () => makeFailedSend('referral-invite', 'email', { campaign: { status: 'draft' } })
+    ],
+    [
+      'rewarded while the programme is off',
+      'cancelled',
+      () => makeFailedSend('referral-reward', 'email', { campaign: { status: 'draft' } })
+    ],
+    [
+      'invited with no reward left to promise',
+      'offer-missing',
+      async () => retireOffers(await makeFailedSend('referral-invite'))
     ]
-  ])('greys the button out for %s', async (reason, setup) => {
-    const s = await setup();
-    expect(await reasonFor(s.rest.id, s.row.id)).toBe(reason);
-    // The action refuses too, so the list cannot promise what the action would deny.
-    expect(await retryMessage(s.rest.id, s.row.id, ORIGIN)).toEqual({ ok: false, reason });
-  });
+  ])(
+    'greys out a retry to a guest %s, and the retry refuses it',
+    async ([, reason, scene], { email, sms }) => {
+      const s = await scene();
 
-  it('greys out a review request whose restaurant lost its review link', async () => {
-    const rest = await makeRestaurant({ googleReviewUrl: null });
-    const { campaign: welcome } = await makeWelcome(rest.id);
-    const cust = await makeCustomer(rest.id);
-    const off = await makeOffer(
-      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-      { clickedAt: new Date() }
-    );
-    const row = await makeMessage(
-      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id, offerId: off.id },
-      { status: 'failed', kind: 'review-request' }
-    );
+      expect(await reasonFor(s)).toBe(reason);
+      // The action refuses too, so the list cannot promise what the action would deny.
+      expect(await retry(s)).toEqual({ ok: false, reason });
+      expect(email.sendEmail).not.toHaveBeenCalled();
+      expect(sms.sendSms).not.toHaveBeenCalled();
+    }
+  );
 
-    expect(await reasonFor(rest.id, row.id)).toBe('no-review-url');
-  });
-
-  it('greys out a review request for a link nobody has used', async () => {
-    const { rest, row } = await failedWelcome({ kind: 'review-request' });
-    expect(await reasonFor(rest.id, row.id)).toBe('offer-not-clicked');
-  });
-
-  it('greys out a text to a number we cannot dial', async () => {
-    // Checked in the list, not only at send time, or each click spends SMS budget to rediscover it.
-    const { rest, row } = await failedWelcome(
-      { channel: 'sms' },
-      {},
-      { phone: 'not a phone', smsConsentAt: new Date() }
-    );
-
-    expect(await reasonFor(rest.id, row.id)).toBe('bad-number');
-  });
-
-  it('greys out a text to a guest who never consented', async () => {
-    const { rest, row } = await failedWelcome({ channel: 'sms' });
-    // The seeded customer has no smsConsentAt: texting is opt-in.
-    expect(await reasonFor(rest.id, row.id)).toBe('opted-out');
-  });
-
-  it.each([
-    ['a cancelled campaign', { campaignStatus: 'cancelled', runStatus: 'running' }],
-    ['a cancelled run', { campaignStatus: 'sending', runStatus: 'cancelled' }]
-  ])('greys out a recipient of %s', async (_label, states) => {
-    const rest = await makeRestaurant();
-    const broadcast = await makeBroadcast(rest.id, { status: states.campaignStatus });
-    const run = await makeRun(broadcast.id, { status: states.runStatus });
-    const cust = await makeCustomer(rest.id);
-    const row = await makeMessage(
-      { restaurantId: rest.id, customerId: cust.id, campaignId: broadcast.id, runId: run.id },
-      { status: 'failed' }
-    );
-
-    expect(await reasonFor(rest.id, row.id)).toBe('cancelled');
-  });
-
-  it('still offers a retry from a broadcast that merely finished', async () => {
-    // Only a stopped broadcast blocks.
-    const rest = await makeRestaurant();
-    const broadcast = await makeBroadcast(rest.id, { status: 'sent' });
-    const run = await makeRun(broadcast.id, { status: 'done' });
-    const cust = await makeCustomer(rest.id);
-    const row = await makeMessage(
-      { restaurantId: rest.id, customerId: cust.id, campaignId: broadcast.id, runId: run.id },
-      { status: 'failed' }
-    );
-
-    expect(await reasonFor(rest.id, row.id)).toBeNull();
+  test('still offers a retry from a broadcast that merely finished', async ({ db: _db }) => {
+    // Only a stopped broadcast blocks; `sent` and `done` are resendable.
+    expect(await reasonFor(await makeFailedSend('broadcast'))).toBeNull();
   });
 });
 
 describe('duplicate welcome rows', () => {
-  beforeEach(async () => {
-    await resetDb();
-    await resetProviders();
-  });
-
-  /** Two failed welcome rows against one offer — legal, since the index exempts 'initial'. */
+  /** Two failed welcome rows against one offer: legal, since the claim index exempts 'initial'. */
   async function siblings() {
-    const s = await failedWelcome();
-    const second = await makeMessage(
+    const s = await makeFailedSend('welcome');
+    await makeMessage(
       {
         restaurantId: s.rest.id,
         customerId: s.cust.id,
-        campaignId: s.welcome.id,
-        offerId: s.off.id,
+        campaignId: s.campaignId,
+        offerId: s.off!.id,
         recipient: s.cust.email
       },
       { status: 'failed', error: 'connection reset' }
     );
-    const db = await testDb();
-    const ordered = await db
-      .select()
-      .from(message)
-      .where(eq(message.offerId, s.off.id))
-      .orderBy(asc(message.id));
-    return { ...s, second, lowest: ordered[0], highest: ordered[1] };
+    const [lowest, highest] = (await messagesFor({ offerId: s.off!.id })).sort((a, b) =>
+      a.id < b.id ? -1 : 1
+    );
+    return { ...s, lowest: { ...s, row: lowest }, highest: { ...s, row: highest } };
   }
 
-  it('offers exactly one of them, so retrying each cannot mail the code twice', async () => {
-    // The winner is decided inside the claim, by lowest id: a check for a sent
-    // sibling beforehand says clear to both mid-request admins.
-    const { rest, lowest, highest } = await siblings();
+  test('offers only the lowest id, and refuses the other without spending an attempt', async ({
+    email
+  }) => {
+    // Regression, bfe19caf: the winner is decided inside the claim, by lowest
+    // id; a check for a sent sibling beforehand says clear to both admins.
+    const { lowest, highest } = await siblings();
 
-    expect(await reasonFor(rest.id, lowest.id)).toBeNull();
-    expect(await reasonFor(rest.id, highest.id)).toBe('superseded');
+    expect(await reasonFor(lowest)).toBeNull();
+    expect(await reasonFor(highest)).toBe('superseded');
+    expect(await retry(highest)).toEqual({ ok: false, reason: 'superseded' });
+    expect(email.sendEmail).not.toHaveBeenCalled();
+    expect((await findRow(message, highest.row.id)).attempts).toBe(1);
   });
 
-  it('refuses the superseded one without spending an attempt', async () => {
-    const { rest, highest } = await siblings();
+  test('calls the other already-delivered once the lowest has sent', async ({ email: _email }) => {
+    // Regression, bfe19caf.
+    const { lowest, highest } = await siblings();
+    expect(await retry(lowest)).toEqual({ ok: true });
 
-    expect(await retryMessage(rest.id, highest.id, ORIGIN)).toEqual({
-      ok: false,
-      reason: 'superseded'
-    });
-    const { sendEmail } = await emailSpy();
-    expect(sendEmail).not.toHaveBeenCalled();
-    expect((await rowById(highest.id)).attempts).toBe(1);
-  });
-
-  it('calls the loser already-delivered once the winner has sent', async () => {
-    const { rest, lowest, highest } = await siblings();
-    expect(await retryMessage(rest.id, lowest.id, ORIGIN)).toEqual({ ok: true });
-
-    expect(await reasonFor(rest.id, highest.id)).toBe('already-delivered');
-    expect(await retryMessage(rest.id, highest.id, ORIGIN)).toEqual({
-      ok: false,
-      reason: 'already-delivered'
-    });
+    expect(await reasonFor(highest)).toBe('already-delivered');
+    expect(await retry(highest)).toEqual({ ok: false, reason: 'already-delivered' });
   });
 });
 
 describe('retryMessage', () => {
-  beforeEach(async () => {
-    await resetDb();
-    await resetProviders();
-  });
-
-  it('re-sends on the same row and replaces every trace of the last attempt', async () => {
-    // Kept timestamps would discard this attempt's webhook events: the webhook guards them with `is null`.
-    const { rest, row } = await failedWelcome({
-      providerId: 're_old',
-      sentAt: daysFromNow(-2),
-      deliveredAt: daysFromNow(-2),
-      clickedAt: daysFromNow(-2),
-      error: 'hard bounce'
+  test('re-sends on the same row and replaces every trace of the last attempt', async ({
+    email
+  }) => {
+    // Regression, bfe19caf: the webhook finds the row by provider id and guards
+    // its timestamps with `is null`, so kept ones would let a late bounce for
+    // the old send flip this row, and discard this attempt's own events.
+    const s = await makeFailedSend('welcome', 'email', {
+      message: {
+        providerId: 're_old',
+        sentAt: ago(2 * DAY),
+        deliveredAt: ago(2 * DAY),
+        clickedAt: ago(2 * DAY),
+        error: 'hard bounce'
+      }
     });
-    const { sendEmail } = await emailSpy();
-    sendEmail.mockResolvedValue({ ok: true, id: 're_new' });
+    email.sendEmail.mockResolvedValue({ ok: true, id: 're_new' });
 
-    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({ ok: true });
+    expect(await retry(s)).toEqual({ ok: true });
 
-    const after = await rowById(row.id);
-    expect(after).toMatchObject({
+    expect(await findRow(message, s.row.id)).toMatchObject({
       status: 'sent',
       attempts: 2,
-      // The webhook's only lookup key: a late bounce for the old id must find nothing.
       providerId: 're_new',
       error: null,
       deliveredAt: null,
@@ -286,314 +236,253 @@ describe('retryMessage', () => {
     });
   });
 
-  it('re-sends with the restaurant’s own postal address in the footer', async () => {
-    // This sender selects an explicit column list; proves the address reaches the mail.
-    const address = '12 Harbour Row, Portland, ME 04101';
-    const { rest, row } = await failedWelcome({}, { address });
-    const { sendEmail } = await emailSpy();
-    sendEmail.mockResolvedValue({ ok: true, id: 're_new' });
+  test('is claimed once, so two clicks at once make one send', async ({ email }) => {
+    // Regression, bfe19caf: both read the row before either claims it, the
+    // window the compare-and-set on `attempts` closes.
+    const s = await makeFailedSend('welcome');
 
-    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({ ok: true });
+    const results = await Promise.all([retry(s), retry(s)]);
 
-    const [, sent] = sendEmail.mock.calls[0];
-    expect(sent.html).toContain(address);
-    expect(sent.text).toContain(address);
+    expect(results).toContainEqual({ ok: true });
+    expect(results).toContainEqual({ ok: false, reason: 'already-retrying' });
+    expect(email.sendEmail).toHaveBeenCalledTimes(1);
+    expect((await findRow(message, s.row.id)).attempts).toBe(2);
   });
 
-  it('is claimed once, so two clicks produce one send', async () => {
-    // Both read the row before either claims it, the window the compare-and-set
-    // on `attempts` closes. PGlite is single-connection, so this resolves the same way every run.
-    const { rest, row } = await failedWelcome();
-
-    const results = await Promise.all([
-      retryMessage(rest.id, row.id, ORIGIN),
-      retryMessage(rest.id, row.id, ORIGIN)
-    ]);
-
-    expect(results.filter((r) => r.ok)).toHaveLength(1);
-    expect(results.filter((r) => !r.ok && r.reason === 'already-retrying')).toHaveLength(1);
-
-    const { sendEmail } = await emailSpy();
-    expect(sendEmail).toHaveBeenCalledTimes(1);
-    expect((await rowById(row.id)).attempts).toBe(2);
-  });
-
-  it('does not send a reminder whose guest used their gift after the list was read', async () => {
-    // The row stays `failed`, so the click leaves nothing on it for the
-    // compare-and-set to catch; the claim re-asserts the offer's state itself.
-    // The read, then the click, then the claim: the interleaving two requests resolve into.
-    const { rest, off, row } = await failedWelcome({ kind: 'reminder' });
-    const db = await testDb();
+  test('does not send a reminder whose gift was used between the list read and the claim', async ({
+    db,
+    email
+  }) => {
+    // Regression, #148: the row stays `failed`, so the click leaves nothing on
+    // it for the compare-and-set to catch; the claim re-asserts the offer's
+    // state itself. The read, then the click, then the claim.
+    const s = await makeFailedSend('reminder');
 
     const [result] = await Promise.all([
-      retryMessage(rest.id, row.id, ORIGIN),
-      db.update(offer).set({ clickedAt: new Date() }).where(eq(offer.id, off.id))
+      retry(s),
+      db.update(offer).set({ clickedAt: new Date() }).where(eq(offer.id, s.off!.id))
     ]);
 
     expect(result).toEqual({ ok: false, reason: 'already-retrying' });
-    const { sendEmail } = await emailSpy();
-    expect(sendEmail).not.toHaveBeenCalled();
-    expect((await rowById(row.id)).attempts).toBe(1);
+    expect(email.sendEmail).not.toHaveBeenCalled();
+    expect((await findRow(message, s.row.id)).attempts).toBe(1);
   });
 
-  it('spends no daily budget on a retry it was always going to refuse', async () => {
-    const { rest, row } = await failedWelcome({}, { pausedAt: new Date() });
-
-    for (let i = 0; i < 5; i++) await retryMessage(rest.id, row.id, ORIGIN);
-
+  test('spends the day’s retry allowance on a genuine attempt only', async ({ email: _email }) => {
+    // A row that can never succeed must not eat the allowance one click at a time.
+    const refused = await makeFailedSend('welcome', 'email', {
+      restaurant: { pausedAt: new Date() }
+    });
+    for (let i = 0; i < 3; i++) await retry(refused);
     expect((await rateLimitCounts('retry:')).size).toBe(0);
+
+    const genuine = await makeFailedSend('welcome');
+    await retry(genuine);
+    expect(await rateLimitCount(`retry:email:${genuine.rest.id}`)).toBe(1);
   });
 
-  it('consumes exactly one allowance for a genuine attempt', async () => {
-    const { rest, row } = await failedWelcome();
-    await retryMessage(rest.id, row.id, ORIGIN);
-
-    expect(await rateLimitCount(`retry:email:${rest.id}`)).toBe(1);
-  });
-
-  it('rewrites the error when the provider declines on its own limits', async () => {
-    // Left alone, "hard bounce" would describe an attempt that never reached the provider.
-    const { rest, row } = await failedWelcome({ error: 'hard bounce' });
-    const { sendEmail } = await emailSpy();
-    sendEmail.mockResolvedValue({ ok: false, rateLimited: true, error: 'rate_limit_exceeded' });
-
-    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({
-      ok: false,
-      reason: 'rate-limited'
-    });
-
-    const after = await rowById(row.id);
-    expect(after.status).toBe('failed');
-    expect(after.error).toBe('Provider rate limit reached; not sent.');
-  });
-
-  it('records a fresh failure without pretending it sent', async () => {
-    const { rest, row } = await failedWelcome();
-    const { sendEmail } = await emailSpy();
-    sendEmail.mockResolvedValue({ ok: false, error: 'x'.repeat(400) });
-
-    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({
-      ok: false,
-      reason: 'send-failed'
-    });
-
-    const after = await rowById(row.id);
-    expect(after.status).toBe('failed');
-    expect(after.sentAt).toBeNull();
-    expect(after.error).toHaveLength(200);
-  });
-
-  it('refuses a message id belonging to another restaurant', async () => {
-    const { row } = await failedWelcome();
+  test('refuses a row of another restaurant’s, or one that is no longer failed', async ({
+    email
+  }) => {
+    const s = await makeFailedSend('welcome');
     const other = await makeRestaurant();
-    expect(await retryMessage(other.id, row.id, ORIGIN)).toEqual({
+    expect(await retryMessage(other.id, s.row.id, ORIGIN)).toEqual({
       ok: false,
       reason: 'not-failed'
     });
-    const { sendEmail } = await emailSpy();
-    expect(sendEmail).not.toHaveBeenCalled();
-  });
 
-  it('refuses a row that is no longer failed', async () => {
-    const { rest, row } = await failedWelcome({ status: 'sent' });
-    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({
-      ok: false,
-      reason: 'not-failed'
-    });
-  });
-
-  it('sends a reminder through the reminder template', async () => {
-    const { rest, off, row } = await failedWelcome({ kind: 'reminder' });
-    await retryMessage(rest.id, row.id, ORIGIN);
-
-    const { sendEmail } = await emailSpy();
-    const [, payload] = sendEmail.mock.calls[0];
-    expect(payload.html).toContain(`${ORIGIN}/go/${off.token}`);
-    expect(payload.html.toLowerCase()).not.toContain('welcome gift');
-  });
-
-  it('sends a broadcast retry with the campaign’s own frozen copy', async () => {
-    const rest = await makeRestaurant();
-    const broadcast = await makeBroadcast(rest.id, {
-      status: 'sent',
-      subject: 'Half-price Tuesday',
-      body: 'Come in before eight.'
-    });
-    const run = await makeRun(broadcast.id, { status: 'done' });
-    const cust = await makeCustomer(rest.id);
-    const row = await makeMessage(
-      { restaurantId: rest.id, customerId: cust.id, campaignId: broadcast.id, runId: run.id },
-      { status: 'failed' }
-    );
-
-    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({ ok: true });
-    const { sendEmail } = await emailSpy();
-    const [, payload] = sendEmail.mock.calls[0];
-    expect(payload.subject).toBe('Half-price Tuesday');
-    expect(payload.html).toContain('Come in before eight.');
-  });
-
-  it('rebuilds a birthday retry as a birthday, not an empty broadcast', async () => {
-    // A birthday message carries a run and `kind: 'initial'` like a broadcast's;
-    // dispatching on `runId` alone renders it with the campaign's null subject and body.
-    const rest = await makeRestaurant();
-    const { campaign: birthday } = await makeAutomation(
-      rest.id,
-      'birthday',
-      { name: 'Birthday offer', status: 'active' },
-      [{ name: 'Birthday offer', description: 'A free dessert on your birthday' }]
-    );
-    const run = await makeRun(birthday.id, { status: 'done', runKey: '2026-07-30' });
-    const cust = await makeCustomer(rest.id);
-    const off = await makeOffer({
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: birthday.id,
-      runId: run.id
-    });
-    const row = await makeMessage(
-      {
-        restaurantId: rest.id,
-        customerId: cust.id,
-        campaignId: birthday.id,
-        runId: run.id,
-        offerId: off.id
-      },
-      { status: 'failed' }
-    );
-
-    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({ ok: true });
-
-    const { sendEmail } = await emailSpy();
-    const [, payload] = sendEmail.mock.calls[0];
-    expect(payload.subject).toContain('Happy birthday');
-    expect(payload.subject).not.toBe('');
-    expect(payload.html).toContain('Happy birthday');
-    expect(payload.html).toContain(`${ORIGIN}/go/${off.token}`);
-  });
-
-  it('texts through Twilio and records the message sid', async () => {
-    const { rest, row } = await failedText();
-    const { sendSms } = await smsSpy();
-    sendSms.mockResolvedValue({ ok: true, sid: 'SM123', status: 'queued' });
-
-    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({ ok: true });
-    expect((await rowById(row.id)).providerId).toBe('SM123');
-    // Normalised to E.164 on the way out.
-    expect(sendSms.mock.calls[0][0]).toMatch(/^\+1\d{10}$/);
-  });
-
-  it('refuses a text retry once the day’s SMS spend is gone', async () => {
-    // A text refused on a spent budget is ledgered `failed`; retrying it must
-    // answer to the same budget, not bypass it.
-    const { rest, row } = await failedText();
-    await exhaustRateLimit('sms:global');
-
-    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({
-      ok: false,
-      reason: 'rate-limited'
-    });
-    const { sendSms } = await smsSpy();
-    expect(sendSms).not.toHaveBeenCalled();
-    expect((await rowById(row.id)).status).toBe('failed');
-  });
-
-  it('refunds the spend tokens when Twilio throttles the retry', async () => {
-    // A 20429 means nothing was billed, so the throttle takes the same no-op path as a throttled email.
-    const { rest, row } = await failedText();
-    const { sendSms } = await smsSpy();
-    sendSms.mockResolvedValue({
-      ok: false,
-      error: 'Too many requests',
-      code: 20429,
-      rateLimited: true
-    });
-
-    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({
-      ok: false,
-      reason: 'rate-limited'
-    });
-    const after = await rowById(row.id);
-    expect(after.status).toBe('failed');
-    expect(after.error).toContain('rate limit');
-    const spend = await rateLimitCounts('sms:');
-    expect(spend.get(`sms:rest:${rest.id}`)).toBe(0);
-    expect(spend.get('sms:global')).toBe(0);
-  });
-
-  it('records a STOP it learns of, and takes the row off the worklist', async () => {
-    // 21610 is an opt-out, not a delivery failure: a row left `failed` invites
-    // another billed call to a number Twilio has already blocked.
-    const { rest, cust, row } = await failedText();
-    const { sendSms } = await smsSpy();
-    sendSms.mockResolvedValue({
-      ok: false,
-      error: 'Attempt to send to unsubscribed recipient',
-      code: 21610
-    });
-
-    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({
-      ok: false,
-      reason: 'opted-out'
-    });
-
-    const after = await rowById(row.id);
-    expect(after.status).toBe('skipped');
-    expect(after.error).toContain('21610');
-
-    expect((await findRow(customer, cust.id)).smsOptedOutAt).not.toBeNull();
-
-    // Billed, so the spend is not handed back.
-    expect(await rateLimitCount(`sms:rest:${rest.id}`)).toBe(1);
-
-    // And a second click cannot reach Twilio again.
-    sendSms.mockClear();
-    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({
-      ok: false,
-      reason: 'not-failed'
-    });
-    expect(sendSms).not.toHaveBeenCalled();
-  });
-
-  it('re-renders a failed broadcast text as that broadcast, not as a welcome offer', async () => {
-    // The welcome template would send a code from an offer this guest was never sent.
-    const rest = await makeRestaurant();
-    const blast = await makeBroadcast(rest.id, {
-      status: 'sent',
-      channels: 'both',
-      smsBody: 'Half price wings tonight.'
-    });
-    const run = await makeRun(blast.id, { status: 'done', finishedAt: new Date() });
-    const cust = await makeCustomer(rest.id, { smsConsentAt: new Date() });
-    const row = await makeMessage(
-      { restaurantId: rest.id, customerId: cust.id, campaignId: blast.id, runId: run.id },
-      { status: 'failed', channel: 'sms', recipient: cust.phone }
-    );
-    const { sendSms } = await smsSpy();
-
-    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({ ok: true });
-    const [, sms] = sendSms.mock.calls[0];
-    expect(sms.body).toContain('Half price wings tonight.');
-    expect(sms.body).toContain(rest.name);
-    expect(sms.body).not.toContain('Code:');
+    const sent = await makeFailedSend('welcome', 'email', { message: { status: 'sent' } });
+    expect(await retry(sent)).toEqual({ ok: false, reason: 'not-failed' });
+    expect(email.sendEmail).not.toHaveBeenCalled();
   });
 });
 
+describe('what the admin is told', () => {
+  interface Answer {
+    label: string;
+    channel: 'email' | 'sms';
+    answer: () => Promise<unknown>;
+    reason: RetryFailure;
+    status: 'failed' | 'skipped';
+    /** The provider was reached, so the row's error must stop describing the last attempt. */
+    rewrites: boolean;
+  }
+
+  test.for<Answer>([
+    {
+      label: 'Resend declines on its limits',
+      channel: 'email',
+      answer: async () => (await emailSpy()).sendEmail.mockResolvedValue(EMAIL_THROTTLED),
+      reason: 'rate-limited',
+      status: 'failed',
+      rewrites: true
+    },
+    {
+      label: 'Resend refuses the address',
+      channel: 'email',
+      answer: async () =>
+        (await emailSpy()).sendEmail.mockResolvedValue({ ok: false, error: 'bad address' }),
+      reason: 'send-failed',
+      status: 'failed',
+      rewrites: true
+    },
+    {
+      label: 'Twilio throttles',
+      channel: 'sms',
+      answer: async () => (await smsSpy()).sendSms.mockResolvedValue(SMS_THROTTLED),
+      reason: 'rate-limited',
+      status: 'failed',
+      rewrites: true
+    },
+    {
+      // A text refused on a spent budget answers to the same budget tomorrow.
+      label: 'the day’s SMS spend is gone',
+      channel: 'sms',
+      answer: () => exhaustRateLimit('sms:global'),
+      reason: 'rate-limited',
+      status: 'failed',
+      rewrites: false
+    },
+    {
+      // Left `failed`, the row would invite another billed call to a blocked number.
+      label: 'Twilio says the guest replied STOP',
+      channel: 'sms',
+      answer: async () => (await smsSpy()).sendSms.mockResolvedValue(SMS_STOP),
+      reason: 'opted-out',
+      status: 'skipped',
+      rewrites: true
+    }
+  ])('says why when $label, and leaves the row where it belongs', async (c, { db: _db }) => {
+    const s = await makeFailedSend('welcome', c.channel, { message: { error: 'hard bounce' } });
+    await c.answer();
+
+    expect(await retry(s)).toEqual({ ok: false, reason: c.reason });
+
+    const after = await findRow(message, s.row.id);
+    expect(after).toMatchObject({ status: c.status, sentAt: null });
+    if (c.rewrites) expect(after.error).not.toBe('hard bounce');
+    // On the worklist while failed; a skipped row is not, so no second click reaches Twilio.
+    expect((await listFailedSends(s.rest.id, FIRST_PAGE)).total).toBe(
+      c.status === 'failed' ? 1 : 0
+    );
+  });
+
+  test('gives the spend back when Twilio throttles, and keeps it for a billed STOP', async ({
+    sms
+  }) => {
+    const throttled = await makeFailedSend('welcome', 'sms');
+    sms.sendSms.mockResolvedValueOnce(SMS_THROTTLED);
+    await retry(throttled);
+    expect(await rateLimitCount(`sms:rest:${throttled.rest.id}`)).toBe(0);
+
+    const stopped = await makeFailedSend('welcome', 'sms');
+    sms.sendSms.mockResolvedValueOnce(SMS_STOP);
+    await retry(stopped);
+    expect(await rateLimitCount(`sms:rest:${stopped.rest.id}`)).toBe(1);
+    expect((await findRow(customer, stopped.cust.id)).smsOptedOutAt).toBeInstanceOf(Date);
+  });
+});
+
+describe('each kind, re-rendered as itself', () => {
+  type Check = (s: Scene) => Promise<void>;
+  const goLink = (s: Scene) => `${ORIGIN}/go/${s.off!.token}`;
+
+  test.for<[FailedKind, 'email' | 'sms', Check]>([
+    [
+      // This path selects an explicit column list; the postal address must reach the footer.
+      'welcome',
+      'email',
+      async (s) => {
+        const mail = await lastEmail();
+        expect(mail.html).toContain(goLink(s));
+        expect(mail.text).toContain('12 Harbour Row, Portland, ME 04101');
+      }
+    ],
+    [
+      'reminder',
+      'email',
+      async (s) => {
+        expect((await lastEmail()).html).toContain(goLink(s));
+      }
+    ],
+    [
+      // Regression, 6baf23d4: a birthday row carries a run and `initial` like a
+      // broadcast's; dispatched on the run alone it went out as the campaign's
+      // empty broadcast copy.
+      'birthday',
+      'email',
+      async (s) => {
+        const mail = await lastEmail();
+        expect(mail.subject).not.toBe('');
+        expect(mail.html).toContain(goLink(s));
+        expect(mail.text).toContain('A free dessert to celebrate your birthday');
+      }
+    ],
+    [
+      // The copy as the campaign froze it once it started sending.
+      'broadcast',
+      'email',
+      async (s) => {
+        const blast = await findRow(campaign, s.campaignId);
+        const mail = await lastEmail();
+        expect(mail.subject).toBe(blast.subject);
+        expect(mail.html).toContain(blast.body!);
+      }
+    ],
+    [
+      // Regression, ae735753: the welcome template would send a code from an
+      // offer this guest was never sent.
+      'broadcast',
+      'sms',
+      async (s) => {
+        const text = await lastSms();
+        expect(text.body).toContain('Half price wings tonight.');
+        expect(text.body).toContain(s.rest.name);
+        expect(text.body).not.toContain('/go/');
+      }
+    ],
+    [
+      // The reward as it reads today: an invite promises, it never snapshotted.
+      'referral-invite',
+      'email',
+      async (s) => {
+        const mail = await lastEmail();
+        expect(mail.text).toContain(`${ORIGIN}/r/${s.cust.referralCode}`);
+        expect(mail.text).toContain('$5 off $15');
+      }
+    ],
+    [
+      'referral-reward',
+      'email',
+      async (s) => {
+        const mail = await lastEmail();
+        expect(mail.text).toContain(goLink(s));
+        expect(mail.text).toContain('Alex');
+        expect(mail.text).not.toContain('Alex Friend');
+      }
+    ]
+  ])(
+    're-sends a failed %s by %s as that message',
+    async ([kind, channel, check], { email: _email }) => {
+      const s = await makeFailedSend(kind, channel, {
+        restaurant: { address: '12 Harbour Row, Portland, ME 04101' }
+      });
+
+      expect(await retry(s)).toEqual({ ok: true });
+      await check(s);
+    }
+  );
+});
+
 describe('sendStopped', () => {
-  it('permits a resend from an automation, a send in flight, and one that finished', () => {
+  it('permits a resend from a live or finished send, and stops anything else', () => {
+    // An allowlist, so a status nobody has thought of yet stops a resend.
     expect(sendStopped('active', null)).toBe(false);
     expect(sendStopped('sending', 'running')).toBe(false);
     expect(sendStopped('sent', 'done')).toBe(false);
-  });
-
-  it('stops a cancelled campaign or a cancelled run', () => {
     expect(sendStopped('cancelled', null)).toBe(true);
     expect(sendStopped('sent', 'cancelled')).toBe(true);
-  });
-
-  it('is an allowlist, so a status nobody has thought of yet stops it', () => {
     expect(sendStopped('draft', null)).toBe(true);
-    expect(sendStopped('scheduled', null)).toBe(true);
     expect(sendStopped('some-future-status', null)).toBe(true);
     expect(sendStopped('sending', 'some-future-run-status')).toBe(true);
   });

@@ -144,7 +144,7 @@ async function drainRun(
   campaignId: string,
   run: LiveRun,
   origin: string,
-  deadline: number
+  opts: { deadline: number; stopCheckEvery?: number }
 ): Promise<DrainSummary | null> {
   const ctx = await loadContext(campaignId);
   // A pause or cancel since the query at the top of the tick means stop.
@@ -186,18 +186,20 @@ async function drainRun(
     // Bounded by `DRAIN_DEADLINE_MS`, not by subrequests: a Resend round trip is
     // ~264ms, so 100 spends ~26s of 45, and raising it only takes seconds from
     // the second run of the tick.
-    { limit: broadcastPerMinute(c.channels), deadline }
+    { limit: broadcastPerMinute(c.channels), ...opts }
   );
   return { campaignId, runId: run.id, ...result };
 }
 
 /**
  * One tick: sweep abandoned claims, promote schedules whose time has come, then
- * drain the oldest runs. Never throws; the next tick retries.
+ * drain the oldest runs. Never throws; the next tick retries. `opts` exists for
+ * the tests: a stop check every few recipients, so a mid-batch stop needs few.
  */
 export async function runDueBroadcasts(
   origin: string,
-  now = new Date()
+  now = new Date(),
+  opts: { stopCheckEvery?: number } = {}
 ): Promise<BroadcastTickSummary> {
   const summary: BroadcastTickSummary = { promoted: 0, swept: 0, runs: [] };
   const deadline = Date.now() + DRAIN_DEADLINE_MS;
@@ -217,7 +219,10 @@ export async function runDueBroadcasts(
             work.campaignId,
             await countRecipients(work.restaurantId, { channels: work.channels })
           ));
-        const drained = await drainRun(work.campaignId, run, origin, deadline);
+        const drained = await drainRun(work.campaignId, run, origin, {
+          deadline,
+          stopCheckEvery: opts.stopCheckEvery
+        });
         if (drained) summary.runs.push(drained);
       } catch (e) {
         logError(`broadcast: run for ${work.campaignId} failed`, e);
