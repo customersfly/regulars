@@ -3,16 +3,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { setEnv } from '../../../tests/support/env';
 import { interceptRequests, RESEND_SEND_URL, server } from '../../../tests/support/msw';
 
-// The adapter against a fake Resend. The module caches its client and reads env
-// at construction, so every test re-imports through `vi.resetModules()`, and
-// the unconfigured cases go through `setEnv` rather than mocking
-// `$env/dynamic/private` here.
+// The adapter against a fake Resend. setup.ts mocks this module for the rest
+// of the suite; `importActual` reaches the real one. It caches its client per
+// API key, so the unconfigured cases go through `setEnv`.
 interceptRequests();
 
-async function freshSendEmail() {
-  vi.resetModules();
-  return import('./resend');
-}
+const real = await vi.importActual<typeof import('./resend')>('./resend');
+const freshSendEmail = async () => real;
 
 const message = {
   subject: 'Your table',

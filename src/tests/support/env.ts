@@ -1,10 +1,9 @@
 /**
  * The one `$env/dynamic/private` the whole suite sees. setup.ts installs
- * `testEnv` as that module's `env`; specs never re-mock it (the `server`
- * project shares a module registry, so a second mock leaks into the next
- * file) and vary configuration through `setEnv` instead. The state lives
- * behind a global symbol because `vi.resetModules()` in the `isolated`
- * project would otherwise hand the mock factory a different object.
+ * `testEnv` as that module's `env`; specs never re-mock it (the suite shares
+ * a module registry, so a second mock leaks into the next file) and vary
+ * configuration through `setEnv` instead. The state lives behind a global
+ * symbol so a re-run of the mock factory hands back the same object.
  */
 const STATE = Symbol.for('customersfly.tests.env');
 

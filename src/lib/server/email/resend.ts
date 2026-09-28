@@ -15,7 +15,9 @@ export interface EmailMessage {
   replyTo?: string;
 }
 
-let client: Resend | undefined;
+// Cached per key, so a key that changes underneath (the adapter spec varies it
+// per test) builds a new client instead of sending with a stale one.
+let client: { key: string | undefined; resend: Resend } | undefined;
 
 // "someone@example.com" -> "som***@example.com": enough to debug a bounce
 // without logging full PII, which the demo purge cannot reach in the log store.
@@ -81,10 +83,15 @@ export async function sendEmail(to: string | string[], message: EmailMessage): P
   // JSON.stringify yields an RFC 5322 quoted-string, so restaurant names cannot
   // break the header.
   const from = `${JSON.stringify(message.fromName ?? 'CustomersFly')} <${env.EMAIL_FROM}>`;
-  client ??= new Resend(env.RESEND_API_KEY);
+  const key = env.RESEND_API_KEY;
+  let resend = client?.key === key ? client?.resend : undefined;
+  if (!resend) {
+    resend = new Resend(key);
+    client = { key, resend };
+  }
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const sending = client.emails.send({
+    const sending = resend.emails.send({
       from,
       to,
       subject: message.subject,

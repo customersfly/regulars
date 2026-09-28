@@ -1,5 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
-import { eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { drizzle, type PgliteDatabase } from 'drizzle-orm/pglite';
 import * as schema from '$lib/server/db/schema';
@@ -9,10 +9,10 @@ import * as schema from '$lib/server/db/schema';
  * from the same `drizzle/` folder production uses. See docs/decisions.md,
  * "Tests run on PGlite".
  */
-type TestDb = PgliteDatabase<typeof schema> & { $client: PGlite };
+export type TestDb = PgliteDatabase<typeof schema> & { $client: PGlite };
 
-// A global symbol, not module scope: `vi.resetModules()` in the adapter specs
-// would tear a module-scoped cache out from under the shared workers.
+// A global symbol, not module scope: the mock factory in setup.ts can be
+// re-run, and every run must hand back the same instance.
 const INSTANCE = Symbol.for('customersfly.tests.db');
 
 interface Cache {
@@ -53,6 +53,49 @@ export async function findRow<T extends PgTable & { id: PgColumn }>(
     .from(table as PgTable)
     .where(eq(table.id, id));
   return row as T['$inferSelect'];
+}
+
+/**
+ * The ledger rows written about one offer, run or guest, oldest first. Every
+ * spec that counts sends reads through here rather than its own query.
+ */
+export async function messagesFor(about: {
+  offerId?: string;
+  runId?: string;
+  customerId?: string;
+  restaurantId?: string;
+}) {
+  const db = await testDb();
+  const conditions = [
+    about.offerId && eq(schema.message.offerId, about.offerId),
+    about.runId && eq(schema.message.runId, about.runId),
+    about.customerId && eq(schema.message.customerId, about.customerId),
+    about.restaurantId && eq(schema.message.restaurantId, about.restaurantId)
+  ].filter((c): c is Exclude<typeof c, '' | undefined | false> => Boolean(c));
+  if (!conditions.length) throw new Error('messagesFor needs something to select by');
+  return db
+    .select()
+    .from(schema.message)
+    .where(and(...conditions))
+    .orderBy(asc(schema.message.createdAt), asc(schema.message.id));
+}
+
+/**
+ * Moves one timestamp column of one row `ms` into the past. Backdating is how
+ * specs age a row: `rate-limit.ts` and `purgeDemoData` measure against SQL
+ * `now()`, which a faked clock cannot move.
+ */
+export async function rewind<T extends PgTable & { id: PgColumn }>(
+  table: T,
+  column: PgColumn,
+  id: string,
+  ms: number
+): Promise<void> {
+  const db = await testDb();
+  await db
+    .update(table as PgTable)
+    .set({ [column.name]: sql`${column} - make_interval(secs => ${ms / 1000})` })
+    .where(eq(table.id, id));
 }
 
 /** What the doors write on an offer: the click, the redemption and the gift picked. */

@@ -37,9 +37,11 @@ per test was rejected: `now()` freezes inside it and a caught unique violation a
 test setup replaces with an instant one; `virtuallyPaced` moves a faked `Date` through the same
 hook for the deadline tests. Real gaps cost the serial CI run eleven seconds and proved nothing.
 
-**The `server` test project shares one module registry per worker.** With `isolate: false`, a
-per-file mock can differ from the one cached modules call. Mocks live in `src/tests/support/`;
-specs needing `vi.resetModules()` run in the `isolated` project.
+**The suite shares one module registry per worker.** With `isolate: false`, a per-file mock can
+differ from the one cached modules call, and a module reset strands real modules in the cache.
+Every swap lives in `src/tests/support/setup.ts`; the adapter specs take the real module with
+`vi.importActual`, and module state that a spec must restart (the Resend client, the demo memo)
+is keyed or resettable instead. There is no second, isolated project.
 
 **Authorization keys on the matched route.** Routing decodes the path, so a raw `url.pathname`
 check misses `/%61dmin/...`. `authorize` runs in the hook for pages, actions and endpoints alike,

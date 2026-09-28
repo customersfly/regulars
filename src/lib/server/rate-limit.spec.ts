@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../tests/support/db';
+import { describe, expect } from 'vitest';
+import { test } from '../../tests/support/test';
 import { consumeRateLimit } from './rate-limit';
 
 /**
@@ -9,28 +9,25 @@ import { consumeRateLimit } from './rate-limit';
  * `execute()` stopped returning `.rows`, this file is the first to say so.
  */
 describe('consumeRateLimit', () => {
-  beforeEach(resetDb);
-
-  it('allows calls up to the limit and refuses the one after', async () => {
+  test('allows calls up to the limit and refuses the one after', async ({ db: _db }) => {
     expect(await consumeRateLimit('k', 3, 3600)).toBe(true);
     expect(await consumeRateLimit('k', 3, 3600)).toBe(true);
     expect(await consumeRateLimit('k', 3, 3600)).toBe(true);
     expect(await consumeRateLimit('k', 3, 3600)).toBe(false);
   });
 
-  it('keeps counting once over the limit, so it stays refused', async () => {
+  test('keeps counting once over the limit, so it stays refused', async ({ db: _db }) => {
     await consumeRateLimit('k', 1, 3600);
     expect(await consumeRateLimit('k', 1, 3600)).toBe(false);
     expect(await consumeRateLimit('k', 1, 3600)).toBe(false);
   });
 
-  it('starts a fresh window once the old one has aged out', async () => {
+  test('starts a fresh window once the old one has aged out', async ({ db }) => {
     await consumeRateLimit('k', 1, 3600);
     expect(await consumeRateLimit('k', 1, 3600)).toBe(false);
 
-    // The window is measured with SQL now(), so a test cannot fake the clock —
+    // The window is measured with SQL now(), so a test cannot fake the clock:
     // it rewinds the stored timestamp instead.
-    const db = await testDb();
     await db.execute(
       sql`update rate_limit set window_start = now() - interval '2 hours' where key = 'k'`
     );
@@ -40,7 +37,7 @@ describe('consumeRateLimit', () => {
     expect(await consumeRateLimit('k', 1, 3600)).toBe(false);
   });
 
-  it('does not let one key exhaust another', async () => {
+  test('does not let one key exhaust another', async ({ db: _db }) => {
     await consumeRateLimit('a', 1, 3600);
     expect(await consumeRateLimit('a', 1, 3600)).toBe(false);
     expect(await consumeRateLimit('b', 1, 3600)).toBe(true);
