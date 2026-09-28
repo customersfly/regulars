@@ -100,7 +100,7 @@
     <div class="flex min-w-0 flex-1 flex-col gap-2.5 pt-0.5">
       <div>
         <p class="text-sm font-bold">{stepTitle}</p>
-        <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">{hint}</p>
+        <p class="mt-0.5 text-caption leading-relaxed text-muted-foreground">{hint}</p>
       </div>
       {@render body()}
     </div>
@@ -109,7 +109,7 @@
 
 <Card.Root class="gap-0 p-6">
   <h2 class="text-xl font-bold">{title}</h2>
-  <p class="mt-1.5 max-w-prose text-[13px] leading-relaxed text-muted-foreground">
+  <p class="mt-1.5 max-w-prose text-caption leading-relaxed text-muted-foreground">
     {@render description()}
   </p>
   <div class="mt-5 flex flex-col gap-6">
@@ -120,7 +120,7 @@
         </div>
         <div class="min-w-40 flex-1">
           <p class="text-sm font-bold">{fileLabel}</p>
-          <p class="text-[13px] text-muted-foreground">
+          <p class="text-caption text-muted-foreground">
             PDF, 5.5 × 8.5 in{pdf.uploadedAt
               ? ` · uploaded ${dateFormat.format(pdf.uploadedAt)}`
               : ''}
@@ -268,7 +268,7 @@
                   {pdf.uploaded ? 'Replace card' : 'Upload card'}
                 </Button>
               {:else}
-                <span class="text-[13px] text-muted-foreground">
+                <span class="text-caption text-muted-foreground">
                   PDF, up to 10 MB.{pdf.uploaded ? ' Uploading replaces the stored card.' : ''}
                 </span>
               {/if}

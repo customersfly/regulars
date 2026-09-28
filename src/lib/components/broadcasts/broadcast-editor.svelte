@@ -152,8 +152,8 @@
 <div class="grid gap-4 lg:grid-cols-[1.5fr_1fr] lg:items-start">
   <Card.Root class="gap-4 [--card-spacing:--spacing(6)]">
     <Card.Header>
-      <Card.Title class="text-xl font-bold tracking-tight">Message</Card.Title>
-      <Card.Description class="text-[13px] leading-snug">
+      <Card.Title>Message</Card.Title>
+      <Card.Description class="text-caption leading-snug">
         {#if editable}
           Written as plain text. Blank lines become paragraphs.
         {:else}
@@ -168,7 +168,7 @@
           <Field.Field>
             <Field.FieldLabel for="name">Name</Field.FieldLabel>
             <Input id="name" name="name" bind:value={values.name} disabled={!editable} required />
-            <Field.FieldDescription class="text-[13px] leading-snug"
+            <Field.FieldDescription class="text-caption leading-snug"
               >Yours, for finding it later.</Field.FieldDescription
             >
           </Field.Field>
@@ -186,7 +186,7 @@
               <NativeSelect.Option value="both">Email and text</NativeSelect.Option>
               <NativeSelect.Option value="sms">Text only</NativeSelect.Option>
             </NativeSelect.Root>
-            <Field.FieldDescription class="text-[13px] leading-snug">
+            <Field.FieldDescription class="text-caption leading-snug">
               Guests hear from you on the channels they agreed to: everyone gets the email, and the
               text goes to those who ticked the box for it.
             </Field.FieldDescription>
@@ -214,7 +214,7 @@
                 disabled={!editable}
                 required
               />
-              <Field.FieldDescription class="text-[13px] leading-snug">
+              <Field.FieldDescription class="text-caption leading-snug">
                 Guests see their first name above this. Don't add a sign-off with an unsubscribe
                 link. One is added for you.
               </Field.FieldDescription>
@@ -237,7 +237,7 @@
                 required
                 aria-invalid={smsOver ? true : undefined}
               />
-              <Field.FieldDescription class="text-[13px] leading-snug">
+              <Field.FieldDescription class="text-caption leading-snug">
                 {#if smsOver}
                   <span class="flex items-center gap-1.5 font-medium text-destructive">
                     <CircleAlertIcon class="size-3.5 shrink-0" />
@@ -276,7 +276,7 @@
                 <NativeSelect.Option value={t.id}>{t.name} · {t.description}</NativeSelect.Option>
               {/each}
             </NativeSelect.Root>
-            <Field.FieldDescription class="text-[13px] leading-snug">
+            <Field.FieldDescription class="text-caption leading-snug">
               With an offer, every guest gets their own tracked link {linkOpens}{selected?.promoCode
                 ? ` and the code ${selected.promoCode}`
                 : ''}. Without one, this is an announcement.
@@ -320,8 +320,8 @@
   <div class="flex flex-col gap-4 lg:sticky lg:top-24">
     <Card.Root class="gap-4 [--card-spacing:--spacing(6)]">
       <Card.Header>
-        <Card.Title class="text-xl font-bold tracking-tight">Send</Card.Title>
-        <Card.Description class="text-[13px] leading-snug">
+        <Card.Title>Send</Card.Title>
+        <Card.Description class="text-caption leading-snug">
           {#if broadcast.status === 'sent'}
             <span class="font-bold text-foreground tabular-nums">
               {countOf(broadcast.progress.sent, 'guest')}
@@ -347,7 +347,7 @@
               bind:value={values.scheduledFor}
               form="start-form"
             />
-            <Field.FieldDescription class="text-[13px] leading-snug">
+            <Field.FieldDescription class="text-caption leading-snug">
               Leave blank to send now. Times are in the restaurant's timezone ({timezone}).
             </Field.FieldDescription>
           </Field.Field>
@@ -451,7 +451,7 @@
         {/if}
 
         {#if broadcast.status === 'sent'}
-          <p class="text-[15px] leading-snug text-muted-foreground">
+          <p class="text-small leading-snug text-muted-foreground">
             To send again, make a new one-time campaign, so each send keeps its own numbers.
           </p>
         {/if}
@@ -462,8 +462,8 @@
     {#if email && editable && broadcast.id}
       <Card.Root class="gap-4 [--card-spacing:--spacing(6)]">
         <Card.Header>
-          <Card.Title class="text-xl font-bold tracking-tight">Send a test</Card.Title>
-          <Card.Description class="text-[13px] leading-snug">
+          <Card.Title>Send a test</Card.Title>
+          <Card.Description class="text-caption leading-snug">
             {#if text}
               Emails the email half, as last saved, to one address, with a sample link. The text is
               shown in the preview under its field. Not recorded.
@@ -542,8 +542,8 @@
 {#if email && broadcast.id}
   <Card.Root class="mt-4 gap-4 [--card-spacing:--spacing(6)]">
     <Card.Header>
-      <Card.Title class="text-xl font-bold tracking-tight">Email preview</Card.Title>
-      <Card.Description class="text-[13px] leading-snug">
+      <Card.Title>Email preview</Card.Title>
+      <Card.Description class="text-caption leading-snug">
         {#if unsaved}
           As last saved. Save the draft to see your changes here.
         {:else}
@@ -553,7 +553,7 @@
     </Card.Header>
     <Card.Content>
       <div
-        class="flex flex-col gap-2 rounded-xl bg-background p-4 text-[13px] text-muted-foreground"
+        class="flex flex-col gap-2 rounded-xl bg-background p-4 text-caption text-muted-foreground"
       >
         <p><span class="font-bold text-foreground">From</span> {restaurantName}</p>
         <p>

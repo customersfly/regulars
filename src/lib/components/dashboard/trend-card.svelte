@@ -87,7 +87,7 @@
   <Card.Header
     class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4"
   >
-    <Card.Title class="text-lg font-bold">{title}</Card.Title>
+    <Card.Title>{title}</Card.Title>
     {#if description}
       <Card.Description class="leading-relaxed sm:max-w-[52%] sm:text-end">
         {description}
@@ -168,7 +168,7 @@
 
       <details class="group">
         <summary
-          class="-ml-2.5 inline-flex h-8 w-fit cursor-pointer list-none items-center rounded-xl px-2.5 text-sm font-medium text-muted-foreground transition-colors group-open:text-foreground hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          class="-ml-2.5 inline-flex h-8 w-fit cursor-pointer list-none items-center rounded-xl px-2.5 text-sm font-medium text-muted-foreground transition-colors group-open:text-foreground hover:bg-muted hover:text-foreground"
         >
           View as table
         </summary>

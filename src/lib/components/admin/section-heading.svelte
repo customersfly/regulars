@@ -11,7 +11,7 @@
   <div class="min-w-0">
     <h2 class="font-display text-3xl">{title}</h2>
     {#if description}
-      <p class="mt-2 max-w-prose text-[15px] leading-relaxed text-muted-foreground">
+      <p class="mt-2 max-w-prose text-small leading-relaxed text-muted-foreground">
         {@render description()}
       </p>
     {/if}

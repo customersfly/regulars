@@ -67,12 +67,12 @@
         await invalidateAll();
         onsaved?.(result.data);
       } else if (result.type === 'failure') {
-        error = String(result.data?.message ?? 'Something went wrong.');
+        error = String(result.data?.message ?? 'That didn’t save. Try again.');
       } else if (result.type === 'redirect') {
         // A signed-out session is sent to log in.
         await applyAction(result);
       } else {
-        error = 'Something went wrong.';
+        error = 'That didn’t save. Try again.';
       }
     };
   };

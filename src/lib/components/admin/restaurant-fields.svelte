@@ -229,7 +229,7 @@
   {#if settings}
     <div class="rounded-xl bg-background p-4 text-sm">
       <p class="font-bold">Welcome offers, ordering site, reply-to address and logo</p>
-      <p class="mt-1 text-[13px] leading-relaxed text-muted-foreground">
+      <p class="mt-1 text-caption leading-relaxed text-muted-foreground">
         Set here when the restaurant was created, and the owner's from then on. Edit them where the
         owner does.
       </p>
@@ -306,7 +306,7 @@
       <BrandMark name={values.name} logoKey={null} size="md" class="ring-offset-0" />
       <div class="min-w-0 flex-1">
         <p class="text-sm font-bold">No logo yet</p>
-        <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
+        <p class="mt-0.5 text-caption leading-relaxed text-muted-foreground">
           Guests see this initial instead, on the signup page and in every email.
         </p>
       </div>

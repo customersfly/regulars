@@ -76,7 +76,7 @@
         <Badge variant="ink"><ShieldIcon />Admin view</Badge>
       {/if}
     </div>
-    <p class="max-w-[62ch] text-[0.9375rem] leading-relaxed text-muted-foreground">
+    <p class="max-w-[62ch] text-small leading-relaxed text-muted-foreground">
       {#if data.admin}
         Each card opens the dashboard that restaurant's owner sees. You can switch between them at
         any time from the top of the dashboard.
@@ -130,20 +130,20 @@
 
       <div class="border-t border-muted px-6 py-5 sm:border-t-0 sm:border-l">
         <p class="font-display text-4xl">{formatCount(total.vips)}</p>
-        <p class="mt-1.5 text-[0.8125rem] text-muted-foreground">VIPs, all time</p>
+        <p class="mt-1.5 text-caption text-muted-foreground">VIPs, all time</p>
       </div>
 
       <div class="border-t border-muted px-6 py-5 sm:border-t-0 sm:border-l">
         <p class="font-display text-4xl">{formatCount(total.clicks)}</p>
         <!-- Every offer, not only the welcome, so this reads higher than the Results tile. -->
-        <p class="mt-1.5 text-[0.8125rem] text-muted-foreground">link clicks, all offers</p>
+        <p class="mt-1.5 text-caption text-muted-foreground">link clicks, all offers</p>
       </div>
 
       <div class="flex flex-col gap-1.5 bg-primary px-6 py-5 text-primary-foreground">
         <p class="font-display text-4xl">{formatCount(weekTotal)}</p>
         <div class="flex items-end justify-between gap-3">
           <!-- The sparkline is `aria-hidden`, so this line is where the week is stated. -->
-          <p class="text-[0.8125rem]">signups in the last 7 days</p>
+          <p class="text-caption">signups in the last 7 days</p>
           <div class="w-20 shrink-0">
             <Sparkline values={weekSeries} form="bar" color="var(--primary-foreground)" />
           </div>
@@ -160,7 +160,7 @@
           <!-- One link, stretched over the card, so its name is the restaurant's alone. -->
           <Card.Root
             class={[
-              'group relative h-full gap-4 transition-colors has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-[a:hover]:bg-accent',
+              'group relative h-full gap-4 focus-ring-within transition-colors has-[a:hover]:bg-accent',
               rest.paused && 'ring-1 ring-destructive/30'
             ]}
           >
@@ -183,7 +183,7 @@
                     >
                   {/if}
                 </div>
-                <p class="truncate font-mono text-[0.8125rem] text-muted-foreground">
+                <p class="truncate font-mono text-caption text-muted-foreground">
                   /{rest.slug}
                 </p>
               </div>
@@ -199,14 +199,14 @@
                      so "No signups yet" would be a falsehood here. -->
                 <div class="rounded-xl border-2 border-dashed border-border px-3.5 py-3">
                   <p class="font-medium">Sample data</p>
-                  <p class="text-[0.8125rem] text-muted-foreground">
+                  <p class="text-caption text-muted-foreground">
                     The demo's figures are generated, not counted from guests.
                   </p>
                 </div>
               {:else if rest.vips === 0}
                 <div class="rounded-xl border-2 border-dashed border-border px-3.5 py-3">
                   <p class="font-medium">No signups yet</p>
-                  <p class="text-[0.8125rem] text-muted-foreground">
+                  <p class="text-caption text-muted-foreground">
                     Guests join from <span class="font-mono">{signupPath(rest.slug)}</span>
                   </p>
                 </div>
@@ -216,7 +216,7 @@
                     <!-- The sparkline is `aria-hidden`, so the week is stated here. -->
                     <p class="font-medium">{countOf(thisWeek, 'signup')} in the last 7 days</p>
                     {#if rest.lastSignup}
-                      <p class="text-[0.8125rem] text-muted-foreground">
+                      <p class="text-caption text-muted-foreground">
                         last signup {rest.lastSignup}
                       </p>
                     {/if}
@@ -236,7 +236,7 @@
                 {:else}
                   <p class="font-display text-2xl">{formatCount(rest.vips)}</p>
                 {/if}
-                <p class="text-[0.8125rem] text-muted-foreground">
+                <p class="text-caption text-muted-foreground">
                   {rest.vips === 1 && !rest.isDemo ? 'VIP' : 'VIPs'}
                 </p>
               </div>
@@ -246,7 +246,7 @@
                 {:else}
                   <p class="font-display text-2xl">{formatCount(rest.clicks)}</p>
                 {/if}
-                <p class="text-[0.8125rem] text-muted-foreground">
+                <p class="text-caption text-muted-foreground">
                   {rest.clicks === 1 && !rest.isDemo ? 'link click' : 'link clicks'}, all offers
                 </p>
               </div>

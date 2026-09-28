@@ -63,7 +63,7 @@
   {:else}
     <Card.Root class="gap-0 p-6">
       <h2 id="jobs-heading" class="text-xl font-bold">Scheduled jobs</h2>
-      <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+      <p class="mt-1.5 text-caption leading-relaxed text-muted-foreground">
         Each job records every successful run. Silence is the only sign one has stopped.
       </p>
       <ul class="mt-4 grid gap-x-5 gap-y-4 sm:grid-cols-3 sm:divide-x sm:divide-background">
@@ -82,7 +82,7 @@
               ></span>
               <p class="text-sm font-bold first-letter:uppercase">{job.label}</p>
             </div>
-            <p class="text-[13px] leading-relaxed">
+            <p class="text-caption leading-relaxed">
               {#if job.status === 'stale'}
                 <span class="font-medium text-destructive">Overdue</span>
                 <span class="text-muted-foreground">· last success {job.ageLabel}</span>
@@ -154,7 +154,7 @@
         <Empty.Title class="text-xl font-bold">
           {data.restaurants.length ? 'Nothing matches that' : 'No restaurants yet'}
         </Empty.Title>
-        <Empty.Description class="text-[15px]">
+        <Empty.Description class="text-small">
           {data.restaurants.length
             ? "Try part of the name, or the slug printed on the restaurant's QR code."
             : 'The first one you create gets a signup page, a QR code and a welcome campaign.'}

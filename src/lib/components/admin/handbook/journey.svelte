@@ -49,7 +49,7 @@
   };
 
   const TILE = 'rounded-3xl bg-card px-4 py-4 shadow-hard';
-  const CONDITION = 'mt-1 text-[13px] leading-relaxed text-muted-foreground';
+  const CONDITION = 'mt-1 text-caption leading-relaxed text-muted-foreground';
 
   /** The doors a node does not reach, by title, for the sentence under its chips. */
   const missing = (node: JourneyNode) =>
@@ -89,7 +89,7 @@
 {/snippet}
 
 <figure class="my-2 flex flex-col gap-5">
-  <figcaption class="text-[13px] leading-relaxed text-muted-foreground">{INTRO}</figcaption>
+  <figcaption class="text-caption leading-relaxed text-muted-foreground">{INTRO}</figcaption>
 
   <!-- An `ol`, so the page's bulleted-list rule leaves it alone. -->
   <ol class="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Three ways in">
@@ -103,7 +103,7 @@
         {/if}
         <p class="text-sm font-bold">{door.title}</p>
         <code class="text-[12px] break-all">{door.path}</code>
-        <p class="text-[13px] leading-relaxed text-muted-foreground">{door.detail}</p>
+        <p class="text-caption leading-relaxed text-muted-foreground">{door.detail}</p>
       </li>
     {/each}
   </ol>
@@ -118,14 +118,14 @@
     <div class="hidden h-px bg-border sm:mx-[calc(16.667%-4px)] sm:block"></div>
     <div class="mx-auto h-4 w-px bg-border"></div>
   </div>
-  <p class="text-center text-[13px] leading-relaxed text-muted-foreground">{MERGE}</p>
+  <p class="text-center text-caption leading-relaxed text-muted-foreground">{MERGE}</p>
 
   <div class={TILE}>
     {@render heading(UserRoundPlusIcon, SIGNUP.title)}
     <p class={CONDITION}>{SIGNUP.body}</p>
     {@render channels(SIGNUP.channels.text)}
     <TextBubble class="mt-3" restaurant={SAMPLE_RESTAURANT} text={welcomeSms} />
-    <ol class="mt-3 flex flex-col gap-1 text-[13px] leading-relaxed text-muted-foreground">
+    <ol class="mt-3 flex flex-col gap-1 text-caption leading-relaxed text-muted-foreground">
       {#each SIGNUP.notes as note (note)}
         <li>{note}</li>
       {/each}
@@ -175,7 +175,7 @@
               <TextBubble class="mt-3" restaurant={SAMPLE_RESTAURANT} text={node.sample} />
             {/if}
             {#if node.key === 'referral-reward'}
-              <p class="mt-3 text-[13px] leading-relaxed text-muted-foreground">{LOOP}</p>
+              <p class="mt-3 text-caption leading-relaxed text-muted-foreground">{LOOP}</p>
             {/if}
           </div>
         {/if}

@@ -102,7 +102,7 @@
     </p>
 
     <span
-      class="mt-1 inline-flex rounded-xl px-5 py-3 text-[15px] font-bold"
+      class="mt-1 inline-flex rounded-xl px-5 py-3 text-small font-bold"
       style="background-color: {accent.fill}; color: {accent.onFill}"
     >
       Join the club

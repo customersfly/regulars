@@ -67,7 +67,7 @@
 <section class="flex flex-col gap-4">
   <div>
     <h2 class="font-display text-3xl">Always on</h2>
-    <p class="mt-2 max-w-[62ch] text-[15px] leading-relaxed text-muted-foreground">
+    <p class="mt-2 max-w-[62ch] text-small leading-relaxed text-muted-foreground">
       Runs by itself, with nobody pressing send. Guests receive these when they do something, not
       when you do.
     </p>
@@ -77,9 +77,7 @@
     {#each cards as { type, title, when, icon: Icon, a } (type)}
       {@const status = stateOf(a.status)}
       <!-- The link is stretched over the card, so its accessible name is the title alone. -->
-      <Card.Root
-        class="group relative gap-3.5 p-5 has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50"
-      >
+      <Card.Root class="group relative gap-3.5 p-5 focus-ring-within">
         <div class="flex items-start gap-3">
           <span
             class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-background text-foreground"
@@ -98,7 +96,7 @@
               </a>
               <Badge variant={status.tone} lit={status.tone === 'ink'}>{status.label}</Badge>
             </div>
-            <p class="mt-1 text-[13px] leading-snug text-muted-foreground">{when}</p>
+            <p class="mt-1 text-caption leading-snug text-muted-foreground">{when}</p>
           </div>
 
           <ArrowRightIcon
@@ -119,7 +117,7 @@
             {:else}
               <span class="font-display text-4xl">{formatPercent(a.rate)}</span>
             {/if}
-            <span class="text-[13px] text-muted-foreground tabular-nums">
+            <span class="text-caption text-muted-foreground tabular-nums">
               {formatCount(a.used)} of {formatCount(a.issued)}
               {USE_WORDING[redemption].counted}
             </span>
@@ -133,7 +131,7 @@
             ></div>
           </div>
 
-          <p class="text-[13px] text-muted-foreground">{channelLabel(a.channels)}</p>
+          <p class="text-caption text-muted-foreground">{channelLabel(a.channels)}</p>
         </div>
       </Card.Root>
     {/each}

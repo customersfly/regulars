@@ -46,8 +46,8 @@
       <LockIcon class="mt-1 size-5 text-muted-foreground" aria-label="Locked" />
     </div>
     <h3 class={cn(title, 'text-muted-foreground')}>{step.title}</h3>
-    <p class="text-[13px] text-muted-foreground">{step.takes}</p>
-    <p class="mt-auto pt-2 text-[13px] leading-relaxed text-pretty text-muted-foreground">
+    <p class="text-caption text-muted-foreground">{step.takes}</p>
+    <p class="mt-auto pt-2 text-caption leading-relaxed text-pretty text-muted-foreground">
       {unlocks}
     </p>
   </div>
@@ -63,7 +63,7 @@
       </span>
     </div>
     <h3 class={title}>{step.title}</h3>
-    <p class="text-[13px] text-muted-foreground">{step.takes}</p>
+    <p class="text-caption text-muted-foreground">{step.takes}</p>
     <p
       class="mt-auto inline-flex items-center gap-1.5 pt-2 text-sm font-bold text-primary-ink group-hover:underline"
     >
@@ -93,12 +93,12 @@
       />
     </div>
     <h3 class={title}>{step.title}</h3>
-    <p class={cn('text-[13px]', state === 'current' ? '' : 'text-muted-foreground')}>
+    <p class={cn('text-caption', state === 'current' ? '' : 'text-muted-foreground')}>
       {step.takes}
     </p>
     <p
       class={cn(
-        'text-[13px] leading-relaxed text-pretty',
+        'text-caption leading-relaxed text-pretty',
         state === 'current' ? '' : 'text-muted-foreground'
       )}
     >

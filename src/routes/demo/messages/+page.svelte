@@ -57,7 +57,7 @@
         class="grid gap-6 border-t-2 border-border py-7 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] lg:gap-8"
       >
         <div class="flex flex-col items-start gap-2">
-          <p class="text-[13px] leading-relaxed text-pretty text-muted-foreground">{stage.when}</p>
+          <p class="text-caption leading-relaxed text-pretty text-muted-foreground">{stage.when}</p>
           <h2 class="text-2xl font-bold tracking-tight">{stage.label}</h2>
           <!-- The demo sends the welcome pair and nothing else; each row says which. -->
           <Badge
@@ -73,7 +73,7 @@
               : 'Preview only: never sent in the demo'}
           </Badge>
           {#if stage.condition}
-            <p class="text-[13px] leading-relaxed text-pretty text-muted-foreground">
+            <p class="text-caption leading-relaxed text-pretty text-muted-foreground">
               {stage.condition}
             </p>
           {/if}
@@ -81,7 +81,7 @@
 
         <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:gap-6">
           <div class="flex flex-col gap-3">
-            <p class="text-[13px] text-muted-foreground">By text</p>
+            <p class="text-caption text-muted-foreground">By text</p>
             {#if stage.sms}
               <SmsPreview
                 restaurantName={data.restaurantName}
@@ -91,7 +91,7 @@
               />
             {:else}
               <p
-                class="rounded-3xl border-2 border-dashed border-border px-4 py-5 text-[13px] leading-relaxed text-pretty text-muted-foreground"
+                class="rounded-3xl border-2 border-dashed border-border px-4 py-5 text-caption leading-relaxed text-pretty text-muted-foreground"
               >
                 {stage.smsOff}
               </p>
@@ -99,7 +99,7 @@
           </div>
 
           <div class="flex flex-col gap-3">
-            <p class="text-[13px] text-muted-foreground">By email</p>
+            <p class="text-caption text-muted-foreground">By email</p>
             <!-- On a phone only the first stage's email is open: three
                  320px frames made this page 4,500px of white boxes painting
                  in. The later two are one tap away, and always open from

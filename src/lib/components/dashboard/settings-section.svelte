@@ -18,7 +18,7 @@
 >
   <div class="flex flex-col gap-2">
     <h2 class="font-display text-2xl sm:text-[1.75rem]">{title}</h2>
-    <p class="max-w-[34ch] text-[0.9375rem] leading-relaxed text-muted-foreground">
+    <p class="max-w-[34ch] text-small leading-relaxed text-muted-foreground">
       {@render intro()}
     </p>
   </div>

@@ -35,7 +35,7 @@
       {#each included as { title, copy } (title)}
         <li class="flex flex-col gap-2 rounded-3xl bg-card p-6 shadow-hard">
           <h3 class="text-[1.375rem] leading-[1.05] font-bold tracking-tight">{title}</h3>
-          <p class="text-[0.9375rem] leading-relaxed text-pretty text-muted-foreground">{copy}</p>
+          <p class="text-small leading-relaxed text-pretty text-muted-foreground">{copy}</p>
         </li>
       {/each}
     </ul>

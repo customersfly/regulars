@@ -20,7 +20,7 @@
 <section class="flex flex-col gap-4">
   <div>
     <h2 class="font-display text-3xl">Partner codes</h2>
-    <p class="mt-2 max-w-[62ch] text-[15px] leading-relaxed text-muted-foreground">
+    <p class="mt-2 max-w-[62ch] text-small leading-relaxed text-muted-foreground">
       Codes in the windows of local businesses. Each one is credited with the guests who scan it.
     </p>
   </div>
@@ -31,8 +31,8 @@
         <li class="flex flex-wrap items-center gap-x-3.5 gap-y-3 py-3.5">
           <QrCodeIcon class="size-5.5 shrink-0 text-foreground" aria-hidden="true" />
           <div class="min-w-40 flex-1">
-            <p class="text-[15px] font-bold">{partner.name}</p>
-            <p class="mt-0.5 text-[13px] leading-snug text-muted-foreground tabular-nums">
+            <p class="text-small font-bold">{partner.name}</p>
+            <p class="mt-0.5 text-caption leading-snug text-muted-foreground tabular-nums">
               {countOf(partner.signups, 'signup')} · {formatCount(partner.used)} used their gift
               {#if partner.signups > 0}
                 ({formatPercent(partner.used / partner.signups)})
@@ -60,7 +60,7 @@
                 Window card
               </Button>
             {:else}
-              <span class="text-[13px] text-muted-foreground"
+              <span class="text-caption text-muted-foreground"
                 >No card made yet. Ask CustomersFly.</span
               >
             {/if}

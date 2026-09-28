@@ -28,7 +28,7 @@
 
 <Card.Root class="gap-0 p-6">
   <h2 class="text-xl font-bold">The QR code</h2>
-  <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">{description}</p>
+  <p class="mt-1.5 text-caption leading-relaxed text-muted-foreground">{description}</p>
   <div class="mt-5 flex flex-wrap items-start gap-6">
     <!-- A printed code is black on white whatever the console's theme. -->
     <div class="w-44 shrink-0 rounded-xl bg-white p-3 ring-1 ring-border [&_svg]:size-full">
@@ -39,7 +39,7 @@
         <p class="text-sm font-semibold text-muted-foreground">Opens</p>
         <div class="mt-2 flex items-start gap-2">
           <code
-            class="min-w-0 flex-1 rounded-xl bg-background px-3 py-2.5 font-mono text-[13px] break-all"
+            class="min-w-0 flex-1 rounded-xl bg-background px-3 py-2.5 font-mono text-caption break-all"
           >
             {signupUrl}
           </code>
@@ -58,7 +58,7 @@
           </Button>
         </div>
         {#if hint}
-          <p class="text-[13px] text-muted-foreground">{hint}</p>
+          <p class="text-caption text-muted-foreground">{hint}</p>
         {/if}
       </div>
     </div>

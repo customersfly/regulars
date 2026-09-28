@@ -113,7 +113,7 @@
 
 <div class="mb-6 min-w-0">
   <h1 class="font-display text-4xl sm:text-5xl">Onboard a restaurant</h1>
-  <p class="mt-2.5 max-w-prose text-[15px] leading-relaxed text-muted-foreground">
+  <p class="mt-2.5 max-w-prose text-small leading-relaxed text-muted-foreground">
     Three steps, one save. Nothing is created until the last one, and everything except the signup
     URL can be changed afterwards.
   </p>
@@ -137,7 +137,7 @@
         >
           <span
             class={[
-              'flex size-6.5 shrink-0 items-center justify-center rounded-full font-display text-[13px] tabular-nums',
+              'flex size-6.5 shrink-0 items-center justify-center rounded-full font-display text-caption tabular-nums',
               i === step
                 ? 'bg-card text-foreground'
                 : complete
@@ -165,7 +165,7 @@
 <div class="grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start">
   <Card.Root class="gap-0 p-6">
     <h2 class="text-2xl font-bold">{steps[step].title}</h2>
-    <p class="mt-1.5 max-w-prose text-[13px] leading-relaxed text-muted-foreground">
+    <p class="mt-1.5 max-w-prose text-caption leading-relaxed text-muted-foreground">
       {steps[step].blurb}
     </p>
     <div class="mt-5">
@@ -253,7 +253,7 @@
 
     <div class="rounded-3xl border-2 border-dashed border-border p-5">
       <p class="text-sm font-bold">On create</p>
-      <ul class="mt-2.5 flex flex-col gap-2 text-[13px] leading-relaxed text-muted-foreground">
+      <ul class="mt-2.5 flex flex-col gap-2 text-caption leading-relaxed text-muted-foreground">
         <li class="flex gap-2">
           <CheckIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
           <span>

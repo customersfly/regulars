@@ -119,7 +119,7 @@
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0">
         <h2 class="text-xl font-bold">Partner codes</h2>
-        <p class="mt-1.5 max-w-prose text-[13px] leading-relaxed text-muted-foreground">
+        <p class="mt-1.5 max-w-prose text-caption leading-relaxed text-muted-foreground">
           The same signup page and the same welcome offers, with a key on the end, so every guest
           who joins from a partner's window is credited to that partner. The key is printed, so it
           cannot be changed once a code is made.
@@ -167,7 +167,7 @@
 
                 <div class="flex flex-wrap items-center gap-2">
                   <code
-                    class="min-w-0 truncate rounded-lg bg-card px-2.5 py-1.5 font-mono text-[13px]"
+                    class="min-w-0 truncate rounded-lg bg-card px-2.5 py-1.5 font-mono text-caption"
                     >{partner.url}</code
                   >
                   <CopyButton value={partner.url} />
@@ -208,7 +208,7 @@
         >
           <SignpostIcon class="size-6 text-muted-foreground" aria-hidden="true" />
           <p class="text-sm font-bold">No partner codes yet</p>
-          <p class="max-w-md text-[13px] leading-relaxed text-muted-foreground">
+          <p class="max-w-md text-caption leading-relaxed text-muted-foreground">
             {data.referred ? '' : "Every guest so far joined from this restaurant's own code."} Add a
             partner when a local business agrees to put a card in its window.
           </p>

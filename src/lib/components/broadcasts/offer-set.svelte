@@ -73,10 +73,10 @@
 
 <Card.Root class="gap-4 [--card-spacing:--spacing(6)]">
   <Card.Header>
-    <Card.Title class="text-xl font-bold tracking-tight">
+    <Card.Title>
       {plural ? 'The offers' : 'The offer'}
     </Card.Title>
-    <Card.Description class="text-[13px] leading-snug">
+    <Card.Description class="text-caption leading-snug">
       {#if plural}
         Every guest who joins picks one of these: a ticket each, in this order, until they choose.
         Up to {maxOffers}; retire one to make room.
@@ -101,7 +101,9 @@
 
           <div class="min-w-48 flex-1">
             <p class="text-base leading-snug font-bold">{offer.description}</p>
-            <p class="mt-1.5 flex flex-wrap items-center gap-2.5 text-[13px] text-muted-foreground">
+            <p
+              class="mt-1.5 flex flex-wrap items-center gap-2.5 text-caption text-muted-foreground"
+            >
               {#if offer.promoCode}
                 <span
                   class="rounded-lg border-2 border-dashed border-border px-2 py-1 font-mono text-xs tracking-[0.1em] text-foreground uppercase"

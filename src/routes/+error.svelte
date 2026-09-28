@@ -9,7 +9,7 @@
   import HouseIcon from '@lucide/svelte/icons/house';
 
   let notFound = $derived(page.status === 404);
-  let title = $derived(notFound ? 'Nothing at this address' : 'Something went wrong');
+  let title = $derived(notFound ? 'Nothing at this address' : 'This page didn’t load');
   let description = $derived(
     notFound
       ? 'The address may be mistyped, or the page may have moved. If you followed a link from a restaurant, ask them for a fresh one.'

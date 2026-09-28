@@ -62,7 +62,7 @@
   <h1 class="mt-3.5 font-display text-[2.375rem] leading-[0.9] text-balance">Order online</h1>
 
   <article class="paper-card mt-3.5 p-5" aria-labelledby="order-heading">
-    <div class="flex items-baseline justify-between gap-3 text-[13px] text-muted-foreground">
+    <div class="flex items-baseline justify-between gap-3 text-caption text-muted-foreground">
       <h2 id="order-heading">Your order</h2>
       <p>Sample menu</p>
     </div>

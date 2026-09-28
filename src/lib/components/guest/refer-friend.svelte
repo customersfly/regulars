@@ -63,7 +63,7 @@
       Refer a friend
     {/if}
   </Button>
-  <p class="px-3 text-center text-[13px] leading-snug text-muted-foreground" aria-live="polite">
+  <p class="px-3 text-center text-caption leading-snug text-muted-foreground" aria-live="polite">
     {#if failed}
       Could not copy. Your link is <span class="break-all">{url}</span>
     {:else}

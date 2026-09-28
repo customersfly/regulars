@@ -59,7 +59,7 @@
         Everything on your dashboard is something that happened. A signup, a tap on a link, a gift
         shown to staff, a review that appeared. Each guest is counted once.
       </p>
-      <p class="rounded-xl bg-card p-4 text-[0.9375rem] leading-relaxed font-medium shadow-hard">
+      <p class="rounded-xl bg-card p-4 text-small leading-relaxed font-medium shadow-hard">
         The order happens on your site. We never see it, so there is no revenue figure here and
         never will be.
       </p>

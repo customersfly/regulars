@@ -38,7 +38,7 @@
       aria-label={label}
       aria-current={i === current ? 'true' : undefined}
       onclick={() => goTo(i)}
-      class="group/dot relative flex size-4 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      class="group/dot relative flex size-4 items-center justify-center rounded-full"
     >
       <!-- The current dot stretches into a lamp bar: 8 by 24, against 6 by 6. -->
       <span
@@ -63,7 +63,7 @@
 <!-- slide counter. On a phone it clears the bottom bar of dots, which is
      centred on the same line. -->
 <p
-  class="fixed bottom-16 left-6 z-10 text-[0.8125rem] text-muted-foreground tabular-nums select-none sm:bottom-6 sm:left-10 print:hidden"
+  class="fixed bottom-16 left-6 z-10 text-caption text-muted-foreground tabular-nums select-none sm:bottom-6 sm:left-10 print:hidden"
   aria-hidden="true"
 >
   {current + 1} / {labels.length}

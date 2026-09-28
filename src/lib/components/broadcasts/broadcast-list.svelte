@@ -61,7 +61,7 @@
   <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
     <div>
       <h2 class="font-display text-3xl">One-time campaigns</h2>
-      <p class="mt-2 max-w-[62ch] text-[15px] leading-relaxed text-muted-foreground">
+      <p class="mt-2 max-w-[62ch] text-small leading-relaxed text-muted-foreground">
         Write a message and send it to your VIP list once, with an offer or just news.
         <span class="tabular-nums">{countOf(recipients, 'guest')}</span> would receive one today.
         {#if paused}
@@ -84,9 +84,7 @@
           {@const Icon = ICONS[b.status] ?? SendIcon}
           {@const filled = b.status === 'sent' || b.status === 'sending'}
           <!-- The link is stretched over the row, so its accessible name is the name alone. -->
-          <li
-            class="group relative flex items-center gap-3.5 py-3.5 has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50"
-          >
+          <li class="group relative flex items-center gap-3.5 py-3.5 focus-ring-within">
             <span
               class={[
                 'flex size-11 shrink-0 items-center justify-center rounded-xl',
@@ -101,26 +99,26 @@
               <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <a
                   href="{basePath}/{b.id}"
-                  class="min-w-0 truncate text-[15px] font-bold outline-none after:absolute after:inset-0"
+                  class="min-w-0 truncate text-small font-bold outline-none after:absolute after:inset-0"
                 >
                   {b.name}
                 </a>
                 <BroadcastStatus broadcast={b} />
               </div>
               {#if b.subject || b.smsBody}
-                <p class="mt-0.5 truncate text-[13px] text-muted-foreground">
+                <p class="mt-0.5 truncate text-caption text-muted-foreground">
                   {b.subject || b.smsBody}
                 </p>
               {/if}
               {#if sent}
-                <p class="mt-0.5 text-[13px] text-muted-foreground tabular-nums sm:hidden">
+                <p class="mt-0.5 text-caption text-muted-foreground tabular-nums sm:hidden">
                   {sent}
                 </p>
               {/if}
             </div>
             {#if sent}
               <p
-                class="hidden shrink-0 text-right text-[13px] whitespace-nowrap text-muted-foreground tabular-nums sm:block"
+                class="hidden shrink-0 text-right text-caption whitespace-nowrap text-muted-foreground tabular-nums sm:block"
               >
                 {sent}
               </p>
@@ -142,7 +140,7 @@
         <SendIcon class="size-6" />
       </span>
       <p class="text-lg font-bold">No one-time campaigns yet</p>
-      <p class="max-w-md text-[15px] leading-relaxed text-muted-foreground">
+      <p class="max-w-md text-small leading-relaxed text-muted-foreground">
         A slow Tuesday, a new menu, a holiday special. Write it once and every VIP hears about it.
       </p>
     </Card.Root>

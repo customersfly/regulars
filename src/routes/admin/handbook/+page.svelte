@@ -121,7 +121,7 @@
                     href="#{topic.id}"
                     aria-current={here ? 'true' : undefined}
                     class={cn(
-                      'block border-l-2 px-2.5 py-1.5 text-[13px]',
+                      'block border-l-2 px-2.5 py-1.5 text-caption',
                       here
                         ? 'border-primary text-foreground'
                         : 'border-border text-muted-foreground'
@@ -143,7 +143,7 @@
       {@const Body = section.body}
       <section id={section.id} data-handbook-anchor class="scroll-mt-24">
         <h2 class="font-display text-4xl">{section.title}</h2>
-        <p class="mt-2.5 max-w-prose text-[15px] leading-relaxed text-muted-foreground">
+        <p class="mt-2.5 max-w-prose text-small leading-relaxed text-muted-foreground">
           {section.blurb}
         </p>
         <div class="body mt-7 text-base leading-relaxed">

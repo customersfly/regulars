@@ -153,7 +153,7 @@
   {#if liveVisible}
     <!-- The screen for staff: a visibly counting number, which a screenshot cannot fake. -->
     <div class="flex flex-col items-center gap-4 text-center">
-      {#if heading}<p class="text-[13px] font-bold">{heading}</p>{/if}
+      {#if heading}<p class="text-caption font-bold">{heading}</p>{/if}
       <p class="font-display text-[2.5rem] text-balance">{gift.description}</p>
       <!-- role="timer" is implicitly aria-live="off". Sized to the phone, up to 8.5rem. -->
       <p role="timer" class="pt-3 pb-1 font-display text-[min(8.5rem,28vw)] leading-[0.8]">
@@ -162,13 +162,13 @@
       <p class="text-base leading-[1.45]">
         Gift redeemed. Show this screen to the member of staff serving you.
       </p>
-      <p class="text-[13px] opacity-85">
+      <p class="text-caption opacity-85">
         Redeemed at {confirmedTime} · ten minutes on screen
       </p>
     </div>
   {:else if settled}
     <div class="flex flex-col items-center gap-4 text-center">
-      {#if heading}<p class="text-[13px] font-bold text-muted-foreground">{heading}</p>{/if}
+      {#if heading}<p class="text-caption font-bold text-muted-foreground">{heading}</p>{/if}
       <p class="font-display text-[2.5rem] text-balance text-muted-foreground">
         {gift.description}
       </p>
@@ -178,18 +178,18 @@
         <CircleCheckIcon class="size-4" />
         Redeemed{redeemedOn ? ` · ${redeemedOn}` : ''}
       </p>
-      <p class="text-[15px] leading-normal text-muted-foreground">We hope it was delicious.</p>
+      <p class="text-small leading-normal text-muted-foreground">We hope it was delicious.</p>
     </div>
   {:else}
     <div class="flex items-start justify-between gap-3">
       <div class="flex min-w-0 flex-col gap-1">
         {#if heading}
-          <p class={['text-[13px] font-bold', !filled && 'text-muted-foreground']}>{heading}</p>
+          <p class={['text-caption font-bold', !filled && 'text-muted-foreground']}>{heading}</p>
         {/if}
         <p class={['font-display text-[1.625rem] text-balance', !filled && 'text-primary-ink']}>
           {gift.description}
         </p>
-        <p class={['text-[13px]', filled ? 'opacity-85' : 'text-muted-foreground']}>{usage}</p>
+        <p class={['text-caption', filled ? 'opacity-85' : 'text-muted-foreground']}>{usage}</p>
       </div>
       {#if number !== null}
         <p class={['font-display text-[1.625rem]', !filled && 'text-primary-ink']}>
@@ -291,7 +291,7 @@
 
       {#if choice === 'selected'}
         <!-- Below the doors: the first door tapped writes the pick for good. -->
-        <p class="text-center text-[13px] opacity-85">
+        <p class="text-center text-caption opacity-85">
           Using this gift makes it your pick, and the others go away.
           <button
             type="button"

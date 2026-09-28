@@ -138,7 +138,7 @@
     {#each truths as { title, copy } (title)}
       <div class="flex flex-col gap-2 border-t-2 border-border pt-4">
         <dt class="text-xl font-bold tracking-tight">{title}</dt>
-        <dd class="text-[13px] leading-relaxed text-pretty text-muted-foreground">{copy}</dd>
+        <dd class="text-caption leading-relaxed text-pretty text-muted-foreground">{copy}</dd>
       </div>
     {/each}
   </dl>

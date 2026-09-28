@@ -1,34 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { GUEST_ACCENTS, guestAccent, parseGuestAccent } from './guest-accent';
+import { contrast } from '../tests/support/contrast';
+import { GUEST_ACCENTS, GUEST_PAPER, guestAccent, parseGuestAccent } from './guest-accent';
 
 /** The accent list is a promise about contrast, so the numbers are measured here rather than trusted. */
 
-// oklch -> linear sRGB -> WCAG relative luminance.
-function luminance(value: string): number {
-  const [L, C, h] = value
-    .replace(/oklch\(|\)/g, '')
-    .trim()
-    .split(/\s+/)
-    .map(Number);
-  const a = C * Math.cos((h * Math.PI) / 180);
-  const b = C * Math.sin((h * Math.PI) / 180);
-  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  const clamp = (v: number) => Math.min(1, Math.max(0, v));
-  const r = clamp(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s);
-  const g = clamp(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s);
-  const bl = clamp(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s);
-  return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
-}
-const contrast = (x: string, y: string) => {
-  const [hi, lo] = [luminance(x), luminance(y)].sort((p, q) => q - p);
-  return (hi + 0.05) / (lo + 0.05);
-};
-
-// The guest paper's `--background` and `--muted`, as `guest-page.svelte` pins them.
-const CREAM = 'oklch(0.985 0.012 85)';
-const MUTED = 'oklch(0.94 0.01 80)';
+const CREAM = GUEST_PAPER.background;
+const MUTED = GUEST_PAPER.muted;
 
 describe('the guest accents', () => {
   it.each(GUEST_ACCENTS.map((a) => [a.key, a] as const))(
@@ -43,8 +20,24 @@ describe('the guest accents', () => {
       expect(contrast(accent.onFill, accent.fill)).toBeGreaterThanOrEqual(4.5);
       // The fill as a control boundary against the cream.
       expect(contrast(accent.fill, CREAM)).toBeGreaterThanOrEqual(accent.key === 'amber' ? 1.5 : 3);
+      // The focus ring is the ink, so it clears 3:1 on the paper and the card.
+      expect(contrast(accent.ink, GUEST_PAPER.card)).toBeGreaterThanOrEqual(3);
+      // On a filled ticket the ring is the text on the fill.
+      expect(contrast(accent.onFill, accent.fill)).toBeGreaterThanOrEqual(3);
     }
   );
+
+  it('prints the paper legibly: text at 4.5:1, a field edge at 3:1', () => {
+    const P = GUEST_PAPER;
+    for (const ground of [P.background, P.card, P.muted, P.secondary]) {
+      expect(contrast(P.foreground, ground)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(P['muted-foreground'], ground)).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contrast(P.destructive, P.background)).toBeGreaterThanOrEqual(4.5);
+    for (const ground of [P.background, P.card]) {
+      expect(contrast(P.input, ground)).toBeGreaterThanOrEqual(3);
+    }
+  });
 
   it('keys are unique, so a stored key names one ink', () => {
     const keys = GUEST_ACCENTS.map((a) => a.key);

@@ -94,7 +94,7 @@
             lit ? 'bg-primary text-primary-foreground' : 'bg-card shadow-hard'
           ]}
         >
-          <p class={['text-[0.8125rem]', !lit && 'text-muted-foreground']}>{label}</p>
+          <p class={['text-caption', !lit && 'text-muted-foreground']}>{label}</p>
           <p class="font-display text-[clamp(1.75rem,3vw,2.75rem)] leading-[0.9]">{value}</p>
           <p class={['text-xs leading-snug', !lit && 'text-muted-foreground']}>{delta}</p>
         </div>

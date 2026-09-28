@@ -105,7 +105,7 @@
       <div class="w-full max-w-lg">
         {#if onCodeStep}
           <h1 class="font-display text-4xl sm:text-5xl lg:text-6xl">Check your inbox.</h1>
-          <p class="mt-5 max-w-[46ch] text-[0.9375rem] leading-relaxed text-muted-foreground">
+          <p class="mt-5 max-w-[46ch] text-small leading-relaxed text-muted-foreground">
             If <span class="font-medium text-foreground">{form?.email}</span> has an account, a
             six-digit code is on its way. It expires in {expiryMinutes} minutes.
           </p>
@@ -122,7 +122,7 @@
 
             <!-- The one lit thing on this screen: the code itself. -->
             <div class="rounded-xl bg-primary p-4 text-primary-foreground sm:p-6">
-              <div class="flex items-baseline justify-between gap-3 text-[0.8125rem] font-bold">
+              <div class="flex items-baseline justify-between gap-3 text-caption font-bold">
                 <label for="login-code">Sign-in code</label>
                 <span class="tabular-nums">
                   {expired ? 'Expired' : `Expires in ${clock}`}
@@ -161,7 +161,7 @@
                 </InputOTP.Root>
               </div>
 
-              <p id="login-code-hint" class="mt-4 text-[0.8125rem]">Paste it and it fills itself</p>
+              <p id="login-code-hint" class="mt-4 text-caption">Paste it and it fills itself</p>
             </div>
 
             {#if form?.message}
@@ -203,7 +203,7 @@
           </form>
         {:else}
           <h1 class="font-display text-4xl sm:text-5xl lg:text-6xl">Your regulars are waiting.</h1>
-          <p class="mt-5 max-w-[44ch] text-[0.9375rem] leading-relaxed text-muted-foreground">
+          <p class="mt-5 max-w-[44ch] text-small leading-relaxed text-muted-foreground">
             Sign in to see this week's signups and the gifts your guests used. We'll email you a
             six-digit code. There's no password to remember.
           </p>
@@ -259,9 +259,7 @@
     </div>
 
     <!-- This route has no footer, so the legal links live here. -->
-    <p
-      class="mt-10 flex flex-wrap items-center gap-x-5 gap-y-1 text-[0.8125rem] text-muted-foreground"
-    >
+    <p class="mt-10 flex flex-wrap items-center gap-x-5 gap-y-1 text-caption text-muted-foreground">
       <a href="/terms" class="underline-offset-4 hover:underline">Terms</a>
       <a href="/privacy" class="underline-offset-4 hover:underline">Privacy</a>
       <a href="mailto:{CONTACT_EMAIL}" class="underline-offset-4 hover:underline">

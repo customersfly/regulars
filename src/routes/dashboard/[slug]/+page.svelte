@@ -53,7 +53,7 @@
 
         <div class="flex min-w-0 flex-col items-start gap-2.5">
           <h2 class="text-lg font-bold">Printable table card</h2>
-          <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
+          <p class="text-caption leading-relaxed text-muted-foreground">
             {#if data.card.ready}
               The card your guests scan. Reprint it whenever one goes missing or gets stained; the
               code on it never changes. Print it at half-Letter, or hand the file to a print shop.
@@ -73,7 +73,7 @@
               <DownloadIcon />
               Download card PDF
             </Button>
-            <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
+            <p class="text-caption leading-relaxed text-muted-foreground">
               {#if data.card.madeAt}
                 Made {day.format(new Date(data.card.madeAt))}.
               {/if}
@@ -82,7 +82,7 @@
           {:else}
             <!-- No upload slot: an owner has nothing to upload, and the design
                  happens outside the app. Asking us is the real next action. -->
-            <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
+            <p class="text-caption leading-relaxed text-muted-foreground">
               Ask us and we'll design one. The QR code beside this works on anything you print in
               the meantime.
             </p>
@@ -102,7 +102,7 @@
 
         <div class="flex min-w-0 flex-col items-start gap-2.5">
           <h2 class="text-lg font-bold">Your signup code</h2>
-          <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
+          <p class="text-caption leading-relaxed text-muted-foreground">
             Guests scan this to join your VIP club. It points at your signup page and never changes,
             so a code printed today keeps working.
           </p>
@@ -124,7 +124,7 @@
             Download PNG
           </Button>
 
-          <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
+          <p class="text-caption leading-relaxed text-muted-foreground">
             A large, print-ready image. Need a vector file for a sign printer? Ask us.
           </p>
         </div>

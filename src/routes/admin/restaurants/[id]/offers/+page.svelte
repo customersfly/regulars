@@ -106,7 +106,7 @@
         <li class="flex flex-col gap-1.5 py-3.5 text-sm first:pt-0 last:pb-0">
           <div class="flex flex-col">
             <span class="font-semibold">{row.name}</span>
-            <span class="text-[13px] break-all text-muted-foreground">{row.email}</span>
+            <span class="text-caption break-all text-muted-foreground">{row.email}</span>
           </div>
           <p>
             {#if !row.picked && row.giftCount > 1}
@@ -114,7 +114,7 @@
             {/if}
             {row.description}
           </p>
-          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption">
             <Badge size="sm" variant="off">{row.campaignName}</Badge>
             <span class="text-muted-foreground">issued {dateFormat.format(row.issuedAt)}</span>
           </div>
@@ -140,7 +140,7 @@
             <Table.Cell>
               <div class="flex flex-col">
                 <span class="font-semibold">{row.name}</span>
-                <span class="text-[13px] text-muted-foreground">{row.email}</span>
+                <span class="text-caption text-muted-foreground">{row.email}</span>
               </div>
             </Table.Cell>
             <!-- `whitespace-normal`: the table primitive sets nowrap, and a description is prose. -->
@@ -148,7 +148,7 @@
               <div class="flex max-w-sm flex-col items-start gap-1">
                 {#if !row.picked && row.giftCount > 1}
                   <span class="font-semibold">{row.giftCount} gifts, none picked</span>
-                  <span class="text-[13px] leading-relaxed text-muted-foreground">
+                  <span class="text-caption leading-relaxed text-muted-foreground">
                     {row.description}
                   </span>
                 {:else}
@@ -189,7 +189,7 @@
                 ? 'No offers issued yet'
                 : 'Nothing matches that filter'}
         </Empty.Title>
-        <Empty.Description class="text-[15px]">
+        <Empty.Description class="text-small">
           {#if data.offers.total}
             That page number is past the end of the list.
           {:else if data.query && data.filter === 'all'}
@@ -218,7 +218,7 @@
         <span class="flex items-center gap-1.5 whitespace-nowrap">
           <MousePointerClickIcon class="size-3.5" aria-hidden="true" />
           <span class="font-semibold">Clicked</span>
-          <span class="text-[13px] text-muted-foreground">
+          <span class="text-caption text-muted-foreground">
             {dateFormat.format(row.clickedAt)}
           </span>
         </span>
@@ -227,7 +227,7 @@
         <span class="flex items-center gap-1.5 whitespace-nowrap">
           <StoreIcon class="size-3.5" aria-hidden="true" />
           <span class="font-semibold">Redeemed in store</span>
-          <span class="text-[13px] text-muted-foreground">
+          <span class="text-caption text-muted-foreground">
             {dateFormat.format(row.redeemedAt)}
           </span>
         </span>

@@ -54,7 +54,7 @@
       {/if}
     </span>
   {/if}
-  <span class="block text-[13px] text-muted-foreground">
+  <span class="block text-caption text-muted-foreground">
     of {countOf(guest.offersIssued, 'offer')}
   </span>
 {/snippet}
@@ -103,19 +103,19 @@
                 {guest.email}
               </a>
               {#if guest.emailOptedOutAt}
-                <span class="text-[13px] text-muted-foreground">email opted out</span>
+                <span class="text-caption text-muted-foreground">email opted out</span>
               {/if}
             </span>
             <span class="flex flex-wrap items-center gap-2 text-muted-foreground">
-              <span class="font-mono text-[13px]">{guest.phone}</span>
+              <span class="font-mono text-caption">{guest.phone}</span>
               {#if guest.smsOptedOutAt}
-                <span class="text-[13px]">texts stopped</span>
+                <span class="text-caption">texts stopped</span>
               {:else if !guest.smsConsentAt}
-                <span class="text-[13px]">no text consent</span>
+                <span class="text-caption">no text consent</span>
               {/if}
             </span>
           </div>
-          <p class="text-[13px] text-muted-foreground">
+          <p class="text-caption text-muted-foreground">
             Joined {dateFormat.format(guest.createdAt)} ·
             {guest.partnerName ?? DIRECT_SOURCE}{born ? ` · birthday ${born}` : ''}
           </p>
@@ -165,11 +165,11 @@
                   {/if}
                 </span>
                 <span class="flex items-center gap-2 text-sm text-muted-foreground">
-                  <span class="font-mono text-[13px]">{guest.phone}</span>
+                  <span class="font-mono text-caption">{guest.phone}</span>
                   {#if guest.smsOptedOutAt}
                     <Badge size="sm" variant="off"><BanIcon />Stopped</Badge>
                   {:else if !guest.smsConsentAt}
-                    <span class="text-[13px]">no text consent</span>
+                    <span class="text-caption">no text consent</span>
                   {/if}
                 </span>
               </div>
@@ -223,7 +223,7 @@
               ? 'No guest matches that'
               : 'No guests yet'}
         </Empty.Title>
-        <Empty.Description class="text-[15px]">
+        <Empty.Description class="text-small">
           {#if data.customers.total}
             That page number is past the end of the list.
           {:else if data.query}

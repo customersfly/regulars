@@ -42,7 +42,7 @@
     <h1 class="font-display text-[clamp(2.25rem,5vw,3rem)] leading-[0.9] text-balance">
       {title}
     </h1>
-    <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">Last updated {updated}</p>
+    <p class="text-caption leading-relaxed text-muted-foreground">Last updated {updated}</p>
 
     <nav class="flex flex-col gap-1.5 border-t border-border pt-4" aria-label="On this page">
       {#each sections as { id, title: sectionTitle } (id)}

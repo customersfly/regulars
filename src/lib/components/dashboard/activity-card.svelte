@@ -19,7 +19,7 @@
 
 <Card.Root class="h-full gap-0">
   <Card.Header>
-    <Card.Title class="text-lg font-bold">Recent activity</Card.Title>
+    <Card.Title>Recent activity</Card.Title>
   </Card.Header>
 
   <Card.Content class="pt-1">
@@ -37,7 +37,7 @@
             <div class="min-w-0 flex-1">
               <p class="truncate font-medium">{item.title}</p>
               {#if item.detail}
-                <p class="truncate text-[0.8125rem] text-muted-foreground">{item.detail}</p>
+                <p class="truncate text-caption text-muted-foreground">{item.detail}</p>
               {/if}
             </div>
             <p class="shrink-0 text-xs whitespace-nowrap text-muted-foreground">{item.age}</p>

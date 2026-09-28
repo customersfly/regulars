@@ -73,7 +73,7 @@
   >
     <div class="flex items-center gap-7">
       <a
-        class="rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        class="rounded-full"
         href={app && user ? '/dashboard' : '/'}
         aria-label={app && user ? 'CustomersFly dashboard' : 'CustomersFly home'}
       >
@@ -90,7 +90,7 @@
                   {#snippet child()}
                     <a
                       class={[
-                        'flex h-9 items-center gap-2 rounded-xl px-2.5 text-[0.9375rem] font-medium transition-colors',
+                        'flex h-9 items-center gap-2 rounded-xl px-2.5 text-small font-medium transition-colors',
                         isCurrent
                           ? 'text-foreground'
                           : 'text-muted-foreground hover:text-foreground'
@@ -152,8 +152,8 @@
               <div class="flex items-center gap-2.5 px-3 py-2">
                 <AccountAvatar {user} class="size-8" fallbackClass={AVATAR_FALLBACK} />
                 <div class="min-w-0">
-                  <p class="truncate text-[15px] font-bold">{user.name}</p>
-                  <p class="truncate text-[13px] text-muted-foreground">{user.email}</p>
+                  <p class="truncate text-small font-bold">{user.name}</p>
+                  <p class="truncate text-caption text-muted-foreground">{user.email}</p>
                 </div>
               </div>
               <DropdownMenu.Separator />

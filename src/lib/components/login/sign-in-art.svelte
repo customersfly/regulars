@@ -51,7 +51,7 @@
       <p class="font-display text-2xl text-balance lg:text-[2.125rem]">
         A code on a ticket, the same kind of paper your guests are handed.
       </p>
-      <p class="caption mt-3 hidden text-[0.9375rem] leading-relaxed lg:block">
+      <p class="caption mt-3 hidden text-small leading-relaxed lg:block">
         No password to lose, and none for anyone else to steal. The code expires in {expiryMinutes}
         minutes and works once.
       </p>
@@ -59,7 +59,7 @@
       <p class="font-display text-2xl text-balance lg:text-[2.125rem]">
         Every regular starts as a stranger who scanned a card.
       </p>
-      <p class="caption mt-3 hidden text-[0.9375rem] leading-relaxed lg:block">
+      <p class="caption mt-3 hidden text-small leading-relaxed lg:block">
         Scan, send, tap. That is the whole machine, and it has been running while you were in the
         kitchen. Sign in to see what landed.
       </p>

@@ -23,7 +23,7 @@
   <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
     <div>
       <h2 class="font-display text-3xl">Offer library</h2>
-      <p class="mt-2 max-w-[62ch] text-[15px] leading-relaxed text-muted-foreground">
+      <p class="mt-2 max-w-[62ch] text-small leading-relaxed text-muted-foreground">
         Offers a one-time campaign can attach. Your always-on offers live with their campaigns.
       </p>
     </div>
@@ -48,10 +48,10 @@
       {#each templates as t (t.id)}
         <Card.Root class="relative">
           <Card.Header>
-            <Card.Title class="pr-8 text-[15px] font-bold">{t.name}</Card.Title>
+            <Card.Title class="pr-8 text-small">{t.name}</Card.Title>
             <Card.Description>{t.description}</Card.Description>
           </Card.Header>
-          <Card.Content class="flex flex-col items-start gap-2 text-[13px] text-muted-foreground">
+          <Card.Content class="flex flex-col items-start gap-2 text-caption text-muted-foreground">
             {#if t.promoCode}
               <span
                 class="rounded-lg border-2 border-dashed border-border px-2 py-1 font-mono text-xs tracking-[0.1em] text-foreground uppercase"
@@ -133,8 +133,8 @@
       >
         <TicketIcon class="size-5" />
       </span>
-      <p class="text-[15px] font-bold">No offers yet</p>
-      <p class="max-w-md text-[15px] leading-relaxed text-muted-foreground">
+      <p class="text-small font-bold">No offers yet</p>
+      <p class="max-w-md text-small leading-relaxed text-muted-foreground">
         Add one to attach it to a one-time campaign: a free dessert, a second pizza, a drink on the
         house.
       </p>

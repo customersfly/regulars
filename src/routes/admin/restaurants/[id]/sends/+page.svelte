@@ -89,7 +89,7 @@
 <!-- The retry control, or why there is none, said in the button's place. -->
 {#snippet retryCell(row: FailedSendRow)}
   {#if row.blockedReason}
-    <span class="text-[13px] text-muted-foreground">{BLOCKED_LABELS[row.blockedReason]}</span>
+    <span class="text-caption text-muted-foreground">{BLOCKED_LABELS[row.blockedReason]}</span>
   {:else}
     <form method="post" action="?/retry" use:enhance={retry(row.id)}>
       <input type="hidden" name="messageId" value={row.id} />
@@ -132,16 +132,16 @@
         <li class="flex flex-col gap-1.5 py-3.5 text-sm first:pt-0 last:pb-0">
           <div class="flex flex-col">
             <span class="font-semibold">{row.name}</span>
-            <span class="font-mono text-[13px] break-all text-muted-foreground">
+            <span class="font-mono text-caption break-all text-muted-foreground">
               {row.recipient}
             </span>
           </div>
           <div>
             {@render message(row)}
-            <span class="block text-[13px] text-muted-foreground">{row.campaignName}</span>
+            <span class="block text-caption text-muted-foreground">{row.campaignName}</span>
           </div>
           <p>{row.error ?? 'Unknown'}</p>
-          <p class="text-[13px] text-muted-foreground">{@render when(row)}</p>
+          <p class="text-caption text-muted-foreground">{@render when(row)}</p>
           <div class="mt-1">{@render retryCell(row)}</div>
         </li>
       {/each}
@@ -164,19 +164,19 @@
             <Table.Cell>
               <div class="flex flex-col">
                 <span class="font-semibold">{row.name}</span>
-                <span class="font-mono text-[13px] text-muted-foreground">{row.recipient}</span>
+                <span class="font-mono text-caption text-muted-foreground">{row.recipient}</span>
               </div>
             </Table.Cell>
             <Table.Cell>
               <div class="flex flex-col gap-1">
                 {@render message(row)}
-                <span class="text-[13px] text-muted-foreground">{row.campaignName}</span>
+                <span class="text-caption text-muted-foreground">{row.campaignName}</span>
               </div>
             </Table.Cell>
             <!-- `whitespace-normal`: the table primitive sets nowrap, and an error is prose. -->
             <Table.Cell class="max-w-sm whitespace-normal">
               <p class="text-sm">{row.error ?? 'Unknown'}</p>
-              <p class="mt-1 text-[13px] text-muted-foreground">{@render when(row)}</p>
+              <p class="mt-1 text-caption text-muted-foreground">{@render when(row)}</p>
             </Table.Cell>
             <Table.Cell class="text-right">
               {@render retryCell(row)}
@@ -195,7 +195,7 @@
     <Empty.Root>
       <Empty.Header>
         <Empty.Title class="text-xl font-bold">Nothing on this page</Empty.Title>
-        <Empty.Description class="text-[15px]">
+        <Empty.Description class="text-small">
           That page number is past the end of the list.
         </Empty.Description>
       </Empty.Header>
@@ -213,7 +213,7 @@
 {:else}
   <!-- The healthy state is empty, and healthy should read as quiet. -->
   <Card.Root class="p-6">
-    <p class="flex items-start gap-2.5 text-[15px] leading-relaxed text-muted-foreground">
+    <p class="flex items-start gap-2.5 text-small leading-relaxed text-muted-foreground">
       <MailCheckIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <span>
         Nothing failed. Every welcome, reminder and review request this restaurant has sent reached

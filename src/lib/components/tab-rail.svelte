@@ -45,7 +45,7 @@
         rel={tab.external ? 'noopener' : undefined}
         aria-current={tab.current ? currentAs : undefined}
         class={cn(
-          'flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-[15px] whitespace-nowrap transition-colors',
+          'flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-small whitespace-nowrap transition-colors',
           tab.current ? 'bg-foreground font-bold text-background' : 'font-medium hover:bg-muted'
         )}
       >

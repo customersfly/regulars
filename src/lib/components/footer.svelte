@@ -70,7 +70,7 @@
             <Logo class="size-6 text-foreground" />
             {SITE_NAME}
           </a>
-          <p class="max-w-xs text-[0.8125rem] leading-relaxed text-muted-foreground">
+          <p class="max-w-xs text-caption leading-relaxed text-muted-foreground">
             {TAGLINE}. Set up, sent and watched by us, for independent restaurants.
           </p>
         </div>
@@ -97,17 +97,15 @@
           >
             {CONTACT_EMAIL}
           </a>
-          <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
+          <p class="text-caption leading-relaxed text-muted-foreground">
             Run a restaurant? Write to us and we'll come to you. Every account is one we create.
           </p>
-          <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
-            Belmont, Massachusetts
-          </p>
+          <p class="text-caption leading-relaxed text-muted-foreground">Belmont, Massachusetts</p>
         </div>
       </div>
 
       <div
-        class="mt-8 flex flex-col justify-between gap-2 border-t border-border pt-5 text-[0.8125rem] text-muted-foreground sm:flex-row"
+        class="mt-8 flex flex-col justify-between gap-2 border-t border-border pt-5 text-caption text-muted-foreground sm:flex-row"
       >
         <p>&copy; {year} {SITE_NAME}. All rights reserved.</p>
         <p>Made for independent restaurants.</p>

@@ -141,7 +141,7 @@
         <!-- Stated, not offered: the mode changes what every link already in inboxes does. -->
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
           <Badge class="bg-muted">Guests redeem: {redemptionLabel}</Badge>
-          <p class="text-[0.8125rem] text-muted-foreground">
+          <p class="text-caption text-muted-foreground">
             Set by CustomersFly.
             <a href="/contact" class="font-medium text-primary-ink underline underline-offset-2">
               Ask us
@@ -269,7 +269,7 @@
             <CornerUpLeftIcon class="size-4 shrink-0" aria-hidden="true" />
             Nothing catches a reply
           </p>
-          <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
+          <p class="text-caption leading-relaxed text-muted-foreground">
             A guest who hits reply on their welcome offer (to ask about a table, an allergy, or the
             offer itself) is writing to an address nobody reads. Their message is not bounced back
             to them either, so they are left waiting on an answer that will never come.
@@ -281,7 +281,7 @@
             <CornerUpLeftIcon class="size-4 shrink-0 text-primary-ink" aria-hidden="true" />
             Which emails carry it
           </p>
-          <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
+          <p class="text-caption leading-relaxed text-muted-foreground">
             All of them: welcome offers, reminders, birthday treats, review requests and your
             one-time campaigns. A guest hitting reply on any of them writes to you. Texts are a
             separate channel, sent from a number we share across restaurants, so this address is
@@ -308,7 +308,7 @@
             <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {#each data.accents as option (option.key)}
                 <label
-                  class="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-transparent px-2 py-3 text-center has-checked:border-foreground has-checked:bg-muted has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+                  class="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-transparent px-2 py-3 text-center focus-ring-within has-checked:border-foreground has-checked:bg-muted"
                 >
                   <input
                     type="radio"
@@ -325,7 +325,7 @@
                   >
                     {monogramLetter(data.restaurant.name)}
                   </span>
-                  <span class="text-[0.8125rem] font-medium">{option.label}</span>
+                  <span class="text-caption font-medium">{option.label}</span>
                 </label>
               {/each}
             </div>
@@ -420,7 +420,7 @@
       <!-- Both previews draw the mark the guest gets, in the saved ink. -->
       <Card.Root class="gap-3">
         <Card.Header>
-          <Card.Title class="text-base font-bold">Where it appears</Card.Title>
+          <Card.Title>Where it appears</Card.Title>
         </Card.Header>
         <Card.Content class="flex flex-col gap-3">
           <div
@@ -436,7 +436,7 @@
               framed={false}
             />
             <p class="mt-1 font-bold">{data.restaurant.name}</p>
-            <p class="text-[0.8125rem] text-muted-foreground">Your signup page</p>
+            <p class="text-caption text-muted-foreground">Your signup page</p>
           </div>
 
           <!-- The email's own masthead in its own palette: an inbox has no dark mode. -->
@@ -465,7 +465,7 @@
                 ></span>
               {/each}
             </div>
-            <p class="text-[0.8125rem]" style:color={data.email.muted}>Every guest email</p>
+            <p class="text-caption" style:color={data.email.muted}>Every guest email</p>
           </div>
 
           <Button

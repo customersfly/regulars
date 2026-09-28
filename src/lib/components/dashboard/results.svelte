@@ -239,7 +239,7 @@
     <!-- A table, not a chart: the chart ramp is one hue and cannot carry a series per partner. -->
     <Card.Root class="h-full gap-3">
       <Card.Header>
-        <Card.Title class="text-lg font-bold">Signups by source</Card.Title>
+        <Card.Title>Signups by source</Card.Title>
         <Card.Description class="leading-relaxed">
           Guests who joined in this range, by where they scanned the code, and how many have used
           their welcome gift since.

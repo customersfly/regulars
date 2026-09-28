@@ -47,7 +47,7 @@
   </Badge>
 
   {#if broadcast.run}
-    <span class="text-[13px] text-muted-foreground tabular-nums">
+    <span class="text-caption text-muted-foreground tabular-nums">
       <!-- Recipients reached, not messages sent: a both-channel broadcast writes two rows per guest. -->
       {formatCount(broadcast.progress.sent)} reached
       {#if total > 0 && broadcast.status === 'sending'}
@@ -66,7 +66,7 @@
 </div>
 
 {#if pace && broadcast.status === 'sending'}
-  <p class="mt-2 text-[13px] leading-snug text-muted-foreground">
+  <p class="mt-2 text-caption leading-snug text-muted-foreground">
     Sending continues on its own. You can close this page. Roughly
     {formatCount(perMinute)} guests a minute.
     {#if total > done}

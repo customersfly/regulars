@@ -66,22 +66,22 @@
           </Badge>
         {/if}
       </div>
-      <p class="mt-1 truncate font-mono text-[13px] text-muted-foreground">/{r.slug}</p>
+      <p class="mt-1 truncate font-mono text-caption text-muted-foreground">/{r.slug}</p>
     </div>
 
     <div class="min-w-0 basis-full sm:basis-auto sm:text-right">
       {#if r.activity.vips === 0}
-        <p class="text-[13px] text-muted-foreground">No signups yet</p>
+        <p class="text-caption text-muted-foreground">No signups yet</p>
       {:else}
         <!-- The sparkline is aria-hidden; the "in the last 7 days" line states its figure. -->
         <div class="flex items-center gap-2.5 sm:justify-end">
           <div class="w-16"><Sparkline values={r.activity.signupDays} form="line" /></div>
           <p class="font-display text-xl whitespace-nowrap">{countOf(r.activity.vips, 'VIP')}</p>
         </div>
-        <p class="mt-1 text-[13px] leading-relaxed text-muted-foreground">
+        <p class="mt-1 text-caption leading-relaxed text-muted-foreground">
           {formatCount(r.activity.clicks)} clicked, all offers
         </p>
-        <p class="text-[13px] leading-relaxed text-muted-foreground">
+        <p class="text-caption leading-relaxed text-muted-foreground">
           {countOf(weekTotal, 'signup')} in the last 7 days{#if r.activity.lastSignup}
             <!-- A quiet restaurant loses the muting rather than gaining a colour: a nudge, not an alert. -->
             &nbsp;·
@@ -95,9 +95,9 @@
   </div>
 
   <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-    <h4 class="text-[13px] text-muted-foreground">Setup</h4>
+    <h4 class="text-caption text-muted-foreground">Setup</h4>
     {#if r.setup.kind === 'demo'}
-      <span class="text-[13px] text-muted-foreground">Not applicable</span>
+      <span class="text-caption text-muted-foreground">Not applicable</span>
     {:else if r.setup.kind === 'ready'}
       <Badge size="sm"><CheckIcon class="size-3.5" />Nothing outstanding</Badge>
     {:else}

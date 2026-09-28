@@ -128,7 +128,7 @@
       <div class="flex flex-col items-center gap-4 px-2">
         <!-- A stamp over the headline: what just happened, before the words say it. -->
         <span
-          class="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1.5 text-[13px] font-bold"
+          class="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1.5 text-caption font-bold"
         >
           {#if succeeded.status === 'confirm'}
             <MailIcon class="size-4 text-primary-ink" aria-hidden="true" />
@@ -250,12 +250,12 @@
             <span class="text-[17px] leading-snug font-bold -tracking-[0.01em]">{description}</span>
           </li>
         {/each}
-        <li class="border-t border-border px-4 pt-2.5 pb-3 text-[13px] text-muted-foreground">
+        <li class="border-t border-border px-4 pt-2.5 pb-3 text-caption text-muted-foreground">
           {TREAT}
         </li>
       </ul>
     {:else}
-      <p class="mt-3 text-center text-[13px] text-muted-foreground">{TREAT}</p>
+      <p class="mt-3 text-center text-caption text-muted-foreground">{TREAT}</p>
     {/if}
 
     <section class="mt-7">

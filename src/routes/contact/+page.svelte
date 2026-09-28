@@ -88,14 +88,14 @@
           class="pointer-events-none absolute -top-12 -right-12 size-28 rounded-full bg-primary sm:size-40"
           aria-hidden="true"
         ></div>
-        <p class="relative text-[0.8125rem] font-bold">Or write to us directly</p>
+        <p class="relative text-caption font-bold">Or write to us directly</p>
         <a
           class="relative w-fit font-display text-2xl break-words sm:pr-24 sm:text-[1.75rem]"
           href="mailto:{CONTACT_EMAIL}"
         >
           {CONTACT_EMAIL}
         </a>
-        <p class="relative text-[0.8125rem] leading-relaxed opacity-85">
+        <p class="relative text-caption leading-relaxed opacity-85">
           Same inbox as the form. Belmont, Massachusetts. Happy to come to you if you are nearby.
         </p>
       </div>
@@ -108,7 +108,7 @@
               <span class="font-display text-[1.75rem] leading-none">{i + 1}</span>
               <div class="min-w-0">
                 <p class="font-bold">{title}</p>
-                <p class="mt-1 text-[0.8125rem] leading-relaxed text-muted-foreground">{copy}</p>
+                <p class="mt-1 text-caption leading-relaxed text-muted-foreground">{copy}</p>
               </div>
             </li>
           {/each}
@@ -119,7 +119,7 @@
     <div class="flex flex-col gap-4">
       <div class="flex flex-col gap-4 rounded-3xl bg-card p-6 shadow-hard sm:p-7">
         <div
-          class="flex items-center justify-between gap-4 border-b-2 border-dashed border-border pb-3 text-[0.8125rem] font-bold text-muted-foreground"
+          class="flex items-center justify-between gap-4 border-b-2 border-dashed border-border pb-3 text-caption font-bold text-muted-foreground"
         >
           <p>{sent === null ? 'New message' : 'Sent'}</p>
           <span class="flex items-center gap-2">
@@ -273,7 +273,7 @@
               <div
                 class="flex flex-col gap-4 border-t-2 border-dashed border-border pt-4 sm:flex-row sm:items-center sm:justify-between"
               >
-                <p class="max-w-xs text-[0.8125rem] leading-relaxed text-muted-foreground">
+                <p class="max-w-xs text-caption leading-relaxed text-muted-foreground">
                   No list, no drip sequence. Your address is used to answer you and nothing else.
                 </p>
                 <Button

@@ -55,7 +55,7 @@
         >
           {data.restaurant.name}
         </h1>
-        <p class="font-mono text-[13px] text-muted-foreground">/{data.restaurant.slug}</p>
+        <p class="font-mono text-caption text-muted-foreground">/{data.restaurant.slug}</p>
         {#if data.restaurant.isDemo}
           <Badge variant="ground">Demo</Badge>
         {/if}

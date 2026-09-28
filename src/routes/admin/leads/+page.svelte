@@ -51,13 +51,13 @@
   <div class="mb-5 grid grid-cols-2 gap-4 sm:max-w-md">
     <div class="rounded-3xl bg-primary p-5 text-primary-foreground">
       <p class="font-display text-4xl">{formatCount(data.leads.length)}</p>
-      <p class="mt-1.5 text-[13px]">
+      <p class="mt-1.5 text-caption">
         {data.leads.length === 1 ? 'lead' : 'leads'}, all time
       </p>
     </div>
     <Card.Root class="gap-0 p-5">
       <p class="font-display text-4xl">{formatCount(thisWeek)}</p>
-      <p class="mt-1.5 text-[13px] text-muted-foreground">in the last 7 days</p>
+      <p class="mt-1.5 text-caption text-muted-foreground">in the last 7 days</p>
     </Card.Root>
   </div>
 
@@ -67,7 +67,7 @@
         <TriangleAlertIcon class="size-4 shrink-0" aria-hidden="true" />
         {countOf(unalerted, 'lead')} arrived without an alert reaching us
       </p>
-      <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+      <p class="mt-1.5 text-caption leading-relaxed text-muted-foreground">
         The rows below were still captured, but nobody was told, so nothing has been followed up
         unless somebody opened this page.
       </p>
@@ -93,7 +93,7 @@
                   <Badge variant="alert" size="sm"><TriangleAlertIcon />No alert sent</Badge>
                 {/if}
               </div>
-              <p class="mt-1 text-[13px] text-muted-foreground">
+              <p class="mt-1 text-caption text-muted-foreground">
                 {lead.agoLabel} ·
                 <time datetime={lead.createdAt.toISOString()}>
                   {dateFormat.format(lead.createdAt)}
@@ -109,7 +109,7 @@
             {#if lead.phone}
               <Badge href="tel:{lead.phone}">{lead.phone}</Badge>
             {:else}
-              <span class="text-[13px] text-muted-foreground">No phone given</span>
+              <span class="text-caption text-muted-foreground">No phone given</span>
             {/if}
           </div>
         </li>
@@ -118,7 +118,7 @@
   </Card.Root>
 {:else}
   <Card.Root class="p-8">
-    <p class="flex items-start gap-2.5 text-[15px] leading-relaxed text-muted-foreground">
+    <p class="flex items-start gap-2.5 text-small leading-relaxed text-muted-foreground">
       <InboxIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <span>
         No leads yet. A visitor lands here the moment they tick "I run a restaurant" on the demo

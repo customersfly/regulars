@@ -127,7 +127,7 @@
           {paused ? 'Paused' : data.active ? 'Active' : 'Off'}
         </Badge>
       </div>
-      <p class="mt-2 max-w-[62ch] text-[15px] leading-relaxed text-muted-foreground">
+      <p class="mt-2 max-w-[62ch] text-small leading-relaxed text-muted-foreground">
         {copy.subtitle}
         {#if !data.active}
           <span class="text-foreground">Nothing is sent until you turn it on.</span>
@@ -203,8 +203,8 @@
     <div class="flex flex-col gap-4">
       <Card.Root class="gap-4 [--card-spacing:--spacing(6)]">
         <Card.Header>
-          <Card.Title class="text-xl font-bold tracking-tight">How it's sent</Card.Title>
-          <Card.Description class="text-[13px] leading-snug">
+          <Card.Title>How it's sent</Card.Title>
+          <Card.Description class="text-caption leading-snug">
             {data.audience.own} Texts cost money to send.
           </Card.Description>
         </Card.Header>
@@ -213,8 +213,8 @@
           <!-- Read from `channels`: a campaign on 'sms' sends no email. -->
           <div class="flex items-center gap-4 py-3.5">
             <div class="min-w-0 flex-1">
-              <p class="text-[15px] font-bold" id="email-channel-label">Email</p>
-              <p class="mt-0.5 text-[13px] leading-snug text-muted-foreground">
+              <p class="text-small font-bold" id="email-channel-label">Email</p>
+              <p class="mt-0.5 text-caption leading-snug text-muted-foreground">
                 {#if emails}
                   {copy.emailAudience} Always on for this message.
                 {:else}
@@ -264,8 +264,8 @@
       {#if data.referral}
         <Card.Root class="gap-4 [--card-spacing:--spacing(6)]">
           <Card.Header>
-            <Card.Title class="text-xl font-bold tracking-tight">Reward limit</Card.Title>
-            <Card.Description class="text-[13px] leading-snug">
+            <Card.Title>Reward limit</Card.Title>
+            <Card.Description class="text-caption leading-snug">
               One reward for each friend who joins and uses their welcome gift, up to this many for
               any one guest.
             </Card.Description>
@@ -299,7 +299,7 @@
               </Button>
             </form>
             {#if capMessage}
-              <p id="reward-cap-error" class="mt-2 text-[13px] text-destructive">{capMessage}</p>
+              <p id="reward-cap-error" class="mt-2 text-caption text-destructive">{capMessage}</p>
             {/if}
           </Card.Content>
         </Card.Root>
@@ -309,7 +309,7 @@
 
   <div>
     <h3 class="text-xl font-bold tracking-tight">How it's doing</h3>
-    <p class="mt-1 max-w-[62ch] text-[13px] leading-snug text-muted-foreground">
+    <p class="mt-1 max-w-[62ch] text-caption leading-snug text-muted-foreground">
       The numbers are all-time, for this campaign only. The shape under each and the chart below
       them are the last 30 days.
     </p>

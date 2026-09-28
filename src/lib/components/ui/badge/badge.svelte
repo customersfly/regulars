@@ -1,12 +1,13 @@
 <script lang="ts" module>
-  import { type VariantProps, tv } from 'tailwind-variants';
+  import { tv } from '$lib/utils.js';
+  import type { VariantProps } from 'tailwind-variants';
 
   // The one status chip. A chip is a block in the other surface's colour, so
   // `plain` (on a card) is the ground and `ground` (on the ground) is a card.
   // `ink` is a running state, `alert` a stop or a pause, `off` the caption grey.
   // None is ever the lamp; `lit` adds the lamp's disc to a chip instead.
   export const badgeVariants = tv({
-    base: 'inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full whitespace-nowrap focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none [&>svg]:pointer-events-none [&>svg]:size-3',
+    base: 'inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full whitespace-nowrap [&>svg]:pointer-events-none [&>svg]:size-3',
     variants: {
       variant: {
         plain: 'bg-background text-foreground [a]:hover:bg-muted',
@@ -17,7 +18,7 @@
       },
       size: {
         sm: 'px-2.5 py-1 text-xs font-semibold',
-        md: 'px-3 py-1.5 text-[13px] font-bold'
+        md: 'px-3 py-1.5 text-caption font-bold'
       }
     },
     defaultVariants: {

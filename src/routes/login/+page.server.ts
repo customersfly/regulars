@@ -88,7 +88,7 @@ export const actions: Actions = {
       }
       if (e instanceof APIError) return refuse(400, 'code', email, BAD_CODE);
       logError('login: verifying sign-in code failed', e);
-      return refuse(500, 'code', email, 'Something went wrong signing you in. Please try again.');
+      return refuse(500, 'code', email, 'We couldn’t sign you in just now. Try again in a minute.');
     }
 
     // The role from our table: Better Auth's return type does not carry the admin plugin's field.

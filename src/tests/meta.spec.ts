@@ -467,3 +467,105 @@ describe('the cron schedules', () => {
     expect([...inCode].sort()).toEqual([...config.triggers.crons].sort());
   });
 });
+
+describe('the house style', () => {
+  // AGENTS.md "Copy and design". Markup comments may say anything, so the copy
+  // guards read code without them.
+  const withoutMarkupComments = (source: string) =>
+    withoutComments(source.replaceAll(/<!--[\s\S]*?-->/g, ''));
+  const svelteFiles = filesUnder('src', (name) => name.endsWith('.svelte'));
+  const copyFiles = [...svelteFiles, ...sourceFiles('src/lib'), ...sourceFiles('src/routes')];
+  const offenders = (files: string[], pattern: RegExp) =>
+    files.filter((file) => pattern.test(withoutMarkupComments(readFileSync(file, 'utf8'))));
+
+  it('has one focus ring, drawn by the base layer, which no component overrides', () => {
+    // `layout.css` draws `:focus-visible` for everything; `focus-ring-within` covers a
+    // box whose control is hidden or stretched. A per-component ring drifts, and the
+    // old `ring-ring/50` was 1.4:1 on the light ground.
+    const override =
+      /(?:^|[\s"'`])(?:[\w[\]=&>:/-]*:)?(?:has-focus-visible|focus-visible|focus|focus-within):(?:ring|outline|border-ring)/m;
+    expect(offenders(svelteFiles, override)).toEqual([]);
+  });
+
+  it('keeps em dashes out of user-facing copy', () => {
+    // `sms.ts` maps the character away before a text is measured.
+    const allowed = new Set(['src/lib/sms.ts']);
+    const files = [...copyFiles, 'src/error.html'].filter((file) => !allowed.has(file));
+    expect(offenders(files, /\u2014/)).toEqual([]);
+  });
+
+  it('writes without the stock words of generated copy', () => {
+    const stock = new RegExp(
+      `\b(${[
+        'seamless(ly)?',
+        'effortless(ly)?',
+        'elevate',
+        'unlock',
+        'unleash',
+        'supercharge',
+        'empower(ing)?',
+        'streamline',
+        'leverage',
+        'robust',
+        'game[- ]changer',
+        'delight(ful)?',
+        'all-in-one',
+        'delve',
+        'cutting-edge',
+        'revolutioni[sz]e',
+        'world-class',
+        'best-in-class',
+        'state-of-the-art',
+        'next-level',
+        'turnkey',
+        'oops',
+        'something went wrong',
+        "in today['’]s",
+        'say goodbye to',
+        'look no further',
+        "let['’]s get started"
+      ].join('|')})\b`,
+      'i'
+    );
+    const emails = filesUnder('src/lib/server/email/__rendered__', () => true);
+    expect(offenders([...copyFiles, ...emails, 'src/error.html'], stock)).toEqual([]);
+  });
+
+  it('draws with the tokens, not raw palette colours', () => {
+    // White stays white in the dark behind a QR code, which must scan, and on an
+    // email canvas, which is shown as a mail client would.
+    const white = new Set([
+      'src/lib/components/admin/qr-code-panel.svelte',
+      'src/lib/components/messages/email-preview.svelte',
+      'src/routes/admin/restaurants/[id]/qr/+page.svelte',
+      'src/routes/dashboard/[slug]/+page.svelte'
+    ]);
+    // Printed objects keep their literal palettes (AGENTS.md).
+    const printed = (file: string) =>
+      file.includes('/components/pitch/') ||
+      file.endsWith('signup-preview.svelte') ||
+      file.endsWith('sign-in-art.svelte');
+    const raw =
+      /\b(?:bg|text|border|fill|stroke|ring|outline|from|to|via)-(?:black|(?:red|blue|green|yellow|amber|orange|purple|indigo|violet|pink|rose|emerald|teal|cyan|sky|lime|slate|gray|zinc|neutral|stone)-\d{2,3})\b/;
+    const files = svelteFiles.filter((file) => !printed(file));
+    expect(offenders(files, raw)).toEqual([]);
+    expect(
+      offenders(
+        files.filter((file) => !white.has(file)),
+        /\b(?:bg|text|border)-white\b/
+      )
+    ).toEqual([]);
+  });
+
+  it('adds no ambient motion or decoration', () => {
+    // No hover lifts, pings, blur, gradient text or gradient fills.
+    const ambient =
+      /\b(?:hover:scale-|hover:-translate-y|animate-ping|backdrop-blur|bg-clip-text|bg-(?:linear|gradient|radial|conic)-)/;
+    expect(offenders(svelteFiles, ambient)).toEqual([]);
+  });
+
+  it('sets captions and small copy with the type scale, not by hand', () => {
+    // `text-caption` is 13px, `text-small` 15px (layout.css).
+    expect(offenders(copyFiles, /text-\[(?:13px|15px|0\.8125rem|0\.9375rem)\]/)).toEqual([]);
+  });
+});

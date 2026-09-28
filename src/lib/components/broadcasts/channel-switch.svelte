@@ -45,8 +45,8 @@
 
 <div class="flex items-center gap-4 py-3.5">
   <div class="min-w-0 flex-1">
-    <p class="text-[15px] font-bold">{label}</p>
-    <p class="mt-0.5 text-[13px] leading-snug text-muted-foreground" aria-live="polite">
+    <p class="text-small font-bold">{label}</p>
+    <p class="mt-0.5 text-caption leading-snug text-muted-foreground" aria-live="polite">
       {busy ? 'Saving…' : hint}
     </p>
   </div>

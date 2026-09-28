@@ -183,7 +183,7 @@
         <h2 class="text-xl font-bold">Setup</h2>
         <Badge class="tabular-nums">{settled} of {data.setupChecks.length} done</Badge>
       </div>
-      <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+      <p class="mt-1.5 text-caption leading-relaxed text-muted-foreground">
         Each of these still works without the missing piece. It just quietly does less.
       </p>
 
@@ -220,7 +220,7 @@
   <div class={[data.setup.kind === 'gaps' ? 'flex flex-col gap-4' : 'contents']}>
     <Card.Root id="access" class="scroll-mt-24 gap-0 p-6">
       <h2 class="text-xl font-bold">Owner access</h2>
-      <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+      <p class="mt-1.5 text-caption leading-relaxed text-muted-foreground">
         {#if data.owners.length}
           {data.owners.length === 1 ? 'One owner sees' : `${data.owners.length} owners see`} this restaurant's
           dashboard, its campaigns and these settings.
@@ -240,7 +240,7 @@
                 </Avatar.Root>
                 <div class="min-w-0 flex-1">
                   {#if owner.name}<p class="truncate text-sm font-semibold">{owner.name}</p>{/if}
-                  <p class="truncate text-[13px] text-muted-foreground">{owner.email}</p>
+                  <p class="truncate text-caption text-muted-foreground">{owner.email}</p>
                 </div>
                 <Button
                   variant="cta-outline"
@@ -271,7 +271,7 @@
     <!-- Last: the only control here that changes what guests receive the moment it is clicked. -->
     <Card.Root id="sending" class="scroll-mt-24 gap-0 p-6">
       <h2 class="text-xl font-bold">{paused ? 'Paused' : 'Sending'}</h2>
-      <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+      <p class="mt-1.5 text-caption leading-relaxed text-muted-foreground">
         {#if paused}
           The signup page still records guests, their consent and their offers, but no welcome
           message, no reminder and no review request goes out while this is set.
@@ -313,7 +313,7 @@
     {#each SECTIONS as section (section.id)}
       <Card.Root id={section.id} class="scroll-mt-24 gap-0 p-6">
         <h2 class="text-xl font-bold">{section.title}</h2>
-        <p class="mt-1.5 max-w-prose text-[13px] leading-relaxed text-muted-foreground">
+        <p class="mt-1.5 max-w-prose text-caption leading-relaxed text-muted-foreground">
           {section.blurb}
         </p>
         <Field.FieldGroup class="mt-5">

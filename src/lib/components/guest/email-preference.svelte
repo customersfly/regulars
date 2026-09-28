@@ -78,7 +78,7 @@
 
   <section class="paper-card mt-7 flex flex-col gap-3.5 px-5 py-6">
     <h1 class="font-display text-[2rem] text-balance">{heading}</h1>
-    <p class="text-[15px] leading-normal text-pretty text-muted-foreground">{body}</p>
+    <p class="text-small leading-normal text-pretty text-muted-foreground">{body}</p>
 
     {#if settled}
       {#if next}
@@ -110,7 +110,7 @@
     {/if}
   </section>
 
-  <p class="mt-4 px-3 text-center text-[13px] leading-normal text-muted-foreground">
+  <p class="mt-4 px-3 text-center text-caption leading-normal text-muted-foreground">
     {#if leaving}
       This covers emails. To stop texts, reply
       <strong class="font-semibold text-foreground">STOP</strong> to any message.

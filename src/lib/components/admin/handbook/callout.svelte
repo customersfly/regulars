@@ -25,6 +25,6 @@
   {/if}
   <div class="min-w-0">
     <p class="text-sm font-bold">{title}</p>
-    <p class="mt-1 text-[13px] leading-relaxed text-muted-foreground">{@render children()}</p>
+    <p class="mt-1 text-caption leading-relaxed text-muted-foreground">{@render children()}</p>
   </div>
 </div>
