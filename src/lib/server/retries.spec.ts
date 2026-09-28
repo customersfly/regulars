@@ -202,6 +202,32 @@ describe('duplicate welcome rows', () => {
     expect(await reasonFor(highest)).toBe('already-delivered');
     expect(await retry(highest)).toEqual({ ok: false, reason: 'already-delivered' });
   });
+  test('decides inside the claim, so a sibling sent after the read still wins', async ({
+    email
+  }) => {
+    // The list read says clear; a sibling for the same offer and channel is
+    // sent before the claim. The read, then the sibling, then the claim: only
+    // the claim's own sibling check can refuse it.
+    const s = await makeFailedSend('welcome');
+
+    const [result] = await Promise.all([
+      retry(s),
+      makeMessage(
+        {
+          restaurantId: s.rest.id,
+          customerId: s.cust.id,
+          campaignId: s.campaignId,
+          offerId: s.off!.id,
+          recipient: s.cust.email
+        },
+        { status: 'sent' }
+      )
+    ]);
+
+    expect(result).toEqual({ ok: false, reason: 'already-retrying' });
+    expect(email.sendEmail).not.toHaveBeenCalled();
+    expect((await findRow(message, s.row.id)).attempts).toBe(1);
+  });
 });
 
 describe('retryMessage', () => {
