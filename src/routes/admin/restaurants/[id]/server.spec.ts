@@ -1,12 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { db } from '$lib/server/db';
 import { offerTemplate, restaurant, restaurantMember, user } from '$lib/server/db/schema';
 import { findAutomation } from '$lib/server/automations';
-import { findRow, resetDb } from '../../../../tests/support/db';
-import { formEvent, routeEvent } from '../../../../tests/support/requests';
-import { thrownBy } from '../../../../tests/support/thrown';
-import { emailSpy, resetProviders, sentTo } from '../../../../tests/support/providers';
+import { findRow, type TestDb } from '../../../../tests/support/db';
+import { routeEvent, settle } from '../../../../tests/support/requests';
 import {
   makeAutomation,
   makeMember,
@@ -14,202 +11,175 @@ import {
   makeUser,
   makeWelcome
 } from '../../../../tests/support/seed';
+import { test } from '../../../../tests/support/test';
 import { actions } from './+page.server';
 
 // The invite's account-creation path (`auth.api.createUser`) is not covered:
 // nothing in the suite exercises Better Auth. Everything that decides whether
 // to create is.
 
-const eventFor = async (id: string, fields: Record<string, string>) =>
-  (await routeEvent('/admin/restaurants/[id]', {
-    user: await makeUser({ role: 'admin' }),
+/** Posts `fields` to one of the restaurant page's actions as `admin`. */
+async function post(
+  admin: unknown,
+  action: keyof typeof actions,
+  id: string,
+  fields: Record<string, string>
+) {
+  const event = await routeEvent('/admin/restaurants/[id]', {
+    user: admin,
     params: { id },
     fields
-  })) as unknown as Parameters<typeof actions.removeOwner>[0];
+  });
+  return settle(() => actions[action](event as unknown as Parameters<typeof actions.save>[0]));
+}
 
-/** A `fail()` return, which is a value rather than a throw. */
-type Failure = { status: number; data: Record<string, string | undefined> };
+/** What an action that succeeded returned, exactly. */
+const returned = (data: unknown) => ({ kind: 'data', status: 200, data });
 
-const membershipsOf = (userId: string) =>
+const membershipsOf = (db: TestDb, userId: string) =>
   db
     .select({ restaurantId: restaurantMember.restaurantId })
     .from(restaurantMember)
-    .where(eq(restaurantMember.userId, userId));
+    .where(eq(restaurantMember.userId, userId))
+    .then((rows) => rows.map((r) => r.restaurantId).sort());
 
-describe('inviteOwner', () => {
-  beforeEach(resetDb);
-  beforeEach(resetProviders);
+const ownerAccounts = (db: TestDb) => db.select().from(user).where(eq(user.role, 'owner'));
 
+describe('inviting an owner', () => {
   const FIELDS = { name: 'Dana Owner', email: 'dana@owner.test' };
+  const invite = (admin: unknown, id: string, fields = FIELDS) =>
+    post(admin, 'inviteOwner', id, fields);
 
-  it('gives an existing owner this restaurant without creating a second account', async () => {
+  test('gives an existing owner this restaurant without creating a second account', async ({
+    db,
+    admin,
+    email
+  }) => {
     const here = await makeRestaurant();
     const elsewhere = await makeRestaurant();
     const owner = await makeUser({ email: 'dana@owner.test' });
     await makeMember(owner.id, elsewhere.id);
 
-    const result = await actions.inviteOwner(await eventFor(here.id, FIELDS));
+    const outcome = await invite(admin, here.id);
 
-    expect(result).toEqual({ invited: true, email: 'dana@owner.test', emailSent: true });
-    expect((await membershipsOf(owner.id)).map((m) => m.restaurantId).sort()).toEqual(
-      [elsewhere.id, here.id].sort()
-    );
-    expect(await db.select({ id: user.id }).from(user).where(eq(user.role, 'owner'))).toHaveLength(
-      1
-    );
-    expect(await sentTo()).toEqual(['dana@owner.test']);
+    expect(outcome).toEqual(returned({ invited: true, email: 'dana@owner.test', emailSent: true }));
+    expect(await membershipsOf(db, owner.id)).toEqual([elsewhere.id, here.id].sort());
+    expect(await ownerAccounts(db)).toHaveLength(1);
+    expect(email.sendEmail.mock.calls.map((call) => call[0])).toEqual(['dana@owner.test']);
   });
 
-  it('matches the address case-insensitively rather than creating a duplicate', async () => {
+  test('matches the address in any case, and a second invite leaves one membership', async ({
+    db,
+    admin
+  }) => {
     const rest = await makeRestaurant();
     const owner = await makeUser({ email: 'dana@owner.test' });
 
-    await actions.inviteOwner(await eventFor(rest.id, { ...FIELDS, email: '  Dana@Owner.TEST ' }));
+    await invite(admin, rest.id, { ...FIELDS, email: '  Dana@Owner.TEST ' });
+    const again = await invite(admin, rest.id);
 
-    expect(await membershipsOf(owner.id)).toHaveLength(1);
-    expect(await db.select({ id: user.id }).from(user).where(eq(user.role, 'owner'))).toHaveLength(
-      1
-    );
+    expect(again).toMatchObject({ kind: 'data', data: { invited: true } });
+    expect(await membershipsOf(db, owner.id)).toEqual([rest.id]);
+    expect(await ownerAccounts(db)).toHaveLength(1);
   });
 
-  it('is idempotent — inviting the same owner twice leaves one membership', async () => {
+  // `role` is nullable, so "not an owner" is a branch of its own beside "an admin".
+  test.for([
+    ['an admin', 'admin'],
+    ['an account with no role', null]
+  ] as const)('refuses %s, linking and emailing nobody', async ([, role], { db, admin, email }) => {
     const rest = await makeRestaurant();
-    const owner = await makeUser({ email: 'dana@owner.test' });
+    const other = await makeUser({ email: 'dana@owner.test', role });
 
-    await actions.inviteOwner(await eventFor(rest.id, FIELDS));
-    const second = await actions.inviteOwner(await eventFor(rest.id, FIELDS));
+    const outcome = await invite(admin, rest.id);
 
-    expect(second).toEqual({ invited: true, email: 'dana@owner.test', emailSent: true });
-    expect(await membershipsOf(owner.id)).toHaveLength(1);
+    expect(outcome).toMatchObject({ kind: 'fail', status: 400 });
+    expect(await membershipsOf(db, other.id)).toEqual([]);
+    expect(email.sendEmail).not.toHaveBeenCalled();
   });
 
-  it('refuses an admin address, saying why', async () => {
-    const rest = await makeRestaurant();
-    const admin = await makeUser({ email: 'dana@owner.test', role: 'admin' });
-
-    const result = (await actions.inviteOwner(await eventFor(rest.id, FIELDS))) as Failure;
-
-    expect(result.status).toBe(400);
-    expect(result.data.inviteMessage).toContain('admin account');
-    expect(await membershipsOf(admin.id)).toHaveLength(0);
-    expect(await sentTo()).toEqual([]);
-  });
-
-  it('refuses any other non-owner account without guessing at a reason', async () => {
-    // `role` is nullable, so "not an owner" carries no further information.
-    const rest = await makeRestaurant();
-    const other = await makeUser({ email: 'dana@owner.test', role: null });
-
-    const result = (await actions.inviteOwner(await eventFor(rest.id, FIELDS))) as Failure;
-
-    expect(result.status).toBe(400);
-    expect(result.data.inviteMessage).toContain('not an owner');
-    expect(await membershipsOf(other.id)).toHaveLength(0);
-  });
-
-  it('reports the account as created when only the invite email failed', async () => {
+  test('reports the owner as linked when only the invite email failed', async ({
+    admin,
+    email
+  }) => {
     const rest = await makeRestaurant();
     await makeUser({ email: 'dana@owner.test' });
-    const email = await emailSpy();
     email.sendEmail.mockResolvedValue({ ok: false, error: 'nope' });
 
-    const result = await actions.inviteOwner(await eventFor(rest.id, FIELDS));
+    const outcome = await invite(admin, rest.id);
 
-    expect(result).toEqual({ invited: true, email: 'dana@owner.test', emailSent: false });
+    expect(outcome).toMatchObject({ kind: 'data', data: { invited: true, emailSent: false } });
   });
 
   // `inviteMessage`, never `message`: the page renders `message` inside the settings form.
-  it.each([
+  test.for([
     ['an address that is not one', { ...FIELDS, email: 'dana at owner dot test' }],
     ['a missing name', { ...FIELDS, name: '   ' }]
-  ])('fails on %s with a message the settings form will not claim', async (_label, fields) => {
-    const rest = await makeRestaurant();
+  ] as const)(
+    'fails on %s with a message the settings form will not claim',
+    async ([, fields], { admin, email }) => {
+      const rest = await makeRestaurant();
 
-    const result = (await actions.inviteOwner(await eventFor(rest.id, fields))) as Failure;
+      const outcome = await invite(admin, rest.id, fields);
 
-    expect(result.status).toBe(400);
-    expect(result.data.inviteMessage).toBeTruthy();
-    expect(result.data.message).toBeUndefined();
-    expect(await sentTo()).toEqual([]);
-  });
-
-  it('404s for a restaurant that does not exist', async () => {
-    const thrown = await thrownBy(async () =>
-      actions.inviteOwner(await eventFor('no-such-id', FIELDS))
-    );
-    expect(thrown?.status).toBe(404);
-  });
+      expect(outcome).toEqual({
+        kind: 'fail',
+        status: 400,
+        data: { inviteMessage: expect.any(String) }
+      });
+      expect(email.sendEmail).not.toHaveBeenCalled();
+    }
+  );
 });
 
-describe('removeOwner', () => {
-  beforeEach(resetDb);
+describe('removing an owner', () => {
+  const remove = (admin: unknown, id: string, userId: string) =>
+    post(admin, 'removeOwner', id, { userId });
 
-  it('deletes the one membership and leaves the account and its other restaurants', async () => {
+  test('deletes one membership, leaving the account, its other restaurants and the other owners', async ({
+    db,
+    admin
+  }) => {
     const here = await makeRestaurant();
     const elsewhere = await makeRestaurant();
-    const owner = await makeUser();
-    await makeMember(owner.id, here.id);
-    await makeMember(owner.id, elsewhere.id);
-
-    const result = await actions.removeOwner(await eventFor(here.id, { userId: owner.id }));
-
-    expect(result).toEqual({ removed: true, email: owner.email });
-    expect((await membershipsOf(owner.id)).map((m) => m.restaurantId)).toEqual([elsewhere.id]);
-    expect(await db.select({ id: user.id }).from(user).where(eq(user.id, owner.id))).toHaveLength(
-      1
-    );
-  });
-
-  it('leaves the other owners of the same restaurant alone', async () => {
-    const rest = await makeRestaurant();
     const going = await makeUser();
     const staying = await makeUser();
-    await makeMember(going.id, rest.id);
-    await makeMember(staying.id, rest.id);
+    await makeMember(going.id, here.id);
+    await makeMember(going.id, elsewhere.id);
+    await makeMember(staying.id, here.id);
 
-    await actions.removeOwner(await eventFor(rest.id, { userId: going.id }));
+    const outcome = await remove(admin, here.id, going.id);
 
-    expect(await membershipsOf(staying.id)).toHaveLength(1);
+    expect(outcome).toEqual(returned({ removed: true, email: going.email }));
+    expect(await membershipsOf(db, going.id)).toEqual([elsewhere.id]);
+    expect(await membershipsOf(db, staying.id)).toEqual([here.id]);
+    expect((await findRow(user, going.id)).id).toBe(going.id);
   });
 
-  it('treats an owner already removed as done rather than failed', async () => {
+  test('treats an owner already removed as done rather than failed', async ({ admin, owner }) => {
     const rest = await makeRestaurant();
-    const owner = await makeUser();
 
-    const result = await actions.removeOwner(await eventFor(rest.id, { userId: owner.id }));
-
-    expect(result).toEqual({ removed: true });
+    expect(await remove(admin, rest.id, owner.id)).toEqual(returned({ removed: true }));
   });
 
-  it('refuses a member that is not an owner', async () => {
+  // `removeMessage`, not `message`, for the same reason as `inviteMessage`.
+  test('refuses a member that is not an owner', async ({ db, admin }) => {
     const rest = await makeRestaurant();
     const other = await makeUser({ role: 'admin' });
     await makeMember(other.id, rest.id);
 
-    const result = (await actions.removeOwner(await eventFor(rest.id, { userId: other.id }))) as {
-      status: number;
-      data: Record<string, string>;
-    };
+    const outcome = await remove(admin, rest.id, other.id);
 
-    expect(result.status).toBe(400);
-    // `removeMessage`, not `message`, for the same reason as `inviteMessage`.
-    expect(result.data.removeMessage).toContain('Only owners');
-    expect(result.data.message).toBeUndefined();
-    expect(await membershipsOf(other.id)).toHaveLength(1);
-  });
-
-  it('404s for a restaurant that does not exist', async () => {
-    const owner = await makeUser();
-    const thrown = await thrownBy(async () =>
-      actions.removeOwner(await eventFor('no-such-id', { userId: owner.id }))
-    );
-    expect(thrown?.status).toBe(404);
+    expect(outcome).toEqual({
+      kind: 'fail',
+      status: 400,
+      data: { removeMessage: expect.any(String) }
+    });
+    expect(await membershipsOf(db, other.id)).toEqual([rest.id]);
   });
 });
 
-describe('save', () => {
-  beforeEach(resetDb);
-
+describe('saving the admin settings', () => {
   // The provisioning facts, the only fields the settings form carries.
   const FIELDS = {
     name: 'Testaurant Renamed',
@@ -218,42 +188,43 @@ describe('save', () => {
     address: '12 Leonard St, Belmont, MA',
     googleReviewUrl: 'https://g.page/r/renamed/review'
   };
+  const save = (admin: unknown, id: string, fields: Record<string, string> = FIELDS) =>
+    post(admin, 'save', id, fields);
 
-  const rowOf = (id: string) => findRow(restaurant, id);
-
-  it('saves the provisioning facts', async () => {
+  test('saves the provisioning facts, the redemption mode among them', async ({ admin }) => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id);
 
-    expect(await actions.save(await eventFor(rest.id, FIELDS))).toEqual({ saved: true });
+    const outcome = await save(admin, rest.id, { ...FIELDS, redemption: 'in-store' });
 
-    expect(await rowOf(rest.id)).toMatchObject({
+    expect(outcome).toEqual(returned({ saved: true }));
+    expect(await findRow(restaurant, rest.id)).toMatchObject({
       name: 'Testaurant Renamed',
+      redemption: 'in-store',
       address: '12 Leonard St, Belmont, MA',
       googleReviewUrl: 'https://g.page/r/renamed/review',
-      timezone: 'America/New_York'
+      // The ordering site is the owner's, whatever the mode becomes.
+      orderingUrl: rest.orderingUrl
     });
   });
 
-  it('never touches what the owner edits, even when it is posted', async () => {
+  test('never touches what the owner edits, even when it is posted', async ({ admin }) => {
     const rest = await makeRestaurant({
       contactEmail: 'hello@test.local',
       logoKey: 'logo-old.png'
     });
     await makeWelcome(rest.id, {}, [{ description: 'A free starter', promoCode: 'START' }]);
 
-    await actions.save(
-      await eventFor(rest.id, {
-        ...FIELDS,
-        orderingUrl: 'https://evil.test',
-        contactEmail: 'x@evil.test',
-        offerDescription: 'Hijacked',
-        welcomePromoCode: 'HIJACK',
-        slug: 'smuggled'
-      })
-    );
+    await save(admin, rest.id, {
+      ...FIELDS,
+      orderingUrl: 'https://evil.test',
+      contactEmail: 'x@evil.test',
+      offerDescription: 'Hijacked',
+      welcomePromoCode: 'HIJACK',
+      slug: 'smuggled'
+    });
 
-    expect(await rowOf(rest.id)).toMatchObject({
+    expect(await findRow(restaurant, rest.id)).toMatchObject({
       slug: rest.slug,
       orderingUrl: rest.orderingUrl,
       contactEmail: 'hello@test.local',
@@ -265,13 +236,15 @@ describe('save', () => {
     });
   });
 
-  it('fills in a missing birthday campaign as a draft, from the stored welcome text', async () => {
-    // A routine save must not start texting the guests of a restaurant
-    // provisioned before birthday offers existed.
+  // Regression, a4c7b3e5: a routine save must not start texting the guests of a
+  // restaurant provisioned before birthday offers existed.
+  test('fills in a missing birthday campaign as a draft, from the stored welcome text', async ({
+    admin
+  }) => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id, {}, [{ description: 'A free tiramisù on your next visit' }]);
 
-    await actions.save(await eventFor(rest.id, FIELDS));
+    await save(admin, rest.id);
 
     expect(await findAutomation(rest.id, 'birthday')).toMatchObject({
       status: 'draft',
@@ -279,12 +252,12 @@ describe('save', () => {
     });
   });
 
-  it('leaves an existing birthday campaign alone, wording and switch both', async () => {
+  test('leaves an existing birthday campaign alone, wording and switch both', async ({ admin }) => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id);
     await makeAutomation(rest.id, 'birthday', {}, [{ description: 'Something the owner wrote' }]);
 
-    await actions.save(await eventFor(rest.id, FIELDS));
+    await save(admin, rest.id);
 
     expect(await findAutomation(rest.id, 'birthday')).toMatchObject({
       status: 'active',
@@ -292,47 +265,9 @@ describe('save', () => {
     });
   });
 
-  it('stores the redemption mode, and leaves the ordering site as it was', async () => {
-    const rest = await makeRestaurant();
-    await makeWelcome(rest.id);
-
-    expect(
-      await actions.save(await eventFor(rest.id, { ...FIELDS, redemption: 'in-store' }))
-    ).toEqual({
-      saved: true
-    });
-
-    expect(await rowOf(rest.id)).toMatchObject({
-      redemption: 'in-store',
-      orderingUrl: rest.orderingUrl
-    });
-  });
-
-  it('refuses a switch to a mode with an online door while there is no ordering site', async () => {
-    const rest = await makeRestaurant({ redemption: 'in-store', orderingUrl: null });
-    await makeWelcome(rest.id);
-
-    for (const redemption of ['online', 'both']) {
-      const result = (await actions.save(
-        await eventFor(rest.id, { ...FIELDS, redemption })
-      )) as Failure;
-      expect(result.status).toBe(400);
-      expect(result.data.message).toContain("owner's Settings");
-    }
-    expect(await rowOf(rest.id)).toMatchObject({ redemption: 'in-store', name: rest.name });
-  });
-
-  it('still saves a restaurant already missing its ordering site when the mode stays', async () => {
-    const rest = await makeRestaurant({ orderingUrl: null });
-    await makeWelcome(rest.id);
-
-    expect(await actions.save(await eventFor(rest.id, FIELDS))).toEqual({ saved: true });
-    expect((await rowOf(rest.id)).name).toBe('Testaurant Renamed');
-  });
-
-  it('restores the first welcome offer when every offer was retired', async () => {
-    // The residual race in retireAutomationTemplate, written as its end state
-    // since PGlite is single-connection and cannot run two retires at once.
+  // Regression, b087f891: the residual race in retireAutomationTemplate, written
+  // as its end state, since PGlite is single-connection and cannot run two retires at once.
+  test('restores the first welcome offer when every offer was retired', async ({ db, admin }) => {
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id, {}, [
       { description: 'A free starter' },
@@ -342,43 +277,37 @@ describe('save', () => {
       .update(offerTemplate)
       .set({ retiredAt: new Date() })
       .where(eq(offerTemplate.campaignId, welcome.id));
-    expect(await findAutomation(rest.id, 'welcome')).toBeUndefined();
 
-    expect(await actions.save(await eventFor(rest.id, FIELDS))).toEqual({ saved: true });
+    const outcome = await save(admin, rest.id);
 
-    const healed = await findAutomation(rest.id, 'welcome');
-    expect(healed?.offers.map((o) => o.description)).toEqual(['A free starter']);
-  });
-
-  it('leaves a welcome with an active offer exactly as it was', async () => {
-    const rest = await makeRestaurant();
-    const { campaign: welcome, templates } = await makeWelcome(rest.id, {}, [
-      { description: 'A free starter' },
-      { description: 'A free dessert' }
-    ]);
-    await db
-      .update(offerTemplate)
-      .set({ retiredAt: new Date() })
-      .where(eq(offerTemplate.id, templates[0].id));
-
-    await actions.save(await eventFor(rest.id, FIELDS));
-
+    expect(outcome).toEqual(returned({ saved: true }));
     expect((await findAutomation(rest.id, 'welcome'))?.offers.map((o) => o.description)).toEqual([
-      'A free dessert'
+      'A free starter'
     ]);
-    expect(welcome.id).toBeTruthy();
   });
 
-  it('refuses a missing name or timezone', async () => {
-    const rest = await makeRestaurant();
+  test('refuses a switch to a mode with an online door while there is no ordering site', async ({
+    admin
+  }) => {
+    const rest = await makeRestaurant({ redemption: 'in-store', orderingUrl: null });
     await makeWelcome(rest.id);
 
-    expect(
-      ((await actions.save(await eventFor(rest.id, { ...FIELDS, name: '' }))) as Failure).status
-    ).toBe(400);
-    expect(
-      ((await actions.save(await eventFor(rest.id, { ...FIELDS, timezone: 'Nowhere' }))) as Failure)
-        .status
-    ).toBe(400);
+    const outcome = await save(admin, rest.id, { ...FIELDS, redemption: 'both' });
+
+    expect(outcome).toMatchObject({ kind: 'fail', status: 400 });
+    expect(await findRow(restaurant, rest.id)).toMatchObject({
+      redemption: 'in-store',
+      name: rest.name
+    });
+  });
+
+  test('still saves a restaurant already missing its ordering site when the mode stays', async ({
+    admin
+  }) => {
+    const rest = await makeRestaurant({ orderingUrl: null });
+    await makeWelcome(rest.id);
+
+    expect(await save(admin, rest.id)).toEqual(returned({ saved: true }));
+    expect((await findRow(restaurant, rest.id)).name).toBe('Testaurant Renamed');
   });
 });

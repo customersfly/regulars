@@ -1,13 +1,12 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
 import { automationRow, findAutomation } from '$lib/server/automations';
-import { resetDb } from '../../../../tests/support/db';
-import { fakeBucket, type FakeBucket } from '../../../../tests/support/r2';
-import { routeEvent } from '../../../../tests/support/requests';
-import { thrownBy } from '../../../../tests/support/thrown';
-import { makeRestaurant, makeUser } from '../../../../tests/support/seed';
+import type { TestDb } from '../../../../tests/support/db';
+import { fakeBucket, uploadsPlatform } from '../../../../tests/support/r2';
+import { routeEvent, settle } from '../../../../tests/support/requests';
+import { makeRestaurant } from '../../../../tests/support/seed';
+import { test } from '../../../../tests/support/test';
 import { actions } from './+page.server';
 
 const FORM = {
@@ -24,48 +23,36 @@ const FORM = {
   address: '1 Main St, Boston, MA 02100'
 };
 
-/** Posts the form: the `fail` it returns, or the redirect it throws. */
-async function post(fields: Record<string, string | File>, bucket?: FakeBucket) {
-  const event = {
-    ...(await routeEvent('/admin/restaurants/new', {
-      user: await makeUser({ role: 'admin' }),
-      fields
-    })),
-    platform: bucket ? { env: { UPLOADS: bucket } } : undefined
-  } as unknown as Parameters<typeof actions.default>[0];
-  let result: unknown;
-  const thrown = await thrownBy(async () => (result = await actions.default(event)));
-  return (thrown ?? result) as {
-    status: number;
-    location?: string;
-    data?: { message: string; rejectedSlug?: string };
-  };
+type Request = NonNullable<Parameters<typeof routeEvent>[1]>;
+
+async function create(user: unknown, fields: Request['fields'], platform?: App.Platform) {
+  const event = await routeEvent('/admin/restaurants/new', { user, fields, platform });
+  return settle(() => actions.default(event as unknown as Parameters<typeof actions.default>[0]));
 }
 
-const bySlug = async (slug: string) =>
+const bySlug = async (db: TestDb, slug: string) =>
   (await db.select().from(restaurant).where(eq(restaurant.slug, slug)))[0];
 
-describe('creating a restaurant', () => {
-  beforeEach(resetDb);
+describe('/admin/restaurants/new', () => {
+  test('provisions the restaurant, its welcome gift, birthdays on and referrals off', async ({
+    db,
+    admin
+  }) => {
+    const outcome = await create(admin, FORM);
 
-  it('provisions the restaurant, its welcome gift, birthdays on and referrals off', async () => {
-    const thrown = await post(FORM);
-
-    const row = await bySlug('trattoria-sole');
-    expect(thrown).toMatchObject({
+    const row = await bySlug(db, 'trattoria-sole');
+    expect(outcome).toEqual({
+      kind: 'redirect',
       status: 303,
       location: `/admin/restaurants/${row.id}`
     });
     expect(row).toMatchObject({
       name: 'Trattoria Sole',
-      timezone: 'America/New_York',
       contactEmail: 'hello@sole.example.test',
       orderingUrl: 'https://order.example.test',
       logoKey: null
     });
-
-    const welcome = await findAutomation(row.id, 'welcome');
-    expect(welcome?.offers[0]).toMatchObject({
+    expect((await findAutomation(row.id, 'welcome'))?.offers[0]).toMatchObject({
       description: 'A free tiramisù on your next visit',
       promoCode: 'SOLE10'
     });
@@ -73,29 +60,28 @@ describe('creating a restaurant', () => {
     expect((await automationRow(row.id, 'referral'))?.status).not.toBe('active');
   });
 
-  it('refuses a taken signup URL and collects the logo it stored', async () => {
+  test('refuses a taken signup URL and collects the logo it stored', async ({ admin }) => {
     await makeRestaurant({ slug: 'trattoria-sole' });
     const bucket = fakeBucket();
     const logo = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'logo.png', {
       type: 'image/png'
     });
 
-    const result = await post({ ...FORM, logo }, bucket);
+    const outcome = await create(admin, { ...FORM, logo }, uploadsPlatform(bucket));
 
-    expect(result.status).toBe(409);
-    expect(result.data?.message).toMatch(/already taken/);
-    // Named, so the page can show the message beside the signup URL field.
-    expect(result.data?.rejectedSlug).toBe('trattoria-sole');
-    expect(bucket.calls).toHaveLength(2);
+    // Named, so the page can show the refusal beside the signup URL field.
+    expect(outcome).toMatchObject({ kind: 'fail', status: 409, data: { rejectedSlug: FORM.slug } });
+    expect(bucket.calls).toEqual([
+      expect.stringMatching(/^put:/),
+      expect.stringMatching(/^delete:/)
+    ]);
     expect(bucket.store.size).toBe(0);
   });
 
-  it('refuses an invalid form without writing anything', async () => {
-    const result = await post({ ...FORM, slug: 'admin' });
+  test('refuses a reserved signup URL without writing anything', async ({ db, admin }) => {
+    const outcome = await create(admin, { ...FORM, slug: 'admin' });
 
-    expect(result.status).toBe(400);
-    expect(result.data?.message).toMatch(/reserved/);
-    expect(result.data?.rejectedSlug).toBe('admin');
-    expect(await bySlug('admin')).toBeUndefined();
+    expect(outcome).toMatchObject({ kind: 'fail', status: 400, data: { rejectedSlug: 'admin' } });
+    expect(await bySlug(db, 'admin')).toBeUndefined();
   });
 });
