@@ -42,15 +42,16 @@
   } = $props();
 </script>
 
-<nav use:rail aria-label={label} class={cn('-mx-4 rail-fade overflow-x-auto px-4', className)}>
-  <!-- A locked tab cannot take focus, so a keyboard could never scroll it into
-       view: a rail with one wraps instead of scrolling. -->
-  <div
-    class={[
-      'gap-1 rounded-3xl bg-card p-1 shadow-hard',
-      tabs.some((tab) => tab.locked) ? 'flex w-fit flex-wrap' : 'inline-flex'
-    ]}
-  >
+<!-- A locked tab cannot take focus, so with one the rail itself does: a keyboard can
+     then scroll it (arrow keys) to show every tab (WCAG's focusable scroll region). -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<nav
+  use:rail
+  aria-label={label}
+  tabindex={tabs.some((tab) => tab.locked) ? 0 : undefined}
+  class={cn('-mx-4 rail-fade overflow-x-auto px-4', className)}
+>
+  <div class="inline-flex gap-1 rounded-3xl bg-card p-1 shadow-hard">
     {#each tabs as tab (tab.href)}
       {#if tab.locked}
         <span

@@ -35,7 +35,7 @@
   >
     {parts.before}{#if parts.url}<a
         href={parts.url}
-        class="text-primary-ink underline underline-offset-2">{parts.url}</a
+        class="break-all text-primary-ink underline underline-offset-2">{parts.url}</a
       >{/if}{parts.after}
   </div>
 </div>

@@ -220,8 +220,11 @@
         </Card.Header>
         <!-- Each message has its own switch and its own audience sentence. -->
         <Card.Content class="flex flex-col divide-y divide-muted">
-          <!-- Read from `channels`: a campaign on 'sms' sends no email. -->
-          <div class="flex items-center gap-4 py-3.5">
+          <!-- Read from `channels`: a campaign on 'sms' sends no email. On a phone the
+               chip drops under the sentence rather than squeezing it. -->
+          <div
+            class="flex items-center gap-4 py-3.5 max-sm:flex-col max-sm:items-start max-sm:gap-2"
+          >
             <div class="min-w-0 flex-1">
               <p class="text-small font-bold">Email</p>
               <p class="mt-0.5 text-caption leading-snug text-muted-foreground">
