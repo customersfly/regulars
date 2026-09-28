@@ -347,9 +347,9 @@ describe('progress', () => {
 
 describe('the test send', () => {
   test.for([
-    ['a text-only broadcast, which has no email to test', 'sms', false],
-    ['the email half of a both-channel broadcast', 'both', true]
-  ] as const)('tests %s: %s', async ([, channels, sends], { email }) => {
+    ['refuses to test a text-only broadcast, which has no email', 'sms', false],
+    ['tests the email half of a both-channel broadcast', 'both', true]
+  ] as const)('%s', async ([, channels, sends], { email }) => {
     // The editor hides the card for a text-only one; a crafted post gets the same answer.
     const rest = await makeRestaurant();
     const broadcast = await makeBroadcast(rest.id, { channels, smsBody: 'Tonight only.' });
