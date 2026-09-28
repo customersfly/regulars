@@ -92,7 +92,7 @@
 
 {#if data.offers.rows.length}
   <!-- Below `md` a stacked row, not a table, as on Customers and Failed sends. -->
-  <Card.Root class="p-5 md:hidden">
+  <Card.Root class="p-5 lg:hidden">
     <ul class="flex flex-col divide-y divide-background">
       {#each data.offers.rows as row (row.id)}
         <li class="flex flex-col gap-1.5 py-3.5 text-sm first:pt-0 last:pb-0">
@@ -110,7 +110,7 @@
     </ul>
   </Card.Root>
 
-  <Card.Root class="hidden py-0 md:flex">
+  <Card.Root class="hidden py-0 lg:flex">
     <Table.Root>
       <Table.Header>
         <Table.Row>

@@ -16,7 +16,13 @@ export const rail: Action<HTMLElement> = (node) => {
     if (!current) return;
     const box = node.getBoundingClientRect();
     const item = current.getBoundingClientRect();
-    if (item.left >= box.left && item.right <= box.right) return;
+    // A tab under a fade (2.5rem, `rail-fade`) is half hidden, so it counts as outside.
+    // An edge only fades once there is more to scroll that way.
+    const max = node.scrollWidth - node.clientWidth;
+    const fadeWidth = 2.5 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const start = box.left + (node.scrollLeft > 1 ? fadeWidth : 0);
+    const end = box.right - (node.scrollLeft < max - 1 ? fadeWidth : 0);
+    if (item.left >= start && item.right <= end) return;
     // Not `scrollIntoView`, which also scrolls the page to the band.
     node.scrollLeft += item.left + item.width / 2 - (box.left + box.width / 2);
   }
