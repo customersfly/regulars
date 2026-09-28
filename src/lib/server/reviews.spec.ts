@@ -1,10 +1,12 @@
 import { http, HttpResponse } from 'msw';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetDb, testDb } from '../../tests/support/db';
+import { describe, expect, onTestFinished, vi } from 'vitest';
+import { ago, HOUR } from '../../tests/support/clock';
+import { testDb } from '../../tests/support/db';
 import { setEnv } from '../../tests/support/env';
 import { interceptRequests, PLACES_DETAILS_URL, server } from '../../tests/support/msw';
 import { exhaustRateLimit } from '../../tests/support/rate-limit';
 import { makeRestaurant, makeReviewReading } from '../../tests/support/seed';
+import { test as base } from '../../tests/support/test';
 import { reviewCountEntry } from './db/schema';
 import { refreshReviewCounts } from './reviews';
 
@@ -13,7 +15,17 @@ import { refreshReviewCounts } from './reviews';
 
 interceptRequests();
 
-const HOUR = 3_600_000;
+/**
+ * A database test on a deployment with a Places key, which `.env.test` leaves
+ * blank. Not `auto`: an auto fixture is built before setup.ts's `resetEnv`,
+ * which would wipe the key again.
+ */
+const test = base.extend<{ places: void }>({
+  places: async ({ db: _db }, use) => {
+    setEnv({ GOOGLE_PLACES_API_KEY: 'test-places-key' });
+    await use();
+  }
+});
 
 /** Google's answer per place ID: its review figures, or an HTTP status to fail with. Records who was asked. */
 function googleAnswers(
@@ -46,12 +58,7 @@ async function readings() {
 }
 
 describe('refreshReviewCounts', () => {
-  beforeEach(async () => {
-    await resetDb();
-    setEnv({ GOOGLE_PLACES_API_KEY: 'test-places-key' });
-  });
-
-  it('records a reading for a restaurant with a listing', async () => {
+  test('records a reading for a restaurant with a listing', async ({ places: _places }) => {
     const rest = await makeRestaurant({ googlePlaceId: 'place-a' });
     googleAnswers({ 'place-a': { rating: 4.6, userRatingCount: 114 } });
 
@@ -67,11 +74,13 @@ describe('refreshReviewCounts', () => {
     ]);
   });
 
-  it('asks only about restaurants due a reading: listed, live, real and not read today', async () => {
+  test('asks only about restaurants due a reading: listed, live, real and not read today', async ({
+    places: _places
+  }) => {
     const due = await makeRestaurant({ googlePlaceId: 'place-due' });
-    await makeReviewReading(due.id, 100, new Date(Date.now() - 21 * HOUR));
+    await makeReviewReading(due.id, 100, ago(21 * HOUR));
     const fresh = await makeRestaurant({ googlePlaceId: 'place-fresh' });
-    await makeReviewReading(fresh.id, 100, new Date(Date.now() - 2 * HOUR));
+    await makeReviewReading(fresh.id, 100, ago(2 * HOUR));
     await makeRestaurant({ googlePlaceId: 'place-paused', pausedAt: new Date() });
     await makeRestaurant({ googlePlaceId: 'place-demo', isDemo: true });
     await makeRestaurant({ googlePlaceId: null });
@@ -83,7 +92,9 @@ describe('refreshReviewCounts', () => {
     expect(asked).toEqual(['place-due']);
   });
 
-  it('writes nothing for a listing Google answers without a count', async () => {
+  test('writes nothing for a listing Google answers without a count', async ({
+    places: _places
+  }) => {
     // A zero would read as every review deleted.
     await makeRestaurant({ googlePlaceId: 'place-gone' });
     googleAnswers({ 'place-gone': {} });
@@ -92,22 +103,20 @@ describe('refreshReviewCounts', () => {
     expect(await readings()).toEqual([]);
   });
 
-  it('keeps going past a restaurant whose lookup fails', async () => {
+  test('keeps going past a restaurant whose lookup fails', async ({ places: _places }) => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    try {
-      const broken = await makeRestaurant({ googlePlaceId: 'place-broken' });
-      const fine = await makeRestaurant({ googlePlaceId: 'place-fine' });
-      googleAnswers({ 'place-broken': 500, 'place-fine': { rating: 4.2, userRatingCount: 40 } });
+    onTestFinished(() => error.mockRestore());
+    const broken = await makeRestaurant({ googlePlaceId: 'place-broken' });
+    const fine = await makeRestaurant({ googlePlaceId: 'place-fine' });
+    googleAnswers({ 'place-broken': 500, 'place-fine': { rating: 4.2, userRatingCount: 40 } });
 
-      expect(await refreshReviewCounts()).toMatchObject({ due: 2, written: 1, errors: 1 });
-      expect((await readings()).map((r) => r.restaurantId)).toEqual([fine.id]);
-      expect(error).toHaveBeenCalledWith(expect.stringContaining(`reviews: ${broken.id} failed`));
-    } finally {
-      error.mockRestore();
-    }
+    expect(await refreshReviewCounts()).toMatchObject({ due: 2, written: 1, errors: 1 });
+    expect((await readings()).map((r) => r.restaurantId)).toEqual([fine.id]);
+    // Named in the log, so an operator can find which listing broke.
+    expect(error).toHaveBeenCalledWith(expect.stringContaining(broken.id));
   });
 
-  it('asks Google nothing without a Places key', async () => {
+  test('asks Google nothing without a Places key', async ({ places: _places }) => {
     setEnv({ GOOGLE_PLACES_API_KEY: '' });
     await makeRestaurant({ googlePlaceId: 'place-a' });
     const asked = googleAnswers({});
@@ -116,7 +125,7 @@ describe('refreshReviewCounts', () => {
     expect(asked).toEqual([]);
   });
 
-  it('stops once the day’s refresh budget is spent', async () => {
+  test('stops once the day’s refresh budget is spent', async ({ places: _places }) => {
     await makeRestaurant({ googlePlaceId: 'place-a' });
     await exhaustRateLimit('places:refresh:global');
     const asked = googleAnswers({ 'place-a': { rating: 4.5, userRatingCount: 10 } });
