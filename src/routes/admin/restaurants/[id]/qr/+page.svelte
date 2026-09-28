@@ -259,7 +259,7 @@
             <Alert.Description>{addError}</Alert.Description>
           </Alert.Root>
         {/if}
-        <Button type="submit" variant="cta" size="cta-sm" disabled={adding}>
+        <Button type="submit" variant="cta" size="cta-sm" pending={adding}>
           {#if adding}<Spinner data-icon="inline-start" />{/if}
           Create code
         </Button>

@@ -498,7 +498,7 @@
                     <!-- Inside `Content`, which is portalled: a button here is in no form that wraps the dialog. -->
                     <form method="post" action="?/redeem" use:enhance={track} class="w-full">
                       <input type="hidden" name="item" value={gift.id} />
-                      <Button type="submit" size="guest" class="w-full" disabled={submitting}>
+                      <Button type="submit" size="guest" class="w-full" pending={submitting}>
                         {#if submitting}<Spinner />{/if}
                         Yes, staff are watching
                       </Button>

@@ -182,14 +182,14 @@
                 <DropdownMenu.Content align="end">
                   <DropdownMenu.Group>
                     <DropdownMenu.Item
-                      disabled={index === 0}
+                      disabled={index === 0 || busy === offer.id}
                       onSelect={() => moves[`${offer.id}:up`]?.requestSubmit()}
                     >
                       <ArrowUpIcon />
                       Move up
                     </DropdownMenu.Item>
                     <DropdownMenu.Item
-                      disabled={index === offers.length - 1}
+                      disabled={index === offers.length - 1 || busy === offer.id}
                       onSelect={() => moves[`${offer.id}:down`]?.requestSubmit()}
                     >
                       <ArrowDownIcon />
@@ -198,7 +198,11 @@
                   </DropdownMenu.Group>
                   <DropdownMenu.Separator />
                   <DropdownMenu.Group>
-                    <DropdownMenu.Item onSelect={() => (retiring = offer.id)}>
+                    <!-- While a change to this offer is posting, nothing here can post another. -->
+                    <DropdownMenu.Item
+                      disabled={busy === offer.id}
+                      onSelect={() => (retiring = offer.id)}
+                    >
                       <ArchiveIcon />
                       Retire…
                     </DropdownMenu.Item>

@@ -43,7 +43,14 @@
 </script>
 
 <nav use:rail aria-label={label} class={cn('-mx-4 rail-fade overflow-x-auto px-4', className)}>
-  <div class="inline-flex gap-1 rounded-3xl bg-card p-1 shadow-hard">
+  <!-- A locked tab cannot take focus, so a keyboard could never scroll it into
+       view: a rail with one wraps instead of scrolling. -->
+  <div
+    class={[
+      'gap-1 rounded-3xl bg-card p-1 shadow-hard',
+      tabs.some((tab) => tab.locked) ? 'flex w-fit flex-wrap' : 'inline-flex'
+    ]}
+  >
     {#each tabs as tab (tab.href)}
       {#if tab.locked}
         <span

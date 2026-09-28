@@ -98,7 +98,13 @@
   {:else}
     <form method="post" action="?/retry" use:enhance={retry(row.id)}>
       <input type="hidden" name="messageId" value={row.id} />
-      <Button type="submit" variant="cta-outline" size="cta-sm" disabled={retrying !== ''}>
+      <Button
+        type="submit"
+        variant="cta-outline"
+        size="cta-sm"
+        pending={retrying === row.id}
+        disabled={retrying !== '' && retrying !== row.id}
+      >
         {#if retrying === row.id}<Spinner data-icon="inline-start" />{/if}
         Retry<span class="sr-only">: {row.recipient}</span>
       </Button>

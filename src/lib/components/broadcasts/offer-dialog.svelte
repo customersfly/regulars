@@ -170,7 +170,7 @@
             <Button {...props} type="button" variant="cta-outline" size="cta-sm">Cancel</Button>
           {/snippet}
         </Dialog.Close>
-        <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={pending}>
+        <Button type="submit" variant="cta-charcoal" size="cta-sm" {pending}>
           {#if pending}<Spinner data-icon="inline-start" />{/if}
           {submitLabel}
         </Button>

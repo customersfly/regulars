@@ -284,7 +284,7 @@
       <div class="mt-4">
         {#if paused}
           <form method="post" action="?/togglePause" use:enhance={togglePause}>
-            <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={pausing}>
+            <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={pausing}>
               {#if pausing}<Spinner data-icon="inline-start" />{/if}
               Resume sending
             </Button>
@@ -351,7 +351,7 @@
         >
           Discard
         </Button>
-        <Button type="submit" variant="cta" size="cta-sm" disabled={saving}>
+        <Button type="submit" variant="cta" size="cta-sm" pending={saving}>
           {#if saving}<Spinner data-icon="inline-start" />{/if}
           Save changes
         </Button>
@@ -387,7 +387,7 @@
             <Alert.Description>{form.inviteMessage}</Alert.Description>
           </Alert.Root>
         {/if}
-        <Button type="submit" variant="cta" size="cta-sm" disabled={inviting}>
+        <Button type="submit" variant="cta" size="cta-sm" pending={inviting}>
           {#if inviting}<Spinner data-icon="inline-start" />{/if}
           Create account and send invite
         </Button>

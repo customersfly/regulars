@@ -186,7 +186,7 @@
           action="?/toggle"
           use:enhance={announce(`${copy.title} is on.`, (on) => (toggling = on))}
         >
-          <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={toggling}>
+          <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={toggling}>
             {#if toggling}<Spinner data-icon="inline-start" />{/if}
             Turn on
           </Button>
@@ -301,7 +301,7 @@
                   aria-describedby={capMessage ? 'reward-cap-error' : undefined}
                 />
               </Field.Field>
-              <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={savingCap}>
+              <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={savingCap}>
                 {#if savingCap}<Spinner data-icon="inline-start" />{/if}
                 Save
               </Button>

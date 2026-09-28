@@ -263,7 +263,13 @@
               </Button>
               {#if fileName}
                 <span class="max-w-56 truncate text-sm">{fileName}</span>
-                <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={busy !== null}>
+                <Button
+                  type="submit"
+                  variant="cta-charcoal"
+                  size="cta-sm"
+                  pending={busy === 'upload'}
+                  disabled={busy !== null && busy !== 'upload'}
+                >
                   {#if busy === 'upload'}<Spinner data-icon="inline-start" />{/if}
                   {pdf.uploaded ? 'Replace card' : 'Upload card'}
                 </Button>

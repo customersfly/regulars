@@ -102,7 +102,7 @@
           };
         }}
       >
-        <Button type="submit" size="guest" class="w-full" disabled={submitting}>
+        <Button type="submit" size="guest" class="w-full" pending={submitting}>
           {#if submitting}<Spinner />{/if}
           {leaving ? 'Unsubscribe from emails' : 'Yes, email me again'}
         </Button>

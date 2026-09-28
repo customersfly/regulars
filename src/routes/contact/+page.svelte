@@ -48,7 +48,7 @@
   let errors = $derived<Partial<Record<Wrong, string>>>(failure?.errors ?? {});
   // In form order, as the summary lists them: `[control id, message]`.
   let summary = $derived(
-    (['name', 'email', 'message'] as const)
+    (['name', 'email', 'restaurant', 'phone', 'message'] as const)
       .filter((field) => errors[field])
       .map((field) => [`contact-${field}`, errors[field] ?? ''] as const)
   );
@@ -66,9 +66,9 @@
       if (result.type === 'success') {
         document.getElementById('contact-sent')?.focus();
       } else if (result.type === 'failure') {
-        const wrong = Object.keys(result.data?.errors ?? {});
-        if (wrong.length > 1) document.getElementById('contact-summary')?.focus();
-        else if (wrong.length === 1) document.getElementById(`contact-${wrong[0]}`)?.focus();
+        // The same list the summary shows, so focus never goes to a summary that is not there.
+        if (summary.length > 1) document.getElementById('contact-summary')?.focus();
+        else if (summary.length === 1) document.getElementById(summary[0][0])?.focus();
       }
     };
   };
