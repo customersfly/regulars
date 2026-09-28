@@ -102,6 +102,35 @@ describe('sourceCounts', () => {
     expect(countsFor(counts, null)).toEqual({ signups: 1, used: 1 });
   });
 
+  test('counts use through the doors the restaurant has, in the totals and the daily table', async ({
+    db: _db
+  }) => {
+    // The rule is use-rule.spec's; this pins that both queries pass the mode
+    // they are given. An in-store restaurant's stray click is not a use.
+    const rest = await makeRestaurant({ redemption: 'in-store' });
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const barber = await makePartner(rest.id);
+    for (const stamp of [{ clickedAt: new Date() }, { redeemedAt: new Date() }]) {
+      const guest = await makeCustomer(rest.id, { partnerId: barber.id });
+      await makeOffer(
+        { restaurantId: rest.id, customerId: guest.id, campaignId: welcome.id },
+        stamp
+      );
+    }
+
+    const counts = await sourceCounts(rest.id, welcome.id, 'in-store');
+    expect(countsFor(counts, barber.id)).toEqual({ signups: 2, used: 1 });
+
+    const sources = await signupSources({
+      restaurantId: rest.id,
+      timezone: rest.timezone,
+      redemption: 'in-store',
+      welcomeCampaignId: welcome.id
+    });
+    const used = sources.find((s) => s.id === barber.id)!.used;
+    expect(used.reduce((sum, p) => sum + p.value, 0)).toBe(1);
+  });
+
   test('reads a partner nobody has scanned yet as zero', async ({ db: _db }) => {
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);

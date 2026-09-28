@@ -53,8 +53,29 @@ interface Violation {
 
 const VIOLATIONS: Violation[] = [
   {
-    // The name is load-bearing: the signup flow tells this race apart from a
-    // token collision by matching on it.
+    // A double signup: enrollment inserts the guest `on conflict do nothing`
+    // and treats any unique violation on the table as the same guest again.
+    constraint: 'customer_restaurant_email_uq',
+    refuses: 'a second guest with one email at one restaurant',
+    arrange: async () => {
+      const rest = await makeRestaurant();
+      await makeCustomer(rest.id, { email: 'guest@example.test' });
+      return () => makeCustomer(rest.id, { email: 'guest@example.test' });
+    }
+  },
+  {
+    constraint: 'customer_restaurant_phone_uq',
+    refuses: 'a second guest with one phone at one restaurant',
+    arrange: async () => {
+      const rest = await makeRestaurant();
+      await makeCustomer(rest.id, { phone: '+12125550123' });
+      return () =>
+        makeCustomer(rest.id, { phone: '+12125550123', email: 'someone-else@example.test' });
+    }
+  },
+  {
+    // One offer per guest per send, forever: `issueOrAdopt` inserts `on conflict
+    // do nothing` against it, so two signups at once issue one welcome offer.
     constraint: 'offer_customer_active_uq',
     refuses: 'a second welcome offer, even once the first is used',
     arrange: async () => {

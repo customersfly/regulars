@@ -47,7 +47,8 @@ describe('slugProblem', () => {
     ['x'.repeat(41), 'too long'],
     ['Fioritaly', 'uppercase'],
     ['the--oak', 'double hyphen'],
-    ['-lead', 'hyphen at an end'],
+    ['-lead', 'leading hyphen'],
+    ['trail-', 'trailing hyphen'],
     ['emoji-🍕', 'outside a-z, 0-9 and the hyphen']
   ])('rejects %s (%s)', (slug) => {
     expect(slugProblem(slug)).toBeTypeOf('string');
