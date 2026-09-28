@@ -5,7 +5,7 @@
 </script>
 
 <div class="flex flex-col gap-8">
-  <Topic id="before-you-start" title="Before you start">
+  <Topic id="before-you-start">
     <p>
       Have the restaurant’s Google listing, owner email, ordering site, gift wording and any POS
       code ready. Confirm whether guests redeem online, in store or both. Text sending uses the
@@ -14,7 +14,7 @@
   </Topic>
 
   <ol class="flex list-none flex-col gap-8">
-    <Step id="create" n={1} title="Create the restaurant">
+    <Step id="create" n={1}>
       <p>
         Open <a href="/admin/restaurants/new">New restaurant</a>. The form has three steps and saves
         only on Create restaurant. Search Google first: it fills the name, address, timezone, review
@@ -65,7 +65,7 @@
       </Callout>
     </Step>
 
-    <Step id="invite-owner" n={2} title="Invite the owner">
+    <Step id="invite-owner" n={2}>
       <p>
         On the restaurant’s Manage page, use <strong>Owner access → Invite owner</strong>. Existing
         owners can gain another restaurant, and a restaurant can have several owners. The email
@@ -78,7 +78,7 @@
       </p>
     </Step>
 
-    <Step id="qr-and-card" n={3} title="Print the QR code">
+    <Step id="qr-and-card" n={3}>
       <p>
         <strong>QR &amp; print</strong> provides the signup QR as SVG or PNG. Copy the table-card prompt
         and give it with the SVG to your design agent. Upload the finished half-Letter (5.5 × 8.5 in)
@@ -93,7 +93,7 @@
       </p>
     </Step>
 
-    <Step id="handover" n={4} title="Hand over">
+    <Step id="handover" n={4}>
       <p>
         Give the owner their login address and printed cards. Show <strong>Owner view</strong>:
         Campaigns controls offers and messages; Settings controls the ordering URL, reply-to, logo
@@ -107,7 +107,7 @@
     </Step>
   </ol>
 
-  <Topic id="verify" title="Verify the setup">
+  <Topic id="verify">
     <p>
       Check <a href="/admin">/admin</a> for setup gaps: owner access, ordering site for online modes,
       postal address, review link and reply-to. A missing review link suppresses review requests. A missing

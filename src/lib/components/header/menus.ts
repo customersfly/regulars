@@ -3,6 +3,7 @@ import MonitorIcon from '@lucide/svelte/icons/monitor';
 import MoonIcon from '@lucide/svelte/icons/moon';
 import ShieldIcon from '@lucide/svelte/icons/shield';
 import SunIcon from '@lucide/svelte/icons/sun';
+import { consoleSections } from '$lib/components/admin/console-sections';
 
 /** What the header's two theme pickers offer: a menu on a wide screen, a toggle in the phone menu. */
 export const THEMES = [
@@ -40,8 +41,9 @@ export interface MenuSection {
 /**
  * What the phone menu lists in the signed-in chrome: the current restaurant's
  * pages under `/dashboard/[slug]`, or the console's sections under `/admin`.
- * The same links and the same "current" rules as the page's own tab rail
- * (`dashboard/[slug]/+layout.svelte`, `admin/+layout.svelte`); change them together.
+ * The same links and the same "current" rules as the page's own tab rail: the
+ * console's come from `admin/console-sections.ts`, which its rail reads too; the
+ * dashboard's repeat `dashboard/[slug]/+layout.svelte`, so change those together.
  */
 export function appSections(
   routeId: string,
@@ -65,16 +67,7 @@ export function appSections(
   if (routeId === '/admin' || routeId.startsWith('/admin/')) {
     return {
       title: 'Admin console',
-      links: [
-        {
-          href: '/admin',
-          label: 'Restaurants',
-          current: path === '/admin' || path.startsWith('/admin/restaurants')
-        },
-        { href: '/admin/leads', label: 'Demo leads', current: path.startsWith('/admin/leads') },
-        { href: '/pitch', label: 'Pitch deck', current: false, external: true },
-        { href: '/admin/handbook', label: 'Handbook', current: path.startsWith('/admin/handbook') }
-      ]
+      links: consoleSections(path)
     };
   }
   return null;

@@ -27,8 +27,6 @@ export const load: LayoutServerLoad = async ({ locals, params }) => {
       redemption: rest.redemption,
       isDemo: rest.isDemo,
       logoKey: rest.logoKey,
-      // Fills the band's monogram tile with the restaurant's own ink.
-      accent: rest.accent,
       pausedAt: rest.pausedAt
     },
     failedSends,

@@ -4,7 +4,7 @@
 </script>
 
 <div class="flex flex-col gap-8">
-  <Topic id="daily-check" title="Daily check">
+  <Topic id="daily-check">
     <p>
       Open <a href="/admin">/admin</a>. Check Scheduled jobs, failed sends, setup gaps and recent
       signups. A drop in signups is a reason to check that printed cards are still visible and
@@ -36,7 +36,7 @@
     </p>
   </Topic>
 
-  <Topic id="failed-sends" title="Failed sends">
+  <Topic id="failed-sends">
     <p>
       The restaurant card and Failed sends tab show the worklist count. Failed records are never
       automatically retried. Inspect the error before retrying: an uncertain provider response can
@@ -50,7 +50,7 @@
     </p>
   </Topic>
 
-  <Topic id="sms-reality" title="SMS delivery and budgets">
+  <Topic id="sms-reality">
     <Callout title="Check Twilio for delivery failures">
       A sent text means Twilio accepted the request. Carrier delivery failures do not update this
       app because no SMS webhook is configured. Inspect the provider’s message logs and spend
@@ -68,7 +68,7 @@
     </p>
   </Topic>
 
-  <Topic id="opt-outs" title="Opt-outs">
+  <Topic id="opt-outs">
     <ul>
       <li>
         <strong>Email:</strong> the message’s unsubscribe link removes that restaurant’s email consent.
@@ -87,7 +87,7 @@
     </p>
   </Topic>
 
-  <Topic id="pausing" title="Pausing a restaurant">
+  <Topic id="pausing">
     <p>
       Pausing suppresses welcome, follow-up, birthday and campaign sends. Signup still records
       customers, consent and offers, but real guests receive no offer link on screen. Issued links
@@ -96,7 +96,7 @@
     </p>
   </Topic>
 
-  <Topic id="broadcasts" title="One-time campaigns">
+  <Topic id="broadcasts">
     <p>
       Use Campaigns to compose an offer drop (one tracked gift per recipient) or an announcement.
       Subject and body are plain text. Preview the message and send an email-only test before
@@ -121,7 +121,7 @@
     </p>
   </Topic>
 
-  <Topic id="records-exports" title="Records and exports">
+  <Topic id="records-exports">
     <p>
       Customers shows guest history, consent and signup source. Offers shows chosen gifts, clicks,
       redemptions and unused offers. Both support CSV export. Exports exclude the demo and omit
@@ -130,7 +130,7 @@
     </p>
   </Topic>
 
-  <Topic id="leads" title="Demo leads and contact messages">
+  <Topic id="leads">
     <p>
       <a href="/admin/leads">Demo leads</a>
       lists visitors who asked to be contacted about CustomersFly. Notified records our internal alert,
@@ -143,7 +143,7 @@
     </p>
   </Topic>
 
-  <Topic id="where-the-rest-lives" title="Developer references">
+  <Topic id="where-the-rest-lives">
     <p>
       In the repository, README.md covers setup, deployment and migrations; docs/provisioning.md
       covers environment setup and the handover checklist; docs/functional-spec.md describes

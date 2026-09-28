@@ -13,18 +13,17 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { TOPIC_HEADING } from './topic.svelte';
+  import { HANDBOOK_TOPICS, type HandbookTopicId } from './topics';
 
   // One step of the onboarding sequence, a topic with a numbered chip. `id` is
   // written by the caller, as a `Topic`'s is, for `sections.spec.ts` to read.
   let {
     id,
     n,
-    title,
     children
   }: {
-    id: string;
+    id: HandbookTopicId;
     n: number;
-    title: string;
     children: Snippet;
   } = $props();
 
@@ -35,7 +34,7 @@
   let lit = $derived(active.id === id);
 </script>
 
-<li class="scroll-mt-24">
+<li>
   <div class="flex items-center gap-4">
     <span
       class={[
@@ -46,7 +45,7 @@
     >
       {n}
     </span>
-    <h3 {id} data-handbook-anchor class={TOPIC_HEADING}>{title}</h3>
+    <h3 {id} data-handbook-anchor class={TOPIC_HEADING}>{HANDBOOK_TOPICS[id]}</h3>
   </div>
   <div class="mt-3 ml-16 flex flex-col gap-3">{@render children()}</div>
 </li>

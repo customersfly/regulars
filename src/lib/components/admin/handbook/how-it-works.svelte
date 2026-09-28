@@ -5,7 +5,7 @@
 </script>
 
 <div class="flex flex-col gap-8">
-  <Topic id="the-loop" title="The guest experience">
+  <Topic id="the-loop">
     <p>
       A guest scans the restaurant’s QR code, enters their name, email and phone, optionally adds
       their birthday, and consents to email and text. A new signup receives the welcome on enabled
@@ -44,12 +44,12 @@
     </p>
   </Topic>
 
-  <Topic id="the-journey" title="From scan to review">
+  <Topic id="the-journey">
     <p>
-      The loop above, laid out as one guest’s timeline: three ways in, one signup, then each text in
-      the order it can arrive. Every text opens with the restaurant’s name and ends with a STOP
-      notice. The scheduled ones are sent by the hourly job, so each can land up to an hour after
-      its window opens. Demo restaurants get the welcome only.
+      The guest experience above, laid out as one guest’s timeline: three ways in, one signup, then
+      each text in the order it can arrive. Every text opens with the restaurant’s name and ends
+      with a STOP notice. The scheduled ones are sent by the hourly job, so each can land up to an
+      hour after its window opens. Demo restaurants get the welcome only.
     </p>
     <Journey />
     <Callout tone="note" title="Partner guests are the one exception">
@@ -59,7 +59,7 @@
     </Callout>
   </Topic>
 
-  <Topic id="what-we-measure" title="What the results mean">
+  <Topic id="what-we-measure">
     <p>
       A link click records an online redirect, not a completed order. An in-store redemption records
       the guest’s tap, not staff approval: the guest could tap at home despite the confirmation.
@@ -74,7 +74,7 @@
     </p>
   </Topic>
 
-  <Topic id="the-schedules" title="The three schedules">
+  <Topic id="the-schedules">
     <ul>
       <li>
         <strong>Message sequence, hourly:</strong> reminders for unused offers aged 4-7 days; referral
@@ -103,7 +103,7 @@
     </Callout>
   </Topic>
 
-  <Topic id="channels" title="Email and text">
+  <Topic id="channels">
     <p>
       Email delivery, bounces and complaints update the send record, and a complaint also
       unsubscribes the guest from email. Text has no delivery callback:
@@ -118,7 +118,7 @@
     </p>
   </Topic>
 
-  <Topic id="roles" title="Who can do what">
+  <Topic id="roles">
     <ul>
       <li><strong>Guests:</strong> join and use offers without an account.</li>
       <li>

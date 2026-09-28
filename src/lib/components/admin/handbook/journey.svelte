@@ -103,7 +103,16 @@
         {/if}
         <p class="text-sm font-bold">{door.title}</p>
         <code class="text-[12px] break-all">{door.path}</code>
-        <p class="text-caption leading-relaxed text-muted-foreground">{door.detail}</p>
+        <!-- On a peach or lilac tile the caption grey falls under 4.5:1 (it is
+             measured on the ground), so a tinted tile sets its text in the ink. -->
+        <p
+          class={[
+            'text-caption leading-relaxed',
+            door.key === 'restaurant' ? 'text-muted-foreground' : 'text-foreground/80'
+          ]}
+        >
+          {door.detail}
+        </p>
       </li>
     {/each}
   </ol>

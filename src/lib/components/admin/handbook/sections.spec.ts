@@ -2,6 +2,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { HANDBOOK_SECTIONS } from './sections';
+import { HANDBOOK_TOPICS } from './topics';
 
 // Static guards over the handbook: read the files, assert what the type system
 // cannot. Every failure below is silent in production.
@@ -32,6 +33,21 @@ describe('the handbook', () => {
       .sort();
 
     expect(written).toEqual(named);
+  });
+
+  it('names each topic once, so the contents and the headings say the same words', () => {
+    // `Topic` and `Step` print the registry's title for their id (`topics.ts`);
+    // a `title` written in the prose would be a second name that could drift.
+    const retitled = PROSE.filter((file) => /<(?:Topic|Step)[^>]*title=/.test(read(file)));
+    expect(retitled).toEqual([]);
+
+    for (const topic of HANDBOOK_SECTIONS.flatMap((section) => section.topics)) {
+      expect(topic.title).toBe(HANDBOOK_TOPICS[topic.id]);
+    }
+    // Every registered heading is in the contents, and nothing else is.
+    expect(HANDBOOK_SECTIONS.flatMap((section) => section.topics.map((t) => t.id)).sort()).toEqual(
+      Object.keys(HANDBOOK_TOPICS).sort()
+    );
   });
 
   it('writes anchors only in the prose', () => {

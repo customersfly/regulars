@@ -4,7 +4,7 @@
 </script>
 
 <div class="flex flex-col gap-8">
-  <Topic id="what-they-see" title="Results">
+  <Topic id="what-they-see">
     <p>
       An owner with one restaurant lands on its results; accounts with several get a
       <a href="/dashboard">chooser</a>. Admins open the same dashboard through Owner view. A band
@@ -44,7 +44,7 @@
     </p>
   </Topic>
 
-  <Topic id="the-numbers" title="Rates and counts">
+  <Topic id="the-numbers">
     <ul>
       <li>
         <strong>Click-through rate:</strong> clicked welcome offers divided by issued welcome offers.
@@ -70,7 +70,7 @@
     </p>
   </Topic>
 
-  <Topic id="review-baseline" title="Review history">
+  <Topic id="review-baseline">
     <p>
       The scheduled job refreshes Google totals roughly daily for unpaused restaurants with a place
       ID and configured Places access. The first successful reading is the baseline; figures
@@ -83,7 +83,7 @@
     </p>
   </Topic>
 
-  <Topic id="owner-editable" title="Settings">
+  <Topic id="owner-editable">
     <ul>
       <li>
         <strong>Ordering site:</strong> the fallback destination when a gift has no link of its own. Optional
@@ -102,7 +102,7 @@
     </p>
   </Topic>
 
-  <Topic id="owner-campaigns" title="Campaigns">
+  <Topic id="owner-campaigns">
     <p>
       Owners and admins share the Campaigns page, reached through Owner view. It lists one-time
       campaigns first, then the always-on automations, the offer library and any partner codes.
@@ -154,7 +154,7 @@
     </p>
   </Topic>
 
-  <Topic id="owner-qr" title="Downloads and partners">
+  <Topic id="owner-qr">
     <p>
       The Print card at the foot of Results provides the signup QR as PNG and the table-card PDF
       when an admin has uploaded one; until then the card reads "Being designed". Owners can reprint

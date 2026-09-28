@@ -79,6 +79,7 @@ styling:
   `Empty` and `Switch` (`lg`; `ink` for charcoal) carry the house spacing and type.
 - `Sheet` for the phone menu, `Command` in a `Popover` for place search and the switcher.
 
-App pieces: `tab-rail.svelte` (every section rail), `results.svelte` and `stat-tile.svelte` (owner
+App pieces: `tab-rail.svelte` (every section rail), `restaurant-band.svelte` (one restaurant's
+header, shared by the owner dashboard and the admin console), `results.svelte` and `stat-tile.svelte` (owner
 and demo dashboards), `guest-page.svelte`, `gift-ticket.svelte` and `email-preference.svelte`
 (guest pages), `offer-dialog.svelte` (every offer form).
