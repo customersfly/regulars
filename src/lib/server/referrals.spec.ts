@@ -1,6 +1,5 @@
-import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../tests/support/db';
+import { describe, expect, it } from 'vitest';
+import { findRow } from '../../tests/support/db';
 import {
   makeCustomer,
   makeMessage,
@@ -9,36 +8,25 @@ import {
   makeRestaurant,
   makeWelcome
 } from '../../tests/support/seed';
+import { test } from '../../tests/support/test';
 import { campaign } from './db/schema';
 import { findAutomation } from './automations';
 import { signupSources, sourceCounts } from './partners';
 import { DIRECT_SOURCE } from '$lib/constants';
-import { referralPath, referralUrl } from '$lib/guest-links';
 import type { Redemption } from '$lib/redemption';
 import {
   REFERRAL_SOURCE,
   REFERRAL_SOURCE_ID,
   findReferrer,
-  referralSignupPath,
   referralStats,
   rewardCapProblem,
   setRewardCap
 } from './referrals';
 
-describe('referral links', () => {
-  it('spells the shared link and where it lands in one place each', () => {
-    expect(referralPath('abc123')).toBe('/r/abc123');
-    expect(referralUrl('https://customersfly.com', 'abc123')).toBe(
-      'https://customersfly.com/r/abc123'
-    );
-    expect(referralSignupPath('lisas', 'abc123')).toBe('/lisas/vip?ref=abc123');
-  });
-});
+// The shared link's spelling is `$lib/guest-links`, tested where it lives.
 
 describe('findReferrer', () => {
-  beforeEach(resetDb);
-
-  it('finds a code inside its own restaurant only, however it was typed', async () => {
+  test('finds a code inside its own restaurant only, however it was typed', async ({ db: _db }) => {
     const rest = await makeRestaurant();
     const other = await makeRestaurant();
     const rita = await makeCustomer(rest.id, { name: 'Rita Referrer' });
@@ -54,39 +42,31 @@ describe('findReferrer', () => {
 });
 
 describe('the reward limit', () => {
-  beforeEach(resetDb);
-
   it('accepts whole numbers the column’s CHECK accepts, and nothing else', () => {
     expect(rewardCapProblem(1)).toBeNull();
     expect(rewardCapProblem(50)).toBeNull();
     for (const bad of [0, 51, 2.5, NaN, -1]) expect(rewardCapProblem(bad)).not.toBeNull();
   });
 
-  it('writes the referral campaign of this restaurant alone', async () => {
+  test('writes this restaurant’s programme alone, and refuses a restaurant with none or a bad number', async ({
+    db: _db
+  }) => {
     const rest = await makeRestaurant();
     const other = await makeRestaurant();
+    expect(await setRewardCap(rest.id, 3)).toBe(false);
+
     await makeReferral(rest.id);
     const { campaign: theirs } = await makeReferral(other.id, { rewardCap: 5 });
 
     expect(await setRewardCap(rest.id, 9)).toBe(true);
+    expect(await setRewardCap(rest.id, 0)).toBe(false);
 
     expect((await findAutomation(rest.id, 'referral'))?.rewardCap).toBe(9);
-    const db = await testDb();
-    const [untouched] = await db.select().from(campaign).where(eq(campaign.id, theirs.id));
-    expect(untouched.rewardCap).toBe(5);
-  });
-
-  it('refuses a bad number, and a restaurant with no programme', async () => {
-    const rest = await makeRestaurant();
-    expect(await setRewardCap(rest.id, 3)).toBe(false);
-    await makeReferral(rest.id);
-    expect(await setRewardCap(rest.id, 0)).toBe(false);
+    expect((await findRow(campaign, theirs.id)).rewardCap).toBe(5);
   });
 });
 
 describe('referral figures', () => {
-  beforeEach(resetDb);
-
   async function programme(redemption: Redemption = 'in-store') {
     const rest = await makeRestaurant({ redemption });
     const { campaign: welcome } = await makeWelcome(rest.id);
@@ -95,13 +75,15 @@ describe('referral figures', () => {
     return { rest, welcome, referral, rita };
   }
 
-  it('counts guests invited, friends joined, and friends whose visit counts here', async () => {
+  test('counts guests invited, friends joined, and friends whose visit counts here', async ({
+    db: _db
+  }) => {
     const { rest, welcome, referral, rita } = await programme('in-store');
     const ritaOffer = await makeOffer(
       { restaurantId: rest.id, customerId: rita.id, campaignId: welcome.id },
       { redeemedAt: new Date() }
     );
-    // Both channels of one invite are one guest invited; a failed one is none.
+    // Both channels of one invite are one guest invited.
     for (const over of [{ channel: 'email' }, { channel: 'sms' }]) {
       await makeMessage(
         {
@@ -133,7 +115,9 @@ describe('referral figures', () => {
     });
   });
 
-  it('lists referred signups as their own source, even with no partner codes', async () => {
+  test('lists referred signups as their own source, even with no partner codes', async ({
+    db: _db
+  }) => {
     const { rest, welcome, rita } = await programme();
     const friend = await makeCustomer(rest.id, { referredByCustomerId: rita.id });
     await makeOffer(
