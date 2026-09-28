@@ -73,23 +73,23 @@ describe('the worklist', () => {
 
   test.for<[string, RetryFailure, () => Promise<Scene>]>([
     [
-      'paused',
+      'at a paused restaurant',
       'paused',
       () => makeFailedSend('welcome', 'email', { restaurant: { pausedAt: new Date() } })
     ],
     [
-      'unsubscribed from email',
+      'who unsubscribed from email',
       'opted-out',
       () => makeFailedSend('welcome', 'email', { customer: { emailOptedOutAt: new Date() } })
     ],
     [
-      'never agreed to texts',
+      'who never agreed to texts',
       'opted-out',
       () => makeFailedSend('welcome', 'sms', { customer: { smsConsentAt: null } })
     ],
     [
       // Checked in the list, not only at send time, or each click spends SMS budget to rediscover it.
-      'holding a number we cannot dial',
+      'with a number we cannot dial',
       'bad-number',
       () => makeFailedSend('welcome', 'sms', { customer: { phone: 'not a phone' } })
     ],
@@ -104,12 +104,12 @@ describe('the worklist', () => {
       () => makeFailedSend('reminder', 'email', { offer: { redeemedAt: new Date() } })
     ],
     [
-      'asked for a review of a visit that never happened',
+      'asked to review a visit that never happened',
       'offer-not-clicked',
       () => makeFailedSend('review-request', 'email', { offer: { clickedAt: null } })
     ],
     [
-      'asked for a review where the link was removed',
+      'asked to review where the link was removed',
       'no-review-url',
       () => makeFailedSend('review-request', 'email', { restaurant: { googleReviewUrl: null } })
     ],
@@ -461,14 +461,17 @@ describe('each kind, re-rendered as itself', () => {
         expect(mail.text).not.toContain('Alex Friend');
       }
     ]
-  ])('re-sends a %s by %s as itself', async ([kind, channel, check], { email: _email }) => {
-    const s = await makeFailedSend(kind, channel, {
-      restaurant: { address: '12 Harbour Row, Portland, ME 04101' }
-    });
+  ])(
+    're-sends a failed %s by %s as that message',
+    async ([kind, channel, check], { email: _email }) => {
+      const s = await makeFailedSend(kind, channel, {
+        restaurant: { address: '12 Harbour Row, Portland, ME 04101' }
+      });
 
-    expect(await retry(s)).toEqual({ ok: true });
-    await check(s);
-  });
+      expect(await retry(s)).toEqual({ ok: true });
+      await check(s);
+    }
+  );
 });
 
 describe('sendStopped', () => {

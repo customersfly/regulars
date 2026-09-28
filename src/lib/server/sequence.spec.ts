@@ -76,23 +76,20 @@ async function usedGift(
 describe('the reminder stage', () => {
   test.for([
     // The window opens four days after issue...
-    ['just short of four days', 4 * DAY - HOUR, 0],
-    ['just past four days', 4 * DAY + HOUR, 1],
+    ['waits until four days after the offer', 4 * DAY - HOUR, 0],
+    ['reminds just past four days after the offer', 4 * DAY + HOUR, 1],
     // ...and is three days deep, so a large cohort drains over several ticks...
-    ['six and a half days, the pass days behind', 6.5 * DAY, 1],
+    ['still reminds six and a half days after, the pass days behind', 6.5 * DAY, 1],
     // ...and bounded below, so the first run after an outage sends three days' worth at most.
-    ['just past seven days', 7 * DAY + HOUR, 0]
-  ] as const)(
-    'for an offer issued %s ago, sends %i reminders',
-    async ([, age, sent], { email }) => {
-      const { cust } = await welcomeOffer({ issuedAt: at(age) });
+    ['gives up just past seven days after the offer', 7 * DAY + HOUR, 0]
+  ] as const)('%s', async ([, age, sent], { email }) => {
+    const { cust } = await welcomeOffer({ issuedAt: at(age) });
 
-      const { reminders } = await run();
+    const { reminders } = await run();
 
-      expect(reminders).toMatchObject({ due: sent, sent });
-      expect(email.sendEmail.mock.calls.map(([to]) => to)).toEqual(sent ? [cust.email] : []);
-    }
-  );
+    expect(reminders).toMatchObject({ due: sent, sent });
+    expect(email.sendEmail.mock.calls.map(([to]) => to)).toEqual(sent ? [cust.email] : []);
+  });
 
   test.for([
     ['redeemed it in store', 'redeemedAt'],
@@ -165,14 +162,11 @@ describe('which offers get follow-ups at all', () => {
 
 describe('the review request', () => {
   test.for([
-    // A day to settle after the visit first...
-    ['clicked two hours ago', { clickedAt: at(2 * HOUR) }, 0],
-    ['clicked a day and an hour ago', { clickedAt: at(DAY + HOUR) }, 1],
-    // ...the same for an in-store redemption...
-    ['redeemed a day and an hour ago', { redeemedAt: at(DAY + HOUR) }, 1],
-    // ...and not once the visit is old news.
-    ['clicked three days and an hour ago', { clickedAt: at(3 * DAY + HOUR) }, 0]
-  ] as const)('asks a guest who %s: %i requests', async ([, used, sent], { email }) => {
+    ['waits a day after the guest used their link', { clickedAt: at(2 * HOUR) }, 0],
+    ['asks a day after the guest used their link', { clickedAt: at(DAY + HOUR) }, 1],
+    ['asks a day after an in-store redemption just the same', { redeemedAt: at(DAY + HOUR) }, 1],
+    ['gives up once the visit is three days old', { clickedAt: at(3 * DAY + HOUR) }, 0]
+  ] as const)('%s', async ([, used, sent], { email }) => {
     await welcomeOffer({ issuedAt: at(6 * DAY), ...used });
 
     const { reviewRequests } = await run();
@@ -231,24 +225,26 @@ describe('the referral invite', () => {
   });
 
   test.for([
-    ['twenty hours ago, the pass hours behind', 20 * HOUR, { invites: 1, reviews: 0 }],
+    // One pass owes a guest the invite or the review request, never both.
     [
-      'a day and an hour ago, never reached in their first day',
+      'still invites a guest who used their gift twenty hours ago, the pass hours behind',
+      20 * HOUR,
+      { invites: 1, reviews: 0 }
+    ],
+    [
+      'asks a guest the pass never reached in their first day for the review instead',
       DAY + HOUR,
       { invites: 0, reviews: 1 }
     ]
-  ] as const)(
-    'owes a guest who used their gift %s the invite or the review, never both',
-    async ([, usedAgo, owed], { email: _email }) => {
-      const p = await makeProgramme({ now: NOW });
-      await usedGift(p, usedAgo);
+  ] as const)('%s', async ([, usedAgo, owed], { email: _email }) => {
+    const p = await makeProgramme({ now: NOW });
+    await usedGift(p, usedAgo);
 
-      const { referralInvites, reviewRequests } = await run();
+    const { referralInvites, reviewRequests } = await run();
 
-      expect(referralInvites.sent).toBe(owed.invites);
-      expect(reviewRequests.sent).toBe(owed.reviews);
-    }
-  );
+    expect(referralInvites.sent).toBe(owed.invites);
+    expect(reviewRequests.sent).toBe(owed.reviews);
+  });
 
   test('invites an hour after the visit, under the programme, then asks for the review a day on', async ({
     email: _email
@@ -670,20 +666,25 @@ describe('what leaves a window unsent', () => {
 
   test.for([
     [
-      'a reminder just past its window',
+      'counts a reminder just past its window',
       'reminder',
       1,
       () => welcomeOffer({ issuedAt: at(JUST_LOST) })
     ],
-    ['a reminder still inside it', 'reminder', 0, () => welcomeOffer({ issuedAt: at(6.5 * DAY) })],
     [
-      'a reminder that left longer ago than the band',
+      'does not count a reminder still inside it',
+      'reminder',
+      0,
+      () => welcomeOffer({ issuedAt: at(6.5 * DAY) })
+    ],
+    [
+      'does not count a reminder that left longer ago than the band',
       'reminder',
       0,
       () => welcomeOffer({ issuedAt: at(7 * DAY + AGE_OUT_BAND_MS + HOUR) })
     ],
     [
-      'a reminder that was sent',
+      'does not count a reminder that was sent',
       'reminder',
       0,
       async () => {
@@ -700,7 +701,7 @@ describe('what leaves a window unsent', () => {
       }
     ],
     [
-      'a reminder the pass would never have sent',
+      'does not count a reminder the pass would never have sent',
       'reminder',
       0,
       async () => {
@@ -719,24 +720,24 @@ describe('what leaves a window unsent', () => {
       }
     ],
     [
-      'a review request past its window, and no reminder for it',
+      'counts a review request past its window, and no reminder for it',
       'review-request',
       1,
       () => welcomeOffer({ issuedAt: at(6 * DAY), redeemedAt: at(3 * DAY + HOUR) })
     ],
     [
-      'an invite past its window',
+      'counts an invite past its window',
       'referral-invite',
       1,
       async () => usedGift(await makeProgramme({ now: NOW }), DAY + HOUR)
     ],
     [
-      'an invite held overnight, which is not lost',
+      'does not count an invite still held for the morning',
       'referral-invite',
       0,
       async () => usedGift(await makeProgramme({ now: NOW }), 14 * HOUR)
     ]
-  ] as const)('counts %s', async ([, kind, lost, scene], { db: _db }) => {
+  ] as const)('%s', async ([, kind, lost, scene], { db: _db }) => {
     await scene();
     expect(await countAgedOut(kind, NOW)).toBe(lost);
     if (kind === 'review-request') expect(await countAgedOut('reminder', NOW)).toBe(0);
