@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, sql, type SQLWrapper } from 'drizzle-orm';
+import { and, asc, eq, isNull, notInArray, sql, type SQLWrapper } from 'drizzle-orm';
 import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { segments } from '$lib/sms';
 import { db } from './db';
@@ -270,9 +270,10 @@ async function restoreRetiredWelcome(restaurantId: string) {
 }
 
 /**
- * Writes code-defined offers over the start of an automation's set, under
- * derived ids, so a reworded deploy reaches the rows it wrote before. For the
- * demo restaurant, whose copy lives in code. Call it after `ensureAutomations`.
+ * Makes an automation's set exactly these code-defined offers, under derived
+ * ids, so a reworded deploy reaches the rows it wrote before. Any other active
+ * offer is retired, which also clears a set first written under older ids. For
+ * the demo restaurant, whose copy lives in code. Call it after `ensureAutomations`.
  */
 export async function writeSeedOffers(
   restaurantId: string,
@@ -306,6 +307,17 @@ export async function writeSeedOffers(
         retiredAt: null
       }
     });
+  const kept = offers.map((_, i) => seedOfferId(row.campaignId, i + 1));
+  await db
+    .update(offerTemplate)
+    .set({ retiredAt: new Date() })
+    .where(
+      and(
+        eq(offerTemplate.campaignId, row.campaignId),
+        isNull(offerTemplate.retiredAt),
+        notInArray(offerTemplate.id, kept)
+      )
+    );
 }
 
 /**
