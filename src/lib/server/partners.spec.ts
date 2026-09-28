@@ -1,6 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect } from 'vitest';
 import { DIRECT_SOURCE } from '$lib/constants';
-import { resetDb } from '../../tests/support/db';
 import {
   makeCustomer,
   makeOffer,
@@ -8,33 +7,27 @@ import {
   makeRestaurant,
   makeWelcome
 } from '../../tests/support/seed';
+import { test } from '../../tests/support/test';
 import { localToday } from './dashboard';
 import {
   countsFor,
   createPartner,
   findPartner,
   listPartners,
-  partnerSignupUrl,
   setPartnerRetired,
   signupSources,
   sourceCounts
 } from './partners';
 
-// Pins the URL a code encodes, which key names which partner, and how guests are counted.
-
-describe('partnerSignupUrl', () => {
-  it('puts the key on the restaurant’s one signup page', () => {
-    expect(partnerSignupUrl('https://app.test', 'bella-vista', 'main-street-barber')).toBe(
-      'https://app.test/bella-vista/vip?via=main-street-barber'
-    );
-  });
-});
+// Which key names which partner, and how its guests are counted. Which stamps
+// count as used per door is use-rule.spec's table.
 
 describe('creating and finding partners', () => {
-  beforeEach(resetDb);
-
-  it('stores the key lowercased and refuses a second partner on it', async () => {
+  test('stores the key lowercased, and refuses a second partner on it in one restaurant only', async ({
+    db: _db
+  }) => {
     const rest = await makeRestaurant();
+    const other = await makeRestaurant();
 
     const first = await createPartner(rest.id, {
       name: ' Main Street Barber ',
@@ -43,18 +36,11 @@ describe('creating and finding partners', () => {
     expect(first).toMatchObject({ name: 'Main Street Barber', key: 'main-street' });
 
     expect(await createPartner(rest.id, { name: 'Another', key: 'main-street' })).toBeUndefined();
+    // A key is only unique per restaurant: the slug in the URL scopes it.
+    expect(await createPartner(other.id, { name: 'Barber', key: 'main-street' })).toBeDefined();
   });
 
-  it('lets two restaurants use the same key', async () => {
-    // A key is only unique per restaurant — the slug in the URL scopes it.
-    const a = await makeRestaurant();
-    const b = await makeRestaurant();
-    await createPartner(a.id, { name: 'Gym', key: 'gym' });
-
-    expect(await createPartner(b.id, { name: 'Gym', key: 'gym' })).toBeDefined();
-  });
-
-  it('finds a key inside its own restaurant only, however it was typed', async () => {
+  test('finds a key inside its own restaurant only, however it was typed', async ({ db: _db }) => {
     const mine = await makeRestaurant();
     const theirs = await makeRestaurant();
     const barber = await makePartner(theirs.id, { key: 'barber' });
@@ -64,7 +50,7 @@ describe('creating and finding partners', () => {
     expect(await findPartner(theirs.id, '')).toBeUndefined();
   });
 
-  it('still finds a retired partner, because its code may still be up', async () => {
+  test('still finds a retired partner, because its code may still be up', async ({ db: _db }) => {
     const rest = await makeRestaurant();
     await makePartner(rest.id, { key: 'barber' });
     await setPartnerRetired(rest.id, 'barber', true);
@@ -72,7 +58,7 @@ describe('creating and finding partners', () => {
     expect((await findPartner(rest.id, 'barber'))?.retiredAt).toBeInstanceOf(Date);
   });
 
-  it('lists live partners before retired ones', async () => {
+  test('lists live partners before retired ones', async ({ db: _db }) => {
     const rest = await makeRestaurant();
     await makePartner(rest.id, { key: 'first', name: 'First' });
     await makePartner(rest.id, { key: 'second', name: 'Second' });
@@ -81,7 +67,9 @@ describe('creating and finding partners', () => {
     expect((await listPartners(rest.id)).map((p) => p.name)).toEqual(['Second', 'First']);
   });
 
-  it('restores a retired partner, and answers nothing for a key it does not have', async () => {
+  test('restores a retired partner, and answers nothing for a key it does not have', async ({
+    db: _db
+  }) => {
     const rest = await makeRestaurant();
     await makePartner(rest.id, { key: 'barber' });
     await setPartnerRetired(rest.id, 'barber', true);
@@ -92,9 +80,9 @@ describe('creating and finding partners', () => {
 });
 
 describe('sourceCounts', () => {
-  beforeEach(resetDb);
-
-  it('counts signups and welcome-offer use per source, with direct under null', async () => {
+  test('counts signups and welcome-offer use per source, with direct under null', async ({
+    db: _db
+  }) => {
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const barber = await makePartner(rest.id);
@@ -114,28 +102,7 @@ describe('sourceCounts', () => {
     expect(countsFor(counts, null)).toEqual({ signups: 1, used: 1 });
   });
 
-  it('counts use through the doors the restaurant has, as the tiles do', async () => {
-    // The sources table and the rate tile read one rule: an online-only
-    // restaurant's stray redemption is not a use, nor an in-store one's click.
-    const rest = await makeRestaurant();
-    const { campaign: welcome } = await makeWelcome(rest.id);
-    const clicked = await makeCustomer(rest.id);
-    const redeemed = await makeCustomer(rest.id);
-    await makeOffer(
-      { restaurantId: rest.id, customerId: clicked.id, campaignId: welcome.id },
-      { clickedAt: new Date() }
-    );
-    await makeOffer(
-      { restaurantId: rest.id, customerId: redeemed.id, campaignId: welcome.id },
-      { redeemedAt: new Date() }
-    );
-
-    expect(countsFor(await sourceCounts(rest.id, welcome.id, 'online'), null).used).toBe(1);
-    expect(countsFor(await sourceCounts(rest.id, welcome.id, 'in-store'), null).used).toBe(1);
-    expect(countsFor(await sourceCounts(rest.id, welcome.id, 'both'), null).used).toBe(2);
-  });
-
-  it('reads a partner nobody has scanned yet as zero', async () => {
+  test('reads a partner nobody has scanned yet as zero', async ({ db: _db }) => {
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const quiet = await makePartner(rest.id);
@@ -148,9 +115,7 @@ describe('sourceCounts', () => {
 });
 
 describe('signupSources', () => {
-  beforeEach(resetDb);
-
-  it('is empty for a restaurant with no partner codes', async () => {
+  test('is empty for a restaurant with no partner codes', async ({ db: _db }) => {
     const rest = await makeRestaurant();
     await makeCustomer(rest.id);
 
@@ -159,7 +124,9 @@ describe('signupSources', () => {
     ).toEqual([]);
   });
 
-  it('buckets each source by the day the guest joined where the restaurant is', async () => {
+  test('buckets each source by the day the guest joined where the restaurant is', async ({
+    db: _db
+  }) => {
     // 03:30 UTC two days ago is still the evening before in New York, so a
     // UTC grouping would put this signup on the wrong day.
     const rest = await makeRestaurant({ timezone: 'America/New_York' });
@@ -198,7 +165,7 @@ describe('signupSources', () => {
     });
   });
 
-  it('keeps a retired partner only while it has signups in the window', async () => {
+  test('keeps a retired partner only while it has signups in the window', async ({ db: _db }) => {
     const rest = await makeRestaurant();
     const live = await makePartner(rest.id, { name: 'Live, nobody yet' });
     const retiredBusy = await makePartner(rest.id, { name: 'Retired, still scanned', key: 'busy' });

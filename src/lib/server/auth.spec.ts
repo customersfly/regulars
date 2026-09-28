@@ -1,7 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb } from '../../tests/support/db';
-import { emailSpy, resetProviders } from '../../tests/support/providers';
+import { describe, expect } from 'vitest';
 import { makeUser } from '../../tests/support/seed';
+import { test } from '../../tests/support/test';
 import { auth, OTP_HTTP_PATHS, sendSignInCode } from './auth';
 
 // The login form calls `auth.api.*` behind the app's own rate limits. The same
@@ -17,12 +16,7 @@ const post = (path: string) =>
   );
 
 describe('the mounted Better Auth handler', () => {
-  beforeEach(async () => {
-    await resetDb();
-    await resetProviders();
-  });
-
-  it('serves no email-OTP endpoint over HTTP', async () => {
+  test('serves no email-OTP endpoint over HTTP', async ({ db: _db }) => {
     expect(OTP_HTTP_PATHS).toContain('/email-otp/send-verification-otp');
     expect(OTP_HTTP_PATHS).toContain('/sign-in/email-otp');
     for (const path of OTP_HTTP_PATHS) {
@@ -30,7 +24,7 @@ describe('the mounted Better Auth handler', () => {
     }
   });
 
-  it('still serves the session endpoint the header relies on', async () => {
+  test('still serves the session endpoint the header relies on', async ({ db: _db }) => {
     // Proves the URL shape above reaches the handler, so the 404s mean "disabled".
     const res = await auth.handler(new Request('https://test.local/api/auth/get-session'));
     expect(res.status).toBe(200);
@@ -39,14 +33,13 @@ describe('the mounted Better Auth handler', () => {
   // `disabledPaths` must stay an HTTP-router rule: if the server-side call ever
   // started honouring it, the login form would mail no codes and nobody could
   // sign in, with every assertion above still passing.
-  it('still mails a code through the server-side call the login form uses', async () => {
+  test('still mails a code through the server-side call the login form uses', async ({ email }) => {
     // `disableSignUp: true` means an unknown address sends nothing, so seed the account.
     await makeUser({ email: 'owner@test.local' });
 
     expect(await sendSignInCode('owner@test.local')).toBe(true);
 
-    const { sendEmail } = await emailSpy();
-    expect(sendEmail).toHaveBeenCalledTimes(1);
-    expect(sendEmail.mock.calls[0][0]).toBe('owner@test.local');
+    expect(email.sendEmail).toHaveBeenCalledTimes(1);
+    expect(email.sendEmail.mock.calls[0][0]).toBe('owner@test.local');
   });
 });

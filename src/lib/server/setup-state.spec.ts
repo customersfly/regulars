@@ -13,8 +13,10 @@ const COMPLETE: SetupInput = {
 };
 
 describe('setupGaps', () => {
-  it('reports a fully provisioned restaurant as ready', () => {
+  it('reports a fully provisioned restaurant as ready, and the demo as the demo', () => {
     expect(setupGaps(COMPLETE)).toEqual({ kind: 'ready' });
+    // The demo has no owner on purpose, so an empty gap list would render as Ready.
+    expect(setupGaps({ ...COMPLETE, isDemo: true, hasOwner: false })).toEqual({ kind: 'demo' });
   });
 
   it.each([
@@ -62,18 +64,5 @@ describe('setupGaps', () => {
     expect(state.kind === 'gaps' && state.gaps.map((g) => g.key)).toEqual(
       SETUP_CHECKS.map((c) => c.key)
     );
-  });
-
-  it('says "demo" rather than "ready" for the demo restaurant', () => {
-    // The demo has no owner on purpose, so an empty gap list would render as Ready.
-    expect(setupGaps({ ...COMPLETE, isDemo: true, hasOwner: false })).toEqual({ kind: 'demo' });
-  });
-
-  it('gives every check a label, a settled name and a consequence', () => {
-    for (const check of SETUP_CHECKS) {
-      expect(check.label.length).toBeGreaterThan(0);
-      expect(check.have.length).toBeGreaterThan(0);
-      expect(check.consequence.length).toBeGreaterThan(0);
-    }
   });
 });

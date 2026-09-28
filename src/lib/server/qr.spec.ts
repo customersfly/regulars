@@ -86,17 +86,30 @@ describe('qrPng', () => {
     expect(chunks.every((c) => c.crcOk)).toBe(true);
   });
 
-  it('declares 8-bit greyscale at the size it actually drew', async () => {
-    const png = await qrPng(URL_, 1200);
-    const { size } = encode(URL_, { border: 4 });
-    const header = bodyOf(png, 'IHDR');
-    const view = new DataView(header.buffer, header.byteOffset);
+  it('declares 8-bit greyscale at the size it drew, in whole modules at or above the target', async () => {
+    // A longer payload grows the matrix, not the modules; a target smaller
+    // than the matrix still gets one pixel per module, since `targetPx` is a
+    // request, not a promise.
+    const long = `${URL_}?${'x'.repeat(300)}`;
+    const cases = [
+      { data: URL_, target: 1200, floor: 1200 },
+      { data: long, target: 1200, floor: 1200 },
+      { data: URL_, target: 4, floor: encode(URL_, { border: 4 }).size }
+    ];
+    expect(encode(long, { border: 4 }).size).toBeGreaterThan(encode(URL_, { border: 4 }).size);
 
-    const width = view.getUint32(0);
-    expect(width).toBe(view.getUint32(4)); // square
-    expect(width % size).toBe(0); // whole modules, never a fractional one
-    expect(width).toBeGreaterThanOrEqual(1200); // rounded up, so never below the target
-    expect([...header.subarray(8)]).toEqual([8, 0, 0, 0, 0]);
+    for (const { data, target, floor } of cases) {
+      const { size } = encode(data, { border: 4 });
+      const header = bodyOf(await qrPng(data, target), 'IHDR');
+      const view = new DataView(header.buffer, header.byteOffset);
+      const width = view.getUint32(0);
+
+      expect(width).toBe(view.getUint32(4)); // square
+      expect(width % size).toBe(0); // whole modules, never a fractional one
+      expect(width).toBeGreaterThanOrEqual(floor); // rounded up, so never below the target
+      expect(width).toBeLessThan(floor + size); // and by less than a module per side
+      expect([...header.subarray(8)]).toEqual([8, 0, 0, 0, 0]);
+    }
   });
 
   it('claims 300 DPI, so a print shop opens it at the size it is meant to be', async () => {
@@ -144,27 +157,6 @@ describe('qrPng', () => {
     expect(rows.every((row) => white(row.subarray(0, margin)))).toBe(true);
     expect(rows.every((row) => white(row.subarray(-margin)))).toBe(true);
   });
-
-  it('still draws a legible code when the target is smaller than the matrix', async () => {
-    // One pixel per module is the floor; `targetPx` is a request, not a promise.
-    const png = await qrPng(URL_, 4);
-    const { size } = encode(URL_, { border: 4 });
-    const header = bodyOf(png, 'IHDR');
-
-    expect(new DataView(header.buffer, header.byteOffset).getUint32(0)).toBe(size);
-  });
-
-  it('grows the matrix, not the modules, when the payload gets longer', async () => {
-    const long = `${URL_}?${'x'.repeat(300)}`;
-    const wide = encode(long, { border: 4 }).size;
-
-    expect(wide).toBeGreaterThan(encode(URL_, { border: 4 }).size);
-    const header = bodyOf(await qrPng(long), 'IHDR');
-    const width = new DataView(header.buffer, header.byteOffset).getUint32(0);
-
-    expect(width % wide).toBe(0);
-    expect(width).toBeGreaterThanOrEqual(1200);
-  });
 });
 
 describe('cardPrompt', () => {
@@ -175,19 +167,23 @@ describe('cardPrompt', () => {
     address: '12 Leonard St, Belmont, MA 02478'
   };
 
-  it('carries the load-bearing lines an agent must not lose', () => {
-    const prompt = cardPrompt(opts);
-    expect(prompt).toContain('https://test.local/bella-vista-kitchen/vip');
-    expect(prompt).toContain('Bella Vista Kitchen');
-    // Lowercased, the way the VIP page renders it mid-sentence.
+  // The wording is the prompt's to tune; these pin what the card must carry.
+
+  it('carries the facts an agent must not lose, and the address only when there is one', () => {
+    const prompt = cardPrompt(opts)!;
+    for (const fact of [opts.signupUrl, opts.restaurantName, opts.address, 'CustomersFly']) {
+      expect(prompt).toContain(fact);
+    }
+    // Quoted and lowercased, the way the VIP page renders it mid-sentence.
     expect(prompt).toContain('"a free tiramisù on your next visit"');
-    expect(prompt).toContain('5.5 × 8.5 inches');
-    expect(prompt).toContain('Powered by CustomersFly');
-    // The SVG download has no baked-in quiet zone, so the prompt must demand one.
-    expect(prompt).toContain('attached SVG');
-    expect(prompt).toContain('clear white margin');
+    // The print size, and a quiet zone: the SVG download has none baked in.
+    expect(prompt).toMatch(/5\.5 × 8\.5 in/);
+    expect(prompt).toMatch(/SVG/);
+    expect(prompt).toMatch(/margin/);
     // Colour is deliberately the agent's: no hex codes in the prompt.
     expect(prompt).not.toMatch(/#[0-9a-f]{6}/i);
+    // No blank for the agent to improvise into.
+    expect(cardPrompt({ ...opts, address: null })).not.toMatch(/address/i);
   });
 
   it('is withheld without a welcome offer, rather than inventing one', () => {
@@ -195,27 +191,23 @@ describe('cardPrompt', () => {
     expect(cardPrompt({ ...opts, offerDescription: '  ' })).toBeNull();
   });
 
-  it('puts the address on the card, and omits the line entirely without one', () => {
-    expect(cardPrompt(opts)).toContain('12 Leonard St, Belmont, MA 02478');
-    // No blank for the agent to improvise into.
-    expect(cardPrompt({ ...opts, address: null })).not.toContain('address');
-  });
-
-  it('makes a partner’s card a window card that names the partner, and nothing else', () => {
-    // Two lines change for a partner code; the rest of the card's rules are the same.
+  it('makes a partner’s card a window card that names the partner, and changes nothing else', () => {
     const partnerUrl = 'https://test.local/bella-vista-kitchen/vip?via=main-street-barber';
-    const prompt = cardPrompt({
+    const table = cardPrompt(opts)!;
+    const windowCard = cardPrompt({
       ...opts,
       signupUrl: partnerUrl,
       partner: { name: 'Main Street Barber' }
-    });
+    })!;
 
-    expect(prompt).toContain('Design a printed window card for Bella Vista Kitchen');
-    expect(prompt).toContain('in the window of Main Street Barber');
-    expect(prompt).toContain(partnerUrl);
-    expect(prompt).not.toContain('restaurant table');
-    expect(prompt).toContain('"a free tiramisù on your next visit"');
-    // And the restaurant's own card is still a table card.
-    expect(cardPrompt(opts)).toContain('It lives on a restaurant table');
+    expect(table).toMatch(/table card/);
+    expect(windowCard).toMatch(/window card/);
+    expect(windowCard).not.toMatch(/table/);
+    expect(windowCard).toContain('Main Street Barber');
+    expect(windowCard).toContain(partnerUrl);
+    // Only the piece and its setting differ: every other line is the table card's.
+    const lines = (prompt: string) => new Set(prompt.split('\n'));
+    const changed = [...lines(windowCard)].filter((line) => !lines(table).has(line));
+    expect(changed.length).toBeLessThanOrEqual(3);
   });
 });

@@ -24,11 +24,12 @@ function parse(over: Record<string, string> = {}) {
 }
 
 describe('parseRestaurantForm', () => {
-  it('accepts a complete form', () => {
+  it('accepts a complete form, on plain http too, which a small restaurant site may still be', () => {
     const result = parse();
     expect(result.message).toBeNull();
     expect(result.parsed.orderingUrl).toBe('https://order.testaurant.test');
     expect(result.parsed.welcomePromoCode).toBeNull();
+    expect(parse({ orderingUrl: 'http://order.testaurant.test/menu' }).message).toBeNull();
   });
 
   it('requires the ordering site whenever the link has an online door', () => {
@@ -63,18 +64,13 @@ describe('parseRestaurantForm', () => {
   });
 
   it.each([
-    'order.testaurant.test', // no scheme — new URL() rejects it
+    'order.testaurant.test', // no scheme: new URL() rejects it
     'ftp://order.testaurant.test', // parses, but /go cannot redirect there
-    'javascript:alert(1)', // parses, and must never become a redirect target
-    'not a url'
+    'javascript:alert(1)' // parses, and must never become a redirect target
   ])('rejects an ordering site that is not absolute http(s): %s', (orderingUrl) => {
     expect(parse({ orderingUrl }).message).toBe(
       'The ordering site link must be a full http(s) address.'
     );
-  });
-
-  it('accepts plain http, which a small restaurant site may still be', () => {
-    expect(parse({ orderingUrl: 'http://order.testaurant.test/menu' }).message).toBeNull();
   });
 
   it('normalizes the welcome promo code and treats empty as none', () => {

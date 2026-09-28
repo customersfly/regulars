@@ -92,10 +92,11 @@ export async function rewind<T extends PgTable & { id: PgColumn }>(
   ms: number
 ): Promise<void> {
   const db = await testDb();
-  await db
-    .update(table as PgTable)
-    .set({ [column.name]: sql`${column} - make_interval(secs => ${ms / 1000})` })
-    .where(eq(table.id, id));
+  // Raw SQL, not `.set()`: that takes the schema's property name (`createdAt`),
+  // and a column knows only its SQL name (`created_at`), so `.set` wrote nothing.
+  await db.execute(
+    sql`update ${table} set ${sql.identifier(column.name)} = ${column} - make_interval(secs => ${ms / 1000}) where ${table.id} = ${id}`
+  );
 }
 
 /** What the doors write on an offer: the click, the redemption and the gift picked. */

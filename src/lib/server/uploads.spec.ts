@@ -38,24 +38,19 @@ describe('getUpload', () => {
     expect((await thrownBy(() => getUpload(undefined, 'logo.webp')))?.status).toBe(500);
   });
 
-  describe('where no fallback is bound — production and local dev', () => {
-    it('serves from the only bucket there is', async () => {
+  describe('where no fallback is bound: production and local dev', () => {
+    it('serves from the only bucket there is, and misses without reaching for anything else', async () => {
       const uploads = bucketWith('logo.webp');
 
-      const object = await getUpload(envOf(uploads), 'logo.webp');
-
-      expect(object).toMatchObject({ body: 'logo.webp-bytes' });
-      expect(uploads.calls).toEqual(['get:logo.webp']);
-    });
-
-    it('returns null on a miss rather than reaching for anything else', async () => {
-      const uploads = bucketWith();
-
+      expect(await getUpload(envOf(uploads), 'logo.webp')).toMatchObject({
+        body: 'logo.webp-bytes'
+      });
       expect(await getUpload(envOf(uploads), 'gone.webp')).toBeNull();
+      expect(uploads.calls).toEqual(['get:logo.webp', 'get:gone.webp']);
     });
   });
 
-  describe('where a fallback is bound — a preview', () => {
+  describe('where a fallback is bound: a preview', () => {
     it('serves its own object without consulting the fallback', async () => {
       const uploads = bucketWith('new.webp');
       const fallback = bucketWith('new.webp');
@@ -79,21 +74,13 @@ describe('getUpload', () => {
       expect(fallback.calls).toEqual(['get:prod.webp']);
     });
 
-    it('is null only when both buckets miss', async () => {
-      const uploads = bucketWith();
-      const fallback = bucketWith();
-
-      expect(await getUpload(envOf(uploads, fallback), 'nowhere.webp')).toBeNull();
-      expect(fallback.calls).toEqual(['get:nowhere.webp']);
-    });
-
-    it('never writes to the fallback, on a hit or a miss', async () => {
+    it('never writes to the fallback, on a hit or a miss, and is null only when both miss', async () => {
       // Cloudflare has no read-only R2 binding, so this test and the
       // meta.spec.ts guard are what "read-only" means here.
       const fallback = bucketWith('prod.pdf');
 
       await getUpload(envOf(bucketWith(), fallback), 'prod.pdf');
-      await getUpload(envOf(bucketWith(), fallback), 'absent.pdf');
+      expect(await getUpload(envOf(bucketWith(), fallback), 'absent.pdf')).toBeNull();
 
       expect(fallback.put).not.toHaveBeenCalled();
       expect(fallback.delete).not.toHaveBeenCalled();
@@ -222,9 +209,7 @@ describe('readCardUpload', () => {
     // The reverse: real PDF bytes under an empty type (some browsers) pass.
     const real = new File(['%PDF-1.4\n…'], 'card.pdf', { type: '' });
     expect((await readCardUpload(real)).status).toBe('ok');
-  });
-
-  it('rejects a file shorter than the signature', async () => {
+    // And a file shorter than the signature cannot carry it.
     expect((await readCardUpload(new File(['%PD'], 'card.pdf'))).status).toBe('invalid');
   });
 
