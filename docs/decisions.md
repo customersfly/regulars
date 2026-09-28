@@ -80,10 +80,8 @@ online-only click; the per-guest limit bounds that.
 deletes the old object, so a key URL would break sent mail. Email tables, inline styles and a
 fixed palette survive clients without the app's CSS.
 
-**Email loads Rubik from the request origin too, never `SITE_URL`,** so a preview's mail reads
-its own deployment, like the logo. A declared webfont sends Outlook for Windows to Times New
-Roman, hence the MSO-only sheet naming Segoe UI. Mail declares `color-scheme: light`: Apple Mail
-would otherwise darken the card and an uploaded logo can vanish on charcoal.
+**Mail declares `color-scheme: light`.** Apple Mail would otherwise darken the card, and an
+uploaded logo can vanish on charcoal.
 
 ## Claims and runs
 

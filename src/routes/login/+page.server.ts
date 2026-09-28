@@ -63,7 +63,7 @@ export const actions: Actions = {
       );
     }
 
-    if (!(await sendSignInCode(email, event.url.origin))) {
+    if (!(await sendSignInCode(email))) {
       return refuse(
         500,
         'email',

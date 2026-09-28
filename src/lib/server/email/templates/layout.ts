@@ -1,9 +1,9 @@
 // Shared building blocks for guest and platform mail. Inline styles and tables
 // only: clients strip stylesheets, Outlook's Word engine ignores border-radius
 // and max-width on divs, and images are blocked by default (so the name is
-// always printed under the logo, whose alt is empty). The shell's <head> adds
-// only what degrades to nothing: Rubik for the clients that load webfonts (the
-// system sans carries the rest), and a phone rule that narrows the padding.
+// always printed under the logo, whose alt is empty), and webfonts are stripped
+// (Rubik is named first and the system sans carries it). The shell's <head> adds
+// only a phone rule that narrows the padding, which degrades to nothing.
 // See docs/decisions.md, "Guest emails load the logo".
 
 import { COMPANY_ADDRESS, SITE_NAME, SITE_URL } from '$lib/constants';
@@ -75,8 +75,8 @@ export function emailInk(accent?: string | null): EmailInk {
   return INK[parseGuestAccent(accent) ?? DEFAULT_GUEST_ACCENT];
 }
 
-// Rubik is the app's face, loaded by `fontFace` where a client allows it; the
-// rest get the system sans. The display face is the same family at 800.
+// Rubik is the app's face; mail clients that block webfonts get the system sans.
+// The display face is the same family at its heaviest weight.
 const FONT_SANS = "'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const FONT_DISPLAY = FONT_SANS;
 const FONT_MONO = 'ui-monospace,Menlo,Consolas,monospace';
@@ -86,19 +86,6 @@ const FONT_MONO = 'ui-monospace,Menlo,Consolas,monospace';
  * quote. An email is a printed object (a voucher), where tracked caps belong.
  */
 const CAPS_LABEL = `font-family:${FONT_SANS};font-size:12px;line-height:1.4;letter-spacing:0.12em;text-transform:uppercase;color:${PALETTE.muted};`;
-
-/**
- * Rubik from the request origin, as the logo is, so a preview reads its own
- * deployment. Declaring a webfont sends Outlook for Windows to Times New Roman,
- * so the MSO-only sheet names Segoe UI for everything but the codes. Gmail
- * ignores `@font-face`, which is why it sits in a sheet of its own.
- */
-function fontFace(origin: string | undefined): string {
-  // An origin is a scheme and a host; anything else never reaches a stylesheet.
-  if (!origin || !/^https?:\/\/[\w.:[\]-]+$/.test(origin)) return '';
-  return `<style>@font-face{font-family:'Rubik';font-style:normal;font-weight:300 900;src:url('${origin}/fonts/rubik-latin-wght.woff2') format('woff2');mso-font-alt:'Segoe UI';}</style>
-<!--[if mso]><style>body,table,td,p,a,h1,h2,div,span{font-family:'Segoe UI',Arial,sans-serif !important;}.cf-mono{font-family:Consolas,monospace !important;}</style><![endif]-->`;
-}
 
 /**
  * The phone rule (Gmail's apps and Apple Mail honour it): less canvas and card
@@ -159,7 +146,7 @@ export function button(href: string, label: string, ink: EmailInk = LAMP): strin
  */
 function codeLines(code: string, label: string, size: number): string {
   return `<div style="${CAPS_LABEL}">${escapeHtml(label)}</div>
-<div class="cf-code cf-mono" style="font-family:${FONT_MONO};font-size:${size}px;font-weight:700;line-height:1.25;letter-spacing:0.08em;overflow-wrap:anywhere;word-wrap:break-word;color:${PALETTE.ink};margin:6px 0 0;">${escapeHtml(code)}</div>`;
+<div class="cf-code" style="font-family:${FONT_MONO};font-size:${size}px;font-weight:700;line-height:1.25;letter-spacing:0.08em;overflow-wrap:anywhere;word-wrap:break-word;color:${PALETTE.ink};margin:6px 0 0;">${escapeHtml(code)}</div>`;
 }
 
 /**
@@ -302,8 +289,6 @@ function emailShell(opts: {
   brandName: string;
   preheader: string;
   contentHtml: string;
-  /** The request origin, for Rubik. Omitted, the system sans alone. */
-  origin?: string;
   unsubscribeUrl?: string;
   /** The advertiser's postal address (CAN-SPAM). Omitted or blank, CustomersFly's own. */
   postalAddress?: string;
@@ -324,7 +309,6 @@ function emailShell(opts: {
     brandName,
     preheader,
     contentHtml,
-    origin,
     unsubscribeUrl,
     postalAddress,
     logoUrl,
@@ -362,7 +346,6 @@ function emailShell(opts: {
 <meta name="color-scheme" content="light" />
 <meta name="supported-color-schemes" content="light" />
 <title>${title}</title>
-${fontFace(origin)}
 ${PHONE_STYLES}
 </head>
 <body style="margin:0;padding:0;background:${PALETTE.canvas};" bgcolor="${PALETTE.canvas}">
@@ -422,8 +405,6 @@ export interface GuestLetterhead {
   logoUrl?: string;
   /** The restaurant's ink, a `$lib/guest-accent` key. Absent, the house amber. */
   accent?: string | null;
-  /** The request origin the links point at; Rubik loads from it, as the logo does. */
-  origin?: string;
 }
 
 /** The shell for CustomersFly's own mail: the wordmark pill, our address, no unsubscribe link. */
@@ -431,8 +412,6 @@ export function platformShell(opts: {
   subject: string;
   preheader: string;
   contentHtml: string;
-  /** The request origin, for Rubik; alerts raised by a job have none and use the system sans. */
-  origin?: string;
 }): string {
   return emailShell({ brandName: SITE_NAME, platform: true, ...opts });
 }
@@ -454,7 +433,6 @@ export function guestEmail(
     html: emailShell({
       subject: parts.subject,
       brandName: from.restaurantName,
-      origin: from.origin,
       logoUrl: from.logoUrl,
       ink: emailInk(from.accent),
       unsubscribeUrl: from.unsubscribeUrl,

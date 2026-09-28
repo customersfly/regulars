@@ -1,4 +1,0 @@
-# Mail clients and the demo's sandboxed email preview load the webfont cross-origin.
-/fonts/*
-  Access-Control-Allow-Origin: *
-

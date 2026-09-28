@@ -4,8 +4,6 @@ import { codeBlock, platformShell, heading, note, paragraph } from './layout';
 export interface SignInOtpData {
   otp: string;
   expiresMinutes: number;
-  /** The request origin, for Rubik. Omitted, the system sans. */
-  origin?: string;
 }
 
 // Transactional sign-in code for owners and CustomersFly admins. No unsubscribe
@@ -18,7 +16,6 @@ export function signInOtpEmail(data: SignInOtpData): EmailMessage {
     'If you didn’t try to sign in, you can ignore this email. Nobody can get in without the code.';
   const html = platformShell({
     subject,
-    origin: data.origin,
     preheader: `${data.otp} · expires in ${data.expiresMinutes} minutes`,
     contentHtml: `
 ${heading('Your sign-in code')}

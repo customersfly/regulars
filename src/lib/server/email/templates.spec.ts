@@ -110,7 +110,7 @@ describe('platform mail', () => {
 });
 
 describe('the shell', () => {
-  const otp = (origin?: string) => signInOtpEmail({ otp: '123456', expiresMinutes: 10, origin });
+  const otp = () => signInOtpEmail({ otp: '123456', expiresMinutes: 10 });
 
   it('names the email by its subject, in a language-tagged article webmail cannot strip', () => {
     const { html, subject } = otp();
@@ -120,16 +120,8 @@ describe('the shell', () => {
     );
   });
 
-  it('loads Rubik from the request origin, as the logo is, with a sans for Outlook', () => {
-    const html = otp('https://pr-12.example.workers.dev').html;
-    expect(html).toContain("url('https://pr-12.example.workers.dev/fonts/rubik-latin-wght.woff2')");
-    expect(html).toContain("mso-font-alt:'Segoe UI'");
-    expect(html).toContain('<!--[if mso]><style>');
-  });
-
-  it('declares no webfont without an origin, or with one that is not a plain origin', () => {
+  it('declares no webfont: Gmail strips it, and Outlook would fall back to a serif', () => {
     expect(otp().html).not.toContain('@font-face');
-    expect(otp("https://x.test/');}body{").html).not.toContain('@font-face');
   });
 
   it('hides the preheader in every client and pads it so the masthead stays out of the snippet', () => {

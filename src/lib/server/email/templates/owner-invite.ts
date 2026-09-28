@@ -24,8 +24,6 @@ export function ownerInviteEmail(data: OwnerInviteData): EmailMessage {
   const questions = 'Questions? Reply to this email.';
   const html = platformShell({
     subject,
-    // The login link is built on the request origin, which serves the font too.
-    origin: new URL(data.loginUrl).origin,
     preheader: `Sign in to see how the ${data.restaurantName} VIP club is doing`,
     contentHtml: `
 ${heading(title)}

@@ -98,8 +98,7 @@ export function senderLetterhead(
     contactEmail: from.contactEmail ?? undefined,
     postalAddress: from.address ?? undefined,
     logoUrl: logoUrl(origin, from),
-    accent: from.accent,
-    origin
+    accent: from.accent
   };
 }
 

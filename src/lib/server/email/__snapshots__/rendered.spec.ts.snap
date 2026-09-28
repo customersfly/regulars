@@ -13,8 +13,6 @@ exports[`rendered emails > birthday-online > html 1`] = `
 <meta name="color-scheme" content="light" />
 <meta name="supported-color-schemes" content="light" />
 <title>Happy birthday from Bella Vista Kitchen</title>
-<style>@font-face{font-family:'Rubik';font-style:normal;font-weight:300 900;src:url('https://customersfly.com/fonts/rubik-latin-wght.woff2') format('woff2');mso-font-alt:'Segoe UI';}</style>
-<!--[if mso]><style>body,table,td,p,a,h1,h2,div,span{font-family:'Segoe UI',Arial,sans-serif !important;}.cf-mono{font-family:Consolas,monospace !important;}</style><![endif]-->
 <style>@media (max-width:480px){.cf-outer{padding:16px 8px !important;}.cf-pad{padding-left:20px !important;padding-right:20px !important;}.cf-code{font-size:20px !important;}}</style>
 </head>
 <body style="margin:0;padding:0;background:#f0ece5;" bgcolor="#f0ece5">
@@ -41,7 +39,7 @@ exports[`rendered emails > birthday-online > html 1`] = `
 </td></tr>
 <tr><td style="border-top:2px dashed #241e1a;padding:12px 18px 16px;">
 <div style="font-family:'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.4;letter-spacing:0.12em;text-transform:uppercase;color:#635c55;">Use code at checkout</div>
-<div class="cf-code cf-mono" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:24px;font-weight:700;line-height:1.25;letter-spacing:0.08em;overflow-wrap:anywhere;word-wrap:break-word;color:#241e1a;margin:6px 0 0;">TIRAMISU</div>
+<div class="cf-code" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:24px;font-weight:700;line-height:1.25;letter-spacing:0.08em;overflow-wrap:anywhere;word-wrap:break-word;color:#241e1a;margin:6px 0 0;">TIRAMISU</div>
 </td></tr></table>
 <p style="font-family:'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;text-wrap:pretty;margin:0 0 12px;color:#635c55;">Order online whenever you’re ready.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;"><tr>
@@ -97,8 +95,6 @@ exports[`rendered emails > broadcast-announcement > html 1`] = `
 <meta name="color-scheme" content="light" />
 <meta name="supported-color-schemes" content="light" />
 <title>Closed Monday for a private event</title>
-<style>@font-face{font-family:'Rubik';font-style:normal;font-weight:300 900;src:url('https://customersfly.com/fonts/rubik-latin-wght.woff2') format('woff2');mso-font-alt:'Segoe UI';}</style>
-<!--[if mso]><style>body,table,td,p,a,h1,h2,div,span{font-family:'Segoe UI',Arial,sans-serif !important;}.cf-mono{font-family:Consolas,monospace !important;}</style><![endif]-->
 <style>@media (max-width:480px){.cf-outer{padding:16px 8px !important;}.cf-pad{padding-left:20px !important;padding-right:20px !important;}.cf-code{font-size:20px !important;}}</style>
 </head>
 <body style="margin:0;padding:0;background:#f0ece5;" bgcolor="#f0ece5">
@@ -163,8 +159,6 @@ exports[`rendered emails > broadcast-offer > html 1`] = `
 <meta name="color-scheme" content="light" />
 <meta name="supported-color-schemes" content="light" />
 <title>Our patio opens Friday</title>
-<style>@font-face{font-family:'Rubik';font-style:normal;font-weight:300 900;src:url('https://customersfly.com/fonts/rubik-latin-wght.woff2') format('woff2');mso-font-alt:'Segoe UI';}</style>
-<!--[if mso]><style>body,table,td,p,a,h1,h2,div,span{font-family:'Segoe UI',Arial,sans-serif !important;}.cf-mono{font-family:Consolas,monospace !important;}</style><![endif]-->
 <style>@media (max-width:480px){.cf-outer{padding:16px 8px !important;}.cf-pad{padding-left:20px !important;padding-right:20px !important;}.cf-code{font-size:20px !important;}}</style>
 </head>
 <body style="margin:0;padding:0;background:#f0ece5;" bgcolor="#f0ece5">
@@ -248,8 +242,6 @@ exports[`rendered emails > referral-invite > html 1`] = `
 <meta name="color-scheme" content="light" />
 <meta name="supported-color-schemes" content="light" />
 <title>Share Bella Vista Kitchen with a friend</title>
-<style>@font-face{font-family:'Rubik';font-style:normal;font-weight:300 900;src:url('https://customersfly.com/fonts/rubik-latin-wght.woff2') format('woff2');mso-font-alt:'Segoe UI';}</style>
-<!--[if mso]><style>body,table,td,p,a,h1,h2,div,span{font-family:'Segoe UI',Arial,sans-serif !important;}.cf-mono{font-family:Consolas,monospace !important;}</style><![endif]-->
 <style>@media (max-width:480px){.cf-outer{padding:16px 8px !important;}.cf-pad{padding-left:20px !important;padding-right:20px !important;}.cf-code{font-size:20px !important;}}</style>
 </head>
 <body style="margin:0;padding:0;background:#f0ece5;" bgcolor="#f0ece5">
@@ -325,8 +317,6 @@ exports[`rendered emails > referral-reward > html 1`] = `
 <meta name="color-scheme" content="light" />
 <meta name="supported-color-schemes" content="light" />
 <title>Your thank-you from Bella Vista Kitchen</title>
-<style>@font-face{font-family:'Rubik';font-style:normal;font-weight:300 900;src:url('https://customersfly.com/fonts/rubik-latin-wght.woff2') format('woff2');mso-font-alt:'Segoe UI';}</style>
-<!--[if mso]><style>body,table,td,p,a,h1,h2,div,span{font-family:'Segoe UI',Arial,sans-serif !important;}.cf-mono{font-family:Consolas,monospace !important;}</style><![endif]-->
 <style>@media (max-width:480px){.cf-outer{padding:16px 8px !important;}.cf-pad{padding-left:20px !important;padding-right:20px !important;}.cf-code{font-size:20px !important;}}</style>
 </head>
 <body style="margin:0;padding:0;background:#f0ece5;" bgcolor="#f0ece5">
@@ -404,8 +394,6 @@ exports[`rendered emails > reminder-both > html 1`] = `
 <meta name="color-scheme" content="light" />
 <meta name="supported-color-schemes" content="light" />
 <title>Your Bella Vista Kitchen gift is still waiting: pick one</title>
-<style>@font-face{font-family:'Rubik';font-style:normal;font-weight:300 900;src:url('https://customersfly.com/fonts/rubik-latin-wght.woff2') format('woff2');mso-font-alt:'Segoe UI';}</style>
-<!--[if mso]><style>body,table,td,p,a,h1,h2,div,span{font-family:'Segoe UI',Arial,sans-serif !important;}.cf-mono{font-family:Consolas,monospace !important;}</style><![endif]-->
 <style>@media (max-width:480px){.cf-outer{padding:16px 8px !important;}.cf-pad{padding-left:20px !important;padding-right:20px !important;}.cf-code{font-size:20px !important;}}</style>
 </head>
 <body style="margin:0;padding:0;background:#f0ece5;" bgcolor="#f0ece5">
@@ -432,7 +420,7 @@ exports[`rendered emails > reminder-both > html 1`] = `
 </td></tr>
 <tr><td style="border-top:2px dashed #241e1a;padding:12px 18px 16px;">
 <div style="font-family:'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.4;letter-spacing:0.12em;text-transform:uppercase;color:#635c55;">Code at checkout or at the counter</div>
-<div class="cf-code cf-mono" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:24px;font-weight:700;line-height:1.25;letter-spacing:0.08em;overflow-wrap:anywhere;word-wrap:break-word;color:#241e1a;margin:6px 0 0;">TIRAMISU</div>
+<div class="cf-code" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:24px;font-weight:700;line-height:1.25;letter-spacing:0.08em;overflow-wrap:anywhere;word-wrap:break-word;color:#241e1a;margin:6px 0 0;">TIRAMISU</div>
 </td></tr></table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;border-collapse:separate;border:2px solid #241e1a;border-radius:16px;"><tr>
 <td style="padding:16px 18px 18px;">
@@ -446,7 +434,7 @@ exports[`rendered emails > reminder-both > html 1`] = `
 </td></tr>
 <tr><td style="border-top:2px dashed #241e1a;padding:12px 18px 16px;">
 <div style="font-family:'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.4;letter-spacing:0.12em;text-transform:uppercase;color:#635c55;">Code at checkout or at the counter</div>
-<div class="cf-code cf-mono" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:24px;font-weight:700;line-height:1.25;letter-spacing:0.08em;overflow-wrap:anywhere;word-wrap:break-word;color:#241e1a;margin:6px 0 0;">KNOTS</div>
+<div class="cf-code" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:24px;font-weight:700;line-height:1.25;letter-spacing:0.08em;overflow-wrap:anywhere;word-wrap:break-word;color:#241e1a;margin:6px 0 0;">KNOTS</div>
 </td></tr></table>
 <p style="font-family:'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;text-wrap:pretty;margin:0 0 12px;color:#635c55;">Pick one on the next page, then order online with its code at checkout or show it to staff in the restaurant.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;"><tr>
@@ -505,8 +493,6 @@ exports[`rendered emails > resubscribe confirmation > html 1`] = `
 <meta name="color-scheme" content="light" />
 <meta name="supported-color-schemes" content="light" />
 <title>Confirm your subscription to Bella Vista Kitchen</title>
-<style>@font-face{font-family:'Rubik';font-style:normal;font-weight:300 900;src:url('https://customersfly.com/fonts/rubik-latin-wght.woff2') format('woff2');mso-font-alt:'Segoe UI';}</style>
-<!--[if mso]><style>body,table,td,p,a,h1,h2,div,span{font-family:'Segoe UI',Arial,sans-serif !important;}.cf-mono{font-family:Consolas,monospace !important;}</style><![endif]-->
 <style>@media (max-width:480px){.cf-outer{padding:16px 8px !important;}.cf-pad{padding-left:20px !important;padding-right:20px !important;}.cf-code{font-size:20px !important;}}</style>
 </head>
 <body style="margin:0;padding:0;background:#f0ece5;" bgcolor="#f0ece5">
@@ -560,8 +546,6 @@ exports[`rendered emails > review-request > html 1`] = `
 <meta name="color-scheme" content="light" />
 <meta name="supported-color-schemes" content="light" />
 <title>How was Bella Vista Kitchen?</title>
-<style>@font-face{font-family:'Rubik';font-style:normal;font-weight:300 900;src:url('https://customersfly.com/fonts/rubik-latin-wght.woff2') format('woff2');mso-font-alt:'Segoe UI';}</style>
-<!--[if mso]><style>body,table,td,p,a,h1,h2,div,span{font-family:'Segoe UI',Arial,sans-serif !important;}.cf-mono{font-family:Consolas,monospace !important;}</style><![endif]-->
 <style>@media (max-width:480px){.cf-outer{padding:16px 8px !important;}.cf-pad{padding-left:20px !important;padding-right:20px !important;}.cf-code{font-size:20px !important;}}</style>
 </head>
 <body style="margin:0;padding:0;background:#f0ece5;" bgcolor="#f0ece5">
@@ -632,8 +616,6 @@ exports[`rendered emails > sign-in code and owner invite > owner invite 1`] = `
 <meta name="color-scheme" content="light" />
 <meta name="supported-color-schemes" content="light" />
 <title>Your Bella Vista Kitchen dashboard is ready</title>
-<style>@font-face{font-family:'Rubik';font-style:normal;font-weight:300 900;src:url('https://customersfly.com/fonts/rubik-latin-wght.woff2') format('woff2');mso-font-alt:'Segoe UI';}</style>
-<!--[if mso]><style>body,table,td,p,a,h1,h2,div,span{font-family:'Segoe UI',Arial,sans-serif !important;}.cf-mono{font-family:Consolas,monospace !important;}</style><![endif]-->
 <style>@media (max-width:480px){.cf-outer{padding:16px 8px !important;}.cf-pad{padding-left:20px !important;padding-right:20px !important;}.cf-code{font-size:20px !important;}}</style>
 </head>
 <body style="margin:0;padding:0;background:#f0ece5;" bgcolor="#f0ece5">
@@ -686,7 +668,6 @@ exports[`rendered emails > sign-in code and owner invite > sign-in code 1`] = `
 <meta name="color-scheme" content="light" />
 <meta name="supported-color-schemes" content="light" />
 <title>Your CustomersFly sign-in code</title>
-
 <style>@media (max-width:480px){.cf-outer{padding:16px 8px !important;}.cf-pad{padding-left:20px !important;padding-right:20px !important;}.cf-code{font-size:20px !important;}}</style>
 </head>
 <body style="margin:0;padding:0;background:#f0ece5;" bgcolor="#f0ece5">
@@ -708,7 +689,7 @@ exports[`rendered emails > sign-in code and owner invite > sign-in code 1`] = `
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0;border-collapse:separate;border:2px solid #241e1a;border-radius:16px;"><tr>
 <td style="padding:16px 18px;">
 <div style="font-family:'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.4;letter-spacing:0.12em;text-transform:uppercase;color:#635c55;">Sign-in code</div>
-<div class="cf-code cf-mono" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:26px;font-weight:700;line-height:1.25;letter-spacing:0.08em;overflow-wrap:anywhere;word-wrap:break-word;color:#241e1a;margin:6px 0 0;">482913</div>
+<div class="cf-code" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:26px;font-weight:700;line-height:1.25;letter-spacing:0.08em;overflow-wrap:anywhere;word-wrap:break-word;color:#241e1a;margin:6px 0 0;">482913</div>
 </td></tr></table>
 <p style="font-family:'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;text-wrap:pretty;margin:0 0 12px;color:#635c55;">It expires in 10&nbsp;minutes and can only be used once.</p>
 <p style="font-family:'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.55;text-wrap:pretty;margin:16px 0 0;color:#635c55;">If you didn’t try to sign in, you can ignore this email. Nobody can get in without the code.</p>
@@ -740,8 +721,6 @@ exports[`rendered emails > welcome-one-online > html 1`] = `
 <meta name="color-scheme" content="light" />
 <meta name="supported-color-schemes" content="light" />
 <title>Welcome to Bella Vista Kitchen: your gift is inside</title>
-<style>@font-face{font-family:'Rubik';font-style:normal;font-weight:300 900;src:url('https://customersfly.com/fonts/rubik-latin-wght.woff2') format('woff2');mso-font-alt:'Segoe UI';}</style>
-<!--[if mso]><style>body,table,td,p,a,h1,h2,div,span{font-family:'Segoe UI',Arial,sans-serif !important;}.cf-mono{font-family:Consolas,monospace !important;}</style><![endif]-->
 <style>@media (max-width:480px){.cf-outer{padding:16px 8px !important;}.cf-pad{padding-left:20px !important;padding-right:20px !important;}.cf-code{font-size:20px !important;}}</style>
 </head>
 <body style="margin:0;padding:0;background:#f0ece5;" bgcolor="#f0ece5">
@@ -768,7 +747,7 @@ exports[`rendered emails > welcome-one-online > html 1`] = `
 </td></tr>
 <tr><td style="border-top:2px dashed #241e1a;padding:12px 18px 16px;">
 <div style="font-family:'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.4;letter-spacing:0.12em;text-transform:uppercase;color:#635c55;">Use code at checkout</div>
-<div class="cf-code cf-mono" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:24px;font-weight:700;line-height:1.25;letter-spacing:0.08em;overflow-wrap:anywhere;word-wrap:break-word;color:#241e1a;margin:6px 0 0;">TIRAMISU</div>
+<div class="cf-code" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:24px;font-weight:700;line-height:1.25;letter-spacing:0.08em;overflow-wrap:anywhere;word-wrap:break-word;color:#241e1a;margin:6px 0 0;">TIRAMISU</div>
 </td></tr></table>
 <p style="font-family:'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;text-wrap:pretty;margin:0 0 12px;color:#635c55;">Order online whenever you’re ready.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;"><tr>
@@ -827,8 +806,6 @@ exports[`rendered emails > welcome-three-both > html 1`] = `
 <meta name="color-scheme" content="light" />
 <meta name="supported-color-schemes" content="light" />
 <title>Welcome to Bella Vista Kitchen: pick your gift inside</title>
-<style>@font-face{font-family:'Rubik';font-style:normal;font-weight:300 900;src:url('https://customersfly.com/fonts/rubik-latin-wght.woff2') format('woff2');mso-font-alt:'Segoe UI';}</style>
-<!--[if mso]><style>body,table,td,p,a,h1,h2,div,span{font-family:'Segoe UI',Arial,sans-serif !important;}.cf-mono{font-family:Consolas,monospace !important;}</style><![endif]-->
 <style>@media (max-width:480px){.cf-outer{padding:16px 8px !important;}.cf-pad{padding-left:20px !important;padding-right:20px !important;}.cf-code{font-size:20px !important;}}</style>
 </head>
 <body style="margin:0;padding:0;background:#f0ece5;" bgcolor="#f0ece5">
@@ -855,7 +832,7 @@ exports[`rendered emails > welcome-three-both > html 1`] = `
 </td></tr>
 <tr><td style="border-top:2px dashed #241e1a;padding:12px 18px 16px;">
 <div style="font-family:'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.4;letter-spacing:0.12em;text-transform:uppercase;color:#635c55;">Code at checkout or at the counter</div>
-<div class="cf-code cf-mono" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:24px;font-weight:700;line-height:1.25;letter-spacing:0.08em;overflow-wrap:anywhere;word-wrap:break-word;color:#241e1a;margin:6px 0 0;">TIRAMISU</div>
+<div class="cf-code" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:24px;font-weight:700;line-height:1.25;letter-spacing:0.08em;overflow-wrap:anywhere;word-wrap:break-word;color:#241e1a;margin:6px 0 0;">TIRAMISU</div>
 </td></tr></table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;border-collapse:separate;border:2px solid #241e1a;border-radius:16px;"><tr>
 <td style="padding:16px 18px 18px;">
@@ -869,7 +846,7 @@ exports[`rendered emails > welcome-three-both > html 1`] = `
 </td></tr>
 <tr><td style="border-top:2px dashed #241e1a;padding:12px 18px 16px;">
 <div style="font-family:'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.4;letter-spacing:0.12em;text-transform:uppercase;color:#635c55;">Code at checkout or at the counter</div>
-<div class="cf-code cf-mono" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:24px;font-weight:700;line-height:1.25;letter-spacing:0.08em;overflow-wrap:anywhere;word-wrap:break-word;color:#241e1a;margin:6px 0 0;">KNOTS</div>
+<div class="cf-code" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:24px;font-weight:700;line-height:1.25;letter-spacing:0.08em;overflow-wrap:anywhere;word-wrap:break-word;color:#241e1a;margin:6px 0 0;">KNOTS</div>
 </td></tr></table>
 <p style="font-family:'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;text-wrap:pretty;margin:0 0 12px;color:#635c55;">Pick one on the next page, then order online with its code at checkout or show it to staff in the restaurant.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;"><tr>
@@ -931,8 +908,6 @@ exports[`rendered emails > welcome-two-in-store-logo-teal > html 1`] = `
 <meta name="color-scheme" content="light" />
 <meta name="supported-color-schemes" content="light" />
 <title>Welcome to Bella Vista Kitchen: pick your gift inside</title>
-<style>@font-face{font-family:'Rubik';font-style:normal;font-weight:300 900;src:url('https://customersfly.com/fonts/rubik-latin-wght.woff2') format('woff2');mso-font-alt:'Segoe UI';}</style>
-<!--[if mso]><style>body,table,td,p,a,h1,h2,div,span{font-family:'Segoe UI',Arial,sans-serif !important;}.cf-mono{font-family:Consolas,monospace !important;}</style><![endif]-->
 <style>@media (max-width:480px){.cf-outer{padding:16px 8px !important;}.cf-pad{padding-left:20px !important;padding-right:20px !important;}.cf-code{font-size:20px !important;}}</style>
 </head>
 <body style="margin:0;padding:0;background:#f0ece5;" bgcolor="#f0ece5">
@@ -957,7 +932,7 @@ exports[`rendered emails > welcome-two-in-store-logo-teal > html 1`] = `
 </td></tr>
 <tr><td style="border-top:2px dashed #241e1a;padding:12px 18px 16px;">
 <div style="font-family:'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.4;letter-spacing:0.12em;text-transform:uppercase;color:#635c55;">Code for staff</div>
-<div class="cf-code cf-mono" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:24px;font-weight:700;line-height:1.25;letter-spacing:0.08em;overflow-wrap:anywhere;word-wrap:break-word;color:#241e1a;margin:6px 0 0;">TIRAMISU</div>
+<div class="cf-code" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:24px;font-weight:700;line-height:1.25;letter-spacing:0.08em;overflow-wrap:anywhere;word-wrap:break-word;color:#241e1a;margin:6px 0 0;">TIRAMISU</div>
 </td></tr></table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;border-collapse:separate;border:2px solid #241e1a;border-radius:16px;"><tr>
 <td style="padding:16px 18px 18px;">
