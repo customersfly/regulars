@@ -4,8 +4,12 @@ on:
   pull_request:
     types: [opened, reopened, synchronize]
 
+# A newer push replaces a run still going: the migrator applies pending
+# migrations in one transaction, and the next run redeploys and resets the
+# secrets, so nothing is left half done.
 concurrency:
   group: preview-pr-${{ github.event.number }}
+  cancel-in-progress: true
 
 # `deployments: write` lets wrangler-action record the Preview as a GitHub
 # Deployment, which is what puts its URL on the pull request.
@@ -15,18 +19,28 @@ permissions:
 
 jobs:
   preview:
-    runs-on: ubuntu-latest
+    # Pinned: `ubuntu-latest` moves to 26.04 during October 2026. Bump on purpose.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
+      # Prettier's content cache: a hit skips files that have not changed since
+      # the last run. Keyed on the lockfile because the key covers prettier's
+      # own version but not its plugins'.
+      - uses: actions/cache@v6
+        with:
+          path: .cache/prettier
+          key: prettier-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.run_id }}
+          restore-keys: prettier-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
       - name: Lint
         run: npm run lint
+      # `svelte-kit sync` already ran as npm's `prepare` script during `npm ci`.
       - name: Type-check
-        run: npm run check
+        run: npx svelte-check --tsconfig ./tsconfig.json
       # wrangler transpiles the cron Worker without checking it, and `check`
       # covers the root tsconfig only.
       - name: Type-check the cron Worker

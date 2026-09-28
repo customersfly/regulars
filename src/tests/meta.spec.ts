@@ -502,8 +502,10 @@ describe('the house style', () => {
   });
 
   it('writes without the stock words of generated copy', () => {
+    // String.raw: in a plain template literal `\b` is a backspace, and the
+    // guard matched nothing.
     const stock = new RegExp(
-      `\b(${[
+      String.raw`\b(${[
         'seamless(ly)?',
         'effortless(ly)?',
         'elevate',

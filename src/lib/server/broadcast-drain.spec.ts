@@ -1,7 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { findRow, resetDb, testDb } from '../../tests/support/db';
-import { unpaced } from '../../tests/support/pacing';
 import { emailSpy, resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
 import { clearRateLimit, exhaustRateLimit, rateLimitCounts } from '../../tests/support/rate-limit';
 import {
@@ -350,7 +349,6 @@ describe('runDueBroadcasts', () => {
   it('stops mid-batch when the broadcast is cancelled while it sends', async () => {
     // The stop-check fires every STOP_CHECK_EVERY recipients, so the drain's
     // GAP_MS pacing is collapsed to zero.
-    unpaced();
 
     const { rest, broadcast, customers } = await sending(40);
     const { sendEmail } = await emailSpy();
@@ -370,7 +368,6 @@ describe('runDueBroadcasts', () => {
   it('does not call a paused broadcast sent when recipients are left', async () => {
     // Unlike a cancel, a pause leaves the run `running`, so the completion
     // CAS could fire with guests unreached.
-    unpaced();
 
     const { rest, broadcast, run } = await sending(40);
     const db = await testDb();

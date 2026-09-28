@@ -1,11 +1,16 @@
 import { defineConfig } from 'vitest/config';
 import tailwindcss from '@tailwindcss/vite';
-import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
 
 // The explicit .ts extension is what Vite's native config loader needs:
 // Node resolves this import itself there, and extensionless specifiers fail.
 import { ISOLATED_SPECS, TEST_FILE_GLOB } from './src/tests/isolated.ts';
+
+// The adapter imports wrangler, about 0.6s on every vitest start, and a test
+// run never builds. Vitest sets VITEST before it loads this file.
+const adapter = process.env.VITEST
+  ? undefined
+  : (await import('@sveltejs/adapter-cloudflare')).default();
 
 /** What both test projects share. */
 const NODE_THREADS = {
@@ -29,7 +34,7 @@ export default defineConfig({
           filename.split(/[/\\]/).includes('node_modules') ? undefined : true
       },
 
-      adapter: adapter(),
+      adapter,
 
       typescript: {
         // The plain-Node files too: the seed writes its rows straight against the schema.
@@ -41,6 +46,10 @@ export default defineConfig({
   ],
   test: {
     expect: { requireAssertions: true },
+    // Vitest uses one worker fewer than the CPUs, which on GitHub's 2-vCPU
+    // runner is one: the suite ran serially there. Root level only; projects
+    // may not differ.
+    maxWorkers: process.env.CI ? '100%' : undefined,
     projects: [
       {
         extends: './vite.config.ts',

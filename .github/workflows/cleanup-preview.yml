@@ -4,12 +4,15 @@ on:
   pull_request:
     types: [closed]
 
+# Closing the pull request stops a deploy still running for it instead of
+# waiting behind it; the next deploy, if the PR reopens, starts clean.
 concurrency:
   group: preview-pr-${{ github.event.number }}
+  cancel-in-progress: true
 
 jobs:
   cleanup:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Delete Neon branch
         uses: neondatabase/delete-branch-action@v3
