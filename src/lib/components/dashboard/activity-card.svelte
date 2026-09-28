@@ -19,7 +19,7 @@
 
 <Card.Root class="h-full gap-0">
   <Card.Header>
-    <Card.Title>Recent activity</Card.Title>
+    <Card.Title level={3}>Recent activity</Card.Title>
   </Card.Header>
 
   <Card.Content class="pt-1">

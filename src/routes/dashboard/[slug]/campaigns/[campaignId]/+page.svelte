@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import Seo from '$lib/components/seo.svelte';
   import BroadcastEditor from '$lib/components/broadcasts/broadcast-editor.svelte';
   import BroadcastStatus from '$lib/components/broadcasts/broadcast-status.svelte';
@@ -16,11 +17,20 @@
     if ('started' in form) {
       return form.scheduled
         ? 'Scheduled. Nothing goes out until then, and you can still stop it.'
-        : 'On its way. The first emails go out within a minute. You can close this page.';
+        : 'On its way. The first messages go out within a minute. You can close this page.';
     }
+    if ('cancelled' in form) return 'Stopped. Nobody else will be reached.';
     if ('tested' in form) return `Test sent to ${form.to}. Check how it looks before sending.`;
     if ('saved' in form) return 'Saved.';
     return null;
+  });
+
+  // A refusal or a start is announced where it lands: the form that asked is far below it.
+  let alert = $state<HTMLElement | null>(null);
+  $effect(() => {
+    if (form && (message || 'started' in form || 'cancelled' in form)) {
+      tick().then(() => alert?.focus());
+    }
   });
 </script>
 
@@ -33,19 +43,23 @@
 <div class="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-7 pb-14 sm:px-6 sm:pb-20">
   <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
     <!-- `h2`: the layout's band is the page's `h1`. -->
-    <h2 class="font-display text-3xl sm:text-4xl">
+    <h2 class="min-w-0 font-display text-3xl text-balance break-words sm:text-4xl">
       {data.broadcast.name || 'New one-time campaign'}
     </h2>
-    <BroadcastStatus broadcast={data.broadcast} pace />
+    <BroadcastStatus broadcast={data.broadcast} ground figures={false} />
   </div>
 
   {#if message}
-    <Alert.Root variant="destructive">
+    <Alert.Root variant="destructive" bind:ref={alert} tabindex={-1}>
       <CircleAlertIcon />
       <Alert.Description>{message}</Alert.Description>
     </Alert.Root>
   {:else if notice}
-    <Alert.Root>
+    <Alert.Root
+      role={'started' in (form ?? {}) || 'cancelled' in (form ?? {}) ? 'alert' : 'status'}
+      bind:ref={alert}
+      tabindex={-1}
+    >
       <CircleCheckIcon />
       <Alert.Description>{notice}</Alert.Description>
     </Alert.Root>
@@ -63,6 +77,7 @@
       restaurantName={data.restaurant.name}
       redemption={data.redemption}
       libraryAction="/dashboard/{data.restaurant.slug}/campaigns?/addTemplate"
+      campaignsPath="/dashboard/{data.restaurant.slug}/campaigns"
     />
   {/key}
 </div>

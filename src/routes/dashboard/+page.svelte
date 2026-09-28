@@ -96,7 +96,7 @@
         <InputGroup.Input
           bind:value={query}
           type="search"
-          placeholder="Filter by name or slug…"
+          placeholder={data.admin ? 'Filter by name or slug…' : 'Filter by name…'}
           aria-label="Filter restaurants"
         />
       </InputGroup.Root>
@@ -153,14 +153,14 @@
   </Card.Root>
 
   {#if shown.length}
-    <ul class="grid gap-4 lg:grid-cols-2">
+    <ul class="grid grid-cols-1 gap-4 lg:grid-cols-2">
       {#each shown as rest (rest.id)}
         {@const thisWeek = week(rest)}
         <li>
           <!-- One link, stretched over the card, so its name is the restaurant's alone. -->
           <Card.Root
             class={[
-              'group relative h-full gap-4 focus-ring-within transition-colors has-[a:hover]:bg-accent',
+              'relative h-full gap-4 focus-ring-within transition-colors has-[a:hover]:bg-accent',
               rest.paused && 'ring-1 ring-destructive/30'
             ]}
           >
@@ -168,7 +168,7 @@
               <BrandMark name={rest.name} logoKey={rest.logoKey} size="sm" />
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <h3 class="truncate text-xl font-bold">
+                  <h3 class="min-w-0 truncate text-xl font-bold">
                     <a
                       href="/dashboard/{rest.slug}"
                       class="outline-none after:absolute after:inset-0">{rest.name}</a
@@ -183,14 +183,14 @@
                     >
                   {/if}
                 </div>
-                <p class="truncate font-mono text-caption text-muted-foreground">
-                  /{rest.slug}
-                </p>
+                <!-- The slug is the console's handle for a restaurant; an owner knows it by name. -->
+                {#if data.admin}
+                  <p class="truncate font-mono text-caption text-muted-foreground">
+                    /{rest.slug}
+                  </p>
+                {/if}
               </div>
-              <ArrowRightIcon
-                class="size-5 shrink-0 text-muted-foreground transition-transform group-has-[a:hover]:translate-x-0.5"
-                aria-hidden="true"
-              />
+              <ArrowRightIcon class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
             </Card.Content>
 
             <Card.Content>
@@ -206,15 +206,23 @@
               {:else if rest.vips === 0}
                 <div class="rounded-xl border-2 border-dashed border-border px-3.5 py-3">
                   <p class="font-medium">No signups yet</p>
-                  <p class="text-caption text-muted-foreground">
-                    Guests join from <span class="font-mono">{signupPath(rest.slug)}</span>
+                  <p class="text-caption break-words text-muted-foreground">
+                    {#if data.admin}
+                      Guests join from <span class="font-mono break-all"
+                        >{signupPath(rest.slug)}</span
+                      >
+                    {:else}
+                      Guests join from your signup code.
+                    {/if}
                   </p>
                 </div>
               {:else}
                 <div class="flex items-end justify-between gap-3">
                   <div class="min-w-0">
                     <!-- The sparkline is `aria-hidden`, so the week is stated here. -->
-                    <p class="font-medium">{countOf(thisWeek, 'signup')} in the last 7 days</p>
+                    <p class="font-medium tabular-nums">
+                      {countOf(thisWeek, 'signup')} in the last 7&nbsp;days
+                    </p>
                     {#if rest.lastSignup}
                       <p class="text-caption text-muted-foreground">
                         last signup {rest.lastSignup}

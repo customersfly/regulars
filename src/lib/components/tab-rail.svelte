@@ -56,6 +56,7 @@
         </span>
         {#if tab.external}
           <ArrowUpRightIcon class="size-3.5 text-muted-foreground" aria-hidden="true" />
+          <span class="sr-only">(opens in a new tab)</span>
         {/if}
       </a>
     {/each}

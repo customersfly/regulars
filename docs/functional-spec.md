@@ -170,13 +170,18 @@ start, includes existing offer holders, and respects each channel's consent. Int
 resume without re-sending claimed recipients. Sending again requires a new campaign. A library
 offer cannot be deleted once a one-time campaign has used it. Stopping prevents further sends
 after the next state check, not instantly; delivered messages and links remain. There is a
-ten-campaign limit per restaurant per day. Pacing targets about 100 guests per minute on one
+ten-campaign limit per restaurant per day. The composer's Send is enabled only when the campaign
+is saved and the form matches it (the send uses the saved row); the owner chooses Send now or
+Schedule and confirms against the saved channel, subject or text, offer, time and recipient count.
+A scheduled campaign can be stopped. Once started, the campaign page is a read-only record. Pacing targets about 100 guests per minute on one
 channel, 45 on both, subject to budgets and provider response.
 
 ## Owner dashboard
 
-Accounts with one restaurant go directly to `/dashboard/{slug}`; others get a chooser. Results show
-all-time signups and **welcome-offer** clicks, in-store redemptions and use rate. The chooser and
+Accounts with one restaurant go directly to `/dashboard/{slug}`; others get a chooser, where
+slugs are shown to admins only. With several restaurants, the band's restaurant name is the
+switcher. Results show all-time signups and **welcome-offer** clicks, in-store redemptions and use
+rate, each labelled "all time"; the count tiles are tabs choosing the series of one chart. The chooser and
 admin restaurant cards count clicks across all offers. Available tiles follow the redemption mode.
 
 - Click-through rate = clicked welcome offers / issued welcome offers.
@@ -189,6 +194,9 @@ per-offer table, the signups-by-source table and partner codes, and the referral
 restaurant that changed mode keeps its old door's stamps, but they no longer count as uses.
 
 - Net new Google reviews = latest total minus first recorded total, without campaign attribution.
+
+Before the first signup (demo excluded), Results shows the signup code, its downloads and what will
+appear instead of tiles and charts, with no range control.
 
 The 7 / 30 / 90 day control scopes tile changes and charts. Ninety-day charts group by week;
 shorter ranges group by day. Charts have table alternatives. Restaurants with a partner code, or

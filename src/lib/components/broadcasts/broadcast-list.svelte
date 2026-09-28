@@ -60,20 +60,34 @@
 <section class="flex flex-col gap-4">
   <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
     <div>
-      <h2 class="font-display text-3xl">One-time campaigns</h2>
-      <p class="mt-2 max-w-[62ch] text-small leading-relaxed text-muted-foreground">
+      <h2 class="font-display text-3xl text-balance">One-time campaigns</h2>
+      <p class="mt-2 max-w-[62ch] text-small leading-relaxed text-pretty text-muted-foreground">
         Write a message and send it to your VIP list once, with an offer or just news.
-        <span class="tabular-nums">{countOf(recipients, 'guest')}</span> would receive one today.
+        {#if recipients > 0}
+          <span class="tabular-nums">{countOf(recipients, 'guest')}</span> would receive one today.
+        {/if}
         {#if paused}
           <span class="text-destructive">Sending is paused.</span>
         {/if}
       </p>
     </div>
-    <!-- The one lit control on this page. -->
-    <Button href="{basePath}/new" variant="cta" size="cta">
-      New one-time campaign
-      <ArrowRightIcon data-icon="inline-end" />
-    </Button>
+    <!-- The one lit control on this page, once there is somebody to write to. -->
+    <div class="flex flex-col items-start gap-2 sm:items-end">
+      <Button
+        href="{basePath}/new"
+        variant={recipients > 0 ? 'cta' : 'cta-outline'}
+        size="cta"
+        aria-describedby={recipients > 0 ? undefined : 'no-recipients'}
+      >
+        New one-time campaign
+        {#if recipients > 0}<ArrowRightIcon data-icon="inline-end" />{/if}
+      </Button>
+      {#if recipients === 0}
+        <p id="no-recipients" class="text-caption text-muted-foreground">
+          Once guests join, you can write to them here.
+        </p>
+      {/if}
+    </div>
   </div>
 
   {#if broadcasts.length}
@@ -84,7 +98,7 @@
           {@const Icon = ICONS[b.status] ?? SendIcon}
           {@const filled = b.status === 'sent' || b.status === 'sending'}
           <!-- The link is stretched over the row, so its accessible name is the name alone. -->
-          <li class="group relative flex items-center gap-3.5 py-3.5 focus-ring-within">
+          <li class="relative flex items-center gap-3.5 py-3.5 focus-ring-within">
             <span
               class={[
                 'flex size-11 shrink-0 items-center justify-center rounded-xl',
@@ -123,10 +137,7 @@
                 {sent}
               </p>
             {/if}
-            <ChevronRightIcon
-              class="size-4.5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-              aria-hidden="true"
-            />
+            <ChevronRightIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           </li>
         {/each}
       </ul>
@@ -139,7 +150,7 @@
       >
         <SendIcon class="size-6" />
       </span>
-      <p class="text-lg font-bold">No one-time campaigns yet</p>
+      <h3 class="text-lg font-bold">No one-time campaigns yet</h3>
       <p class="max-w-md text-small leading-relaxed text-muted-foreground">
         A slow Tuesday, a new menu, a holiday special. Write it once and every VIP hears about it.
       </p>

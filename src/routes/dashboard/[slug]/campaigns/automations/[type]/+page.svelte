@@ -1,5 +1,6 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
+  import { tick } from 'svelte';
   import { toast } from 'svelte-sonner';
   import { formatCount, formatPercent } from '$lib/format';
   import { USE_WORDING, redeemsInStore, redeemsOnline } from '$lib/redemption';
@@ -8,6 +9,7 @@
   import Seo from '$lib/components/seo.svelte';
   import StatTile from '$lib/components/dashboard/stat-tile.svelte';
   import TrendCard from '$lib/components/dashboard/trend-card.svelte';
+  import { SERIES } from '$lib/components/dashboard/series-colors';
   import ChannelSwitch from '$lib/components/broadcasts/channel-switch.svelte';
   import MessageStages from '$lib/components/broadcasts/message-stages.svelte';
   import OfferResults from '$lib/components/broadcasts/offer-results.svelte';
@@ -20,7 +22,6 @@
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
   import * as Card from '$lib/components/ui/card';
   import * as Field from '$lib/components/ui/field';
-  import { Switch } from '$lib/components/ui/switch';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import PauseIcon from '@lucide/svelte/icons/circle-pause';
   import type { SubmitFunction } from '@sveltejs/kit';
@@ -74,6 +75,12 @@
   // The per-offer table once a second offer has ever existed, retired included.
   let hasSet = $derived(data.offers.length + data.retired.length > 1);
 
+  // A refusal is announced where it lands: the form that asked is further down.
+  let alert = $state<HTMLElement | null>(null);
+  $effect(() => {
+    if (message) tick().then(() => alert?.focus());
+  });
+
   let offOpen = $state(false);
   let toggling = $state(false);
   let savingCap = $state(false);
@@ -97,14 +104,14 @@
 
 <div class="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-7 pb-14 sm:px-6 sm:pb-20">
   {#if message}
-    <Alert.Root variant="destructive">
+    <Alert.Root variant="destructive" bind:ref={alert} tabindex={-1}>
       <CircleAlertIcon />
       <Alert.Description>{message}</Alert.Description>
     </Alert.Root>
   {/if}
 
   {#if paused}
-    <Alert.Root>
+    <Alert.Root role="status">
       <PauseIcon />
       <Alert.Title>This restaurant is paused</Alert.Title>
       <Alert.Description>
@@ -118,7 +125,7 @@
     <div>
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <!-- `h2`: the layout's band is the page's `h1`. -->
-        <h2 class="font-display text-3xl sm:text-4xl">{copy.title}</h2>
+        <h2 class="font-display text-3xl text-balance sm:text-4xl">{copy.title}</h2>
         <!-- Paused outranks active: nothing is sent while the restaurant is paused. -->
         <Badge
           variant={paused ? 'alert' : data.active ? 'ink' : 'off'}
@@ -127,7 +134,7 @@
           {paused ? 'Paused' : data.active ? 'Active' : 'Off'}
         </Badge>
       </div>
-      <p class="mt-2 max-w-[62ch] text-small leading-relaxed text-muted-foreground">
+      <p class="mt-2 max-w-[62ch] text-small leading-relaxed text-pretty text-muted-foreground">
         {copy.subtitle}
         {#if !data.active}
           <span class="text-foreground">Nothing is sent until you turn it on.</span>
@@ -198,14 +205,17 @@
       redemption={data.redemption}
       placeholder={copy.placeholder}
       label={copy.title}
+      title={data.referral ? 'The reward' : undefined}
     />
 
     <div class="flex flex-col gap-4">
       <Card.Root class="gap-4 [--card-spacing:--spacing(6)]">
         <Card.Header>
-          <Card.Title>How it's sent</Card.Title>
-          <Card.Description class="text-caption leading-snug">
-            {data.audience.own} Texts cost money to send.
+          <Card.Title level={3}>How it’s sent</Card.Title>
+          <!-- A standing sentence: who can get texts. Who a switch would reach
+               right now is said when it is turned on, in its dialog. -->
+          <Card.Description class="text-caption leading-snug text-pretty">
+            Texts go only to guests who agreed to them, and cost money to send.
           </Card.Description>
         </Card.Header>
         <!-- Each message has its own switch and its own audience sentence. -->
@@ -213,23 +223,21 @@
           <!-- Read from `channels`: a campaign on 'sms' sends no email. -->
           <div class="flex items-center gap-4 py-3.5">
             <div class="min-w-0 flex-1">
-              <p class="text-small font-bold" id="email-channel-label">Email</p>
+              <p class="text-small font-bold">Email</p>
               <p class="mt-0.5 text-caption leading-snug text-muted-foreground">
                 {#if emails}
-                  {copy.emailAudience} Always on for this message.
+                  {copy.emailAudience}
                 {:else}
                   This campaign is set to send by text only, so no email goes out.
                 {/if}
               </p>
             </div>
-            <!-- On and not switchable, so it is not the lamp: it stays grey. -->
-            <Switch
-              checked={emails}
-              disabled
-              size="lg"
-              aria-labelledby="email-channel-label"
-              class="data-checked:bg-border"
-            />
+            <!-- Not a control: email cannot be turned off here, so it is said, not switched. -->
+            {#if emails}
+              <Badge variant="plain">Always on</Badge>
+            {:else}
+              <Badge variant="off">Off</Badge>
+            {/if}
           </div>
           <ChannelSwitch
             action="?/toggleText"
@@ -264,7 +272,7 @@
       {#if data.referral}
         <Card.Root class="gap-4 [--card-spacing:--spacing(6)]">
           <Card.Header>
-            <Card.Title>Reward limit</Card.Title>
+            <Card.Title level={3}>Reward limit</Card.Title>
             <Card.Description class="text-caption leading-snug">
               One reward for each friend who joins and uses their welcome gift, up to this many for
               any one guest.
@@ -307,13 +315,8 @@
     </div>
   </div>
 
-  <div>
-    <h3 class="text-xl font-bold tracking-tight">How it's doing</h3>
-    <p class="mt-1 max-w-[62ch] text-caption leading-snug text-muted-foreground">
-      The numbers are all-time, for this campaign only. The shape under each and the chart below
-      them are the last 30 days.
-    </p>
-  </div>
+  <!-- Each figure names its own frame, so no paragraph has to explain them. -->
+  <h3 class="mt-2 text-xl font-bold tracking-tight">How it’s doing</h3>
 
   {#if data.referral}
     <!-- The funnel above the reward's own figures. No sparks: these are all-time counts. -->
@@ -321,20 +324,23 @@
       <StatTile
         label="Guests invited"
         value={formatCount(data.referral.stats.invited)}
+        frame="all time"
         sub="Sent their personal link"
-        color="var(--chart-4)"
+        color={SERIES.sent}
       />
       <StatTile
         label="Friends joined"
         value={formatCount(data.referral.stats.joined)}
+        frame="all time"
         sub="New guests who came through a link"
-        color="var(--chart-2)"
+        color={SERIES.signups}
       />
       <StatTile
         label="Friends who used their gift"
         value={formatCount(data.referral.stats.qualified)}
+        frame="all time"
         sub="Each one earns the guest who invited them a reward, up to the limit"
-        color="var(--chart-5)"
+        color={SERIES.redemptions}
       />
     </div>
   {/if}
@@ -345,40 +351,44 @@
       showClicks && showRedemptions ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'
     ]}
   >
+    <!-- The shared series colours: no tile here takes chart-1, which in the dark
+         ramp is the lamp itself, and the lamp belongs to the switches. -->
     <StatTile
       label={data.referral ? 'Rewards sent' : 'Offers sent'}
       value={formatCount(data.stats.issued)}
-      color="var(--chart-4)"
+      frame="all time"
+      color={SERIES.sent}
     />
     {#if showClicks}
       <StatTile
         label="Link clicks"
         value={formatCount(data.stats.clicked)}
+        frame="all time"
         sub="Counted once per offer, however often a guest comes back to it"
         spark={clickSpark}
-        color="var(--chart-2)"
+        color={SERIES.clicks}
       />
     {/if}
     {#if showRedemptions}
       <StatTile
         label="In-store redemptions"
         value={formatCount(data.stats.redeemed)}
+        frame="all time"
         sub="Guests who showed their gift to staff"
         spark={redemptionSpark}
-        color="var(--chart-5)"
+        color={SERIES.redemptions}
       />
     {/if}
-    <!-- chart-3 here, and no tile on this page takes chart-1: in the dark ramp
-         chart-1 is the lamp itself, and the lamp belongs to the switches. -->
     <StatTile
       label={wording.rateLabel}
       value={data.stats.rate === null ? '' : formatPercent(data.stats.rate)}
+      frame="all time"
       empty={data.stats.rate === null ? 'No rate yet' : undefined}
       sub={data.stats.issued === 0
         ? 'Nothing sent yet'
         : `${formatCount(data.stats.used)} of ${formatCount(data.stats.issued)} offers ${wording.counted}`}
       meter={data.stats.rate}
-      color="var(--chart-3)"
+      color={SERIES.rate}
     />
   </div>
 
@@ -389,12 +399,13 @@
   <div class={['grid gap-4', showClicks && showRedemptions && 'lg:grid-cols-2']}>
     {#if showClicks}
       <TrendCard
-        title="Link clicks"
-        description="The last 30 days."
+        title="Link clicks by day"
+        description="Last 30 days"
+        level={4}
         form="bar"
         buckets={clickBuckets}
         grain={range.grain}
-        color="var(--chart-2)"
+        color={SERIES.clicks}
         seriesLabel="Clicks"
         empty={data.stats.clicked === 0}
         emptyTitle="No link clicks yet"
@@ -403,12 +414,13 @@
     {/if}
     {#if showRedemptions}
       <TrendCard
-        title="In-store redemptions"
-        description="The last 30 days."
+        title="In-store redemptions by day"
+        description="Last 30 days"
+        level={4}
         form="bar"
         buckets={redemptionBuckets}
         grain={range.grain}
-        color="var(--chart-5)"
+        color={SERIES.redemptions}
         seriesLabel="Redemptions"
         empty={data.stats.redeemed === 0}
         emptyTitle="No in-store redemptions yet"

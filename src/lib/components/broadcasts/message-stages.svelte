@@ -19,7 +19,7 @@
 
 <Card.Root class="gap-4 [--card-spacing:--spacing(6)]">
   <Card.Header>
-    <Card.Title>What the guest gets</Card.Title>
+    <Card.Title level={3}>What the guest gets</Card.Title>
     <Card.Description class="max-w-[62ch] text-caption leading-snug">
       Rendered by the same templates that send the real thing. The name, code and link are
       stand-ins; everything else is exactly what goes out.

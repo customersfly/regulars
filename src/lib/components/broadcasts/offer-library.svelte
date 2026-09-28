@@ -8,7 +8,7 @@
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
   import * as Card from '$lib/components/ui/card';
   import TicketIcon from '@lucide/svelte/icons/ticket';
-  import XIcon from '@lucide/svelte/icons/x';
+  import TrashIcon from '@lucide/svelte/icons/trash';
   import OfferDialog from './offer-dialog.svelte';
   import type { LibraryOffer } from '$lib/server/broadcasts';
 
@@ -46,12 +46,14 @@
   {#if templates.length}
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {#each templates as t (t.id)}
-        <Card.Root class="relative">
+        <Card.Root>
           <Card.Header>
-            <Card.Title class="pr-8 text-small">{t.name}</Card.Title>
+            <Card.Title level={3}>{t.name}</Card.Title>
             <Card.Description>{t.description}</Card.Description>
           </Card.Header>
-          <Card.Content class="flex flex-col items-start gap-2 text-caption text-muted-foreground">
+          <Card.Content
+            class="flex flex-1 flex-col items-start gap-2 text-caption text-muted-foreground"
+          >
             {#if t.promoCode}
               <span
                 class="rounded-lg border-2 border-dashed border-border px-2 py-1 font-mono text-xs tracking-[0.1em] text-foreground uppercase"
@@ -66,6 +68,7 @@
             {/if}
           </Card.Content>
 
+          <!-- Says what it does: a corner cross reads as "dismiss". -->
           <AlertDialog.Root
             open={confirming === t.id}
             onOpenChange={(open) => (confirming = open ? t.id : null)}
@@ -75,11 +78,11 @@
                 <Button
                   {...props}
                   variant="ghost"
-                  size="icon-lg"
-                  class="absolute top-2 right-2 text-muted-foreground hover:text-destructive"
+                  class="mx-(--card-spacing) -mt-1 h-9 self-start px-2 text-muted-foreground hover:text-destructive"
                   aria-label="Delete “{t.name}”"
                 >
-                  <XIcon />
+                  <TrashIcon data-icon="inline-start" />
+                  Delete
                 </Button>
               {/snippet}
             </AlertDialog.Trigger>
@@ -133,7 +136,7 @@
       >
         <TicketIcon class="size-5" />
       </span>
-      <p class="text-small font-bold">No offers yet</p>
+      <h3 class="text-small font-bold">No offers yet</h3>
       <p class="max-w-md text-small leading-relaxed text-muted-foreground">
         Add one to attach it to a one-time campaign: a free dessert, a second pizza, a drink on the
         house.

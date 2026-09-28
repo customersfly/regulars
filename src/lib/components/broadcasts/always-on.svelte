@@ -4,7 +4,6 @@
   import { sendsEmail, sendsSms } from '$lib/sms';
   import { Badge, type BadgeVariant } from '$lib/components/ui/badge';
   import * as Card from '$lib/components/ui/card';
-  import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CakeIcon from '@lucide/svelte/icons/cake';
   import SparklesIcon from '@lucide/svelte/icons/sparkles';
   import UserPlusIcon from '@lucide/svelte/icons/user-plus';
@@ -76,60 +75,61 @@
   <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
     {#each cards as { type, title, when, icon: Icon, a } (type)}
       {@const status = stateOf(a.status)}
-      <!-- The link is stretched over the card, so its accessible name is the title alone. -->
-      <Card.Root class="group relative gap-3.5 p-5 focus-ring-within">
+      <!-- The link is stretched over the card, so its accessible name is the title alone.
+           The chip keeps one place, top right, however long the title. -->
+      <Card.Root class="relative gap-3.5 p-5 focus-ring-within transition-colors hover:bg-muted/40">
         <div class="flex items-start gap-3">
           <span
             class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-background text-foreground"
             aria-hidden="true"
           >
-            <Icon class="size-5.5" />
+            <Icon class="size-5" />
           </span>
 
-          <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-center gap-2">
+          <div class="min-w-0 flex-1 pt-0.5">
+            <Card.Title level={3}>
               <a
                 href="{basePath}/automations/{type}"
-                class="text-[22px] font-bold tracking-tight outline-none after:absolute after:inset-0"
+                class="outline-none after:absolute after:inset-0">{title}</a
               >
-                {title}
-              </a>
-              <Badge variant={status.tone} lit={status.tone === 'ink'}>{status.label}</Badge>
-            </div>
-            <p class="mt-1 text-caption leading-snug text-muted-foreground">{when}</p>
+            </Card.Title>
+            <p class="mt-1 text-caption leading-snug text-pretty text-muted-foreground">{when}</p>
           </div>
 
-          <ArrowRightIcon
-            class="mt-3 size-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-            aria-hidden="true"
-          />
+          <Badge variant={status.tone} lit={status.tone === 'ink'} class="mt-0.5">
+            {status.label}
+          </Badge>
         </div>
 
         <p class="line-clamp-2 text-sm leading-snug">
           {a.description}{a.offerCount > 1 ? ` + ${a.offerCount - 1} more` : ''}
         </p>
 
-        <!-- Said in words, not "0%", before anything has been sent. -->
+        <!-- Said in words, not "0%" or "0 of 0", before anything has been sent. -->
         <div class="mt-auto flex flex-col gap-3.5">
-          <div class="flex flex-wrap items-end gap-x-3 gap-y-1">
-            {#if a.rate === null}
-              <span class="text-lg font-bold text-muted-foreground">Nothing sent yet</span>
-            {:else}
-              <span class="font-display text-4xl">{formatPercent(a.rate)}</span>
-            {/if}
-            <span class="text-caption text-muted-foreground tabular-nums">
-              {formatCount(a.used)} of {formatCount(a.issued)}
-              {USE_WORDING[redemption].counted}
-            </span>
-          </div>
+          {#if a.issued === 0}
+            <p class="text-lg font-bold text-muted-foreground">Nothing sent yet</p>
+          {:else}
+            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              {#if a.rate === null}
+                <span class="text-lg font-bold text-muted-foreground">Nothing sent yet</span>
+              {:else}
+                <span class="font-display text-4xl tabular-nums">{formatPercent(a.rate)}</span>
+              {/if}
+              <span class="text-caption text-muted-foreground tabular-nums">
+                {formatCount(a.used)} of {formatCount(a.issued)}
+                {USE_WORDING[redemption].counted}
+              </span>
+            </div>
 
-          <!-- `aria-hidden`: the figure is stated in full on the line above. -->
-          <div class="h-2 overflow-hidden rounded-full bg-background" aria-hidden="true">
-            <div
-              class="h-full rounded-full bg-foreground transition-[width] duration-500"
-              style:width="{(a.rate ?? 0) * 100}%"
-            ></div>
-          </div>
+            <!-- `aria-hidden`: the figure is stated in full on the line above. -->
+            <div class="h-2 overflow-hidden rounded-full bg-background" aria-hidden="true">
+              <div
+                class="h-full rounded-full bg-foreground transition-[width] duration-500 motion-reduce:transition-none"
+                style:width="{(a.rate ?? 0) * 100}%"
+              ></div>
+            </div>
+          {/if}
 
           <p class="text-caption text-muted-foreground">{channelLabel(a.channels)}</p>
         </div>

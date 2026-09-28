@@ -109,7 +109,7 @@
         {#if named}
           <Field.Field>
             <Field.FieldLabel for="{id}-name">Name</Field.FieldLabel>
-            <Input id="{id}-name" name="name" placeholder="Slow Tuesday" required />
+            <Input id="{id}-name" name="name" placeholder="e.g. Slow Tuesday" required />
             <Field.FieldDescription>Your label, never shown to guests.</Field.FieldDescription>
           </Field.Field>
         {/if}
@@ -120,43 +120,46 @@
             name="description"
             rows={2}
             value={offer?.description ?? ''}
-            {placeholder}
+            placeholder="e.g. {placeholder}"
             required
           />
           <Field.FieldDescription>
-            Shown to guests exactly as written. Gifts already sent keep the wording they were sent
-            with.
+            Shown to guests exactly as written. Gifts already sent keep their wording.
           </Field.FieldDescription>
         </Field.Field>
         <Field.Field>
-          <Field.FieldLabel for="{id}-code">Promo code</Field.FieldLabel>
+          <Field.FieldLabel for="{id}-code"
+            >Promo code <span class="font-normal text-muted-foreground">(optional)</span
+            ></Field.FieldLabel
+          >
           <Input
             id="{id}-code"
             name="promoCode"
             value={offer?.promoCode ?? ''}
             maxlength={16}
-            placeholder="BOGOPIZZA"
             class="w-48 font-mono tracking-[0.1em] uppercase"
           />
           <Field.FieldDescription>
-            Optional: the code guests enter at your ordering checkout{redeemsInStore(redemption)
+            The code guests enter at your ordering checkout{redeemsInStore(redemption)
               ? ', or that your staff key into the till'
-              : ''}. Leave it empty to send the link alone.
+              : ''}.
           </Field.FieldDescription>
         </Field.Field>
         {#if redeemsOnline(redemption)}
           <Field.Field>
-            <Field.FieldLabel for="{id}-link">Link</Field.FieldLabel>
+            <Field.FieldLabel for="{id}-link"
+              >Link <span class="font-normal text-muted-foreground">(optional)</span
+              ></Field.FieldLabel
+            >
             <Input
               id="{id}-link"
               name="orderingUrl"
               type="url"
               value={offer?.orderingUrl ?? ''}
-              placeholder="https://order.yourrestaurant.com/tiramisu"
+              placeholder="e.g. https://order.yourrestaurant.com/tiramisu"
             />
             <Field.FieldDescription>
-              Optional: where this offer's online button lands, such as the item's own page. Leave
-              it empty to use your ordering site.
+              Where this offer’s online button lands. Empty uses your ordering site.
             </Field.FieldDescription>
           </Field.Field>
         {/if}

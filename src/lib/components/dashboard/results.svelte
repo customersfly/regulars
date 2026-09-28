@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { countOf, formatCount, formatPercent } from '$lib/format';
+  import { Tabs as TabsPrimitive } from 'bits-ui';
+  import { formatCount, formatPercent } from '$lib/format';
   import { Badge } from '$lib/components/ui/badge';
   import * as Card from '$lib/components/ui/card';
   import * as Table from '$lib/components/ui/table';
@@ -7,6 +8,8 @@
   import Segmented from './segmented.svelte';
   import StatTile from './stat-tile.svelte';
   import TrendCard from './trend-card.svelte';
+  import { changeAfterFrame } from './change';
+  import { SERIES } from './series-colors';
   import {
     bucketSum,
     buildBuckets,
@@ -24,13 +27,27 @@
   import type { DashboardStats } from '$lib/dashboard/stats';
 
   /**
-   * The results block of the owner dashboard and the demo. The tiles' big
-   * numbers are all-time; everything else follows the range, which runs no
-   * query: every day of the longest window is already here.
+   * The results block of the owner dashboard and the demo. Each headline number
+   * says its own frame ("all time"); everything else follows the range, which
+   * runs no query: every day of the longest window is already here.
+   *
+   * The flow tiles are tabs for the one chart under them, so a series is drawn
+   * once, not once per tile and again in a card of its own.
    */
-  let { stats, activity }: { stats: DashboardStats; activity: readonly ActivityItem[] } = $props();
+  let {
+    stats,
+    activity,
+    range: rangeKey = $bindable(DEFAULT_RANGE),
+    rangeInBand = false
+  }: {
+    stats: DashboardStats;
+    activity: readonly ActivityItem[];
+    /** The selected range; bound by a page whose band carries the control. */
+    range?: RangeKey;
+    /** The band shows the range control from `sm:`, so this one is for phones only. */
+    rangeInBand?: boolean;
+  } = $props();
 
-  let rangeKey = $state<RangeKey>(DEFAULT_RANGE);
   let range = $derived(rangeFor(rangeKey));
   let buckets = $derived(buildBuckets(stats.today, range));
   const total = (series: readonly Bucket[]) => series.reduce((sum, b) => sum + b.value, 0);
@@ -42,34 +59,73 @@
 
   let history = $derived(stats.history);
 
-  let signupDelta = $derived(flowDelta(history.signups, stats.today, range));
-  // The week under the all-time figure, by the restaurant's days like every chart here.
-  let signupsThisWeek = $derived(flowDelta(history.signups, stats.today, rangeFor('7d')).value);
-  let clickDelta = $derived(flowDelta(history.clicks, stats.today, range));
-  let redemptionDelta = $derived(flowDelta(history.redemptions, stats.today, range));
-
   // One tile per door the restaurant has; the rate and its words are the use rule's.
-  let showClicks = $derived(redeemsOnline(stats.redemption));
-  let showRedemptions = $derived(redeemsInStore(stats.redemption));
   let wording = $derived(USE_WORDING[stats.redemption]);
   let engagement = $derived(wording.engagement);
 
-  let clickBuckets = $derived(bucketSum(history.clicks, buckets));
-  let redemptionBuckets = $derived(bucketSum(history.redemptions, buckets));
-  let signupBuckets = $derived(bucketSum(history.signups, buckets));
-
-  // Sparklines come from the same buckets as the charts, so the two shapes cannot disagree.
-  let signupSpark = $derived(signupBuckets.map((b) => b.value));
-  let clickSpark = $derived(clickBuckets.map((b) => b.value));
-  let redemptionSpark = $derived(redemptionBuckets.map((b) => b.value));
-
-  // The plot's shape in words; the busiest bucket is a week on the 90-day range.
-  let signupsCaption = $derived.by(() => {
-    const busiest = formatCount(Math.max(...signupSpark, 0));
-    const peak =
-      range.grain === 'day' ? `${busiest} on the busiest day` : `${busiest} in the busiest week`;
-    return `Last ${range.label} · ${countOf(total(signupBuckets), 'signup')} · ${peak}`;
+  type FlowKey = 'signups' | 'clicks' | 'redemptions';
+  let flows = $derived.by(() => {
+    const flow = (
+      key: FlowKey,
+      points: typeof history.signups,
+      all: number,
+      copy: {
+        label: string;
+        chart: string;
+        seriesLabel: string;
+        emptyTitle: string;
+        emptyDescription: string;
+      }
+    ) => {
+      const series = bucketSum(points, buckets);
+      return {
+        key,
+        all,
+        delta: flowDelta(points, stats.today, range),
+        buckets: series,
+        // Sparklines come from the same buckets as the chart, so the two shapes cannot disagree.
+        spark: series.map((b) => b.value),
+        color: SERIES[key],
+        ...copy
+      };
+    };
+    return [
+      flow('signups', history.signups, stats.signups, {
+        label: 'VIP signups',
+        chart: 'Signups',
+        seriesLabel: 'Signups',
+        emptyTitle: 'No signups yet',
+        emptyDescription: 'Guests appear here as soon as the first one scans your table card.'
+      }),
+      ...(redeemsOnline(stats.redemption)
+        ? [
+            flow('clicks', history.clicks, stats.clicked, {
+              label: 'Welcome offer clicks',
+              chart: 'Welcome offer clicks',
+              seriesLabel: 'Clicks',
+              emptyTitle: 'No link clicks yet',
+              emptyDescription:
+                'Clicks appear here as soon as a VIP uses the ordering link in their welcome message.'
+            })
+          ]
+        : []),
+      ...(redeemsInStore(stats.redemption)
+        ? [
+            flow('redemptions', history.redemptions, stats.redeemed, {
+              label: 'In-store redemptions',
+              chart: 'In-store redemptions',
+              seriesLabel: 'Redemptions',
+              emptyTitle: 'No in-store redemptions yet',
+              emptyDescription:
+                'Redemptions appear here as soon as a VIP shows their welcome gift to staff.'
+            })
+          ]
+        : [])
+    ];
   });
+
+  let selected = $state<FlowKey>('signups');
+  let shown = $derived(flows.find((f) => f.key === selected) ?? flows[0]);
 
   // New reviews accumulated across the window, not the running total; `reviewChartState` decides.
   let reviewState = $derived(
@@ -99,7 +155,7 @@
           buckets: [],
           emptyTitle: `No new reviews in the last ${range.days} days`,
           emptyDescription: stats.reviews
-            ? `You're holding at ${formatCount(stats.reviews.current)}. A review request follows a day or two after a guest ${engagement}.`
+            ? `You’re holding at ${formatCount(stats.reviews.current)}. A review request follows a day or two after a guest ${engagement}.`
             : ''
         };
       default:
@@ -107,7 +163,7 @@
           buckets: [],
           emptyTitle: 'No review counts yet',
           emptyDescription: stats.hasPlaceId
-            ? "We'll start counting your Google reviews within a day."
+            ? 'We’ll start counting your Google reviews within a day.'
             : 'Ask CustomersFly to connect your Google listing and we’ll track your reviews here.'
         };
     }
@@ -130,102 +186,125 @@
   );
 </script>
 
-<div class="mt-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-  <h2 class="font-display text-5xl sm:text-6xl">Results</h2>
+<!-- The chart names its frame; on a phone, where the tiles leave their change
+     out to keep four figures above the fold, it says the change too. -->
+{#snippet caption()}
+  Last {range.label}<span class="sm:hidden">: {changeAfterFrame(shown.delta, range)}</span>
+{/snippet}
 
-  <!-- The lamp on this screen belongs to the signups tile, not the range. -->
-  <Segmented options={RANGES} bind:value={rangeKey} label="Time range" />
+<!-- The band's rail names this page; the heading keeps the outline whole. -->
+<h2 class="sr-only">Results</h2>
+<!-- Every figure below changes with the range, so the change is said. -->
+<p class="sr-only" role="status">Showing the last {range.label}</p>
+
+<!-- The lamp on this screen belongs to the signups tile, not the range. -->
+<div class={['mt-6 flex justify-end sm:mt-7', rangeInBand && 'sm:hidden']}>
+  <Segmented
+    options={RANGES}
+    bind:value={rangeKey}
+    label="Time range"
+    fill
+    class="max-sm:w-full sm:w-auto"
+  />
 </div>
 
-<p class="mt-3 max-w-prose text-sm text-muted-foreground">
-  The big numbers are all-time. Everything else (the changes, the shapes, the charts) follows the
-  range you pick.
-</p>
+<TabsPrimitive.Root
+  bind:value={selected}
+  class={['flex flex-col gap-4', rangeInBand ? 'mt-4 sm:mt-7' : 'mt-4']}
+>
+  <!-- Four tiles at most, exactly one lit: the number this page is about. The
+       tablist is a subgrid, so the rate tile (not a tab) takes the cell a
+       third tab leaves on a phone. -->
+  <div
+    class={[
+      'grid grid-cols-2 gap-3 sm:gap-4',
+      flows.length === 3 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
+    ]}
+  >
+    <TabsPrimitive.List
+      aria-label="Figures to chart"
+      class={[
+        'col-span-2 grid grid-cols-subgrid',
+        flows.length === 3 &&
+          'col-start-1 row-span-2 row-start-1 grid-rows-subgrid lg:col-span-3 lg:row-span-1'
+      ]}
+    >
+      {#each flows as flow (flow.key)}
+        <StatTile
+          tab={flow.key}
+          label={flow.label}
+          value={formatCount(flow.all)}
+          frame="all time"
+          delta={flow.delta}
+          {range}
+          spark={flow.spark}
+          color={flow.color}
+          lit={flow.key === 'signups'}
+        />
+      {/each}
+    </TabsPrimitive.List>
 
-<!-- Four tiles at most, and exactly one of them lit: the number this page is about. -->
-<div class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-  <StatTile
-    label="VIP signups"
-    value={formatCount(stats.signups)}
-    delta={signupDelta}
-    previousLabel={range.previousLabel}
-    sub="{formatCount(signupsThisWeek)} joined in the last 7 days"
-    spark={signupSpark}
-    color="var(--chart-2)"
-    lit
-  />
-  {#if showClicks}
     <StatTile
-      label="Welcome offer clicks"
-      value={formatCount(stats.clicked)}
-      delta={clickDelta}
-      previousLabel={range.previousLabel}
-      sub="Welcome-offer guests who opened their ordering link"
-      spark={clickSpark}
-      color="var(--chart-1)"
+      label={wording.rateLabel}
+      value={stats.rate === null ? '' : formatPercent(stats.rate)}
+      frame="all time"
+      empty={stats.rate === null ? 'No rate yet' : undefined}
+      sub={stats.rate === null
+        ? 'No welcome offers sent yet'
+        : `${formatCount(stats.used)} of ${formatCount(stats.issued)} welcome offers ${wording.counted}`}
+      meter={stats.rate}
+      color={SERIES.rate}
+      class={flows.length === 3
+        ? 'col-start-2 row-start-2 lg:col-start-4 lg:row-start-1'
+        : 'col-span-2 lg:col-span-1'}
     />
-  {/if}
-  {#if showRedemptions}
-    <StatTile
-      label="In-store redemptions"
-      value={formatCount(stats.redeemed)}
-      delta={redemptionDelta}
-      previousLabel={range.previousLabel}
-      sub="Welcome-offer guests who showed their gift to staff"
-      spark={redemptionSpark}
-      color="var(--chart-5)"
-    />
-  {/if}
-  <StatTile
-    label={wording.rateLabel}
-    value={stats.rate === null ? '' : formatPercent(stats.rate)}
-    empty={stats.rate === null ? 'No rate yet' : undefined}
-    sub={stats.rate === null
-      ? 'No welcome offers sent yet'
-      : `${formatCount(stats.used)} of ${formatCount(stats.issued)} welcome offers ${wording.counted}`}
-    meter={stats.rate}
-    color="var(--chart-4)"
-  />
-</div>
+  </div>
 
-<!-- The shape of the thing the page is about, beside what just happened. -->
-<div class="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
-  <TrendCard
-    title="Signups by {range.grain}"
-    description={signupsCaption}
-    form="bar"
-    buckets={signupBuckets}
-    grain={range.grain}
-    color="var(--chart-2)"
-    seriesLabel="Signups"
-    empty={stats.signups === 0}
-    emptyTitle="No signups yet"
-    emptyDescription="Guests appear here as soon as the first one scans your table card."
-  />
+  <!-- The chosen figure's shape, beside what just happened. -->
+  <div class="grid gap-4 lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)] lg:items-start">
+    {#each flows as flow (flow.key)}
+      <TabsPrimitive.Content value={flow.key} tabindex={-1} class="min-w-0">
+        {#if flow.key === shown.key}
+          <TrendCard
+            title="{flow.chart} by {range.grain}"
+            description={caption}
+            form="bar"
+            buckets={flow.buckets}
+            grain={range.grain}
+            color={flow.color}
+            seriesLabel={flow.seriesLabel}
+            empty={flow.all === 0}
+            emptyTitle={flow.emptyTitle}
+            emptyDescription={flow.emptyDescription}
+          />
+        {/if}
+      </TabsPrimitive.Content>
+    {/each}
 
-  <ActivityCard items={activity} />
-</div>
+    <ActivityCard items={activity} />
+  </div>
+</TabsPrimitive.Root>
 
 <div
   class={[
-    'mt-4 grid gap-4',
+    'mt-4 grid gap-4 lg:items-start',
     sourceRows.length > 0 && 'lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]'
   ]}
 >
   <TrendCard
     title="New Google reviews"
-    description="Reviews gained since this window opened. A review request follows a day or two after a guest {engagement}."
+    description="Gained in the last {range.label}"
     form="area"
     buckets={reviewChart.buckets}
     grain={range.grain}
-    color="var(--chart-3)"
+    color={SERIES.reviews}
     seriesLabel="New reviews"
     emptyTitle={reviewChart.emptyTitle}
     emptyDescription={reviewChart.emptyDescription}
   >
     {#snippet footer()}
       {#if stats.reviews}
-        <p class="text-xs text-muted-foreground">
+        <p class="text-xs text-muted-foreground tabular-nums">
           {formatCount(stats.reviews.current)} total &middot; started at {formatCount(
             stats.reviews.start
           )}{#if stats.reviews.rating !== null}&nbsp;&middot; {stats.reviews.rating} average{/if}
@@ -237,12 +316,12 @@
 
   {#if sourceRows.length > 0}
     <!-- A table, not a chart: the chart ramp is one hue and cannot carry a series per partner. -->
-    <Card.Root class="h-full gap-3">
+    <Card.Root class="gap-3">
       <Card.Header>
-        <Card.Title>Signups by source</Card.Title>
-        <Card.Description class="leading-relaxed">
-          Guests who joined in this range, by where they scanned the code, and how many have used
-          their welcome gift since.
+        <Card.Title level={3}>Signups by source</Card.Title>
+        <Card.Description class="leading-relaxed text-pretty">
+          Guests who joined in the last {range.label}, by where they scanned the code, and how many
+          have used their welcome gift since.
         </Card.Description>
       </Card.Header>
       <Card.Content class="overflow-x-auto">
@@ -290,42 +369,3 @@
     </Card.Root>
   {/if}
 </div>
-
-<!--
-  A sparkline is `aria-hidden` and has no table under it, so without these two
-  cards the day-by-day clicks and redemptions are reachable by hovering a
-  tile's drawing and no other way.
--->
-{#if showClicks || showRedemptions}
-  <div class={['mt-4 grid gap-4', showClicks && showRedemptions && 'lg:grid-cols-2']}>
-    {#if showClicks}
-      <TrendCard
-        title="Welcome offer clicks"
-        description="Guests opening the tracked ordering link in their messages."
-        form="bar"
-        buckets={clickBuckets}
-        grain={range.grain}
-        color="var(--chart-1)"
-        seriesLabel="Clicks"
-        empty={stats.clicked === 0}
-        emptyTitle="No link clicks yet"
-        emptyDescription="Clicks appear here as soon as a VIP uses the ordering link in their welcome message."
-      />
-    {/if}
-
-    {#if showRedemptions}
-      <TrendCard
-        title="In-store redemptions"
-        description="Guests tapping “Redeem in store” on their gift, in front of your staff."
-        form="bar"
-        buckets={redemptionBuckets}
-        grain={range.grain}
-        color="var(--chart-5)"
-        seriesLabel="Redemptions"
-        empty={stats.redeemed === 0}
-        emptyTitle="No in-store redemptions yet"
-        emptyDescription="Redemptions appear here as soon as a VIP shows their welcome gift to staff."
-      />
-    {/if}
-  </div>
-{/if}

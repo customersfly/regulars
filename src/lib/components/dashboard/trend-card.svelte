@@ -34,10 +34,13 @@
     empty = buckets.length === 0,
     /** Shown instead of the plot when there is nothing yet worth drawing. */
     emptyTitle,
-    emptyDescription
+    emptyDescription,
+    /** The title's place in the page outline: 3 under a section's `h2`. */
+    level = 3
   }: {
     title: string;
-    description?: string;
+    /** A sentence, or a snippet when part of it shows at one width only. */
+    description?: string | Snippet;
     form: 'bar' | 'area';
     buckets: Bucket[];
     grain: Grain;
@@ -47,7 +50,10 @@
     empty?: boolean;
     emptyTitle?: string;
     emptyDescription?: string;
+    level?: 2 | 3 | 4;
   } = $props();
+
+  const uid = $props.id();
 
   let labels = $derived(dayFormat(grain));
 
@@ -87,10 +93,10 @@
   <Card.Header
     class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4"
   >
-    <Card.Title>{title}</Card.Title>
+    <Card.Title {level}>{title}</Card.Title>
     {#if description}
-      <Card.Description class="leading-relaxed sm:max-w-[52%] sm:text-end">
-        {description}
+      <Card.Description class="leading-relaxed text-pretty sm:max-w-[52%] sm:text-end">
+        {#if typeof description === 'function'}{@render description()}{:else}{description}{/if}
       </Card.Description>
     {/if}
   </Card.Header>
@@ -149,7 +155,20 @@
             grid={{ y: true }}
             rule={false}
             props={{
-              xAxis: { format: (date: Date) => labels.tick(formatDay(date)) },
+              xAxis: {
+                format: (date: Date) => labels.tick(formatDay(date)),
+                // Thinned like the bars, or a label every other day runs into the next.
+                ticks: (scale: { range: () => number[] }) => {
+                  const [from, to] = scale.range();
+                  const keep = new Set(
+                    tickKeys(
+                      points.map((p) => p.key),
+                      Math.abs(to - from)
+                    )
+                  );
+                  return points.filter((p) => keep.has(p.key)).map((p) => p.date);
+                }
+              },
               yAxis: { format: formatCount, ticks: 4 },
               // `fillOpacity`, not `fill-opacity`: the hyphenated spelling lands
               // beside LayerChart's camelCase default rather than over it.
@@ -172,11 +191,21 @@
         >
           View as table
         </summary>
-        <!-- The header sticks while the rows scroll, so it needs the card's own fill;
-             the table's own container is the scroller, or the header has nothing to stick to. -->
-        <div class="mt-2 *:data-[slot=table-container]:max-h-48">
+        <!-- The header sticks while the rows scroll, so it needs the card's own fill.
+             This box is the one scroller (the table's own container is told not to
+             be one, or the header would stick to it), and a named region a keyboard
+             can reach and scroll. -->
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <div
+          class="mt-2 max-h-48 overflow-y-auto rounded-xl *:data-[slot=table-container]:overflow-visible"
+          role="region"
+          aria-labelledby="{uid}-caption"
+          tabindex="0"
+        >
           <Table.Root class="text-xs tabular-nums">
-            <Table.Caption class="sr-only">{title}, {seriesLabel} by period</Table.Caption>
+            <Table.Caption id="{uid}-caption" class="sr-only"
+              >{title}, {seriesLabel} by period</Table.Caption
+            >
             <Table.Header class="sticky top-0 bg-card [&_tr]:border-muted">
               <Table.Row>
                 <Table.Head class="px-0 py-1">Period</Table.Head>
