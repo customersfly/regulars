@@ -1,7 +1,8 @@
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../tests/support/db';
+import { describe, expect } from 'vitest';
+import { testDb } from '../../tests/support/db';
 import { makeAutomation, makeRestaurant, makeWelcome } from '../../tests/support/seed';
+import { test } from '../../tests/support/test';
 import { campaign, offerTemplate } from './db/schema';
 import {
   automationRow,
@@ -32,9 +33,7 @@ const firstOf = async (restaurantId: string, type: 'welcome' | 'birthday' | 'ref
 };
 
 describe('ensureAutomations, creating a restaurant', () => {
-  beforeEach(resetDb);
-
-  it('starts it with all three, each in its policy’s state, texting', async () => {
+  test('starts it with all three, each in its policy’s state, texting', async ({ db: _db }) => {
     const rest = await makeRestaurant();
     await ensureAutomations(rest.id, { description: 'A free starter', promoCode: 'HELLO' });
 
@@ -60,7 +59,7 @@ describe('ensureAutomations, creating a restaurant', () => {
     });
   });
 
-  it('creates nothing twice, and leaves what exists as it is', async () => {
+  test('creates nothing twice, and leaves what exists as it is', async ({ db: _db }) => {
     const rest = await makeRestaurant();
     await ensureAutomations(rest.id, { description: 'First', promoCode: null });
     await ensureAutomations(rest.id, { description: 'Second', promoCode: 'NEW' });
@@ -76,9 +75,7 @@ describe('ensureAutomations, creating a restaurant', () => {
 });
 
 describe('ensureAutomations, repairing a restaurant', () => {
-  beforeEach(resetDb);
-
-  it('gives it the birthday and programme it never got, switched off', async () => {
+  test('gives it the birthday and programme it never got, switched off', async ({ db: _db }) => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id, {}, [{ description: 'A free starter', promoCode: 'HELLO' }]);
 
@@ -94,8 +91,9 @@ describe('ensureAutomations, repairing a restaurant', () => {
     });
   });
 
-  it('restores the seeded, else the first, welcome offer when every one was retired', async () => {
-    const db = await testDb();
+  test('restores the seeded, else the first, welcome offer when every one was retired', async ({
+    db
+  }) => {
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id, {}, [
       { description: 'A free starter' },
@@ -114,8 +112,9 @@ describe('ensureAutomations, repairing a restaurant', () => {
     ]);
   });
 
-  it('leaves the owner’s wording, and a programme with its reward retired, alone', async () => {
-    const db = await testDb();
+  test('leaves the owner’s wording, and a programme with its reward retired, alone', async ({
+    db
+  }) => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id);
     await makeAutomation(rest.id, 'birthday', { status: 'active' }, [{ description: 'Mine' }]);
@@ -137,9 +136,9 @@ describe('ensureAutomations, repairing a restaurant', () => {
 });
 
 describe('writeSeedOffers, the demo’s code-defined offers', () => {
-  beforeEach(resetDb);
-
-  it('rewrites the same rows on every run, and brings a retired one back', async () => {
+  test('rewrites the same rows on every run, and brings a retired one back', async ({
+    db: _db
+  }) => {
     const rest = await makeRestaurant();
     await ensureAutomations(rest.id, { description: 'Old', promoCode: null });
     await writeSeedOffers(rest.id, 'welcome', [
@@ -163,8 +162,10 @@ describe('writeSeedOffers, the demo’s code-defined offers', () => {
     expect((await rowsOf(rest.id)).offers).toHaveLength(4);
   });
 
-  it('retires an offer the set held under an older id, so nothing shows twice', async () => {
-    // The production demo's first welcome offer predates the derived ids.
+  test('retires an offer the set held under an older id, so nothing shows twice', async ({
+    db: _db
+  }) => {
+    // Guards #151: the production demo's first welcome offer predates the derived ids.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id, {}, [{ description: 'Tiramisù' }]);
 
@@ -180,30 +181,28 @@ describe('writeSeedOffers, the demo’s code-defined offers', () => {
 });
 
 describe('an automation’s offer set', () => {
-  beforeEach(resetDb);
-
-  it('refuses to retire the second-to-last offer twice over', async () => {
-    // Written as the interleaving PGlite cannot run: two retires that each read
-    // the set before either wrote. The count lives inside the UPDATE.
+  test('lets only one of two racing retires take the second-to-last offer', async ({ db: _db }) => {
+    // Both retires read the set of two before either writes, so a check made
+    // before the write would pass for both and leave the set empty. The count
+    // inside the UPDATE is what refuses the second.
     const rest = await makeRestaurant();
     const { campaign: welcome, templates } = await makeWelcome(rest.id, {}, [
       { description: 'A free starter' },
       { description: 'A free dessert' }
     ]);
     const [starter, dessert] = templates;
-    expect(await automationTemplates(welcome.id)).toHaveLength(2);
 
-    expect(await retireOffer(rest.id, 'welcome', starter.id)).toEqual({ ok: true });
-    expect(await retireOffer(rest.id, 'welcome', dessert.id)).toEqual({
-      ok: false,
-      reason: 'last'
-    });
-    expect((await findAutomation(rest.id, 'welcome'))?.offers.map((o) => o.id)).toEqual([
-      dessert.id
+    const results = await Promise.all([
+      retireOffer(rest.id, 'welcome', starter.id),
+      retireOffer(rest.id, 'welcome', dessert.id)
     ]);
+
+    expect(results).toContainEqual({ ok: true });
+    expect(results).toContainEqual({ ok: false, reason: 'last' });
+    expect(await automationTemplates(welcome.id)).toHaveLength(1);
   });
 
-  it('keeps a restored offer’s position clear of the live ones', async () => {
+  test('keeps a restored offer’s position clear of the live ones', async ({ db: _db }) => {
     const rest = await makeRestaurant();
     const { campaign: welcome, templates } = await makeWelcome(rest.id, {}, [
       { description: 'First' },
@@ -218,7 +217,9 @@ describe('an automation’s offer set', () => {
     expect(new Set(positions).size).toBe(3);
   });
 
-  it('keeps the promo code when an edit does not mention it, and clears it on null', async () => {
+  test('keeps the promo code when an edit does not mention it, and clears it on null', async ({
+    db: _db
+  }) => {
     const rest = await makeRestaurant();
     const { template } = await makeWelcome(rest.id, {}, [{ promoCode: 'WELCOME10' }]);
 
