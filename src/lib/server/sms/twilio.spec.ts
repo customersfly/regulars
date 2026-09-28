@@ -20,10 +20,10 @@ function configure(over: Record<string, string> = {}) {
 
 interceptRequests();
 
-async function freshTwilio() {
-  vi.resetModules();
-  return import('./twilio');
-}
+// setup.ts mocks this module for the rest of the suite; `importActual`
+// reaches the real one, which reads env on every call.
+const real = await vi.importActual<typeof import('./twilio')>('./twilio');
+const freshTwilio = async () => real;
 
 const message = { body: 'Testaurant VIP: Code T-ABC234 https://x.test Reply STOP to opt out' };
 

@@ -1,8 +1,8 @@
 import { vi } from 'vitest';
 
-// Mocks for the email and SMS adapters, registered once for the whole `server`
-// project in ./server-mocks.ts; specs must not register their own copies. The
-// real adapters are tested against msw in the `isolated` project.
+// Mocks for the email and SMS adapters, registered once for the whole suite in
+// ./setup.ts; specs must not register their own copies. The adapter specs
+// reach the real modules with `vi.importActual` and run them against msw.
 
 // One instance each per worker, behind global symbols: the mock factories can
 // be re-run by the runtime, and every re-run must hand back the same spies.
