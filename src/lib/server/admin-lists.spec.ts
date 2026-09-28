@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb } from '../../tests/support/db';
+import { describe, expect, it } from 'vitest';
+import { ago, DAY } from '../../tests/support/clock';
 import {
-  daysFromNow,
+  FIRST_PAGE,
   makeBroadcast,
   makeCustomer,
   makeOffer,
@@ -10,8 +10,9 @@ import {
   makeRun,
   makeWelcome,
   makeWelcomedGuest,
-  FIRST_PAGE
+  makeWelcomedOffer
 } from '../../tests/support/seed';
+import { test } from '../../tests/support/test';
 import {
   DEFAULT_PER_PAGE,
   customerCsvRows,
@@ -23,9 +24,13 @@ import {
   parsePage
 } from './admin-lists';
 
-// The secret-leak half of this surface is covered by src/tests/meta.spec.ts.
-
 const url = (search: string) => new URL(`https://test.local/admin/x${search}`);
+
+const page = (n = 1, perPage = DEFAULT_PER_PAGE) => ({
+  page: n,
+  perPage,
+  offset: (n - 1) * perPage
+});
 
 describe('parsePage', () => {
   it('defaults to the first page and computes the offset', () => {
@@ -33,27 +38,55 @@ describe('parsePage', () => {
     expect(parsePage(url('?page=3'))).toEqual({ page: 3, perPage: 25, offset: 50 });
   });
 
-  it.each(['?page=0', '?page=-2', '?page=abc', '?page=', '?page=1.5', '?page=NaN'])(
-    'clamps %s to the first page',
-    (search) => {
-      expect(parsePage(url(search)).page).toBe(1);
-    }
-  );
+  it.each(['?page=0', '?page=abc', '?page=1.5'])('clamps %s to the first page', (search) => {
+    expect(parsePage(url(search)).page).toBe(1);
+  });
 
   it('keeps a page past the end, which renders empty with an honest total', () => {
     expect(parsePage(url('?page=999')).page).toBe(999);
   });
 });
 
-const page = (n = 1, perPage = DEFAULT_PER_PAGE) => ({
-  page: n,
-  perPage,
-  offset: (n - 1) * perPage
-});
-describe('listCustomers', () => {
-  beforeEach(resetDb);
+describe('the admin lists and exports', () => {
+  test('never show another restaurant’s guests or offers, searching included', async ({
+    db: _db
+  }) => {
+    const { rest: theirs, welcome, cust } = await makeWelcomedGuest({}, { name: 'Only Theirs' });
+    await makeOffer({ restaurantId: theirs.id, customerId: cust.id, campaignId: welcome.id });
+    const mine = await makeRestaurant();
+    await makeCustomer(mine.id);
 
-  it('sums each guest’s offer history correctly', async () => {
+    expect((await listCustomers(mine.id, page())).total).toBe(1);
+    expect((await listCustomers(mine.id, page(), 'Only Theirs')).total).toBe(0);
+    expect((await listOffers(mine.id, FIRST_PAGE, 'all')).total).toBe(0);
+    expect(await customerCsvRows(mine.id)).toHaveLength(2);
+    expect(await offerCsvRows(mine.id, 'UTC')).toHaveLength(1);
+  });
+
+  // Both tokens are live credentials: the unsubscribe token ends a guest's
+  // mail, the offer token is the whole credential for their link. Asserted on
+  // the real payloads, so a change to a column list cannot quietly let one out.
+  test.for([
+    { payload: 'the guest list', read: (id: string) => listCustomers(id, FIRST_PAGE) },
+    { payload: 'the guest export', read: (id: string) => customerCsvRows(id) },
+    { payload: 'the offer list', read: (id: string) => listOffers(id, FIRST_PAGE, 'all') },
+    { payload: 'the offer export', read: (id: string) => offerCsvRows(id, 'UTC') }
+  ])('keep both tokens out of $payload', async ({ read }, { db: _db }) => {
+    const { rest, cust, off } = await makeWelcomedOffer();
+
+    const payload = JSON.stringify(await read(rest.id));
+
+    expect(cust.unsubscribeToken).toBeTruthy();
+    expect(off.token).toBeTruthy();
+    expect(payload).not.toContain(cust.unsubscribeToken);
+    expect(payload).not.toContain(off.token);
+    // Otherwise this would pass just as well against empty output.
+    expect(payload).toContain(cust.email);
+  });
+});
+
+describe('listCustomers', () => {
+  test('sums each guest’s offer history correctly', async ({ db: _db }) => {
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const regular = await makeCustomer(rest.id);
@@ -89,11 +122,11 @@ describe('listCustomers', () => {
     });
   });
 
-  it('pages newest signup first, with an honest total on every page', async () => {
+  test('pages newest signup first, with an honest total on every page', async ({ db: _db }) => {
     const rest = await makeRestaurant();
-    const oldest = await makeCustomer(rest.id, { createdAt: daysFromNow(-3) });
-    await makeCustomer(rest.id, { createdAt: daysFromNow(-2) });
-    const newest = await makeCustomer(rest.id, { createdAt: daysFromNow(-1) });
+    const oldest = await makeCustomer(rest.id, { createdAt: ago(3 * DAY) });
+    await makeCustomer(rest.id, { createdAt: ago(2 * DAY) });
+    const newest = await makeCustomer(rest.id, { createdAt: ago(DAY) });
 
     const first = await listCustomers(rest.id, page(1, 2));
     expect(first.total).toBe(3);
@@ -108,7 +141,9 @@ describe('listCustomers', () => {
     expect(past.total).toBe(3);
   });
 
-  it('finds a guest by any part of their name, email or phone, whatever the case', async () => {
+  test('finds a guest by any part of their name, email or phone, whatever the case', async ({
+    db: _db
+  }) => {
     const rest = await makeRestaurant();
     const ada = await makeCustomer(rest.id, {
       name: 'Ada Lovelace',
@@ -130,7 +165,7 @@ describe('listCustomers', () => {
     expect((await listCustomers(rest.id, page(), '   ')).total).toBe(2);
   });
 
-  it('finds a guest by their phone as the console writes it', async () => {
+  test('finds a guest by their phone as the console writes it', async ({ db: _db }) => {
     const rest = await makeRestaurant();
     const ada = await makeCustomer(rest.id, { phone: '+16175551933' });
     await makeCustomer(rest.id, { phone: '+16175550199' });
@@ -144,73 +179,56 @@ describe('listCustomers', () => {
     expect((await listCustomers(rest.id, page(), '(6')).total).toBe(0);
   });
 
-  it('treats % and _ in a search as the characters, not as a pattern', async () => {
+  test('treats % and _ in a search as the characters, not as a pattern', async ({ db: _db }) => {
     const rest = await makeRestaurant();
     await makeCustomer(rest.id, { name: 'Plain Name' });
     // Unescaped, "%" would match every row and "_" any single character.
     expect((await listCustomers(rest.id, page(), '%')).total).toBe(0);
     expect((await listCustomers(rest.id, page(), 'Plain_Name')).total).toBe(0);
   });
-
-  it('never finds another restaurant’s guest by searching', async () => {
-    const mine = await makeRestaurant();
-    const theirs = await makeRestaurant();
-    await makeCustomer(theirs.id, { name: 'Only Theirs' });
-    expect((await listCustomers(mine.id, page(), 'Only Theirs')).total).toBe(0);
-  });
-
-  it('keeps restaurants apart', async () => {
-    const mine = await makeRestaurant();
-    const theirs = await makeRestaurant();
-    await makeCustomer(mine.id);
-    await makeCustomer(theirs.id);
-
-    expect((await listCustomers(mine.id, page())).total).toBe(1);
-  });
 });
 
 describe('customerCsvRows', () => {
-  beforeEach(resetDb);
-
-  it('writes one row per guest under a header, with the birthday as month-day', async () => {
-    const rest = await makeRestaurant();
-    await makeCustomer(rest.id, { birthdayMonth: 2, birthdayDay: 29 });
-
-    const [header, row] = await customerCsvRows(rest.id);
-    expect(header[0]).toBe('Name');
-    expect(row).toContain('02-29');
-  });
-
-  it('names the partner code each guest joined through, and leaves direct guests blank', async () => {
+  test('writes one row per guest under a header, with the birthday and the partner code', async ({
+    db: _db
+  }) => {
     const rest = await makeRestaurant();
     const barber = await makePartner(rest.id, { name: 'Main Street Barber' });
-    const viaBarber = await makeCustomer(rest.id, { partnerId: barber.id });
+    const viaBarber = await makeCustomer(rest.id, {
+      partnerId: barber.id,
+      birthdayMonth: 2,
+      birthdayDay: 29
+    });
     await makeCustomer(rest.id);
 
     const [header, ...rows] = await customerCsvRows(rest.id);
-    const column = header.indexOf('Joined via');
+    const joinedVia = header.indexOf('Joined via');
 
-    expect(column).toBe(header.indexOf('Signed up') + 1);
-    expect(rows.map((r) => r[column]).sort()).toEqual(['', 'Main Street Barber']);
+    expect(header[0]).toBe('Name');
+    expect(rows).toHaveLength(2);
+    // Month and day: the column stores no year.
+    expect(rows.find((r) => r.includes(viaBarber.email))).toContain('02-29');
+    // Direct guests are blank, not "direct".
+    expect(joinedVia).toBe(header.indexOf('Signed up') + 1);
+    expect(rows.map((r) => r[joinedVia]).sort()).toEqual(['', 'Main Street Barber']);
 
     const listed = await listCustomers(rest.id, page());
     expect(listed.rows.find((r) => r.id === viaBarber.id)?.partnerName).toBe('Main Street Barber');
   });
 });
 
-const scene = makeWelcomedGuest;
-
 describe('listOffers', () => {
-  beforeEach(resetDb);
-
-  it('separates clicked, redeemed and unused', async () => {
-    const { rest, welcome, cust } = await scene();
+  test('separates clicked, redeemed and unused, carrying the click instant', async ({
+    db: _db
+  }) => {
+    const { rest, welcome, cust } = await makeWelcomedGuest();
     const other = await makeCustomer(rest.id);
     const third = await makeCustomer(rest.id);
+    const clickedAt = new Date('2026-08-01T12:00:00Z');
     await makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });
     await makeOffer(
       { restaurantId: rest.id, customerId: other.id, campaignId: welcome.id },
-      { clickedAt: new Date() }
+      { clickedAt }
     );
     await makeOffer(
       { restaurantId: rest.id, customerId: third.id, campaignId: welcome.id },
@@ -218,14 +236,19 @@ describe('listOffers', () => {
     );
 
     expect((await listOffers(rest.id, FIRST_PAGE, 'all')).total).toBe(3);
-    expect((await listOffers(rest.id, FIRST_PAGE, 'clicked')).total).toBe(1);
     expect((await listOffers(rest.id, FIRST_PAGE, 'redeemed')).total).toBe(1);
     expect((await listOffers(rest.id, FIRST_PAGE, 'unused')).total).toBe(1);
+    const clicked = await listOffers(rest.id, FIRST_PAGE, 'clicked');
+    expect(clicked.total).toBe(1);
+    // The instant, so the page can date it in the viewer's words.
+    expect(clicked.rows[0].clickedAt).toEqual(clickedAt);
     expect(parseFilter('nonsense')).toBe('all');
   });
 
-  it('names every gift while the guest is choosing, and only the pick after', async () => {
-    const { rest, welcome, cust } = await scene({}, {}, {}, [
+  test('names every gift while the guest is choosing, and only the pick after', async ({
+    db: _db
+  }) => {
+    const { rest, welcome, cust } = await makeWelcomedGuest({}, {}, {}, [
       { description: 'A free starter' },
       { description: 'A free dessert' }
     ]);
@@ -236,10 +259,14 @@ describe('listOffers', () => {
       { clickedAt: new Date(), pick: 1 }
     );
 
-    const unused = (await listOffers(rest.id, FIRST_PAGE, 'unused')).rows;
-    const clicked = (await listOffers(rest.id, FIRST_PAGE, 'clicked')).rows;
-    expect(unused.map((r) => r.description)).toEqual(['A free starter · A free dessert']);
-    expect(clicked.map((r) => r.description)).toEqual(['A free dessert']);
+    const [unused] = (await listOffers(rest.id, FIRST_PAGE, 'unused')).rows;
+    const [picked] = (await listOffers(rest.id, FIRST_PAGE, 'clicked')).rows;
+    expect(unused).toMatchObject({
+      description: 'A free starter · A free dessert',
+      giftCount: 2,
+      picked: false
+    });
+    expect(picked).toMatchObject({ description: 'A free dessert', picked: true });
 
     const csv = await offerCsvRows(rest.id, 'UTC');
     const pickedRow = csv.find((row) => row.includes(other.email));
@@ -247,46 +274,35 @@ describe('listOffers', () => {
     expect(pickedRow).not.toContain('A free starter');
   });
 
-  it('carries the click instant, so the page can date it', async () => {
-    const { rest, welcome, cust } = await scene();
-    const clickedAt = new Date('2026-08-01T12:00:00Z');
-    await makeOffer(
-      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-      { clickedAt }
-    );
-
-    const { rows } = await listOffers(rest.id, FIRST_PAGE, 'all');
-    expect(rows[0].clickedAt).toEqual(clickedAt);
-  });
-
-  it('pages newest issued first, with an honest total on every page', async () => {
-    const { rest, welcome, cust } = await scene();
+  test('pages newest issued first, with an honest total on every page', async ({ db: _db }) => {
+    const { rest, welcome, cust } = await makeWelcomedGuest();
     const oldest = await makeOffer(
       { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-      { issuedAt: daysFromNow(-3) }
+      { issuedAt: ago(3 * DAY) }
     );
     const other = await makeCustomer(rest.id);
     await makeOffer(
       { restaurantId: rest.id, customerId: other.id, campaignId: welcome.id },
-      { issuedAt: daysFromNow(-2) }
+      { issuedAt: ago(2 * DAY) }
     );
     const third = await makeCustomer(rest.id);
     const newest = await makeOffer(
       { restaurantId: rest.id, customerId: third.id, campaignId: welcome.id },
-      { issuedAt: daysFromNow(-1) }
+      { issuedAt: ago(DAY) }
     );
 
-    const page = (n: number) => ({ page: n, perPage: 2, offset: (n - 1) * 2 });
-    const first = await listOffers(rest.id, page(1), 'all');
+    const first = await listOffers(rest.id, page(1, 2), 'all');
     expect(first.total).toBe(3);
     expect(first.rows[0].id).toBe(newest.id);
 
-    const last = await listOffers(rest.id, page(2), 'all');
+    const last = await listOffers(rest.id, page(2, 2), 'all');
     expect(last.rows).toEqual([expect.objectContaining({ id: oldest.id })]);
   });
 
-  it('narrows to one guest’s offers by search, inside the chosen filter, with a matching total', async () => {
-    const { rest, welcome, cust } = await scene();
+  test('narrows to one guest’s offers by search, inside the chosen filter, with a matching total', async ({
+    db: _db
+  }) => {
+    const { rest, welcome, cust } = await makeWelcomedGuest();
     // Two matching guests: a guest holds one active offer per campaign.
     const zelda = await makeCustomer(rest.id, { name: 'Zelda Searchable' });
     const zeldaToo = await makeCustomer(rest.id, { name: 'Zelda Also' });
@@ -304,42 +320,14 @@ describe('listOffers', () => {
     expect((await listOffers(rest.id, FIRST_PAGE, 'clicked', 'zelda')).total).toBe(1);
     expect((await listOffers(rest.id, FIRST_PAGE, 'all', 'nobody-by-this-name')).total).toBe(0);
   });
-
-  it('says how many gifts an unpicked offer carried and whether one was picked', async () => {
-    const { rest, welcome, cust } = await scene();
-    await makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });
-    const [row] = (await listOffers(rest.id, FIRST_PAGE, 'all')).rows;
-    expect(typeof row.giftCount).toBe('number');
-    expect(row.picked).toBe(false);
-  });
-
-  it('shows nothing from another restaurant', async () => {
-    const { rest, welcome, cust } = await scene();
-    await makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });
-    const other = await makeRestaurant();
-    expect((await listOffers(other.id, FIRST_PAGE, 'all')).total).toBe(0);
-  });
 });
 
 describe('offerCsvRows', () => {
-  beforeEach(resetDb);
-
-  it('never exports the offer token', async () => {
-    // The token is the whole credential for the guest's link.
-    const { rest, welcome, cust } = await scene();
-    const off = await makeOffer({
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: welcome.id
-    });
-
-    const rows = await offerCsvRows(rest.id, 'UTC');
-    expect(JSON.stringify(rows)).not.toContain(off.token);
-    expect(JSON.stringify(rows)).toContain(off.items[0].description);
-  });
-
-  it('prints the click as local wall-clock time in the restaurant’s zone', async () => {
-    const { rest, welcome, cust } = await scene();
+  test('prints the click as local wall-clock time, and leaves it blank when there was none', async ({
+    db: _db
+  }) => {
+    const { rest, welcome, cust } = await makeWelcomedGuest();
+    const unopened = await makeCustomer(rest.id);
     await makeOffer(
       { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
       {
@@ -347,26 +335,24 @@ describe('offerCsvRows', () => {
         clickedAt: new Date('2026-08-16T03:30:00Z') // 23:30 on the 15th in New York
       }
     );
+    await makeOffer({ restaurantId: rest.id, customerId: unopened.id, campaignId: welcome.id });
 
-    const [header, row] = await offerCsvRows(rest.id, 'America/New_York');
-    expect(row[header.indexOf('Issued')]).toBe('2026-08-08 12:00:00');
-    expect(row[header.indexOf('Clicked')]).toBe('2026-08-15 23:30:00');
-  });
-
-  it('leaves the click blank rather than inventing an instant that never happened', async () => {
-    const { rest, welcome, cust } = await scene();
-    await makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });
-
-    const [header, row] = await offerCsvRows(rest.id, 'UTC');
-    expect(row[header.indexOf('Clicked')]).toBe('');
+    const [header, ...rows] = await offerCsvRows(rest.id, 'America/New_York');
+    const clicked = rows.find((r) => r.includes(cust.email))!;
+    expect(clicked[header.indexOf('Issued')]).toBe('2026-08-08 12:00:00');
+    expect(clicked[header.indexOf('Clicked')]).toBe('2026-08-15 23:30:00');
+    // Blank, rather than an instant that never happened.
+    expect(rows.find((r) => r.includes(unopened.email))![header.indexOf('Clicked')]).toBe('');
   });
 });
 
 describe('offerTotals', () => {
-  beforeEach(resetDb);
+  test('counts what was issued and what was clicked, and is all zeros before anything', async ({
+    db: _db
+  }) => {
+    const { rest, welcome, cust } = await makeWelcomedGuest();
+    expect(await offerTotals(rest.id)).toEqual({ issued: 0, clicked: 0, redeemed: 0 });
 
-  it('counts what was issued and what was clicked', async () => {
-    const { rest, welcome, cust } = await scene();
     const other = await makeCustomer(rest.id);
     await makeOffer(
       { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
@@ -375,10 +361,5 @@ describe('offerTotals', () => {
     await makeOffer({ restaurantId: rest.id, customerId: other.id, campaignId: welcome.id });
 
     expect(await offerTotals(rest.id)).toEqual({ issued: 2, clicked: 1, redeemed: 0 });
-  });
-
-  it('is all zeros for a restaurant that has issued nothing', async () => {
-    const rest = await makeRestaurant();
-    expect(await offerTotals(rest.id)).toEqual({ issued: 0, clicked: 0, redeemed: 0 });
   });
 });

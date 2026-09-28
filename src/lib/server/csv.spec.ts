@@ -1,16 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { csvCell, csvDate, csvLocalDateTime, csvResponse } from './csv';
+import { csvCell, csvLocalDateTime, csvResponse } from './csv';
 
 describe('csvCell', () => {
-  it('quotes every field, not just the ones that need it', () => {
+  it('quotes every field, doubling embedded quotes and keeping separators inside', () => {
     expect(csvCell('plain')).toBe('"plain"');
-  });
-
-  it('doubles embedded quotes so the field survives a round trip', () => {
     expect(csvCell('say "hi"')).toBe('"say ""hi"""');
-  });
-
-  it('keeps separators inside the field rather than splitting it', () => {
     expect(csvCell('Smith, John')).toBe('"Smith, John"');
     expect(csvCell('line\nbreak')).toBe('"line\nbreak"');
   });
@@ -34,24 +28,11 @@ describe('csvCell', () => {
   });
 });
 
-describe('csvDate', () => {
-  it('writes an ISO timestamp', () => {
-    expect(csvDate(new Date('2026-07-22T13:00:00.000Z'))).toBe('2026-07-22T13:00:00.000Z');
-  });
-
-  it('writes an empty cell for null rather than the word null', () => {
-    expect(csvDate(null)).toBe('');
-  });
-});
-
 describe('csvLocalDateTime', () => {
-  it('writes local wall-clock time with no zone suffix', () => {
+  it('writes local wall-clock time with no zone suffix, and an empty cell for null', () => {
     expect(csvLocalDateTime(new Date('2026-08-16T03:30:00Z'), 'America/New_York')).toBe(
       '2026-08-15 23:30:00'
     );
-  });
-
-  it('writes an empty cell for null', () => {
     expect(csvLocalDateTime(null, 'America/New_York')).toBe('');
   });
 });
@@ -63,6 +44,7 @@ describe('csvResponse', () => {
       ['1', '2']
     ]);
     expect(await res.text()).toBe('"A","B"\r\n"1","2"');
+    expect(await csvResponse('x.csv', []).text()).toBe('');
   });
 
   it('announces itself as a download with the given filename', () => {
@@ -71,9 +53,5 @@ describe('csvResponse', () => {
     expect(res.headers.get('content-disposition')).toBe(
       'attachment; filename="customersfly-testaurant-customers.csv"'
     );
-  });
-
-  it('produces an empty body for no rows at all', async () => {
-    expect(await csvResponse('x.csv', []).text()).toBe('');
   });
 });

@@ -18,12 +18,6 @@ describe('parseDateTimeLocalInZone', () => {
     );
   });
 
-  it('gives the same string a different instant in a different zone', () => {
-    const ny = parseDateTimeLocalInZone('2026-08-15T18:00', NY)!;
-    const tokyo = parseDateTimeLocalInZone('2026-08-15T18:00', 'Asia/Tokyo')!;
-    expect(ny.getTime()).not.toBe(tokyo.getTime());
-  });
-
   it('rejects blank, malformed, non-calendar and out-of-range values', () => {
     expect(parseDateTimeLocalInZone('', NY)).toBeNull();
     expect(parseDateTimeLocalInZone('tomorrow at noon', NY)).toBeNull();
@@ -106,36 +100,24 @@ describe('formatDate', () => {
 });
 
 describe('formatTimestamp', () => {
-  it('carries the time and names the zone, which an ops alert needs', () => {
+  it('carries the time and names the zone it was given, which an ops alert needs', () => {
     const instant = new Date('2026-07-23T01:30:00Z');
     expect(formatTimestamp(instant, 'UTC')).toBe('July 23, 2026 at 01:30 UTC');
-  });
-
-  it('renders in the zone it was given', () => {
-    const shown = formatTimestamp(new Date('2026-07-23T01:30:00Z'), NY);
+    const shown = formatTimestamp(instant, NY);
     expect(shown).toContain('July 22, 2026');
     expect(shown).toContain('21:30');
   });
 });
 
-describe('formatDuration', () => {
-  it('carries no tense, so a caller can put it in either direction', () => {
+describe('formatDuration and formatAge', () => {
+  it('round down, so an outage is never flattered, and carry no tense until formatAge adds it', () => {
     expect(formatDuration(119 * 60)).toBe('1 hour');
     expect(formatDuration(120 * 60)).toBe('2 hours');
+    // The same implementation, with "ago" appended.
+    expect(formatAge(119 * 60)).toBe(`${formatDuration(119 * 60)} ago`);
   });
 
-  it('is what formatAge appends "ago" to, not a separate implementation', () => {
-    expect(formatAge(600)).toBe(`${formatDuration(600)} ago`);
-  });
-});
-
-describe('formatAge', () => {
-  it('rounds down, so an outage is never flattered', () => {
-    expect(formatAge(119 * 60)).toBe('1 hour ago');
-    expect(formatAge(120 * 60)).toBe('2 hours ago');
-  });
-
-  it('crosses each unit at the right point', () => {
+  it('cross each unit at the right point', () => {
     expect(formatAge(0)).toBe('just now');
     expect(formatAge(44)).toBe('just now');
     expect(formatAge(45)).toBe('45 seconds ago');

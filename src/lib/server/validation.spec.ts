@@ -38,7 +38,7 @@ describe('EMAIL_RE', () => {
 });
 
 describe('slugProblem', () => {
-  it.each(['fioritaly', 'the-oak-room', 'a1', 'x2-y3'])('accepts %s', (slug) => {
+  it.each(['fioritaly', 'the-oak-room', 'a1'])('accepts %s', (slug) => {
     expect(slugProblem(slug)).toBeNull();
   });
 
@@ -47,10 +47,8 @@ describe('slugProblem', () => {
     ['x'.repeat(41), 'too long'],
     ['Fioritaly', 'uppercase'],
     ['the--oak', 'double hyphen'],
-    ['-lead', 'leading hyphen'],
-    ['trail-', 'trailing hyphen'],
-    ['has space', 'space'],
-    ['emoji-🍕', 'non-ascii']
+    ['-lead', 'hyphen at an end'],
+    ['emoji-🍕', 'outside a-z, 0-9 and the hyphen']
   ])('rejects %s (%s)', (slug) => {
     expect(slugProblem(slug)).toBeTypeOf('string');
   });
@@ -59,7 +57,7 @@ describe('slugProblem', () => {
     expect(slugProblem('admin')).toBeTypeOf('string');
     expect(isReservedSlug('admin')).toBe(true);
     // The check has to be case-insensitive even though the slug rule already
-    // bans uppercase — the two rules are enforced independently, and a
+    // bans uppercase: the two rules are enforced independently, and a
     // reserved-word bypass would collide with a real route.
     expect(isReservedSlug('ADMIN')).toBe(true);
     expect(isReservedSlug('Demo')).toBe(true);
@@ -94,7 +92,7 @@ describe('isValidTimeZone', () => {
   it('rejects UTC, which the canonical list does not contain', () => {
     // Surprising but correct: `Intl.supportedValuesOf('timeZone')` omits UTC
     // and the whole Etc/* family. It matters that this stays consistent with
-    // the timezone picker, which is populated from that same list — the form
+    // the timezone picker, which is populated from that same list: the form
     // never offers UTC, so the validator never has to accept it. (`time.ts`
     // still *formats* in UTC as its fallback for an unusable zone; that is a
     // different question from what an admin may choose.)

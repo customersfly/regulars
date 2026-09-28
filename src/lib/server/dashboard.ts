@@ -372,7 +372,7 @@ function withDemoBaseline(live: DashboardStats): DashboardStats {
  * before's, so over a range it cancels and the totals follow the growth: the
  * 30- and 90-day figures always read up, as a growing restaurant's would.
  */
-function demoHistory(today: string): DashboardHistory {
+export function demoHistory(today: string): DashboardHistory {
   const last = HISTORY_DAYS;
   const reviewsGained = DEMO_BASELINE.googleReviewsCurrent - DEMO_BASELINE.googleReviewsStart;
   // Null: the window's own first day is the opening level.

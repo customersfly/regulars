@@ -1,6 +1,6 @@
 import { and, eq, isNotNull } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../tests/support/db';
+import { describe, expect } from 'vitest';
+import { test } from '../../tests/support/test';
 import { makeCustomer, makeOffer, makeRestaurant, makeWelcome } from '../../tests/support/seed';
 import { offer, restaurant } from './db/schema';
 import { countUsed, qualifiedAt } from './use-rule';
@@ -43,12 +43,9 @@ async function restaurantWithEveryStamp(mode: Redemption) {
 }
 
 describe('the use rule', () => {
-  beforeEach(resetDb);
-
   for (const mode of REDEMPTION_MODES) {
-    it(`counts a ${mode} restaurant's uses through its own doors`, async () => {
+    test(`counts a ${mode} restaurant's uses through its own doors`, async ({ db }) => {
       const { rest } = await restaurantWithEveryStamp(mode);
-      const db = await testDb();
 
       const [row] = await db
         .select({ used: countUsed(mode) })
@@ -58,9 +55,8 @@ describe('the use rule', () => {
       expect(row.used).toBe(USED[mode].length);
     });
 
-    it(`dates a ${mode} restaurant's use by the same rule, per row`, async () => {
+    test(`dates a ${mode} restaurant's use by the same rule, per row`, async ({ db }) => {
       const { rest, ids } = await restaurantWithEveryStamp(mode);
-      const db = await testDb();
 
       const rows = await db
         .select({ id: offer.id, at: qualifiedAt() })

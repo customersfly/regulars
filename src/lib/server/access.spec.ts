@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb } from '../../tests/support/db';
+import { describe, expect, it } from 'vitest';
 import { routeEvent } from '../../tests/support/requests';
 import { makeMember, makeRestaurant, makeUser } from '../../tests/support/seed';
+import { test } from '../../tests/support/test';
 import { thrownBy } from '../../tests/support/thrown';
 import {
   landingPath,
@@ -15,72 +15,65 @@ import {
 // included, so these cases are the whole boundary between an owner and
 // someone else's guests, and between the public and /admin.
 
-const owner = () => makeUser();
-const admin = () => makeUser({ role: 'admin' });
-
 describe('authorize: /admin', () => {
-  beforeEach(resetDb);
-
-  it('refuses every non-admin role with a 403', async () => {
-    const users = [
-      await owner(),
-      await makeUser({ role: 'staff' }),
-      await makeUser({ role: null })
-    ];
+  test('refuses every non-admin role with a 403', async ({ owner }) => {
+    const users = [owner, await makeUser({ role: 'staff' }), await makeUser({ role: null })];
     for (const user of users) {
       const thrown = await thrownBy(() => routeEvent('/admin/leads/export', { user }));
       expect(thrown?.status).toBe(403);
     }
   });
 
-  it('sends a signed-out request to log in', async () => {
+  test('sends a signed-out request to log in', async ({ db: _db }) => {
     const thrown = await thrownBy(() => routeEvent('/admin'));
     expect(thrown?.status).toBe(302);
     expect(thrown?.location).toContain('/login');
   });
 
-  it('guards by the route matched, so a percent-encoded path is still /admin', async () => {
+  test('guards by the route matched, so a percent-encoded path is still /admin', async ({
+    db: _db
+  }) => {
+    // Guards #147: routing decodes the path, so a raw pathname check missed /%61dmin.
     const thrown = await thrownBy(() =>
       routeEvent('/admin/leads/export', { path: '/%61dmin/leads/export' })
     );
     expect(thrown?.status).toBe(302);
   });
 
-  it('does not mistake a lookalike route for the admin area', async () => {
+  test('does not mistake a lookalike route for the admin area', async ({ db: _db }) => {
     await expect(routeEvent('/administrivia')).resolves.toBeDefined();
   });
 
-  it("loads an admin's restaurant by id, and 404s one that does not exist", async () => {
+  test("loads an admin's restaurant by id, and 404s one that does not exist", async ({ admin }) => {
     const rest = await makeRestaurant();
-    const user = await admin();
 
     const event = await routeEvent('/admin/restaurants/[id]/sends', {
-      user,
+      user: admin,
       params: { id: rest.id }
     });
     expect(event.locals.restaurant?.id).toBe(rest.id);
 
     // A page read reaches its load, whose restaurantOf 404s inside the app...
-    const read = await routeEvent('/admin/restaurants/[id]', { user, params: { id: 'nope' } });
+    const read = await routeEvent('/admin/restaurants/[id]', {
+      user: admin,
+      params: { id: 'nope' }
+    });
     expect((await thrownBy(() => restaurantOf(read)))?.status).toBe(404);
     // ...while a post stops in the hook.
     const post = await thrownBy(() =>
-      routeEvent('/admin/restaurants/[id]', { user, params: { id: 'nope' }, fields: {} })
+      routeEvent('/admin/restaurants/[id]', { user: admin, params: { id: 'nope' }, fields: {} })
     );
     expect(post?.status).toBe(404);
   });
 });
 
 describe('authorize: /dashboard', () => {
-  beforeEach(resetDb);
-
-  it("loads an owner's own restaurant by slug, for a form post too", async () => {
+  test("loads an owner's own restaurant by slug, for a form post too", async ({ owner }) => {
     const rest = await makeRestaurant();
-    const user = await owner();
-    await makeMember(user.id, rest.id);
+    await makeMember(owner.id, rest.id);
 
     const event = await routeEvent('/dashboard/[slug]/settings', {
-      user,
+      user: owner,
       params: { slug: rest.slug },
       fields: { orderingUrl: 'https://example.com' }
     });
@@ -88,32 +81,33 @@ describe('authorize: /dashboard', () => {
     expect(event.locals.restaurant?.id).toBe(rest.id);
   });
 
-  it('answers 404 alike for a restaurant that is not theirs and one that does not exist', async () => {
+  test('answers 404 alike for a restaurant that is not theirs and one that does not exist', async ({
+    owner
+  }) => {
     const theirs = await makeRestaurant();
-    const user = await owner();
 
     for (const slug of [theirs.slug, 'no-such-slug', theirs.id]) {
-      const read = await routeEvent('/dashboard/[slug]/qr', { user, params: { slug } });
+      const read = await routeEvent('/dashboard/[slug]/qr', { user: owner, params: { slug } });
       expect(read.locals.restaurant, slug).toBeUndefined();
       expect((await thrownBy(() => restaurantOf(read)))?.status, slug).toBe(404);
 
       const post = await thrownBy(() =>
-        routeEvent('/dashboard/[slug]/settings', { user, params: { slug }, fields: {} })
+        routeEvent('/dashboard/[slug]/settings', { user: owner, params: { slug }, fields: {} })
       );
       expect(post?.status, slug).toBe(404);
     }
   });
 
-  it('lets an admin into any restaurant without a membership', async () => {
+  test('lets an admin into any restaurant without a membership', async ({ admin }) => {
     const rest = await makeRestaurant();
     const event = await routeEvent('/dashboard/[slug]', {
-      user: await admin(),
+      user: admin,
       params: { slug: rest.slug }
     });
     expect(event.locals.restaurant?.id).toBe(rest.id);
   });
 
-  it('refuses a staff account even with a membership', async () => {
+  test('refuses a staff account even with a membership', async ({ db: _db }) => {
     const rest = await makeRestaurant();
     const staff = await makeUser({ role: 'staff' });
     await makeMember(staff.id, rest.id);
@@ -124,7 +118,9 @@ describe('authorize: /dashboard', () => {
     expect(thrown?.status).toBe(403);
   });
 
-  it('sends a signed-out visitor to log in, with somewhere to come back to', async () => {
+  test('sends a signed-out visitor to log in, with somewhere to come back to', async ({
+    db: _db
+  }) => {
     const thrown = await thrownBy(() => routeEvent('/dashboard'));
     expect(thrown?.status).toBe(302);
     expect(thrown?.location).toBe('/login?redirect=%2Fdashboard');
@@ -132,24 +128,21 @@ describe('authorize: /dashboard', () => {
 });
 
 describe('restaurantChoicesFor', () => {
-  beforeEach(resetDb);
-
-  it('gives an owner exactly their memberships, by name', async () => {
-    const user = await owner();
+  test('gives an owner exactly their memberships, by name', async ({ owner }) => {
     const zulu = await makeRestaurant({ name: 'Zulu' });
     const alpha = await makeRestaurant({ name: 'Alpha' });
     await makeRestaurant({ name: 'Theirs' });
-    await makeMember(user.id, zulu.id);
-    await makeMember(user.id, alpha.id);
+    await makeMember(owner.id, zulu.id);
+    await makeMember(owner.id, alpha.id);
 
-    expect((await restaurantChoicesFor(user)).map((r) => r.name)).toEqual(['Alpha', 'Zulu']);
+    expect((await restaurantChoicesFor(owner)).map((r) => r.name)).toEqual(['Alpha', 'Zulu']);
   });
 
-  it('gives an admin every restaurant without a single membership', async () => {
+  test('gives an admin every restaurant without a single membership', async ({ admin }) => {
     await makeRestaurant({ name: 'Zulu' });
     await makeRestaurant({ name: 'Alpha' });
 
-    const names = (await restaurantChoicesFor(await admin())).map((r) => r.name);
+    const names = (await restaurantChoicesFor(admin)).map((r) => r.name);
     expect(names).toEqual(['Alpha', 'Zulu']);
   });
 });
