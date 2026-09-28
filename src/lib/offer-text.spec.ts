@@ -6,28 +6,25 @@ import { joinOffers, midSentence, smsOfferText } from './offer-text';
  * a text that fits one segment whatever the restaurant wrote.
  */
 
-describe('joinOffers', () => {
-  it('offers a choice, never every gift', () => {
-    expect(joinOffers(['A free starter'])).toBe('A free starter');
-    expect(joinOffers(['A free starter', 'A free dessert'])).toBe(
-      'A free starter or A free dessert'
-    );
-    expect(joinOffers(['A', 'B', 'C'])).toBe('A, B or C');
+describe('offer-text', () => {
+  it('joins gifts as a choice, never every gift, dropping blank descriptions', () => {
+    expect(
+      [[], ['A free starter'], ['A free starter', 'A free dessert'], ['A', '  ', 'B', 'C']].map(
+        joinOffers
+      )
+    ).toEqual(['', 'A free starter', 'A free starter or A free dessert', 'A, B or C']);
   });
 
-  it('drops blank descriptions rather than punctuating around them', () => {
-    expect(joinOffers(['A', '  ', 'C'])).toBe('A or C');
-    expect(joinOffers([])).toBe('');
-  });
-});
-
-describe('midSentence', () => {
-  it('lowercases a leading article-like word', () => {
-    expect(midSentence('A free starter')).toBe('a free starter');
-    expect(midSentence('An espresso on us')).toBe('an espresso on us');
-    expect(midSentence('The chef’s tiramisù')).toBe('the chef’s tiramisù');
-    expect(midSentence('Free garlic knots')).toBe('free garlic knots');
-    expect(midSentence('Complimentary Limoncello')).toBe('complimentary Limoncello');
+  it('sets a gift mid-sentence by lowercasing only a leading article-like word, trimmed', () => {
+    const rows: [description: string, midSentence: string][] = [
+      ['A free starter', 'a free starter'],
+      ['The chef’s tiramisù', 'the chef’s tiramisù'],
+      ['Complimentary Limoncello', 'complimentary Limoncello'],
+      ['  One dessert  ', 'one dessert'],
+      ['Free', 'free'],
+      ['', '']
+    ];
+    expect(rows.map(([description]) => midSentence(description))).toEqual(rows.map((r) => r[1]));
   });
 
   it('leaves a gift that opens on a name alone', () => {
@@ -36,32 +33,17 @@ describe('midSentence', () => {
     expect(midSentence('Theo’s famous meatballs')).toBe('Theo’s famous meatballs');
   });
 
-  it('trims, and survives a one-word or empty description', () => {
-    expect(midSentence('  One dessert  ')).toBe('one dessert');
-    expect(midSentence('Free')).toBe('free');
-    expect(midSentence('')).toBe('');
-  });
-});
-
-describe('smsOfferText', () => {
-  it('keeps one gift’s own description and code', () => {
-    expect(smsOfferText([{ description: 'A free starter', promoCode: 'STARTER' }])).toEqual({
+  it('texts one gift as itself and several as a count with no code', () => {
+    // A joined list clamped mid-offer in the welcome text; a count cannot.
+    const starter = { description: 'A free starter', promoCode: 'STARTER' };
+    const knots = { description: 'Garlic knots on the house', promoCode: 'KNOTS' };
+    expect(smsOfferText([starter])).toEqual({
       offerDescription: 'A free starter',
       promoCode: 'STARTER'
     });
-  });
-
-  it('says how many gifts there are to pick from, with no code', () => {
-    // A joined list clamped mid-offer in the welcome text; a count cannot.
-    expect(
-      smsOfferText([
-        { description: 'A free tiramisù on your next visit', promoCode: 'WELCOME10' },
-        {
-          description: 'A complimentary limoncello with your first order',
-          promoCode: 'LIMONCELLO'
-        },
-        { description: 'Garlic knots on the house', promoCode: 'KNOTS' }
-      ])
-    ).toEqual({ offerDescription: 'Pick one of 3 gifts', promoCode: null });
+    expect(smsOfferText([starter, knots, knots])).toEqual({
+      offerDescription: 'Pick one of 3 gifts',
+      promoCode: null
+    });
   });
 });

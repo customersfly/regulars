@@ -42,8 +42,8 @@
   ]}
 >
   {#each labels as label, i (label)}
-    <!-- The label is the key, which is why `deck.ts` labels must stay unique;
-         `deck.spec.ts` fails the suite if two ever match. -->
+    <!-- The label is the key, which is why `deck.ts` labels must stay unique:
+         Svelte throws on a duplicate key when the deck renders. -->
     <button
       type="button"
       aria-label={label}
