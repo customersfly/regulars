@@ -162,6 +162,21 @@ describe('writeSeedOffers, the demo’s code-defined offers', () => {
     ]);
     expect((await rowsOf(rest.id)).offers).toHaveLength(4);
   });
+
+  it('retires an offer the set held under an older id, so nothing shows twice', async () => {
+    // The production demo's first welcome offer predates the derived ids.
+    const rest = await makeRestaurant();
+    const { campaign: welcome } = await makeWelcome(rest.id, {}, [{ description: 'Tiramisù' }]);
+
+    await writeSeedOffers(rest.id, 'welcome', [
+      { description: 'Tiramisù', promoCode: 'TIRAMISU' },
+      { description: 'Prosecco' }
+    ]);
+
+    const offers = (await findAutomation(rest.id, 'welcome'))!.offers;
+    expect(offers.map((o) => o.description)).toEqual(['Tiramisù', 'Prosecco']);
+    expect(offers.every((o) => o.id.startsWith(welcome.id))).toBe(true);
+  });
 });
 
 describe('an automation’s offer set', () => {
