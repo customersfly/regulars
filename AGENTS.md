@@ -1,4 +1,4 @@
-# Agent guidance
+# AGENTS.md
 
 CustomersFly is a managed restaurant guest-retention service. Start with [README.md](README.md)
 for setup and the documentation map. Update the functional spec with behavior changes and the
@@ -8,9 +8,11 @@ and add one when you make a call a future reader would otherwise undo. Keep deci
 limited to non-obvious reasons; remove them when those reasons no longer apply. Update this file
 and `.env.example` when affected.
 
-## Agent tooling
+## Skills
 
-Use the **svelte-code-writer** and **svelte-core-bestpractices** skills for writing Svelte / SvelteKit code and the **shadcn-svelte** skill for UI components and design. Do not guess fast-moving APIs, always check latest docs.
+- Use the **svelte-code-writer** and **svelte-core-bestpractices** skills whenever you write or edit Svelte code.
+- Use the **shadcn-svelte** skill whenever you add or change UI. The component source lives in `src/lib/components/ui` and is ours to change: add components with the CLI as needed and edit existing ones freely.
+- If a skill is missing, say so in your reply and ask the user to install it.
 
 ## Copy and design
 
