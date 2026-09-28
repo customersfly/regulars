@@ -119,6 +119,29 @@ describe('offerStats', () => {
     expect(rows.reduce((sum, r) => sum + r.used, 0)).toBe(3);
   });
 
+  test('rates each offer by the door the restaurant has', async ({ db: _db }) => {
+    // The rule is use-rule.spec's; this pins that the figures pass the
+    // restaurant's own doors. At a counter restaurant a click alone is not use.
+    const rest = await makeRestaurant({ redemption: 'in-store' });
+    const { campaign: welcome } = await makeWelcome(rest.id, {}, [
+      { description: 'A free starter' },
+      { description: 'A free dessert' }
+    ]);
+    const a = await makeCustomer(rest.id);
+    const b = await makeCustomer(rest.id);
+    await makeOffer(
+      { restaurantId: rest.id, customerId: a.id, campaignId: welcome.id },
+      { clickedAt: new Date(), pick: 0 }
+    );
+    await makeOffer(
+      { restaurantId: rest.id, customerId: b.id, campaignId: welcome.id },
+      { redeemedAt: new Date(), pick: 1 }
+    );
+
+    expect((await offerStats(scopeFor(rest, welcome.id))).map((r) => r.rate)).toEqual([0, 0.5]);
+    expect(await automationStats(scopeFor(rest, welcome.id))).toMatchObject({ used: 1, rate: 0.5 });
+  });
+
   test('counts no pick for an unused offer of one gift', async ({ db: _db }) => {
     // A rate that counted the only gift as picked would be 100% on day one.
     const rest = await makeRestaurant();
