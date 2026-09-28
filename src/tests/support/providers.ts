@@ -79,3 +79,45 @@ export async function resetProviders(): Promise<void> {
     sms.isSmsConfigured.mockReset().mockReturnValue(true);
   }
 }
+
+// Provider answers the sending specs program, spelled once. Each is what the
+// adapter returns for that case, so `mockResolvedValue(EMAIL_THROTTLED)` reads
+// as the situation rather than as its fields.
+
+/** Resend declining on our own limits: nothing was sent. */
+export const EMAIL_THROTTLED = {
+  ok: false,
+  rateLimited: true,
+  error: 'rate_limit_exceeded'
+} as const;
+
+/** Twilio's 21610: the guest replied STOP. The call was billed. */
+export const SMS_STOP = {
+  ok: false,
+  error: 'Attempt to send to unsubscribed recipient',
+  code: 21610
+} as const;
+
+/** Twilio's 20429: declined on its own limits, nothing billed. */
+export const SMS_THROTTLED = {
+  ok: false,
+  error: 'Too many requests',
+  code: 20429,
+  rateLimited: true
+} as const;
+
+/** The last email handed to Resend: its address and the rendered message. */
+export async function lastEmail() {
+  const { sendEmail } = await emailSpy();
+  const call = sendEmail.mock.calls.at(-1);
+  if (!call) throw new Error('lastEmail: nothing was emailed');
+  return { to: call[0], ...call[1] };
+}
+
+/** The last text handed to Twilio: the number dialled and the body. */
+export async function lastSms() {
+  const { sendSms } = await smsSpy();
+  const call = sendSms.mock.calls.at(-1);
+  if (!call) throw new Error('lastSms: nothing was texted');
+  return { to: call[0], ...call[1] };
+}
