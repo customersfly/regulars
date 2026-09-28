@@ -308,8 +308,8 @@ export async function recentActivity(restaurantId: string): Promise<ActivityItem
 // range can show more than all time. Chosen so the use rate sits near 70%.
 export const DEMO_BASELINE = {
   signupsBefore: 150,
-  clickedBefore: 40,
-  redeemedBefore: 12,
+  clickedBefore: 73,
+  redeemedBefore: 30,
   googleReviewsStart: 87,
   googleReviewsCurrent: 114,
   googleRating: 4.6
@@ -368,7 +368,9 @@ function withDemoBaseline(live: DashboardStats): DashboardStats {
 /**
  * `HISTORY_DAYS + 1` generated days, as every history provider owes. Each value
  * derives from its own date, never `Math.random()`, so the charts are stable
- * across requests and viewers.
+ * across requests and viewers. Each day's wobble is its own draw less the day
+ * before's, so over a range it cancels and the totals follow the growth: the
+ * 30- and 90-day figures always read up, as a growing restaurant's would.
  */
 function demoHistory(today: string): DashboardHistory {
   const last = HISTORY_DAYS;
@@ -381,27 +383,46 @@ function demoHistory(today: string): DashboardHistory {
     reviews: [],
     reviewBaseline: null
   };
+  const joinedOf = carried();
+  const clicksOf = carried();
+  const walkInsOf = carried();
 
   for (let i = 0; i <= last; i++) {
     const day = addDays(today, i - last);
     const progress = i / last;
-    const growth = 0.65 + 0.7 * progress;
+    const growth = 0.55 + 0.9 * progress;
     // Friday and Saturday carry a restaurant's week.
     const weekday = parseDay(day).getUTCDay();
     const busy = weekday === 5 || weekday === 6 ? 1.5 : weekday === 0 ? 1.1 : 0.8;
 
-    const joined = Math.round(growth * busy * (0.6 + 1.4 * hashDay(day, 1)));
+    const expected = 1.3 * growth * busy;
+    const wobble = (salt: number) => hashDay(day, salt) - hashDay(addDays(day, -1), salt);
+
+    const joined = joinedOf(expected + 1.2 * wobble(1));
     history.signups.push({ day, value: joined });
-    history.clicks.push({ day, value: Math.round(joined * (0.5 + 0.2 * hashDay(day, 2))) });
-    // At least one every Saturday, so no 7-day window sums to zero and loses its percentage.
-    const walkedIn = Math.round(joined * (0.2 + 0.3 * hashDay(day, 3)));
-    history.redemptions.push({ day, value: weekday === 6 ? Math.max(1, walkedIn) : walkedIn });
+    history.clicks.push({ day, value: clicksOf(0.55 * expected + 0.3 * wobble(2), joined) });
+    history.redemptions.push({ day, value: walkInsOf(0.3 * expected + 0.2 * wobble(3), joined) });
     history.reviews.push({
       day,
       value: DEMO_BASELINE.googleReviewsStart + Math.round(reviewsGained * progress)
     });
   }
   return history;
+}
+
+/**
+ * Whole counts for a series of expected ones, each day's rounding carried into
+ * the next, so any range's sum stays within one of what was expected. A day
+ * never passes `max`; what it could not take moves to the next.
+ */
+function carried() {
+  let owed = 0;
+  return (expected: number, max = Infinity) => {
+    owed += expected;
+    const count = Math.min(max, Math.max(0, Math.round(owed)));
+    owed -= count;
+    return count;
+  };
 }
 
 /** A stable number in [0, 1) for a day and a purpose: FNV-1a with mulberry32's avalanche. */

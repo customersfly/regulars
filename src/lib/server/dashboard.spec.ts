@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import {
   daysFromNow,
@@ -15,6 +15,7 @@ import { customer } from './db/schema';
 import { DIRECT_SOURCE } from '$lib/constants';
 import { ACTIVITY_LIMIT } from '$lib/dashboard/activity';
 import { addDays, flowDelta, HISTORY_DAYS, rangeFor, type DayPoint } from '$lib/dashboard/series';
+import { DAY_MS } from '$lib/wall-clock';
 import {
   DEMO_BASELINE,
   dashboardStats,
@@ -354,7 +355,7 @@ describe('dashboardStats: the demo', () => {
     expect(on(stats.history.signups, stats.today)).toBe(on(empty.history.signups, stats.today));
   });
 
-  it('generates every day the longest range compares, and gives every range a percentage', async () => {
+  it('generates every day the longest range compares', async () => {
     const { today, history } = await dashboardStats(await demo());
 
     for (const series of [history.signups, history.clicks, history.redemptions, history.reviews]) {
@@ -362,10 +363,28 @@ describe('dashboardStats: the demo', () => {
       expect(series[0].day).toBe(addDays(today, -HISTORY_DAYS));
       expect(series.at(-1)!.day).toBe(today);
     }
-    for (const key of ['7d', '30d', '90d'] as const) {
-      for (const series of [history.signups, history.clicks, history.redemptions]) {
-        expect(flowDelta(series, today, rangeFor(key)).ratio, key).not.toBeNull();
+  });
+
+  it('reads up over 30 and 90 days, and gives every range a percentage, on any day', async () => {
+    const rest = await demo();
+    const start = Date.UTC(2026, 0, 1, 12);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      for (let d = 0; d < 365; d += 3) {
+        vi.setSystemTime(start + d * DAY_MS);
+        const { today, history } = await dashboardStats(rest);
+        for (const series of [history.signups, history.clicks, history.redemptions]) {
+          expect(flowDelta(series, today, rangeFor('7d')).ratio, today).not.toBeNull();
+          for (const key of ['30d', '90d'] as const) {
+            expect(
+              flowDelta(series, today, rangeFor(key)).ratio,
+              `${key} ${today}`
+            ).toBeGreaterThanOrEqual(0);
+          }
+        }
       }
+    } finally {
+      vi.useRealTimers();
     }
   });
 

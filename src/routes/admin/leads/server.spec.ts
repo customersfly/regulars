@@ -16,7 +16,11 @@ async function seedLeads() {
       createdAt: new Date('2026-08-01T12:00:00Z'),
       notifiedAt: new Date('2026-08-01T12:00:05Z')
     },
-    { name: 'Newer Lead', email: 'newer@example.test', createdAt: new Date() }
+    {
+      name: 'Newer Lead',
+      email: 'newer@example.test',
+      createdAt: new Date('2026-08-03T12:00:00Z')
+    }
   ]);
 }
 
