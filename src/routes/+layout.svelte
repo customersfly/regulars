@@ -36,7 +36,7 @@
 
 <ModeWatcher defaultMode="light" />
 
-<Toaster richColors />
+<Toaster />
 
 <!-- Above the z-50 header; the status line under it says the same thing in words. -->
 {#if loading}
@@ -48,11 +48,19 @@
 
 <div class="flex min-h-svh flex-col">
   {#if !bare}
+    <!-- The first stop for a keyboard: past the header to the page. Shown only when focused. -->
+    <a
+      href="#main"
+      class="sr-only z-60 rounded-xl bg-primary px-4 py-3 font-bold text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+    >
+      Skip to content
+    </a>
     <Header {app} />
   {/if}
 
-  <!-- pt matches the fixed header's height (12px offset + 56px pill). -->
-  <main class={['flex flex-1 flex-col', !bare && 'pt-17']}>
+  <!-- pt matches the fixed header's height (12px offset + 56px pill). `tabindex` lets
+       the skip link move focus here; a click never lands on it, so it draws no ring. -->
+  <main id="main" tabindex="-1" class={['flex flex-1 flex-col outline-none', !bare && 'pt-17']}>
     {@render children()}
   </main>
 

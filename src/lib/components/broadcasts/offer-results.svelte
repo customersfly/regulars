@@ -24,8 +24,8 @@
 
 <section class="flex flex-col gap-4">
   <div>
-    <h3 class="text-xl font-bold tracking-tight">By offer</h3>
-    <p class="mt-1 max-w-[62ch] text-[13px] leading-snug text-muted-foreground">
+    <Card.Title level={3}>By offer</Card.Title>
+    <p class="mt-1 max-w-[62ch] text-caption leading-snug text-muted-foreground">
       Every guest gets to choose from all of your offers and takes one. Offered is how many guests
       had each to choose; Picked is how many took it, so the Picked column adds up to the guests who
       used their welcome gift.
@@ -38,7 +38,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
       use:rail
-      class="rail-fade overflow-x-auto focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none *:data-[slot=table-container]:overflow-visible"
+      class="rail-fade overflow-x-auto *:data-[slot=table-container]:overflow-visible"
       role="region"
       aria-label="Results by offer"
       tabindex="0"
@@ -63,14 +63,19 @@
               class={['border-muted hover:bg-transparent', retired && 'text-muted-foreground']}
             >
               <!-- A description is prose, so it wraps. -->
-              <Table.Cell class="max-w-64 min-w-40 whitespace-normal">
+              <!-- The row's header, as in the results page's source table. -->
+              <Table.Head
+                scope="row"
+                class={[
+                  'max-w-64 min-w-40 align-top text-sm font-normal whitespace-normal',
+                  retired ? 'text-muted-foreground' : 'text-foreground'
+                ]}
+              >
                 {offer.description}
                 {#if retired}
-                  <Badge variant="off" size="sm" class="ms-2 bg-muted align-middle font-bold">
-                    Retired
-                  </Badge>
+                  <Badge variant="muted" size="sm" class="ms-2 align-middle">Retired</Badge>
                 {/if}
-              </Table.Cell>
+              </Table.Head>
               <Table.Cell class="text-right tabular-nums">{formatCount(offer.issued)}</Table.Cell>
               <Table.Cell class="text-right tabular-nums">{formatCount(offer.picked)}</Table.Cell>
               {#if bothDoors}
@@ -86,7 +91,7 @@
                 {:else}
                   <span class="font-bold tabular-nums">{formatPercent(offer.rate)}</span>
                 {/if}
-                <span class="block text-[11px] text-muted-foreground tabular-nums">
+                <span class="block text-xs text-muted-foreground tabular-nums">
                   {formatCount(offer.used)} of {formatCount(offer.issued)}
                 </span>
                 <!-- `aria-hidden`: the fraction is stated in full on the two lines above. -->
@@ -95,7 +100,7 @@
                   aria-hidden="true"
                 >
                   <div
-                    class="h-full rounded-full bg-foreground transition-[width] duration-500"
+                    class="h-full rounded-full bg-foreground transition-[width] duration-500 motion-reduce:transition-none"
                     style:width="{(offer.rate ?? 0) * 100}%"
                   ></div>
                 </div>

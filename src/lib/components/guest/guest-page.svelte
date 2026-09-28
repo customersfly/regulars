@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { guestAccent } from '$lib/guest-accent';
+  import { GUEST_PAPER, guestAccent } from '$lib/guest-accent';
   import Logo from '$lib/assets/logo.svelte';
 
   // The shell every guest-facing page renders inside; these routes are
@@ -24,8 +24,13 @@
   // <body>. `html:root`, not `:root`, because the app stylesheet declares
   // these on `:root` and `.dark` and in dev its styles land after this tag; one
   // extra type selector outranks them without `!important`.
+  const paperStyle = `<style>:root{color-scheme:light !important;}html:root,html:root.dark{${Object.entries(
+    GUEST_PAPER
+  )
+    .map(([name, value]) => `--${name}:${value};`)
+    .join('')}}</style>`;
   let inkStyle = $derived(
-    `<style>html:root,html:root.dark{--primary-ink:${ink.ink};--mark-soft:${ink.soft};--primary:${ink.fill};--primary-foreground:${ink.onFill};--ring:${ink.fill};}</style>`
+    `<style>html:root,html:root.dark{--primary-ink:${ink.ink};--mark-soft:${ink.soft};--primary:${ink.fill};--primary-foreground:${ink.onFill};--ring-base:${ink.ink};--ring:${ink.ink};}</style>`
   );
 </script>
 
@@ -34,29 +39,7 @@
      not a wrapper, because the offer page's dialog is portalled to <body>.
      mode-watcher writes `color-scheme` inline, hence the !important. -->
 <svelte:head>
-  <style>
-    :root {
-      color-scheme: light !important;
-    }
-    html:root,
-    html:root.dark {
-      --background: oklch(0.985 0.012 85);
-      --foreground: oklch(0.22 0.02 50);
-      --card: oklch(1 0 0);
-      --card-foreground: oklch(0.22 0.02 50);
-      --popover: oklch(0.985 0.012 85);
-      --popover-foreground: oklch(0.22 0.02 50);
-      --secondary: oklch(0.96 0.008 80);
-      --secondary-foreground: oklch(0.32 0.015 55);
-      --muted: oklch(0.94 0.01 80);
-      --muted-foreground: oklch(0.45 0.02 60);
-      --accent: oklch(0.96 0.008 80);
-      --accent-foreground: oklch(0.32 0.015 55);
-      --destructive: oklch(0.5 0.17 25);
-      --border: oklch(0.86 0.01 80);
-      --input: oklch(0.88 0.01 80);
-    }
-  </style>
+  {@html paperStyle}
   {@html inkStyle}
 </svelte:head>
 
@@ -69,10 +52,16 @@
     </div>
   </div>
 
-  <p class="flex justify-center pb-7 text-[11px] text-muted-foreground">
+  <p class="flex items-center justify-center pb-4 text-[11px] text-muted-foreground">
     Powered by
-    <a href="/" class="ms-1.5 inline-flex items-center gap-1 underline-offset-4 hover:underline">
-      <Logo class="size-3.5 text-muted-foreground" />
+    <a
+      href="/"
+      class="ms-1.5 inline-flex min-h-11 items-center gap-1 underline-offset-4 hover:underline"
+    >
+      <!-- The word names the link; the mark beside it is decoration. -->
+      <span class="contents" aria-hidden="true"
+        ><Logo class="size-3.5 text-muted-foreground" /></span
+      >
       <span class="font-display text-[10px] leading-none">CustomersFly</span>
     </a>
   </p>

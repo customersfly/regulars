@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { COMPANY_ADDRESS } from '$lib/constants';
+import { COMPANY_ADDRESS, CONTACT_EMAIL } from '$lib/constants';
 import { monogramLetter } from '$lib/monogram';
 import { contactMessageEmail } from './templates/contact-message';
 import { jobHealthEmail } from './templates/job-health';
 import { INK, PALETTE, escapeHtml, monogram } from './templates/layout';
 import { leadNotificationEmail } from './templates/lead-notification';
+import { ownerInviteEmail } from './templates/owner-invite';
 import { signInOtpEmail } from './templates/sign-in-otp';
 
 /**
@@ -83,13 +84,50 @@ describe('the restaurant ink', () => {
 });
 
 describe('platform mail', () => {
-  it('is the wordmark alone — no logo, no monogram, no "Powered by"', () => {
+  it('is the wordmark pill alone — no logo, no monogram, no "on behalf of"', () => {
     const { html } = signInOtpEmail({ otp: '123456', expiresMinutes: 10 });
     expect(html).not.toContain('<img');
     expect(html).not.toContain(monogram('CustomersFly'));
-    expect(html).not.toContain('Powered by');
     expect(html).not.toContain('on behalf of');
-    expect(html).toContain('>CustomersFly</div>');
+    expect(html).toMatch(/border-radius:9999px;background:#241e1a;[^>]*>CustomersFly<\/td>/);
+  });
+
+  it('labels the code in the text body, which has no caps label to lean on', () => {
+    const { text } = signInOtpEmail({ otp: '123456', expiresMinutes: 10 });
+    expect(text).toContain('Sign-in code: 123456');
+    expect(text).toContain('Nobody can get in without the code.');
+  });
+
+  it('sends replies to the owner invite to a person, since the sender is send-only', () => {
+    const invite = ownerInviteEmail({
+      name: 'Rosa Almeida',
+      restaurantName: 'Bella Vista Kitchen',
+      loginUrl: 'https://customersfly.com/login'
+    });
+    expect(invite.replyTo).toBe(CONTACT_EMAIL);
+    expect(invite.text).toContain('Reply to this email');
+  });
+});
+
+describe('the shell', () => {
+  const otp = () => signInOtpEmail({ otp: '123456', expiresMinutes: 10 });
+
+  it('names the email by its subject, in a language-tagged article webmail cannot strip', () => {
+    const { html, subject } = otp();
+    expect(html).toContain(`<title>${subject}</title>`);
+    expect(html).toContain(
+      `<div role="article" aria-roledescription="email" aria-label="${subject}" lang="en" dir="ltr">`
+    );
+  });
+
+  it('declares no webfont: Gmail strips it, and Outlook would fall back to a serif', () => {
+    expect(otp().html).not.toContain('@font-face');
+  });
+
+  it('hides the preheader in every client and pads it so the masthead stays out of the snippet', () => {
+    const { html } = otp();
+    expect(html).toMatch(/<div style="display:none;[^"]*mso-hide:all;[^"]*">123456 · expires/);
+    expect(html).toContain('&#8199;&#65279;&#847;'.repeat(90));
   });
 });
 

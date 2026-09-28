@@ -32,7 +32,7 @@ const NOT_SET_UP = 'This signup page is not fully set up yet.';
 
 export const load: PageServerLoad = async ({ params, url }) => {
   const found = await findRestaurant(params.slug);
-  if (!found) error(404, 'Restaurant not found');
+  if (!found) error(404, 'We can’t find this restaurant');
   const [welcome, credit] = await Promise.all([
     welcomeFor(found),
     attributionFor(found, {
@@ -63,7 +63,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 export const actions: Actions = {
   default: async (event) => {
     const rest = await findRestaurant(event.params.slug);
-    if (!rest) error(404, 'Restaurant not found');
+    if (!rest) error(404, 'We can’t find this restaurant');
 
     const formData = await event.request.formData();
     // As typed, for the form to show again; `parseSignup` normalises.
@@ -96,8 +96,8 @@ export const actions: Actions = {
       return fail(429, {
         values,
         message: rest.isDemo
-          ? "You've reached the demo's email limit. Please try again in an hour."
-          : "You've made too many requests. Please try again in an hour."
+          ? 'You’ve reached the demo’s email limit. Please try again in an hour.'
+          : 'You’ve made too many requests. Please try again in an hour.'
       });
     }
     if (outcome.status === 'conflict') {

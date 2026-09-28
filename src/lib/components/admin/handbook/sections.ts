@@ -7,21 +7,23 @@ import HowItWorks from './how-it-works.svelte';
 import Onboarding from './onboarding.svelte';
 import OwnerDashboard from './owner-dashboard.svelte';
 import RunningIt from './running-it.svelte';
+import { HANDBOOK_TOPICS, type HandbookTopicId } from './topics';
 
 /**
  * The handbook's sections, their rail and their bodies, read by the page and
- * by `sections.spec.ts`. Topic headings are written in the bodies, so they can
- * drift from this list; the spec is what catches that.
+ * by `sections.spec.ts`. A section's title and each topic's heading are named
+ * once (here and in `topics.ts`), and the page, the rail and the prose all
+ * print that one name; the spec checks that the prose never writes its own.
  */
 export interface HandbookTopic {
   /** The heading's `id`, its `#hash`, and the rail row's target. */
-  id: string;
-  label: string;
+  id: HandbookTopicId;
+  title: string;
 }
 
 export interface HandbookSection {
   id: string;
-  label: string;
+  /** The section's heading and its row in the contents: one name for both. */
   title: string;
   blurb: string;
   icon: Component;
@@ -32,69 +34,69 @@ export interface HandbookSection {
 export const HANDBOOK_SECTIONS: readonly HandbookSection[] = [
   {
     id: 'how-it-works',
-    label: 'How it works',
-    title: 'How the product works',
+    title: 'How it works',
     blurb: 'Signup, gifts, messaging, measurement and access.',
     icon: RouteIcon,
     body: HowItWorks,
-    topics: [
-      { id: 'the-loop', label: 'The loop' },
-      { id: 'the-journey', label: 'From scan to review' },
-      { id: 'what-we-measure', label: 'What we measure' },
-      { id: 'the-schedules', label: 'The three schedules' },
-      { id: 'channels', label: 'Email and text' },
-      { id: 'roles', label: 'Who can do what' }
-    ]
+    topics: topicsOf([
+      'the-loop',
+      'the-journey',
+      'what-we-measure',
+      'the-schedules',
+      'channels',
+      'roles'
+    ])
   },
   {
     id: 'onboarding',
-    label: 'Onboarding',
     title: 'Onboarding a restaurant',
     blurb: 'Create, invite, print and hand over. Verify the setup before the first guest.',
     icon: ClipboardListIcon,
     body: Onboarding,
-    topics: [
-      { id: 'before-you-start', label: 'Before the first step' },
-      { id: 'create', label: '1 · Create it' },
-      { id: 'invite-owner', label: '2 · Invite the owner' },
-      { id: 'qr-and-card', label: '3 · Print the code' },
-      { id: 'handover', label: '4 · Hand over' },
-      { id: 'verify', label: 'Verifying it worked' }
-    ]
+    topics: topicsOf([
+      'before-you-start',
+      'create',
+      'invite-owner',
+      'qr-and-card',
+      'handover',
+      'verify'
+    ])
   },
   {
     id: 'owner-dashboard',
-    label: 'The owner dashboard',
     title: 'What the owner sees',
     blurb: 'Results, settings, campaigns and downloads.',
     icon: LayoutDashboardIcon,
     body: OwnerDashboard,
-    topics: [
-      { id: 'what-they-see', label: 'What they land on' },
-      { id: 'the-numbers', label: 'Rates and counts' },
-      { id: 'review-baseline', label: 'Review history' },
-      { id: 'owner-editable', label: 'What they can change' },
-      { id: 'owner-campaigns', label: 'Their campaigns' },
-      { id: 'owner-qr', label: 'Their printable files' }
-    ]
+    topics: topicsOf([
+      'what-they-see',
+      'the-numbers',
+      'review-baseline',
+      'owner-editable',
+      'owner-campaigns',
+      'owner-qr'
+    ])
   },
   {
     id: 'running-it',
-    label: 'Running it',
     title: 'Running it day to day',
     blurb: 'Job health, failed sends, consent, campaigns and records.',
     icon: GaugeIcon,
     body: RunningIt,
-    topics: [
-      { id: 'daily-check', label: 'The daily check' },
-      { id: 'failed-sends', label: 'Failed sends' },
-      { id: 'sms-reality', label: 'What SMS will not tell you' },
-      { id: 'opt-outs', label: 'Opt-outs' },
-      { id: 'pausing', label: 'Pausing a restaurant' },
-      { id: 'broadcasts', label: 'One-time campaigns' },
-      { id: 'records-exports', label: 'Records and exports' },
-      { id: 'leads', label: 'Demo leads' },
-      { id: 'where-the-rest-lives', label: 'Where the rest lives' }
-    ]
+    topics: topicsOf([
+      'daily-check',
+      'failed-sends',
+      'sms-reality',
+      'opt-outs',
+      'pausing',
+      'broadcasts',
+      'records-exports',
+      'leads',
+      'where-the-rest-lives'
+    ])
   }
 ];
+
+function topicsOf(ids: readonly HandbookTopicId[]): readonly HandbookTopic[] {
+  return ids.map((id) => ({ id, title: HANDBOOK_TOPICS[id] }));
+}

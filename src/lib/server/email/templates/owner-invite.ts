@@ -1,5 +1,6 @@
 import type { EmailMessage } from '../resend';
 import { button, platformShell, escapeHtml, heading, note, paragraph } from './layout';
+import { CONTACT_EMAIL } from '$lib/constants';
 import { firstName } from '$lib/guest-name';
 
 export interface OwnerInviteData {
@@ -12,25 +13,33 @@ export interface OwnerInviteData {
 // this link and nothing to accept: the account already exists, and signing in
 // means requesting a code at /login. So a forwarded invite grants nothing —
 // only someone who can read the owner's inbox can actually get in.
+// EMAIL_FROM is send-only, so replies go to CONTACT_EMAIL, a person's inbox.
 export function ownerInviteEmail(data: OwnerInviteData): EmailMessage {
   const subject = `Your ${data.restaurantName} dashboard is ready`;
+  const title = `Welcome, ${firstName(data.name)}`;
+  const lead = (name: string) =>
+    `Your CustomersFly dashboard for ${name} is set up and ready. It shows your VIP signups, the guests using their ordering links, and the reviews you’ve picked up along the way.`;
+  const how =
+    'There’s no password to set. Enter your email on the sign-in page and we’ll send you a six-digit code.';
+  const questions = 'Questions? Reply to this email.';
   const html = platformShell({
+    subject,
     preheader: `Sign in to see how the ${data.restaurantName} VIP club is doing`,
     contentHtml: `
-${heading(`Welcome, ${firstName(data.name)}!`)}
-${paragraph(`Your CustomersFly dashboard for <strong>${escapeHtml(data.restaurantName)}</strong> is set up and ready. It shows your VIP signups, the guests using their ordering links, and the reviews you've picked up along the way.`)}
-${paragraph("There's no password to set. Enter your email on the sign-in page and we'll send you a six-digit code.", { margin: '0' })}
+${heading(title)}
+${paragraph(lead(`<strong>${escapeHtml(data.restaurantName)}</strong>`))}
+${paragraph(how, { margin: '0' })}
 ${button(data.loginUrl, 'Sign in to your dashboard')}
-${note('Questions about anything? Just reply to this email.')}`
+${note(questions)}`
   });
-  const text = `Welcome, ${firstName(data.name)}!
+  const text = `${title}
 
-Your CustomersFly dashboard for ${data.restaurantName} is set up and ready. It shows your VIP signups, the guests using their ordering links, and the reviews you've picked up along the way.
+${lead(data.restaurantName)}
 
-There's no password to set. Enter your email on the sign-in page and we'll send you a six-digit code.
+${how}
 
 Sign in: ${data.loginUrl}
 
-Questions about anything? Just reply to this email.`;
-  return { subject, html, text };
+${questions}`;
+  return { subject, html, text, replyTo: CONTACT_EMAIL };
 }

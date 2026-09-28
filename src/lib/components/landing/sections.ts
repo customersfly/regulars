@@ -5,5 +5,5 @@
 export const LANDING_SECTIONS = [
   { id: 'how-it-works', title: 'How it works' },
   { id: 'results', title: 'The dashboard' },
-  { id: 'included', title: "What's included" }
+  { id: 'included', title: 'What’s included' }
 ];

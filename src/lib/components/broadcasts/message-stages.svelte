@@ -19,8 +19,8 @@
 
 <Card.Root class="gap-4 [--card-spacing:--spacing(6)]">
   <Card.Header>
-    <Card.Title class="text-xl font-bold tracking-tight">What the guest gets</Card.Title>
-    <Card.Description class="max-w-[62ch] text-[13px] leading-snug">
+    <Card.Title level={3}>What the guest gets</Card.Title>
+    <Card.Description class="max-w-[62ch] text-caption leading-snug">
       Rendered by the same templates that send the real thing. The name, code and link are
       stand-ins; everything else is exactly what goes out.
     </Card.Description>
@@ -40,12 +40,12 @@
 
           <details class="group/stage min-w-0 flex-1">
             <summary
-              class="flex cursor-pointer list-none flex-col gap-1 rounded-xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden"
+              class="flex cursor-pointer list-none flex-col gap-1 rounded-xl [&::-webkit-details-marker]:hidden"
             >
-              <span class="text-[15px] font-bold">{stage.label}</span>
-              <span class="text-[13px] leading-snug text-muted-foreground">{stage.when}</span>
+              <span class="text-small font-bold">{stage.label}</span>
+              <span class="text-caption leading-snug text-muted-foreground">{stage.when}</span>
               <span
-                class="text-[13px] font-medium text-primary-ink underline-offset-4 group-hover/stage:underline"
+                class="text-caption font-medium text-primary-ink underline-offset-4 group-hover/stage:underline"
               >
                 <span class="group-open/stage:hidden">Preview</span>
                 <span class="hidden group-open/stage:inline">Hide preview</span>
@@ -56,7 +56,7 @@
               {#if stage.blocked}
                 <!-- Rendered but never sent: said rather than hidden. -->
                 <p
-                  class="rounded-xl border-2 border-dashed border-border px-3.5 py-2.5 text-[13px] leading-snug text-muted-foreground"
+                  class="rounded-xl border-2 border-dashed border-border px-3.5 py-2.5 text-caption leading-snug text-muted-foreground"
                 >
                   {stage.blocked}
                 </p>
@@ -64,7 +64,7 @@
 
               <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
                 <div class="flex min-w-0 flex-col gap-2">
-                  <p class="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+                  <p class="flex items-center gap-1.5 text-caption text-muted-foreground">
                     <MailIcon class="size-3.5 shrink-0" aria-hidden="true" />
                     <span class="truncate">{stage.email.subject}</span>
                   </p>
@@ -75,7 +75,7 @@
                   />
                 </div>
                 <div class="flex flex-col gap-2">
-                  <p class="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+                  <p class="flex items-center gap-1.5 text-caption text-muted-foreground">
                     <MessageSquareIcon class="size-3.5 shrink-0" aria-hidden="true" />
                     By text
                   </p>
@@ -87,7 +87,7 @@
                     />
                   {:else}
                     <p
-                      class="rounded-xl border-2 border-dashed border-border p-4 text-[13px] leading-snug text-muted-foreground"
+                      class="rounded-xl border-2 border-dashed border-border p-4 text-caption leading-snug text-muted-foreground"
                     >
                       Texts are off for this message, so only the email goes out. Switch them on
                       above to see what the text would say.

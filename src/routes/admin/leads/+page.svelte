@@ -1,12 +1,13 @@
 <script lang="ts">
-  import { countOf, formatCount } from '$lib/format';
-  import { monogramLetter } from '$lib/monogram';
+  import { countOf, formatCount, formatPhone } from '$lib/format';
+  import IndexToolbar from '$lib/components/admin/index-toolbar.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
   import Seo from '$lib/components/seo.svelte';
   import { Badge } from '$lib/components/ui/badge';
-  import { Button } from '$lib/components/ui/button';
+  import * as Alert from '$lib/components/ui/alert';
   import * as Card from '$lib/components/ui/card';
-  import DownloadIcon from '@lucide/svelte/icons/download';
+  import * as Empty from '$lib/components/ui/empty';
+  import * as Table from '$lib/components/ui/table';
   import InboxIcon from '@lucide/svelte/icons/inbox';
   import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
   import type { PageData } from './$types';
@@ -31,18 +32,10 @@
 
 <Seo title="Demo leads" description="Restaurant owners who tried the demo." noindex />
 
-<SectionHeading title="Demo leads">
+<SectionHeading title="Demo leads" level={1}>
   {#snippet description()}
-    Visitors who ticked "I run a restaurant" in the demo. Kept separately from demo guest data, and
-    never purged.
-  {/snippet}
-  {#snippet actions()}
-    {#if data.leads.length}
-      <Button href="/admin/leads/export" variant="cta-outline" size="cta-sm" download>
-        <DownloadIcon data-icon="inline-start" />
-        Export CSV
-      </Button>
-    {/if}
+    Visitors who ticked “I run a restaurant” in the demo. Kept apart from demo guest data, and never
+    purged.
   {/snippet}
 </SectionHeading>
 
@@ -50,80 +43,114 @@
   <!-- The all-time count is what this page is about, so it takes the lamp. -->
   <div class="mb-5 grid grid-cols-2 gap-4 sm:max-w-md">
     <div class="rounded-3xl bg-primary p-5 text-primary-foreground">
-      <p class="font-display text-4xl">{formatCount(data.leads.length)}</p>
-      <p class="mt-1.5 text-[13px]">
+      <p class="font-display text-4xl tabular-nums">{formatCount(data.leads.length)}</p>
+      <p class="mt-1.5 text-caption">
         {data.leads.length === 1 ? 'lead' : 'leads'}, all time
       </p>
     </div>
     <Card.Root class="gap-0 p-5">
-      <p class="font-display text-4xl">{formatCount(thisWeek)}</p>
-      <p class="mt-1.5 text-[13px] text-muted-foreground">in the last 7 days</p>
+      <p class="font-display text-4xl tabular-nums">{formatCount(thisWeek)}</p>
+      <p class="mt-1.5 text-caption text-muted-foreground">in the last 7 days</p>
     </Card.Root>
   </div>
 
   {#if unalerted > 0}
-    <div class="mb-5 rounded-xl bg-destructive/10 p-5">
-      <p class="flex items-center gap-2 font-bold text-destructive">
-        <TriangleAlertIcon class="size-4 shrink-0" aria-hidden="true" />
-        {countOf(unalerted, 'lead')} arrived without an alert reaching us
-      </p>
-      <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+    <!-- Standing, on load: a status, not an interruption. -->
+    <Alert.Root variant="destructive" role="status" class="mb-5">
+      <TriangleAlertIcon />
+      <Alert.Title>{countOf(unalerted, 'lead')} arrived without an alert reaching us</Alert.Title>
+      <Alert.Description>
         The rows below were still captured, but nobody was told, so nothing has been followed up
         unless somebody opened this page.
-      </p>
-    </div>
+      </Alert.Description>
+    </Alert.Root>
   {/if}
 
-  <Card.Root class="gap-0 p-5 sm:p-6">
+  <IndexToolbar exportHref="/admin/leads/export" />
+
+  <!-- Below `md` a stacked row; from `md` a table, one line per lead. -->
+  <Card.Root class="gap-0 p-5 md:hidden">
     <ul class="divide-y divide-background">
       {#each data.leads as lead (lead.id)}
-        <li class="flex flex-wrap items-center gap-x-4 gap-y-3 py-3.5 first:pt-0 last:pb-0">
-          <!-- Both columns given a basis, so every row's addresses start at the same x. -->
-          <div class="flex min-w-0 flex-1 basis-56 items-center gap-3.5">
-            <span
-              class="flex size-11 shrink-0 items-center justify-center rounded-full bg-background font-display text-lg"
-              aria-hidden="true"
-            >
-              {monogramLetter(lead.name)}
-            </span>
-            <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-2">
-                <p class="truncate font-bold">{lead.name}</p>
-                {#if lead.notifiedAt === null}
-                  <Badge variant="alert" size="sm"><TriangleAlertIcon />No alert sent</Badge>
-                {/if}
-              </div>
-              <p class="mt-1 text-[13px] text-muted-foreground">
-                {lead.agoLabel} ·
-                <time datetime={lead.createdAt.toISOString()}>
-                  {dateFormat.format(lead.createdAt)}
-                </time>
-              </p>
-            </div>
+        <li class="flex flex-col gap-1 py-3.5 text-sm first:pt-0 last:pb-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <p class="min-w-0 font-bold">{lead.name}</p>
+            {#if lead.notifiedAt === null}{@render unsent()}{/if}
           </div>
-
-          <div class="flex min-w-0 basis-full flex-wrap items-center gap-2 sm:basis-auto">
-            <Badge href="mailto:{lead.email}" class="max-w-full">
-              <span class="truncate">{lead.email}</span>
-            </Badge>
-            {#if lead.phone}
-              <Badge href="tel:{lead.phone}">{lead.phone}</Badge>
-            {:else}
-              <span class="text-[13px] text-muted-foreground">No phone given</span>
-            {/if}
-          </div>
+          <a href="mailto:{lead.email}" class="break-all underline-offset-2 hover:underline">
+            {lead.email}
+          </a>
+          {#if lead.phone}
+            <a href="tel:{lead.phone}" class="tabular-nums underline-offset-2 hover:underline">
+              {formatPhone(lead.phone)}
+            </a>
+          {/if}
+          <p class="text-caption text-muted-foreground tabular-nums">{@render arrived(lead)}</p>
         </li>
       {/each}
     </ul>
   </Card.Root>
+
+  <Card.Root class="hidden py-0 md:flex">
+    <Table.Root>
+      <Table.Header>
+        <Table.Row>
+          <Table.Head>Name</Table.Head>
+          <Table.Head>Email</Table.Head>
+          <Table.Head>Phone</Table.Head>
+          <Table.Head>Arrived</Table.Head>
+        </Table.Row>
+      </Table.Header>
+      <Table.Body>
+        {#each data.leads as lead (lead.id)}
+          <Table.Row>
+            <Table.Cell>
+              <span class="flex items-center gap-2">
+                <span class="font-semibold">{lead.name}</span>
+                {#if lead.notifiedAt === null}{@render unsent()}{/if}
+              </span>
+            </Table.Cell>
+            <Table.Cell>
+              <a href="mailto:{lead.email}" class="underline-offset-2 hover:underline">
+                {lead.email}
+              </a>
+            </Table.Cell>
+            <Table.Cell>
+              {#if lead.phone}
+                <a href="tel:{lead.phone}" class="underline-offset-2 hover:underline">
+                  {formatPhone(lead.phone)}
+                </a>
+              {:else}
+                <span class="sr-only">None given</span>
+              {/if}
+            </Table.Cell>
+            <Table.Cell class="text-muted-foreground">{@render arrived(lead)}</Table.Cell>
+          </Table.Row>
+        {/each}
+      </Table.Body>
+    </Table.Root>
+  </Card.Root>
 {:else}
-  <Card.Root class="p-8">
-    <p class="flex items-start gap-2.5 text-[15px] leading-relaxed text-muted-foreground">
-      <InboxIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <span>
-        No leads yet. A visitor lands here the moment they tick "I run a restaurant" on the demo
-        signup, with their name, address and, if they gave one, their phone number.
-      </span>
-    </p>
+  <Card.Root>
+    <Empty.Root>
+      <Empty.Header>
+        <Empty.Media variant="icon"><InboxIcon aria-hidden="true" /></Empty.Media>
+        <Empty.Title>No leads yet</Empty.Title>
+        <Empty.Description>
+          Anyone who ticks “I run a restaurant” in the demo lands here with their name, email and,
+          if they gave one, phone number.
+        </Empty.Description>
+      </Empty.Header>
+    </Empty.Root>
   </Card.Root>
 {/if}
+
+{#snippet unsent()}
+  <Badge variant="alert" size="sm"><TriangleAlertIcon />No alert sent</Badge>
+{/snippet}
+
+<!-- "3 days ago" is what an admin triages by; the date is what they quote in a reply. -->
+{#snippet arrived(lead: (typeof data.leads)[number])}
+  {lead.agoLabel} ·
+  <time datetime={lead.createdAt.toISOString()}>{dateFormat.format(lead.createdAt)}</time>
+{/snippet}

@@ -35,20 +35,17 @@
     {
       id: 'identity',
       title: 'The restaurant',
-      blurb:
-        'Who this is, where its signup page lives, the clock its send times are read against, and the address the law puts in the footer of every guest email.'
+      blurb: 'Name, timezone and the address in every guest email’s footer.'
     },
     {
       id: 'offer',
       title: 'How guests redeem',
-      blurb:
-        'Whether an offer link opens the ordering site, a page for staff, or both. Set by us, not the owner.'
+      blurb: 'What an offer link opens. Set by us, not the owner.'
     },
     {
       id: 'contact',
       title: 'Reviews',
-      blurb:
-        'A day or two after a guest uses their gift, the review request sends them here. Without it, no review request is ever sent.'
+      blurb: 'Without a review link, no review request is sent.'
     }
   ];
 
@@ -151,7 +148,7 @@
             : 'That owner was already removed.'
         );
       } else if (result.type === 'failure') {
-        toast.error(result.data?.removeMessage ?? "Couldn't remove that owner.");
+        toast.error(result.data?.removeMessage ?? 'Couldn’t remove that owner.');
       }
     };
   };
@@ -164,7 +161,7 @@
     <CircleAlertIcon />
     <Alert.Title>Invite email not sent</Alert.Title>
     <Alert.Description>
-      {unsentInvite}'s account exists and they can sign in with an emailed code, but the invite
+      {unsentInvite}’s account exists and they can sign in with an emailed code, but the invite
       could not be delivered. Let them know directly, or invite again to retry.
     </Alert.Description>
   </Alert.Root>
@@ -173,17 +170,18 @@
 <!-- Setup leads while it has gaps; without it, owner access and pausing sit side by side. -->
 <div
   class={[
-    'mb-5 grid items-start gap-4',
-    data.setup.kind === 'gaps' ? 'lg:grid-cols-[1.4fr_1fr]' : 'md:grid-cols-2'
+    'mb-5 grid gap-4',
+    // Side by side, the two cards share a height; beside setup, they stack at their own.
+    data.setup.kind === 'gaps' ? 'items-start lg:grid-cols-[1.4fr_1fr]' : 'md:grid-cols-2'
   ]}
 >
   {#if data.setup.kind === 'gaps'}
     <Card.Root class="gap-0 p-6">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-xl font-bold">Setup</h2>
-        <Badge class="tabular-nums">{settled} of {data.setupChecks.length} done</Badge>
+        <Card.Title>Setup</Card.Title>
+        <Badge><span class="tabular-nums">{settled} of {data.setupChecks.length} done</span></Badge>
       </div>
-      <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+      <p class="mt-1.5 text-caption leading-relaxed text-muted-foreground">
         Each of these still works without the missing piece. It just quietly does less.
       </p>
 
@@ -218,11 +216,11 @@
   {/if}
 
   <div class={[data.setup.kind === 'gaps' ? 'flex flex-col gap-4' : 'contents']}>
-    <Card.Root id="access" class="scroll-mt-24 gap-0 p-6">
-      <h2 class="text-xl font-bold">Owner access</h2>
-      <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+    <Card.Root id="access" class="gap-0 p-6">
+      <Card.Title>Owner access</Card.Title>
+      <p class="mt-1.5 text-caption leading-relaxed text-muted-foreground">
         {#if data.owners.length}
-          {data.owners.length === 1 ? 'One owner sees' : `${data.owners.length} owners see`} this restaurant's
+          {data.owners.length === 1 ? 'One owner sees' : `${data.owners.length} owners see`} this restaurant’s
           dashboard, its campaigns and these settings.
         {:else}
           Nobody at the restaurant can see their results yet.
@@ -240,7 +238,7 @@
                 </Avatar.Root>
                 <div class="min-w-0 flex-1">
                   {#if owner.name}<p class="truncate text-sm font-semibold">{owner.name}</p>{/if}
-                  <p class="truncate text-[13px] text-muted-foreground">{owner.email}</p>
+                  <p class="truncate text-caption text-muted-foreground">{owner.email}</p>
                 </div>
                 <Button
                   variant="cta-outline"
@@ -269,9 +267,9 @@
     </Card.Root>
 
     <!-- Last: the only control here that changes what guests receive the moment it is clicked. -->
-    <Card.Root id="sending" class="scroll-mt-24 gap-0 p-6">
-      <h2 class="text-xl font-bold">{paused ? 'Paused' : 'Sending'}</h2>
-      <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+    <Card.Root id="sending" class="gap-0 p-6">
+      <Card.Title>{paused ? 'Paused' : 'Sending'}</Card.Title>
+      <p class="mt-1.5 text-caption leading-relaxed text-muted-foreground">
         {#if paused}
           The signup page still records guests, their consent and their offers, but no welcome
           message, no reminder and no review request goes out while this is set.
@@ -287,7 +285,7 @@
       <div class="mt-4">
         {#if paused}
           <form method="post" action="?/togglePause" use:enhance={togglePause}>
-            <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={pausing}>
+            <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={pausing}>
               {#if pausing}<Spinner data-icon="inline-start" />{/if}
               Resume sending
             </Button>
@@ -311,9 +309,9 @@
   <!-- Keyed: the fields keep per-restaurant state (a Places match) that must not follow a switch. -->
   {#key data.restaurant.id}
     {#each SECTIONS as section (section.id)}
-      <Card.Root id={section.id} class="scroll-mt-24 gap-0 p-6">
-        <h2 class="text-xl font-bold">{section.title}</h2>
-        <p class="mt-1.5 max-w-prose text-[13px] leading-relaxed text-muted-foreground">
+      <Card.Root id={section.id} class="gap-0 p-6">
+        <Card.Title>{section.title}</Card.Title>
+        <p class="mt-1.5 max-w-prose text-caption leading-relaxed text-muted-foreground">
           {section.blurb}
         </p>
         <Field.FieldGroup class="mt-5">
@@ -354,7 +352,7 @@
         >
           Discard
         </Button>
-        <Button type="submit" variant="cta" size="cta-sm" disabled={saving}>
+        <Button type="submit" variant="cta" size="cta-sm" pending={saving}>
           {#if saving}<Spinner data-icon="inline-start" />{/if}
           Save changes
         </Button>
@@ -368,7 +366,7 @@
     <Dialog.Header>
       <Dialog.Title>Invite an owner to {data.restaurant.name}</Dialog.Title>
       <Dialog.Description>
-        We'll create their account and email them a link to sign in. There's no password. They get a
+        We’ll create their account and email them a link to sign in. There’s no password. They get a
         code by email each time. An address that already owns somewhere gains this restaurant rather
         than being refused.
       </Dialog.Description>
@@ -390,7 +388,7 @@
             <Alert.Description>{form.inviteMessage}</Alert.Description>
           </Alert.Root>
         {/if}
-        <Button type="submit" variant="cta" size="cta-sm" disabled={inviting}>
+        <Button type="submit" variant="cta" size="cta-sm" pending={inviting}>
           {#if inviting}<Spinner data-icon="inline-start" />{/if}
           Create account and send invite
         </Button>

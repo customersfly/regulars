@@ -96,7 +96,7 @@ export function parseSignup(form: {
       problem: {
         field: 'phone',
         message:
-          "Please enter a valid phone number. Include the country code if you're outside the US."
+          'Please enter a valid phone number. Include the country code if you’re outside the US.'
       }
     };
   }

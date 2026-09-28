@@ -52,7 +52,7 @@ describe('the login form', () => {
 
     expect(result).toMatchObject({
       status: 400,
-      data: { step: 'email', email: 'not-an-address' }
+      data: { step: 'email', email: 'not-an-address', field: 'email' }
     });
   });
 
@@ -61,7 +61,8 @@ describe('the login form', () => {
 
     const result = await post('sendOtp', { email: 'owner@test.local' });
 
-    expect(result).toMatchObject({ status: 429, data: { step: 'email' } });
+    // A limit is not the address's fault, so no field is marked wrong.
+    expect(result).toMatchObject({ status: 429, data: { step: 'email', field: null } });
   });
 
   it('refuses a missing code on the code step, without calling Better Auth', async () => {
@@ -81,7 +82,11 @@ describe('the login form', () => {
 
     expect(result).toMatchObject({
       status: 400,
-      data: { step: 'code', message: expect.stringContaining('wrong or has expired') }
+      data: {
+        step: 'code',
+        field: 'code',
+        message: expect.stringContaining('wrong or has expired')
+      }
     });
   });
 });

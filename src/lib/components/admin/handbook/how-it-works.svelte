@@ -5,16 +5,16 @@
 </script>
 
 <div class="flex flex-col gap-8">
-  <Topic id="the-loop" title="The guest experience">
+  <Topic id="the-loop">
     <p>
-      A guest scans the restaurant's QR code, enters their name, email and phone, optionally adds
+      A guest scans the restaurant’s QR code, enters their name, email and phone, optionally adds
       their birthday, and consents to email and text. A new signup receives the welcome on enabled
       channels. Returning guests can have their welcome email re-sent; they get no second welcome
       text.
     </p>
     <p>
       The welcome can offer up to five gifts through one link. Expanding a gift shows its code;
-      ordering online or redeeming in store selects it permanently. The restaurant's mode decides
+      ordering online or redeeming in store selects it permanently. The restaurant’s mode decides
       which actions are available:
     </p>
     <ul>
@@ -24,7 +24,8 @@
       </li>
       <li>
         <strong>In store:</strong> the guest confirms redemption in front of staff. The screen shows a
-        ten-minute countdown, then a dated redeemed badge. The gift cannot be redeemed again.
+        ten-minute staff screen with the gift, its code and a countdown, then a dated “Enjoyed” stamp.
+        The gift cannot be redeemed again.
       </li>
       <li>
         <strong>Both:</strong> the guest can use both actions on their chosen gift, but cannot switch
@@ -43,37 +44,37 @@
     </p>
   </Topic>
 
-  <Topic id="the-journey" title="From scan to review">
+  <Topic id="the-journey">
     <p>
-      The loop above, laid out as one guest's timeline: three ways in, one signup, then each text in
-      the order it can arrive. Every text opens with the restaurant's name and ends with a STOP
-      notice. The scheduled ones are sent by the hourly job, so each can land up to an hour after
-      its window opens. Demo restaurants get the welcome only.
+      The guest experience above, laid out as one guest’s timeline: three ways in, one signup, then
+      each text in the order it can arrive. Every text opens with the restaurant’s name and ends
+      with a STOP notice. The scheduled ones are sent by the hourly job, so each can land up to an
+      hour after its window opens. Demo restaurants get the welcome only.
     </p>
     <Journey />
     <Callout tone="note" title="Partner guests are the one exception">
-      A guest who came through a partner's code gets the welcome, the reminder, the review request
+      A guest who came through a partner’s code gets the welcome, the reminder, the review request
       and the birthday text like anyone else, but never a referral invite and never the Refer a
       friend button. Attribution is fixed at signup, so a partner guest stays one.
     </Callout>
   </Topic>
 
-  <Topic id="what-we-measure" title="What the results mean">
+  <Topic id="what-we-measure">
     <p>
       A link click records an online redirect, not a completed order. An in-store redemption records
-      the guest's tap, not staff approval: the guest could tap at home despite the confirmation.
+      the guest’s tap, not staff approval: the guest could tap at home despite the confirmation.
       Each action is counted once per offer. Neither proves a sale, and the dashboard reports no
       revenue.
     </p>
     <p>
       Hosted-page buttons require a submit, so merely opening the page does not count. Direct online
-      redirects ignore HEAD and prefetch requests, but a scanner's ordinary GET can count as a
-      click. Google review figures show changes in the restaurant's total, without attributing
+      redirects ignore HEAD and prefetch requests, but a scanner’s ordinary GET can count as a
+      click. Google review figures show changes in the restaurant’s total, without attributing
       reviews to our requests.
     </p>
   </Topic>
 
-  <Topic id="the-schedules" title="The three schedules">
+  <Topic id="the-schedules">
     <ul>
       <li>
         <strong>Message sequence, hourly:</strong> reminders for unused offers aged 4-7 days; referral
@@ -83,7 +84,7 @@
         their welcome gift.
       </li>
       <li>
-        <strong>Birthdays, hourly:</strong> offers from 9am in the restaurant's timezone, at most once
+        <strong>Birthdays, hourly:</strong> offers from 9am in the restaurant’s timezone, at most once
         per guest per year. Missed birthdays are not carried into the next day.
       </li>
       <li>
@@ -102,22 +103,22 @@
     </Callout>
   </Topic>
 
-  <Topic id="channels" title="Email and text">
+  <Topic id="channels">
     <p>
       Email delivery, bounces and complaints update the send record, and a complaint also
       unsubscribes the guest from email. Text has no delivery callback:
-      <strong>sent means Twilio accepted it</strong>, and a carrier may still drop it. Use Twilio's
+      <strong>sent means Twilio accepted it</strong>, and a carrier may still drop it. Use Twilio’s
       logs to investigate delivery.
     </p>
     <p>
-      All restaurants share one toll-free sender. Every text starts with the restaurant's name,
+      All restaurants share one toll-free sender. Every text starts with the restaurant’s name,
       costs money per message and counts toward restaurant and platform limits.
-      <strong>A guest's STOP blocks texts from every restaurant on that number.</strong>
-      Email opt-outs affect that restaurant's email list independently.
+      <strong>A guest’s STOP blocks texts from every restaurant on that number.</strong>
+      Email opt-outs affect that restaurant’s email list independently.
     </p>
   </Topic>
 
-  <Topic id="roles" title="Who can do what">
+  <Topic id="roles">
     <ul>
       <li><strong>Guests:</strong> join and use offers without an account.</li>
       <li>
@@ -132,7 +133,7 @@
     <p>
       Owners and admins <a href="/login">sign in</a>
       with an emailed six-digit code. There are no passwords or public account registration. An invitation
-      links to the login form; forwarding it does not grant access to the recipient's inbox.
+      links to the login form; forwarding it does not grant access to the recipient’s inbox.
     </p>
   </Topic>
 </div>

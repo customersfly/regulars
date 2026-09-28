@@ -3,6 +3,7 @@
   import Pass from '$lib/components/demo/pass.svelte';
   import StepCard from '$lib/components/demo/step-card.svelte';
   import { DEMO_STEPS, STEPS_DONE } from '$lib/components/demo/steps';
+  import { Button } from '$lib/components/ui/button';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import ChartColumnIcon from '@lucide/svelte/icons/chart-column';
   import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
@@ -38,19 +39,13 @@
     data.progress === 'none' ? 'Sign up first' : 'Pick your gift first'
   ]);
 
-  // The pass repeats whichever card is `current`; below `lg` it hides it.
-  let primary = $derived({
-    href: hrefs[done] ?? signupPath(data.demoSlug),
-    label: ctas[done]
-  });
-
   // In `DEMO_STEPS` order; that module imports no component.
   const STEP_ICONS = [QrCodeIcon, SmartphoneIcon, MousePointerClickIcon, ChartColumnIcon];
 
   let truths = $derived([
     {
       title: 'The messages are real',
-      copy: "The welcome text and the welcome email go out through the same code a paying restaurant's do, to the number and the address you type in."
+      copy: 'The welcome text and the welcome email go out through the same code a paying restaurant’s do, to the number and the address you type in.'
     },
     {
       title: 'The restaurant is not',
@@ -64,7 +59,7 @@
 </script>
 
 <Seo
-  title="Live demo"
+  title="The demo"
   description="Play guest and owner: the full CustomersFly loop for a fictional restaurant, in about three minutes."
 />
 
@@ -79,25 +74,20 @@
     <p class="max-w-[44ch] text-lg leading-relaxed text-pretty text-muted-foreground">
       {#if data.name}
         Welcome back, {data.name}. Pick up where you left off. The loop runs from the code on the
-        table to the number on the owner's dashboard.
+        table to the number on the owner’s dashboard.
       {:else}
         Walk one guest through the whole loop, from the code on the table to the number on the
-        owner's dashboard. No account, no call, and nothing to install.
+        owner’s dashboard. No account, no call, and nothing to install.
       {/if}
-    </p>
-    <p class="text-sm text-muted-foreground">
-      The restaurant is fictional; the system running it is the real one.
     </p>
   </div>
 
-  <Pass name={data.name} {done} {primary} />
+  <Pass name={data.name} {done} />
 </section>
 
 <section class="mx-auto w-full max-w-6xl px-6 pb-12 sm:pb-16">
-  <div class="mb-5 flex flex-wrap items-baseline gap-x-5 gap-y-1">
-    <h2 class="font-display text-3xl">Act one: you are the guest</h2>
-    <p class="text-sm text-muted-foreground">then act two: you are the owner</p>
-  </div>
+  <!-- The pass above already says how long and who you play; this names the row. -->
+  <h2 class="mb-5 font-display text-3xl text-balance">Four steps</h2>
 
   <!-- `items-start`: only the card being acted on carries its copy, so an
        equal-height row would leave the settled ones hollow. -->
@@ -132,25 +122,35 @@
 </section>
 
 <section class="mx-auto w-full max-w-6xl px-6 pb-14 sm:pb-20">
-  <h2 class="mb-6 font-display text-3xl text-balance">What's real here, and what isn't</h2>
+  <h2 class="mb-6 font-display text-3xl text-balance">What’s real here, and what isn’t</h2>
 
   <dl class="grid gap-x-6 gap-y-8 sm:grid-cols-3">
     {#each truths as { title, copy } (title)}
       <div class="flex flex-col gap-2 border-t-2 border-border pt-4">
         <dt class="text-xl font-bold tracking-tight">{title}</dt>
-        <dd class="text-[13px] leading-relaxed text-pretty text-muted-foreground">{copy}</dd>
+        <dd class="text-caption leading-relaxed text-pretty text-muted-foreground">{copy}</dd>
       </div>
     {/each}
   </dl>
 
-  <div class="mt-12 flex flex-wrap items-center gap-x-5 gap-y-3 border-t-2 border-border pt-8">
-    <p class="text-sm text-muted-foreground">Run a restaurant yourself?</p>
-    <a
-      href="/#how-it-works"
-      class="group inline-flex items-center gap-2 text-sm font-bold text-foreground"
-    >
-      See how the loop works for yours
-      <ArrowRightIcon class="size-4 transition-transform group-hover:translate-x-0.5" />
-    </a>
+  <!-- The demo's way out is a conversation. Charcoal: the lit step card is the lamp. -->
+  <div
+    class="mt-12 flex flex-col items-start gap-4 border-t-2 border-border pt-8 sm:flex-row sm:items-center sm:justify-between"
+  >
+    <p class="font-bold text-pretty">Run a restaurant yourself?</p>
+    <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
+      {#if data.progress !== 'none'}
+        <a
+          href={signupPath(data.demoSlug)}
+          class="text-sm font-medium underline underline-offset-4 hover:decoration-2"
+        >
+          Replay as another guest
+        </a>
+      {/if}
+      <Button href="/contact" variant="cta-charcoal" size="cta-sm">
+        Talk to us about your restaurant
+        <ArrowRightIcon />
+      </Button>
+    </div>
   </div>
 </section>

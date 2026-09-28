@@ -22,7 +22,7 @@
 <div
   use:reveal
   class={[
-    'flex items-center gap-3 text-[0.8125rem] leading-none font-bold',
+    'flex items-center gap-3 text-caption leading-none font-bold',
     tone === 'charcoal' ? 'text-card/70' : 'text-muted-foreground'
   ]}
 >

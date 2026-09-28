@@ -31,7 +31,7 @@ export const GET: RequestHandler = async ({ params, getClientAddress }) => {
     : [];
 
   // The demo runs no referral programme, so none of its guests was ever given a link.
-  if (!row || row.isDemo) error(404, 'That link is no longer available.');
+  if (!row || row.isDemo) error(404, 'This link doesn’t work');
 
   redirect(302, referralSignupPath(row.slug, code));
 };

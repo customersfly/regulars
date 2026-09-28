@@ -20,14 +20,16 @@
   import { THEMES, accountLinks } from './menus';
 
   // `app` is the chrome for the signed-in surfaces (/dashboard, /admin): no
-  // landing nav, "Log in" or demo CTA, and the wordmark goes to the dashboard.
+  // landing nav, "Sign in" or demo CTA, and the wordmark goes to the dashboard.
   let { app = false }: { app?: boolean } = $props();
 
   const AVATAR_FALLBACK = 'bg-foreground font-display text-sm text-background';
 
   let signOutDialogOpen = $state(false);
   let scrollY = $state(0);
-  let scrolled = $derived(scrollY > 12);
+  // Any scroll at all: the hero's disc sits right under the bar, and a transparent bar
+  // over it would set the header's buttons on amber.
+  let scrolled = $derived(scrollY > 0);
   // The landing section the scroll-spy last reported, shown only on the landing page.
   let onLanding = $derived(!app && page.url.pathname === '/');
   let seen = $state('');
@@ -73,7 +75,7 @@
   >
     <div class="flex items-center gap-7">
       <a
-        class="rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        class="rounded-full"
         href={app && user ? '/dashboard' : '/'}
         aria-label={app && user ? 'CustomersFly dashboard' : 'CustomersFly home'}
       >
@@ -90,7 +92,7 @@
                   {#snippet child()}
                     <a
                       class={[
-                        'flex h-9 items-center gap-2 rounded-xl px-2.5 text-[0.9375rem] font-medium transition-colors',
+                        'flex h-9 items-center gap-2 rounded-xl px-2.5 text-small font-medium transition-colors',
                         isCurrent
                           ? 'text-foreground'
                           : 'text-muted-foreground hover:text-foreground'
@@ -152,8 +154,8 @@
               <div class="flex items-center gap-2.5 px-3 py-2">
                 <AccountAvatar {user} class="size-8" fallbackClass={AVATAR_FALLBACK} />
                 <div class="min-w-0">
-                  <p class="truncate text-[15px] font-bold">{user.name}</p>
-                  <p class="truncate text-[13px] text-muted-foreground">{user.email}</p>
+                  <p class="truncate text-small font-bold">{user.name}</p>
+                  <p class="truncate text-caption text-muted-foreground">{user.email}</p>
                 </div>
               </div>
               <DropdownMenu.Separator />
@@ -174,7 +176,7 @@
             </DropdownMenu.Content>
           </DropdownMenu.Root>
         {:else if !app}
-          <Button href="/login" variant="cta-outline" size="cta-sm">Log in</Button>
+          <Button href="/login" variant="cta-outline" size="cta-sm">Sign in</Button>
           <Button href="/demo" variant="cta-charcoal" size="cta-sm">
             Try the demo
             <ArrowRightIcon />
@@ -192,7 +194,7 @@
     <AlertDialog.Header>
       <AlertDialog.Title>Sign out?</AlertDialog.Title>
       <AlertDialog.Description>
-        You'll need to sign in again to access your account.
+        You’ll need to sign in again to access your account.
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>

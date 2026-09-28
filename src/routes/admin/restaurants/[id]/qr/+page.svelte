@@ -14,6 +14,7 @@
   import { Button } from '$lib/components/ui/button';
   import * as Card from '$lib/components/ui/card';
   import * as Dialog from '$lib/components/ui/dialog';
+  import * as Empty from '$lib/components/ui/empty';
   import * as Field from '$lib/components/ui/field';
   import { Input } from '$lib/components/ui/input';
   import { Spinner } from '$lib/components/ui/spinner';
@@ -65,7 +66,7 @@
       } else if (result.type === 'success' && result.data?.partnerRestored) {
         toast.success(`${result.data.partnerRestored} is live again.`);
       } else if (result.type === 'failure') {
-        toast.error(result.data?.partnerMessage ?? "Couldn't change that partner.");
+        toast.error(result.data?.partnerMessage ?? 'Couldn’t change that partner.');
       }
     };
   };
@@ -78,15 +79,12 @@
   </p>
 {/snippet}
 
-<Seo title="Signup QR code" description="The code guests scan, and its printable card." noindex />
+<Seo title="QR & print" description="The code guests scan, and its printable card." noindex />
 
-<SectionHeading title="Signup QR code">
+<!-- Named like its tab. Whether the card is ready is the card recipe's own stored-file row. -->
+<SectionHeading title="QR & print">
   {#snippet description()}
-    The code guests scan to join the VIP club, the table card it gets printed on, and a code of its
-    own for each partner business that puts one in its window.
-  {/snippet}
-  {#snippet actions()}
-    <Badge variant="ground">{data.pdf.uploaded ? 'Card ready to print' : 'No card yet'}</Badge>
+    The code guests scan, its table card, and a code for each partner.
   {/snippet}
 </SectionHeading>
 
@@ -110,19 +108,20 @@
     timezone={data.restaurant.timezone}
   >
     {#snippet description()}
-      A half-Letter card (5.5 × 8.5 in) for the table, designed by whatever AI agent you use (the
-      app doesn't generate PDFs itself) and kept here so it can be reprinted without redesigning it.
+      A 5.5&nbsp;×&nbsp;8.5&nbsp;in card for the table. Make it with any AI agent, then keep the PDF
+      here for reprints.
     {/snippet}
   </CardRecipe>
 
   <Card.Root class="gap-0 p-6">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0">
-        <h2 class="text-xl font-bold">Partner codes</h2>
-        <p class="mt-1.5 max-w-prose text-[13px] leading-relaxed text-muted-foreground">
-          The same signup page and the same welcome offers, with a key on the end, so every guest
-          who joins from a partner's window is credited to that partner. The key is printed, so it
-          cannot be changed once a code is made.
+        <Card.Title>Partner codes</Card.Title>
+        <p
+          class="mt-1.5 max-w-prose text-caption leading-relaxed text-pretty text-muted-foreground"
+        >
+          The same signup page with a key on the end, so every guest who joins from a partner’s
+          window is credited to that partner.
         </p>
       </div>
       <Button variant="cta-charcoal" size="cta-sm" onclick={() => (addOpen = true)}>
@@ -142,12 +141,7 @@
       {#if data.partners.length}
         <ul class="flex flex-col gap-3">
           {#each data.partners as partner (partner.key)}
-            <li
-              class={[
-                'flex flex-col gap-4 rounded-xl bg-background p-4 sm:flex-row sm:items-start',
-                partner.retired && 'opacity-70'
-              ]}
-            >
+            <li class="flex flex-col gap-4 rounded-xl bg-background p-4 sm:flex-row sm:items-start">
               <div
                 class="mx-auto size-24 shrink-0 rounded-lg bg-white p-1.5 sm:mx-0 [&_svg]:size-full"
               >
@@ -158,17 +152,18 @@
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <h3 class="text-lg font-bold">{partner.name}</h3>
                   {#if partner.retired}
-                    <Badge size="sm" variant="off" class="bg-card">Retired</Badge>
+                    <Badge size="sm" variant="muted">Retired</Badge>
                   {/if}
-                  <Badge size="sm" class="bg-card">
+                  <Badge size="sm" variant="ground">
                     {partner.hasCard ? 'Card ready' : 'No card yet'}
                   </Badge>
                 </div>
 
+                <!-- The key alone; Copy takes the whole address, which the partner page shows. -->
                 <div class="flex flex-wrap items-center gap-2">
                   <code
-                    class="min-w-0 truncate rounded-lg bg-card px-2.5 py-1.5 font-mono text-[13px]"
-                    >{partner.url}</code
+                    class="min-w-0 truncate rounded-lg bg-card px-2.5 py-1.5 font-mono text-caption"
+                    >?via={partner.key}</code
                   >
                   <CopyButton value={partner.url} />
                 </div>
@@ -203,16 +198,16 @@
           {/each}
         </ul>
       {:else}
-        <div
-          class="flex flex-col items-center gap-2 rounded-xl bg-background px-6 py-8 text-center"
-        >
-          <SignpostIcon class="size-6 text-muted-foreground" aria-hidden="true" />
-          <p class="text-sm font-bold">No partner codes yet</p>
-          <p class="max-w-md text-[13px] leading-relaxed text-muted-foreground">
-            {data.referred ? '' : "Every guest so far joined from this restaurant's own code."} Add a
-            partner when a local business agrees to put a card in its window.
-          </p>
-        </div>
+        <Empty.Root>
+          <Empty.Header>
+            <Empty.Media variant="icon"><SignpostIcon aria-hidden="true" /></Empty.Media>
+            <Empty.Title>No partner codes yet</Empty.Title>
+            <Empty.Description>
+              {data.referred ? '' : 'Every guest so far joined from this restaurant’s own code.'} Add
+              a partner when a local business agrees to put a card in its window.
+            </Empty.Description>
+          </Empty.Header>
+        </Empty.Root>
       {/if}
     </div>
   </Card.Root>
@@ -223,7 +218,7 @@
     <Dialog.Header>
       <Dialog.Title>Add a partner code</Dialog.Title>
       <Dialog.Description>
-        A code for one business's window. Guests who scan it get the same welcome offers, credited
+        A code for one business’s window. Guests who scan it get the same welcome offers, credited
         to the partner.
       </Dialog.Description>
     </Dialog.Header>
@@ -264,7 +259,7 @@
             <Alert.Description>{addError}</Alert.Description>
           </Alert.Root>
         {/if}
-        <Button type="submit" variant="cta" size="cta-sm" disabled={adding}>
+        <Button type="submit" variant="cta" size="cta-sm" pending={adding}>
           {#if adding}<Spinner data-icon="inline-start" />{/if}
           Create code
         </Button>

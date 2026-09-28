@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countOf, formatCount, formatPercent, listAnd, listOr } from './format';
+import { countOf, formatCount, formatPercent, formatPhone, listAnd, listOr } from './format';
 
 describe('format', () => {
   it('groups counts and rounds shares to whole percents', () => {
@@ -19,5 +19,11 @@ describe('format', () => {
     expect(listAnd(['a', 'b'])).toBe('a and b');
     expect(listAnd(['a', 'b', 'c'])).toBe('a, b and c');
     expect(listOr(['a', 'b', 'c'])).toBe('a, b or c');
+  });
+
+  it('writes a North American number the way it is read, and leaves others alone', () => {
+    expect(formatPhone('+16175551933')).toBe('(617) 555-1933');
+    expect(formatPhone('+442071838750')).toBe('+442071838750');
+    expect(formatPhone('')).toBe('');
   });
 });

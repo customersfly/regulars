@@ -8,6 +8,7 @@ Current implemented behavior. [Product](product-spec.md) covers scope; the admin
 Each restaurant is one location with a branded, chrome-free `/{slug}/vip` page and QR code.
 Signup requires name, email, a normalised E.164 phone number and consent to email and text.
 Birthday is optional, month and day only. Messages greet the guest by the first word of their name.
+The page checks every required field at once and says what to fix under each; the server checks again.
 
 Guests are unique by email and by phone within a restaurant. Signup matches email first:
 
@@ -55,8 +56,10 @@ The admin sets redemption mode, including on later settings saves:
 | Both     | Shows available online and in-store buttons.                                                                         |
 
 Hosted-page doors are POSTs. Expanding a gift to see its code does not select it. Online submits
-redirect to the ordering site; in-store submits ask the guest to confirm they are in front of
-staff, then show a ten-minute countdown followed by a dated redemption badge. Once the countdown
+redirect to the ordering site, copying the gift's code to the clipboard on the way (the code also
+copies on tap); in-store submits ask the guest to confirm they are in front of staff, then show a
+ten-minute staff screen with the gift, its code and a countdown, kept awake where the browser
+allows, followed by a dated "Enjoyed" stamp. Once the countdown
 has run out, a restaurant with a Google review URL also offers a review link through
 `/review/{token}`, and a guest the referral programme applies to (below) is offered a "Refer a
 friend" button that opens the phone's share sheet, or copies their link where there is none. Repeat redemption and switching to another gift are refused. In `both` mode a guest can use both doors on their pick.
@@ -89,7 +92,8 @@ their windows are skipped; missed birthdays are not carried into the next day.
 
 Email uses the restaurant's name, logo (or monogram), reply-to address and postal address
 (CustomersFly's address as fallback). Gift emails show the available gifts, each code labelled for the restaurant's doors (checkout, staff, or either). Each marketing email
-has an unsubscribe link and `List-Unsubscribe`, without one-click `List-Unsubscribe-Post`.
+says why the guest is getting it (they joined the VIP list) and has an unsubscribe link and
+`List-Unsubscribe`, without one-click `List-Unsubscribe-Post`.
 `/unsubscribe` and `/resubscribe` show confirmation on GET and change email consent on POST. Like
 the other guest pages, they stay chrome-free when they fail.
 
@@ -166,13 +170,18 @@ start, includes existing offer holders, and respects each channel's consent. Int
 resume without re-sending claimed recipients. Sending again requires a new campaign. A library
 offer cannot be deleted once a one-time campaign has used it. Stopping prevents further sends
 after the next state check, not instantly; delivered messages and links remain. There is a
-ten-campaign limit per restaurant per day. Pacing targets about 100 guests per minute on one
+ten-campaign limit per restaurant per day. The composer's Send is enabled only when the campaign
+is saved and the form matches it (the send uses the saved row); the owner chooses Send now or
+Schedule and confirms against the saved channel, subject or text, offer, time and recipient count.
+A scheduled campaign can be stopped. Once started, the campaign page is a read-only record. Pacing targets about 100 guests per minute on one
 channel, 45 on both, subject to budgets and provider response.
 
 ## Owner dashboard
 
-Accounts with one restaurant go directly to `/dashboard/{slug}`; others get a chooser. Results show
-all-time signups and **welcome-offer** clicks, in-store redemptions and use rate. The chooser and
+Accounts with one restaurant go directly to `/dashboard/{slug}`; others get a chooser, where
+slugs are shown to admins only. With several restaurants, the band's restaurant name is the
+switcher. Results show all-time signups and **welcome-offer** clicks, in-store redemptions and use
+rate, each labelled "all time"; the count tiles are tabs choosing the series of one chart. The chooser and
 admin restaurant cards count clicks across all offers. Available tiles follow the redemption mode.
 
 - Click-through rate = clicked welcome offers / issued welcome offers.
@@ -185,6 +194,9 @@ per-offer table, the signups-by-source table and partner codes, and the referral
 restaurant that changed mode keeps its old door's stamps, but they no longer count as uses.
 
 - Net new Google reviews = latest total minus first recorded total, without campaign attribution.
+
+Before the first signup (demo excluded), Results shows the signup code, its downloads and what will
+appear instead of tiles and charts, with no range control.
 
 The 7 / 30 / 90 day control scopes tile changes and charts. Ninety-day charts group by week;
 shorter ranges group by day. Charts have table alternatives. Restaurants with a partner code, or
@@ -208,19 +220,26 @@ active partner codes and their downloads are read-only on Campaigns.
 ## Administration and access
 
 Accounts sign in with an emailed six-digit code. There is no public account registration or
-password login. Admins are provisioned in the database and reach every restaurant; owners require
-a `restaurant_member` row, checked on every dashboard load and action. Invites link to login;
+password login. The code step can go back to the email step to change the address without a
+request; a rate-limit or send failure is shown as an alert rather than against the address. Admins are provisioned in the database and reach every restaurant; owners require
+a `restaurant_member` row, checked on every dashboard load and action. Invites link to login, and
+a reply to one reaches `CONTACT_EMAIL`;
 removing membership leaves the account and its other restaurants intact.
 
 The console provides restaurant creation, provisioning settings, owner access, customer/offer
 search, failed-send retries, CSV exports, demo leads, QR/PDF uploads and partner management.
-A customer or offer search that matches nobody says so and links back to the full list.
+A customer or offer search that matches nobody says so and links back to the full list. A phone
+number matches by its digits, however it is typed ("(617) 555-1933" finds `+16175551933`).
 After creation, admins edit owner fields through Owner view. The slug cannot change. Logo uploads
 accept PNG/JPEG/WebP up to 2 MB; table-card PDFs up to 10 MB. Campaign editing uses the owner's URL.
 QR and card downloads are private and never cached; a restaurant's card downloads as
 `{slug}-table-card.pdf` from either console.
 
-Restaurant cards show setup gaps, activity and failed-send counts. Scheduled jobs show last
+The new-restaurant form checks each step before Continue and all three before Create, naming every
+problem beside its field and in a summary; a signup URL the server refuses (reserved or taken)
+returns the admin to the first step with the message by that field. Restaurant cards show setup
+gaps, activity (VIPs, signups in the last 7 days, clicks) and failed-send counts, listed with
+failed sends first, then setup gaps, then the rest, the demo last. Scheduled jobs show last
 successful heartbeats. Jobs watch one another; loading `/admin` also checks for outages. Alerts and
 recoveries require the production origin, configured email and notification recipients. An alert
 names what has stopped: for the hourly sequence, reminders, review requests, referral invites and
@@ -240,6 +259,8 @@ ordering destination. Its dashboard combines sample figures with the visitor's a
 Signup and sending are rate-limited. Demo customer data is purged about a week after signup;
 opted-in sales leads are stored separately and retained, with internal email alerts.
 `/contact` emails the internal notification list, stores no message and sends no automatic reply.
+It reports every missing or invalid field in one answer, with a summary when there are several.
+The demo ends on "Talk to us about your restaurant" (`/contact`).
 
 `/pitch` is a chrome-free, noindex slide deck reached from the admin rail. `?for=<slug>` selects
 an optional public-facts profile from `pitch/prospects.ts`.

@@ -35,7 +35,11 @@ async function post(fields: Record<string, string | File>, bucket?: FakeBucket) 
   } as unknown as Parameters<typeof actions.default>[0];
   let result: unknown;
   const thrown = await thrownBy(async () => (result = await actions.default(event)));
-  return (thrown ?? result) as { status: number; location?: string; data?: { message: string } };
+  return (thrown ?? result) as {
+    status: number;
+    location?: string;
+    data?: { message: string; rejectedSlug?: string };
+  };
 }
 
 const bySlug = async (slug: string) =>
@@ -80,6 +84,8 @@ describe('creating a restaurant', () => {
 
     expect(result.status).toBe(409);
     expect(result.data?.message).toMatch(/already taken/);
+    // Named, so the page can show the message beside the signup URL field.
+    expect(result.data?.rejectedSlug).toBe('trattoria-sole');
     expect(bucket.calls).toHaveLength(2);
     expect(bucket.store.size).toBe(0);
   });
@@ -89,6 +95,7 @@ describe('creating a restaurant', () => {
 
     expect(result.status).toBe(400);
     expect(result.data?.message).toMatch(/reserved/);
+    expect(result.data?.rejectedSlug).toBe('admin');
     expect(await bySlug('admin')).toBeUndefined();
   });
 });

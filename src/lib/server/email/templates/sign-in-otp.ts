@@ -8,24 +8,28 @@ export interface SignInOtpData {
 
 // Transactional sign-in code for owners and CustomersFly admins. No unsubscribe
 // link: this is not marketing mail, and it only ever goes to someone who just
-// asked for it on the login page.
+// asked for it on the sign-in page.
 export function signInOtpEmail(data: SignInOtpData): EmailMessage {
   const subject = 'Your CustomersFly sign-in code';
+  const expiry = `It expires in ${data.expiresMinutes} minutes and can only be used once.`;
+  const ignore =
+    'If you didn’t try to sign in, you can ignore this email. Nobody can get in without the code.';
   const html = platformShell({
+    subject,
     preheader: `${data.otp} · expires in ${data.expiresMinutes} minutes`,
     contentHtml: `
 ${heading('Your sign-in code')}
-${paragraph('Enter this code on the CustomersFly login page to finish signing in.', { margin: '0' })}
+${paragraph('Enter this code on the CustomersFly sign-in page to finish signing in.', { margin: '0' })}
 ${codeBlock(data.otp, 'Sign-in code')}
-${paragraph(`It expires in ${data.expiresMinutes} minutes and can only be used once.`, { muted: true })}
-${note("If you didn't try to sign in, you can ignore this email. Nobody can get in without the code.", '16px 0 0')}`
+${paragraph(`It expires in ${data.expiresMinutes}&nbsp;minutes and can only be used once.`, { muted: true })}
+${note(ignore, '16px 0 0')}`
   });
   const text = `Your CustomersFly sign-in code
 
-${data.otp}
+Sign-in code: ${data.otp}
 
-Enter this code on the login page to finish signing in. It expires in ${data.expiresMinutes} minutes and can only be used once.
+Enter this code on the CustomersFly sign-in page to finish signing in. ${expiry}
 
-If you didn't try to sign in, you can ignore this email.`;
+${ignore}`;
   return { subject, html, text };
 }

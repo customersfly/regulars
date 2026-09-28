@@ -115,7 +115,8 @@ describe('the shared framework-free modules', () => {
       'src/lib/offer-text.ts',
       'src/lib/slugify.ts',
       'src/lib/guest-accent.ts',
-      'src/lib/format.ts'
+      'src/lib/format.ts',
+      'src/lib/input-shapes.ts'
     ];
     const offenders = shared
       .flatMap((path) => (statSync(path).isDirectory() ? sourceFiles(path) : [path]))
@@ -440,6 +441,12 @@ describe('the shared module registry', () => {
 });
 
 describe('the fallback error page', () => {
+  it('spells the contact address as CONTACT_EMAIL does', async () => {
+    // It is static HTML and cannot import the constant.
+    const { CONTACT_EMAIL } = await import('$lib/constants');
+    expect(readFileSync('src/error.html', 'utf8')).toContain(CONTACT_EMAIL);
+  });
+
   it('still carries both placeholders and a way home', () => {
     // `src/error.html` is a static template served for errors raised inside
     // `handle`, and SvelteKit says nothing if a placeholder goes missing.
@@ -465,5 +472,123 @@ describe('the cron schedules', () => {
 
     expect(inCode.length).toBeGreaterThan(0);
     expect([...inCode].sort()).toEqual([...config.triggers.crons].sort());
+  });
+});
+
+describe('the house style', () => {
+  // AGENTS.md "Copy and design". Markup comments may say anything, so the copy
+  // guards read code without them.
+  const withoutMarkupComments = (source: string) =>
+    withoutComments(source.replaceAll(/<!--[\s\S]*?-->/g, ''));
+  const svelteFiles = filesUnder('src', (name) => name.endsWith('.svelte'));
+  const copyFiles = [...svelteFiles, ...sourceFiles('src/lib'), ...sourceFiles('src/routes')];
+  const offenders = (files: string[], pattern: RegExp) =>
+    files.filter((file) => pattern.test(withoutMarkupComments(readFileSync(file, 'utf8'))));
+
+  it('has one focus ring, drawn by the base layer, which no component overrides', () => {
+    // `layout.css` draws `:focus-visible` for everything; `focus-ring-within` covers a
+    // box whose control is hidden or stretched. A per-component ring drifts, and the
+    // old `ring-ring/50` was 1.4:1 on the light ground.
+    // Also `has-[a:focus-visible]:ring-3`, where the state sits inside a bracket.
+    const override = /(?:focus|focus-visible|focus-within)\]?:(?:ring|outline|border-ring)/;
+    expect(offenders(svelteFiles, override)).toEqual([]);
+  });
+
+  it('keeps em dashes out of user-facing copy', () => {
+    // `sms.ts` maps the character away before a text is measured.
+    const allowed = new Set(['src/lib/sms.ts']);
+    const files = [...copyFiles, 'src/error.html'].filter((file) => !allowed.has(file));
+    expect(offenders(files, /\u2014/)).toEqual([]);
+  });
+
+  it('writes without the stock words of generated copy', () => {
+    const stock = new RegExp(
+      `\b(${[
+        'seamless(ly)?',
+        'effortless(ly)?',
+        'elevate',
+        'unlock',
+        'unleash',
+        'supercharge',
+        'empower(ing)?',
+        'streamline',
+        'leverage',
+        'robust',
+        'game[- ]changer',
+        'delight(ful)?',
+        'all-in-one',
+        'delve',
+        'cutting-edge',
+        'revolutioni[sz]e',
+        'world-class',
+        'best-in-class',
+        'state-of-the-art',
+        'next-level',
+        'turnkey',
+        'oops',
+        'something went wrong',
+        "in today['’]s",
+        'say goodbye to',
+        'look no further',
+        "let['’]s get started"
+      ].join('|')})\b`,
+      'i'
+    );
+    // Every rendered email, as `email/rendered.spec.ts` keeps them.
+    const emails = ['src/lib/server/email/__snapshots__/rendered.spec.ts.snap'];
+    expect(offenders([...copyFiles, ...emails, 'src/error.html'], stock)).toEqual([]);
+  });
+
+  it('draws with the tokens, not raw palette colours', () => {
+    // White stays white in the dark behind a QR code, which must scan.
+    const white = new Set([
+      'src/lib/components/admin/qr-code-panel.svelte',
+      'src/routes/admin/restaurants/[id]/qr/+page.svelte',
+      'src/routes/dashboard/[slug]/+page.svelte'
+    ]);
+    // Printed objects keep their literal palettes (AGENTS.md).
+    const printed = (file: string) =>
+      file.includes('/components/pitch/') ||
+      file.endsWith('signup-preview.svelte') ||
+      file.endsWith('sign-in-art.svelte');
+    const raw =
+      /\b(?:bg|text|border|fill|stroke|ring|outline|from|to|via)-(?:black|(?:red|blue|green|yellow|amber|orange|purple|indigo|violet|pink|rose|emerald|teal|cyan|sky|lime|slate|gray|zinc|neutral|stone)-\d{2,3})\b/;
+    const files = svelteFiles.filter((file) => !printed(file));
+    expect(offenders(files, raw)).toEqual([]);
+    expect(
+      offenders(
+        files.filter((file) => !white.has(file)),
+        /\b(?:bg|text|border)-white\b/
+      )
+    ).toEqual([]);
+  });
+
+  it('keeps grey and amber text off the tinted surfaces they fail on', () => {
+    // Measured in layout.spec's terms: the caption grey is 4.3-4.5:1 on peach and
+    // lilac, the amber ink 3.8:1 there and 4.3:1 on muted. On those grounds text
+    // is the foreground (the handbook's tiles use `text-foreground/80`).
+    const classLists = (source: string) =>
+      source.match(/class(?:Name)?=(?:"[^"]*"|\{[^}]*\})/g) ?? [];
+    const failing = svelteFiles.filter((file) =>
+      classLists(withoutMarkupComments(readFileSync(file, 'utf8'))).some(
+        (list) =>
+          (/\bbg-(?:peach|lilac)\b/.test(list) &&
+            /\btext-(?:muted-foreground|primary-ink)\b/.test(list)) ||
+          (/\bbg-muted\b/.test(list) && /\btext-primary-ink\b/.test(list))
+      )
+    );
+    expect(failing).toEqual([]);
+  });
+
+  it('adds no ambient motion or decoration', () => {
+    // No hover lifts, pings, blur, gradient text or gradient fills.
+    const ambient =
+      /\b(?:hover:scale-|hover:-translate-y|animate-ping|backdrop-blur|bg-clip-text|bg-(?:linear|gradient|radial|conic)-)/;
+    expect(offenders(svelteFiles, ambient)).toEqual([]);
+  });
+
+  it('sets captions and small copy with the type scale, not by hand', () => {
+    // `text-caption` is 13px, `text-small` 15px (layout.css).
+    expect(offenders(copyFiles, /text-\[(?:13px|15px|0\.8125rem|0\.9375rem)\]/)).toEqual([]);
   });
 });

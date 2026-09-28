@@ -114,7 +114,7 @@ export const TIMELINE: readonly JourneyNode[] = [
     when: 'Any day',
     clock: 'the visit',
     condition:
-      'Online, the click that sends the guest to the ordering site. In store, the tap in front of staff: a ten-minute countdown for staff (the gift itself never expires), then a dated redeemed badge, the review link and, for guests who did not come through a partner, a Refer a friend button. First use is the earlier of the two. The two texts below are timed from it. The reminder above is not.',
+      'Online, the click that sends the guest to the ordering site. In store, the tap in front of staff: a ten-minute staff screen with the gift, its code and a countdown (the gift itself never expires), then a dated “Enjoyed” stamp, the review link and, for guests who did not come through a partner, a Refer a friend button. First use is the earlier of the two. The two texts below are timed from it. The reminder above is not.',
     doors: EVERY_DOOR
   },
   {

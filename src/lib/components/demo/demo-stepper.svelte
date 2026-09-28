@@ -31,12 +31,12 @@
     tone === 'paper' ? 'top-0 bg-card' : 'top-17 bg-background'
   )}
 >
-  <div class="mx-auto flex w-full max-w-5xl items-center gap-3 px-4 py-2.5 sm:gap-6">
+  <div class="mx-auto flex w-full max-w-6xl items-center gap-3 px-4 py-2.5 sm:gap-6 sm:px-6">
     <a
       href="/demo"
       class="shrink-0 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
     >
-      <span class="max-sm:hidden">Live demo</span>
+      <span class="max-sm:hidden">The demo</span>
       <span class="sm:hidden">Demo</span>
     </a>
 
@@ -69,7 +69,8 @@
       {/each}
     </ol>
 
-    <p class="shrink-0 text-right text-xs text-muted-foreground sm:text-sm">
+    <!-- Under 360px the numbered punches already say where the reader is. -->
+    <p class="shrink-0 text-right text-xs text-muted-foreground max-[359px]:sr-only sm:text-sm">
       Step {step} of {DEMO_STEPS.length}<span class="max-sm:hidden"
         >&nbsp;&middot; <span class="font-medium text-foreground">{current.label}</span></span
       >

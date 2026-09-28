@@ -13,9 +13,9 @@
   }
 
   /**
-   * "Switch restaurant" for the admin console's band and the owner dashboard's:
-   * a searchable list that opens the same section under another restaurant.
-   * Each band draws its own trigger and names where a restaurant's pages live.
+   * "Switch restaurant" for the restaurant band (owner dashboard and admin console):
+   * a searchable list that opens the same section under another restaurant. The
+   * band draws its own trigger and names where a restaurant's pages live.
    */
   let {
     restaurants,
@@ -31,6 +31,7 @@
     trigger: Snippet<[Record<string, unknown>]>;
   } = $props();
 
+  const uid = $props.id();
   let open = $state(false);
 
   /** The same section under another restaurant; anything deeper names a record and is dropped. */
@@ -47,10 +48,15 @@
       {@render trigger(props)}
     {/snippet}
   </Popover.Trigger>
-  <Popover.Content class="p-0" align="end">
+  <Popover.Content class="p-0" align="start">
     <Command.Root>
-      <Command.Input placeholder="Search restaurants…" />
-      <Command.List>
+      <!-- A combobox names the list it filters (bits-ui leaves it off). -->
+      <Command.Input
+        placeholder="Search restaurants…"
+        aria-label="Search restaurants"
+        aria-controls="{uid}-list"
+      />
+      <Command.List id="{uid}-list">
         <Command.Empty>No restaurant found.</Command.Empty>
         <Command.Group value="restaurants">
           {#each restaurants as rest (rest.id)}

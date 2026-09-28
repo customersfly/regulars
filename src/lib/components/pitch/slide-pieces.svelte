@@ -142,7 +142,7 @@
               Point your camera at the code · join the VIP club · one per guest
             </p>
             <div class="mt-3 h-px" style="background:{RULE}"></div>
-            <p class="mt-2 text-[0.55rem] tracking-[0.15em] uppercase opacity-45">
+            <p class="mt-2 text-[0.55rem] tracking-[0.15em] uppercase opacity-70">
               Powered by CustomersFly
             </p>
           </div>

@@ -21,6 +21,7 @@
     welcomePromoCode,
     redemption,
     orderingUrl,
+    orderingAsked = true,
     logoFile = null
   }: {
     name: string;
@@ -31,6 +32,8 @@
     /** The form's raw select value; each door the mode has draws its own row. */
     redemption: string;
     orderingUrl: string;
+    /** Whether the form has reached the ordering site field; until then an empty one is not a gap. */
+    orderingAsked?: boolean;
     /** A logo picked but not yet uploaded. */
     logoFile?: File | null;
   } = $props();
@@ -102,7 +105,7 @@
     </p>
 
     <span
-      class="mt-1 inline-flex rounded-xl px-5 py-3 text-[15px] font-bold"
+      class="mt-1 inline-flex rounded-xl px-5 py-3 text-small font-bold"
       style="background-color: {accent.fill}; color: {accent.onFill}"
     >
       Join the club
@@ -124,8 +127,11 @@
           <span class="rounded-md bg-background px-2 py-1 font-mono break-all text-foreground">
             {ordering}
           </span>
-        {:else}
+        {:else if orderingAsked}
           <span class="rounded-md bg-destructive/10 px-2 py-1 text-destructive">nowhere yet</span>
+        {:else}
+          <!-- Neutral before the step that asks for it: not an error for a question not yet put. -->
+          <span class="rounded-md bg-background px-2 py-1">Set in step 2</span>
         {/if}
       </div>
     {/if}

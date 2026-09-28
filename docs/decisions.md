@@ -80,6 +80,9 @@ online-only click; the per-guest limit bounds that.
 deletes the old object, so a key URL would break sent mail. Email tables, inline styles and a
 fixed palette survive clients without the app's CSS.
 
+**Mail declares `color-scheme: light`.** Apple Mail would otherwise darken the card, and an
+uploaded logo can vanish on charcoal.
+
 ## Claims and runs
 
 **A send claims before it calls a provider.** The unique indexes are the locks: a scheduled stage
