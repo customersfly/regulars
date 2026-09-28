@@ -1,5 +1,7 @@
 <script lang="ts" module>
   import type { RailTab } from '$lib/components/tab-rail.svelte';
+  import { Badge } from '$lib/components/ui/badge';
+  import CirclePauseIcon from '@lucide/svelte/icons/circle-pause';
 
   export type BandStatus = 'live' | 'paused' | 'demo';
 
@@ -15,16 +17,21 @@
   }
 
   export type { RailTab };
+
+  /**
+   * The band's status chip, for anywhere else a restaurant's state is shown (the
+   * chooser, the admin cards), so every place says the same three words.
+   * `surface` is what it sits on: the page's ground, or a card.
+   */
+  export { statusBadge };
 </script>
 
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { Badge } from '$lib/components/ui/badge';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import RestaurantSwitcher from '$lib/components/restaurant-switcher.svelte';
   import TabRail from '$lib/components/tab-rail.svelte';
   import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
-  import CirclePauseIcon from '@lucide/svelte/icons/circle-pause';
   import { cn } from '$lib/utils';
 
   /**
@@ -46,6 +53,7 @@
     baseOf,
     actions,
     aside,
+    slugLine,
     class: className
   }: {
     restaurant: BandRestaurant & { logoKey: string | null };
@@ -59,11 +67,28 @@
     baseOf?: (restaurant: BandRestaurant) => string;
     actions?: Snippet;
     aside?: Snippet;
+    /** Said in mono beside the name, for the admin console ("/bella-vista-kitchen"). */
+    slugLine?: string;
     class?: string;
   } = $props();
 
   let switchable = $derived(restaurants.length > 1 && baseOf !== undefined);
 </script>
+
+{#snippet statusBadge(
+  status: BandStatus,
+  surface: 'ground' | 'card' = 'ground',
+  size: 'sm' | 'md' = 'md'
+)}
+  {#if status === 'paused'}
+    <Badge variant="alert" {size}><CirclePauseIcon />Messages paused</Badge>
+  {:else if status === 'demo'}
+    <!-- No dot: the dot says "live", and a demo's figures are generated. -->
+    <Badge variant={surface === 'card' ? 'muted' : 'ground'} {size}>Demo</Badge>
+  {:else}
+    <Badge variant="ink" lit {size}>Live</Badge>
+  {/if}
+{/snippet}
 
 <div class={cn('flex flex-col gap-4', className)}>
   <div class="flex flex-wrap items-center justify-between gap-x-5 gap-y-4">
@@ -84,7 +109,9 @@
                   type="button"
                   class="group/name rounded-xl text-left text-balance"
                 >
-                  {restaurant.name}<span class="sr-only">, switch restaurant</span>
+                  <!-- No spoken suffix: it would join the heading's name. The trigger
+                       already says it opens a popup. -->
+                  {restaurant.name}
                   <ChevronDownIcon
                     class="ms-0.5 inline-block size-6 align-[-0.12em] text-muted-foreground transition-[color,rotate] group-hover/name:text-foreground group-aria-expanded/name:rotate-180 motion-reduce:transition-none sm:size-7"
                     aria-hidden="true"
@@ -97,14 +124,10 @@
           {/if}
         </h1>
 
-        {#if status === 'paused'}
-          <Badge variant="alert"><CirclePauseIcon />Messages paused</Badge>
-        {:else if status === 'demo'}
-          <!-- No dot: the dot says "live", and a demo's figures are generated. -->
-          <Badge variant="ground">Demo</Badge>
-        {:else}
-          <Badge variant="ink" lit>Live</Badge>
+        {#if slugLine}
+          <p class="font-mono text-caption break-all text-muted-foreground">{slugLine}</p>
         {/if}
+        {@render statusBadge(status)}
       </div>
     </div>
 

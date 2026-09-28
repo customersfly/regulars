@@ -100,7 +100,11 @@
   <Card.Content class="flex flex-col gap-4">
     <ol class="flex flex-col divide-y divide-muted">
       {#each offers as offer, index (offer.id)}
-        <li class="flex items-center gap-3 py-3.5 sm:gap-3.5">
+        <!-- Below `sm` the controls drop under the title, indented to it, so the
+             title keeps the row's width instead of breaking word by word. -->
+        <li
+          class="flex flex-wrap items-start gap-x-3 gap-y-2.5 py-3.5 sm:flex-nowrap sm:items-center sm:gap-x-3.5"
+        >
           {#if plural}
             <span
               class="w-7 shrink-0 font-display text-3xl text-muted-foreground tabular-nums sm:w-8"
@@ -110,7 +114,7 @@
             </span>
           {/if}
 
-          <div class="min-w-0 flex-1">
+          <div class="min-w-0 flex-1 basis-0">
             <p class="text-base leading-snug font-bold text-pretty">{offer.description}</p>
             <p
               class="mt-1.5 flex flex-wrap items-center gap-2.5 text-caption text-muted-foreground"
@@ -132,9 +136,10 @@
             </p>
           </div>
 
-          <!-- Edit stays in view; the rarer moves sit in one small menu, so a row
-               keeps to one line on a phone. -->
-          <div class="flex shrink-0 items-center gap-1">
+          <!-- Edit stays in view; the rarer moves sit in one small menu. -->
+          <div
+            class={['flex shrink-0 items-center gap-1 max-sm:basis-full', plural && 'max-sm:ps-10']}
+          >
             <OfferDialog
               action="?/saveOffer"
               title="Edit this offer"
@@ -167,7 +172,7 @@
                       {...props}
                       variant="ghost"
                       class="size-11 text-muted-foreground"
-                      disabled={busy === offer.id}
+                      pending={busy === offer.id}
                       aria-label="More for “{offer.description}”"
                     >
                       {#if busy === offer.id}<Spinner />{:else}<EllipsisIcon />{/if}
@@ -285,7 +290,7 @@
                   type="submit"
                   variant="cta-outline"
                   size="cta-sm"
-                  disabled={busy === offer.id}
+                  pending={busy === offer.id}
                   aria-label="Send it again: “{offer.description}”"
                 >
                   {#if busy === offer.id}

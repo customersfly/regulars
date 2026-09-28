@@ -202,10 +202,8 @@
   <Card.Root>
     <Empty.Root>
       <Empty.Header>
-        <Empty.Title class="text-xl font-bold">Nothing on this page</Empty.Title>
-        <Empty.Description class="text-small">
-          That page number is past the end of the list.
-        </Empty.Description>
+        <Empty.Title>Nothing on this page</Empty.Title>
+        <Empty.Description>That page number is past the end of the list.</Empty.Description>
       </Empty.Header>
       <Empty.Content>
         <Button
@@ -220,10 +218,12 @@
   </Card.Root>
 {:else}
   <!-- The healthy state is empty, and healthy should read as quiet. -->
-  <Card.Root class="p-6">
-    <p class="flex items-start gap-2.5 text-small leading-relaxed text-muted-foreground">
-      <MailCheckIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <span>Nothing has failed.</span>
-    </p>
+  <Card.Root>
+    <Empty.Root>
+      <Empty.Header>
+        <Empty.Media variant="icon"><MailCheckIcon aria-hidden="true" /></Empty.Media>
+        <Empty.Title>Nothing has failed.</Empty.Title>
+      </Empty.Header>
+    </Empty.Root>
   </Card.Root>
 {/if}

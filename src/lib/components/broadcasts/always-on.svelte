@@ -78,7 +78,7 @@
       <!-- The link is stretched over the card, so its accessible name is the title alone.
            The chip keeps one place, top right, however long the title. -->
       <Card.Root class="relative gap-3.5 p-5 focus-ring-within transition-colors hover:bg-muted/40">
-        <div class="flex items-start gap-3">
+        <div class="flex items-center gap-3">
           <span
             class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-background text-foreground"
             aria-hidden="true"
@@ -86,20 +86,18 @@
             <Icon class="size-5" />
           </span>
 
-          <div class="min-w-0 flex-1 pt-0.5">
-            <Card.Title level={3}>
-              <a
-                href="{basePath}/automations/{type}"
-                class="outline-none after:absolute after:inset-0">{title}</a
-              >
-            </Card.Title>
-            <p class="mt-1 text-caption leading-snug text-pretty text-muted-foreground">{when}</p>
-          </div>
+          <Card.Title level={3} class="min-w-0 flex-1">
+            <a
+              href="{basePath}/automations/{type}"
+              class="outline-none after:absolute after:inset-0">{title}</a
+            >
+          </Card.Title>
 
-          <Badge variant={status.tone} lit={status.tone === 'ink'} class="mt-0.5">
-            {status.label}
-          </Badge>
+          <Badge variant={status.tone} lit={status.tone === 'ink'}>{status.label}</Badge>
         </div>
+
+        <!-- The card's width, not the space the chip leaves. -->
+        <p class="-mt-1 text-caption leading-snug text-pretty text-muted-foreground">{when}</p>
 
         <p class="line-clamp-2 text-sm leading-snug">
           {a.description}{a.offerCount > 1 ? ` + ${a.offerCount - 1} more` : ''}

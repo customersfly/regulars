@@ -2,7 +2,7 @@
   import { signupPath } from '$lib/guest-links';
   import { REDEMPTION_LABELS, redeemsOnline } from '$lib/redemption';
   import { monogramLetter } from '$lib/monogram';
-  import { DEFAULT_GUEST_ACCENT } from '$lib/guest-accent';
+  import { DEFAULT_GUEST_ACCENT, GUEST_PAPER } from '$lib/guest-accent';
   import type { SubmitFunction } from '@sveltejs/kit';
   import type { Attachment } from 'svelte/attachments';
   import { enhance } from '$app/forms';
@@ -20,7 +20,7 @@
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
   import CornerUpLeftIcon from '@lucide/svelte/icons/corner-up-left';
-  import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
+  import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import ImageUpIcon from '@lucide/svelte/icons/image-up';
   import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
   import type { ActionData, PageData } from './$types';
@@ -148,7 +148,7 @@
 
         <!-- Stated, not offered: the mode changes what every link already in inboxes does. -->
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <Badge class="bg-muted whitespace-normal">Guests redeem: {redemptionLabel}</Badge>
+          <Badge variant="muted" class="whitespace-normal">Guests redeem: {redemptionLabel}</Badge>
           <p class="text-caption text-muted-foreground">
             Set by CustomersFly.
             <a href="/contact" class="font-medium text-primary-ink underline underline-offset-2">
@@ -176,7 +176,7 @@
                   class="flex items-center gap-1 text-caption font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
                 >
                   Open
-                  <ExternalLinkIcon class="size-3" aria-hidden="true" />
+                  <ArrowUpRightIcon class="size-4" aria-hidden="true" />
                   <span class="sr-only">your ordering site (opens in a new tab)</span>
                 </a>
               {/if}
@@ -193,7 +193,7 @@
             </Field.FieldDescription>
           </Field.Field>
           <div>
-            <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={savingOrdering}>
+            <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={savingOrdering}>
               {#if savingOrdering}<Spinner data-icon="inline-start" />{/if}
               Save ordering site
             </Button>
@@ -257,7 +257,7 @@
               </Field.FieldDescription>
             </Field.Field>
             <div>
-              <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={savingContact}>
+              <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={savingContact}>
                 {#if savingContact}<Spinner data-icon="inline-start" />{/if}
                 Save reply address
               </Button>
@@ -266,30 +266,26 @@
         </Card.Content>
       </Card.Root>
 
-      <!-- Not an `Alert` inside the card: this is the standing state, not a save's outcome. -->
+      <!-- Outside the card, and `status`: this is the standing state, not a save's outcome. -->
       {#if !repliesLand}
-        <aside
-          class="flex flex-col gap-2 rounded-xl bg-destructive/10 p-4 ring-1 ring-destructive/25"
-        >
-          <p class="flex items-center gap-2 font-medium text-destructive">
-            <CornerUpLeftIcon class="size-4 shrink-0" aria-hidden="true" />
-            Nothing catches a reply
-          </p>
-          <p class="text-caption leading-relaxed text-muted-foreground">
+        <Alert.Root variant="destructive" role="status">
+          <CornerUpLeftIcon />
+          <Alert.Title>Nothing catches a reply</Alert.Title>
+          <Alert.Description>
             A guest who hits reply on their welcome offer (to ask about a table, an allergy, or the
             offer itself) is writing to an address nobody reads. Their message is not bounced back
             to them either, so they are left waiting on an answer that will never come.
-          </p>
-        </aside>
+          </Alert.Description>
+        </Alert.Root>
       {/if}
     </div>
   </SettingsSection>
 
   <!-- Swatches, not a colour picker: each ink is measured for AA on the guest cream.
-       `guest-ink` stays the section's id; `logo-section` is kept on the mark's form. -->
+       `guest-ink` stays the section's id; `logo-section` is kept on the logo's form. -->
   <SettingsSection id="guest-ink" title="Your look">
     {#snippet intro()}
-      The ink and mark your guest pages and emails are printed with. Eight inks, each measured to
+      The ink and logo your guest pages and emails are printed with. Eight inks, each measured to
       read well on the cream; without a logo, guests see your initial.
     {/snippet}
 
@@ -331,7 +327,7 @@
               </div>
             </fieldset>
             <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={savingAccent}>
+              <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={savingAccent}>
                 {#if savingAccent}<Spinner data-icon="inline-start" />{/if}
                 Save ink
               </Button>
@@ -353,7 +349,7 @@
           >
             {@render outcome(message, saved)}
             <Field.Field>
-              <Field.FieldLabel id="logo-label" for="logo">Mark</Field.FieldLabel>
+              <Field.FieldLabel id="logo-label" for="logo">Logo</Field.FieldLabel>
               <!-- The real file input, inside its label: the whole area opens the picker,
                    by pointer or by keyboard. -->
               <label
@@ -403,7 +399,8 @@
                 type="submit"
                 variant="cta-charcoal"
                 size="cta-sm"
-                disabled={uploading || removing || !chosen}
+                disabled={!chosen}
+                pending={uploading || removing}
               >
                 {#if uploading}<Spinner data-icon="inline-start" />{/if}
                 {data.restaurant.logoKey ? 'Replace logo' : 'Upload logo'}
@@ -418,7 +415,7 @@
                         {...props}
                         variant="cta-outline"
                         size="cta-sm"
-                        disabled={uploading || removing}
+                        pending={uploading || removing}
                       >
                         {#if removing}<Spinner data-icon="inline-start" />{/if}
                         Remove logo
@@ -463,20 +460,27 @@
           <Card.Title level={3}>Where it appears</Card.Title>
         </Card.Header>
         <Card.Content class="flex flex-col gap-3">
+          <!-- The signup page's masthead on the guest paper: a printed object, so it keeps
+               the literal cream palette in both modes, and the filled disc in the ink, as
+               `guest-masthead` prints it. -->
           <div
-            class="flex flex-col items-center gap-2 rounded-xl bg-background p-4.5 text-center"
-            style:--primary-ink={accent.ink}
-            style:--mark-soft={accent.soft}
+            class="flex flex-col items-center gap-2 rounded-xl p-4.5 text-center"
+            style:background-color={GUEST_PAPER.background}
+            style:color={GUEST_PAPER.foreground}
+            style:--primary={accent.fill}
+            style:--primary-foreground={accent.onFill}
           >
-            <!-- The signup page's masthead: the soft disc in the ink, as `guest-page` sets it. -->
             <BrandMark
               name={data.restaurant.name}
               logoKey={data.restaurant.logoKey}
               size="md"
+              tone="filled"
               framed={false}
             />
-            <p class="mt-1 font-bold">{data.restaurant.name}</p>
-            <p class="text-caption text-muted-foreground">Your signup page</p>
+            <p class="mt-1 font-display text-lg">{data.restaurant.name}</p>
+            <p class="text-caption" style:color={GUEST_PAPER['muted-foreground']}>
+              Your signup page
+            </p>
           </div>
 
           <!-- The email's own masthead in its own palette: an inbox has no dark mode. -->
@@ -516,7 +520,7 @@
             size="cta-sm"
           >
             See the real signup page
-            <ExternalLinkIcon />
+            <ArrowUpRightIcon />
             <span class="sr-only">(opens in a new tab)</span>
           </Button>
         </Card.Content>

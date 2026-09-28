@@ -36,7 +36,9 @@
     emptyTitle,
     emptyDescription,
     /** The title's place in the page outline: 3 under a section's `h2`. */
-    level = 3
+    level = 3,
+    /** The plot grows to fill a card stretched to its row, rather than leaving a hole under it. */
+    fill = false
   }: {
     title: string;
     /** A sentence, or a snippet when part of it shows at one width only. */
@@ -51,6 +53,7 @@
     emptyTitle?: string;
     emptyDescription?: string;
     level?: 2 | 3 | 4;
+    fill?: boolean;
   } = $props();
 
   const uid = $props.id();
@@ -100,11 +103,11 @@
       </Card.Description>
     {/if}
   </Card.Header>
-  <Card.Content class="flex flex-col gap-3">
+  <Card.Content class={['flex flex-col gap-3', fill && 'flex-1']}>
     {#if empty}
       <Empty.Root class="border-none py-6">
         <Empty.Header>
-          <Empty.Title class="text-sm">{emptyTitle}</Empty.Title>
+          <Empty.Title>{emptyTitle}</Empty.Title>
           {#if emptyDescription}
             <Empty.Description>{emptyDescription}</Empty.Description>
           {/if}
@@ -114,7 +117,10 @@
       <!-- The fixed height includes the x-axis band and holds the space through
            hydration. `min-w-0` is load-bearing: without it the plot cannot
            shrink below the SVG already inside it when the window narrows. -->
-      <Chart.Container {config} class="aspect-auto h-[190px] w-full min-w-0">
+      <Chart.Container
+        {config}
+        class={['aspect-auto w-full min-w-0', fill ? 'min-h-[190px] flex-1' : 'h-[190px]']}
+      >
         {#if form === 'bar'}
           <BarChart
             data={points}

@@ -443,7 +443,7 @@
 
             <!-- Wrapped: a vertical `Field` stretches every direct child. -->
             <div>
-              <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={saving}>
+              <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={saving}>
                 {#if saving}<Spinner data-icon="inline-start" />{/if}
                 Save draft
               </Button>
@@ -463,7 +463,7 @@
               {countOf(recipients, 'guest')}
             </span>
             {values.channels !== saved.channels
-              ? 'on your list by the saved channels'
+              ? 'reachable by the channels you last saved'
               : 'on your list right now'}
           </Card.Description>
         </Card.Header>
@@ -596,7 +596,7 @@
               {:else if previewStale}
                 As last saved. Save to see your changes here.
               {:else}
-                What a guest receives, from the same code that sends it.
+                Exactly what a guest receives.
               {/if}
             </Card.Description>
           </Card.Header>
@@ -630,7 +630,7 @@
                   <Field.FieldLabel for="to">Address</Field.FieldLabel>
                   <Input id="to" name="to" type="email" autocomplete="email" required />
                 </Field.Field>
-                <Button type="submit" variant="cta-outline" size="cta-sm" disabled={testing}>
+                <Button type="submit" variant="cta-outline" size="cta-sm" pending={testing}>
                   {#if testing}<Spinner data-icon="inline-start" />{/if}
                   Send test
                 </Button>
@@ -743,7 +743,11 @@
           {@render stopDialog(false)}
         {:else if broadcast.status === 'cancelled'}
           <p class="text-small leading-snug text-muted-foreground">
-            Nobody else will be reached. Anyone reached before it stopped keeps their message.
+            {#if broadcast.progress.sent === 0}
+              It never went out.
+            {:else}
+              {countOf(broadcast.progress.sent, 'guest')} got it before it stopped; nobody else will.
+            {/if}
           </p>
         {:else}
           <p class="text-small leading-snug text-pretty text-muted-foreground">

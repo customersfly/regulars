@@ -4,7 +4,9 @@
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
   import Seo from '$lib/components/seo.svelte';
   import { Badge } from '$lib/components/ui/badge';
+  import * as Alert from '$lib/components/ui/alert';
   import * as Card from '$lib/components/ui/card';
+  import * as Empty from '$lib/components/ui/empty';
   import * as Table from '$lib/components/ui/table';
   import InboxIcon from '@lucide/svelte/icons/inbox';
   import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
@@ -53,16 +55,15 @@
   </div>
 
   {#if unalerted > 0}
-    <div class="mb-5 rounded-xl bg-destructive/10 p-5">
-      <p class="flex items-center gap-2 font-bold text-destructive">
-        <TriangleAlertIcon class="size-4 shrink-0" aria-hidden="true" />
-        {countOf(unalerted, 'lead')} arrived without an alert reaching us
-      </p>
-      <p class="mt-1.5 text-caption leading-relaxed text-muted-foreground">
+    <!-- Standing, on load: a status, not an interruption. -->
+    <Alert.Root variant="destructive" role="status" class="mb-5">
+      <TriangleAlertIcon />
+      <Alert.Title>{countOf(unalerted, 'lead')} arrived without an alert reaching us</Alert.Title>
+      <Alert.Description>
         The rows below were still captured, but nobody was told, so nothing has been followed up
         unless somebody opened this page.
-      </p>
-    </div>
+      </Alert.Description>
+    </Alert.Root>
   {/if}
 
   <IndexToolbar exportHref="/admin/leads/export" />
@@ -130,14 +131,17 @@
     </Table.Root>
   </Card.Root>
 {:else}
-  <Card.Root class="p-8">
-    <p class="flex items-start gap-2.5 text-small leading-relaxed text-muted-foreground">
-      <InboxIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <span>
-        No leads yet. Anyone who ticks “I run a restaurant” in the demo lands here with their name,
-        email and, if they gave one, phone number.
-      </span>
-    </p>
+  <Card.Root>
+    <Empty.Root>
+      <Empty.Header>
+        <Empty.Media variant="icon"><InboxIcon aria-hidden="true" /></Empty.Media>
+        <Empty.Title>No leads yet</Empty.Title>
+        <Empty.Description>
+          Anyone who ticks “I run a restaurant” in the demo lands here with their name, email and,
+          if they gave one, phone number.
+        </Empty.Description>
+      </Empty.Header>
+    </Empty.Root>
   </Card.Root>
 {/if}
 

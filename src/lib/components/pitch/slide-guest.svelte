@@ -51,7 +51,7 @@
         <p class="text-xs text-muted-foreground">
           {septets(welcomeSms)} of 160 characters
         </p>
-        <Badge variant="ink" size="sm" class="py-0.5 font-bold">
+        <Badge variant="ink" size="sm">
           {countOf(segments(welcomeSms), 'segment')}
         </Badge>
       </div>

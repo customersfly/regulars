@@ -130,6 +130,20 @@ describe('listCustomers', () => {
     expect((await listCustomers(rest.id, page(), '   ')).total).toBe(2);
   });
 
+  it('finds a guest by their phone as the console writes it', async () => {
+    const rest = await makeRestaurant();
+    const ada = await makeCustomer(rest.id, { phone: '+16175551933' });
+    await makeCustomer(rest.id, { phone: '+16175550199' });
+
+    // Stored as E.164, shown as "(617) 555-1933": either spelling, or part of it, finds her.
+    for (const query of ['(617) 555-1933', '617-555-1933', '+1 617 555 1933', '555-1933']) {
+      const found = await listCustomers(rest.id, page(), query);
+      expect(found.rows.map((r) => r.id)).toEqual([ada.id]);
+    }
+    // Two digits is not a phone number, so no digits-only match catches everyone.
+    expect((await listCustomers(rest.id, page(), '(6')).total).toBe(0);
+  });
+
   it('treats % and _ in a search as the characters, not as a pattern', async () => {
     const rest = await makeRestaurant();
     await makeCustomer(rest.id, { name: 'Plain Name' });

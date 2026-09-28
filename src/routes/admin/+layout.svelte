@@ -32,9 +32,10 @@
   </nav>
 {:else}
   <header class="mx-auto w-full max-w-6xl px-4 pt-7 sm:px-6">
-    <p class="font-display text-4xl">Admin console</p>
+    <!-- A label, as the breadcrumb is on the pages below: the page's own h1 leads. -->
+    <p class="text-sm font-bold">Admin console</p>
 
-    <TabRail label="Admin sections" {tabs} class="mt-5 pb-1" />
+    <TabRail label="Admin sections" {tabs} class="mt-3 pb-1" />
   </header>
 {/if}
 

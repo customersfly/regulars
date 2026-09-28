@@ -177,8 +177,8 @@
   {#if data.setup.kind === 'gaps'}
     <Card.Root class="gap-0 p-6">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-xl font-bold">Setup</h2>
-        <Badge class="tabular-nums">{settled} of {data.setupChecks.length} done</Badge>
+        <Card.Title>Setup</Card.Title>
+        <Badge><span class="tabular-nums">{settled} of {data.setupChecks.length} done</span></Badge>
       </div>
       <p class="mt-1.5 text-caption leading-relaxed text-muted-foreground">
         Each of these still works without the missing piece. It just quietly does less.
@@ -216,7 +216,7 @@
 
   <div class={[data.setup.kind === 'gaps' ? 'flex flex-col gap-4' : 'contents']}>
     <Card.Root id="access" class="gap-0 p-6">
-      <h2 class="text-xl font-bold">Owner access</h2>
+      <Card.Title>Owner access</Card.Title>
       <p class="mt-1.5 text-caption leading-relaxed text-muted-foreground">
         {#if data.owners.length}
           {data.owners.length === 1 ? 'One owner sees' : `${data.owners.length} owners see`} this restaurant’s
@@ -267,7 +267,7 @@
 
     <!-- Last: the only control here that changes what guests receive the moment it is clicked. -->
     <Card.Root id="sending" class="gap-0 p-6">
-      <h2 class="text-xl font-bold">{paused ? 'Paused' : 'Sending'}</h2>
+      <Card.Title>{paused ? 'Paused' : 'Sending'}</Card.Title>
       <p class="mt-1.5 text-caption leading-relaxed text-muted-foreground">
         {#if paused}
           The signup page still records guests, their consent and their offers, but no welcome
@@ -309,7 +309,7 @@
   {#key data.restaurant.id}
     {#each SECTIONS as section (section.id)}
       <Card.Root id={section.id} class="gap-0 p-6">
-        <h2 class="text-xl font-bold">{section.title}</h2>
+        <Card.Title>{section.title}</Card.Title>
         <p class="mt-1.5 max-w-prose text-caption leading-relaxed text-muted-foreground">
           {section.blurb}
         </p>

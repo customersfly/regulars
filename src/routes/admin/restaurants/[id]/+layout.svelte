@@ -3,7 +3,8 @@
   import { page } from '$app/state';
   import RestaurantBand, { bandStatus } from '$lib/components/restaurant-band.svelte';
   import { Button } from '$lib/components/ui/button';
-  import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
+  import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
+  import { restaurantSections } from '$lib/components/admin/console-sections';
   import type { LayoutData } from './$types';
 
   // One restaurant's band inside the admin console: the owner dashboard's own
@@ -12,23 +13,8 @@
   // Child pages carry no back link and never repeat the name.
   let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();
 
-  let base = $derived(`/admin/restaurants/${data.restaurant.id}`);
-
-  // The overview is the bare path, so it is current only when nothing follows it.
-  function isCurrent(href: string): boolean {
-    const path = page.url.pathname;
-    return href === base ? path === base : path.startsWith(href);
-  }
-
-  let tabs = $derived(
-    [
-      { href: base, label: 'Overview' },
-      { href: `${base}/customers`, label: 'Customers' },
-      { href: `${base}/offers`, label: 'Offers' },
-      { href: `${base}/sends`, label: 'Failed sends', count: data.failedSends },
-      { href: `${base}/qr`, label: 'QR & print' }
-    ].map((tab) => ({ ...tab, current: isCurrent(tab.href) }))
-  );
+  // The same list the phone menu shows (`admin/console-sections.ts`).
+  let tabs = $derived(restaurantSections(data.restaurant.id, page.url.pathname, data.failedSends));
 </script>
 
 <!-- The way back is the console's breadcrumb above this band (`admin/+layout.svelte`). -->
@@ -38,6 +24,7 @@
   status={bandStatus({ paused: data.restaurant.pausedAt !== null, demo: data.restaurant.isDemo })}
   {tabs}
   railLabel="{data.restaurant.name} sections"
+  slugLine="/{data.restaurant.slug}"
   restaurants={data.restaurants}
   baseOf={(rest) => `/admin/restaurants/${rest.id}`}
 >
@@ -51,7 +38,7 @@
       size="cta-sm"
     >
       Owner view<span class="sr-only"> (opens in a new tab)</span>
-      <ExternalLinkIcon data-icon="inline-end" class="size-3 text-muted-foreground" />
+      <ArrowUpRightIcon data-icon="inline-end" aria-hidden="true" />
     </Button>
     <Button
       href={signupPath(data.restaurant.slug)}
@@ -61,7 +48,7 @@
       size="cta-sm"
     >
       Guest signup<span class="sr-only"> (opens in a new tab)</span>
-      <ExternalLinkIcon data-icon="inline-end" class="size-3 text-muted-foreground" />
+      <ArrowUpRightIcon data-icon="inline-end" aria-hidden="true" />
     </Button>
   {/snippet}
 </RestaurantBand>

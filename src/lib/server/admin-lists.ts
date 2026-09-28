@@ -46,7 +46,14 @@ export function parseQuery(url: URL): string {
   return (url.searchParams.get('q') ?? '').trim().slice(0, 100);
 }
 
-/** A case-insensitive substring of name, email or phone; blank matches everyone. */
+/** Only what a typed phone number is made of, with at least three digits in it. */
+const PHONE_LIKE = /^(?=(?:\D*\d){3})[\d\s()+.-]+$/;
+
+/**
+ * A case-insensitive substring of name, email or phone; blank matches everyone.
+ * A query that looks like a phone number is also matched by its digits alone,
+ * so "(617) 555-1933", the way the console shows it, finds "+16175551933".
+ */
 function guestMatches(query: string) {
   const q = query.trim();
   if (!q) return undefined;
@@ -54,7 +61,8 @@ function guestMatches(query: string) {
   return or(
     ilike(customer.name, pattern),
     ilike(customer.email, pattern),
-    ilike(customer.phone, pattern)
+    ilike(customer.phone, pattern),
+    ...(PHONE_LIKE.test(q) ? [ilike(customer.phone, `%${q.replace(/\D/g, '')}%`)] : [])
   );
 }
 

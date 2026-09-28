@@ -19,7 +19,7 @@
         ? 'Scheduled. Nothing goes out until then, and you can still stop it.'
         : 'On its way. The first messages go out within a minute. You can close this page.';
     }
-    if ('cancelled' in form) return 'Stopped. Nobody else will be reached.';
+    if ('cancelled' in form) return 'Stopped.';
     if ('tested' in form) return `Test sent to ${form.to}. Check how it looks before sending.`;
     if ('saved' in form) return 'Saved.';
     return null;
@@ -44,7 +44,8 @@
   <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
     <!-- `h2`: the layout's band is the page's `h1`. -->
     <h2 class="min-w-0 font-display text-3xl text-balance break-words sm:text-4xl">
-      {data.broadcast.name || 'New one-time campaign'}
+      <!-- A non-breaking hyphen: "one-" must not end a line. -->
+      {data.broadcast.name || 'New one‑time campaign'}
     </h2>
     <BroadcastStatus broadcast={data.broadcast} ground figures={false} />
   </div>

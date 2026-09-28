@@ -26,7 +26,7 @@
 <script lang="ts">
   import { formatCount } from '$lib/format';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
-  import { Badge } from '$lib/components/ui/badge';
+  import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
   import { Textarea } from '$lib/components/ui/textarea';
   import * as Field from '$lib/components/ui/field';
@@ -130,17 +130,16 @@
 
 <!-- One of the owner's pages for this restaurant, which is where settings sends the rest. -->
 {#snippet ownerLink(path: string, label: string)}
-  <Badge
+  <Button
     href="/dashboard/{values.slug}{path}"
     target="_blank"
     rel="noopener"
-    variant="ground"
-    class="text-xs shadow-none hover:bg-accent"
+    variant="cta-outline"
+    size="cta-sm"
   >
-    {label}
-    <span class="sr-only">(opens in a new tab)</span>
-    <ArrowUpRightIcon aria-hidden="true" />
-  </Badge>
+    {label}<span class="sr-only"> (opens in a new tab)</span>
+    <ArrowUpRightIcon data-icon="inline-end" aria-hidden="true" />
+  </Button>
 {/snippet}
 
 {#if section === 'identity'}
@@ -257,7 +256,7 @@
     <NativeSelect.Root
       id="redemption"
       name="redemption"
-      class="w-full sm:w-72"
+      class="sm:max-w-md"
       bind:value={values.redemption}
     >
       {#each REDEMPTION_MODES as redemptionMode (redemptionMode)}

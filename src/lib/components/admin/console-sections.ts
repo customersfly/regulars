@@ -35,3 +35,26 @@ export function consoleSections(path: string): ConsoleSection[] {
         : path.startsWith(section.href))
   }));
 }
+
+/**
+ * One restaurant's pages in the console: its band's rail and, on a phone, the
+ * menu's list. `failedSends` rides the Failed sends tab as a count.
+ */
+export function restaurantSections(
+  id: string,
+  path: string,
+  failedSends = 0
+): (ConsoleSection & { count?: number })[] {
+  const base = `/admin/restaurants/${id}`;
+  return [
+    { href: base, label: 'Overview' },
+    { href: `${base}/customers`, label: 'Customers' },
+    { href: `${base}/offers`, label: 'Offers' },
+    { href: `${base}/sends`, label: 'Failed sends', count: failedSends },
+    { href: `${base}/qr`, label: 'QR & print' }
+  ].map((tab) => ({
+    ...tab,
+    // The overview is the bare path, so it is current only when nothing follows it.
+    current: tab.href === base ? path === base : path.startsWith(tab.href)
+  }));
+}

@@ -40,7 +40,7 @@
       <div use:reveal={180} class="flex flex-wrap items-center gap-3">
         <!-- The one lit thing on the closer. -->
         <Button href="/demo" variant="cta" size="cta">
-          Try the live demo
+          Try the demo
           <ArrowRightIcon />
         </Button>
         <!-- The charcoal block's plain button (AGENTS.md): the address, quiet beside the lamp. -->

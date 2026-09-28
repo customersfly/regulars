@@ -8,7 +8,7 @@
     <p>
       An owner with one restaurant lands on its results; accounts with several get a
       <a href="/dashboard">chooser</a>. Admins open the same dashboard through Owner view. A band
-      above every screen carries the restaurant's mark, its name, a status chip (Live, Messages
+      above every screen carries the restaurant’s mark, its name, a status chip (Live, Messages
       paused or Demo) and the Results, Campaigns and Settings tabs. With more than one restaurant,
       the name itself opens the switcher.
     </p>
@@ -19,9 +19,9 @@
     </p>
     <p>
       Tiles show lifetime VIP signups, welcome-offer clicks or in-store redemptions and the use
-      rate, each marked "all time". Redemption mode determines which actions appear, so a restaurant
-      sees three or four tiles. Each count says its change in the selected range ("116 in the last
-      30 days, up 66% on the 30 before"). VIP signups is the highlighted tile: it is the number the
+      rate, each marked “all time”. Redemption mode determines which actions appear, so a restaurant
+      sees three or four tiles. Each count says its change in the selected range (“116 in the last
+      30 days, up 66% on the 30 before”). VIP signups is the highlighted tile: it is the number the
       page is about. The count tiles are also tabs: choosing one draws its series in the one chart
       below them. Google review figures sit on the New Google reviews chart, which states the total,
       the starting count and the reading date.
@@ -33,7 +33,7 @@
     <p>
       The 7 / 30 / 90 day control (on the tab row, or above the tiles on a phone) scopes changes and
       charts. Shorter ranges group by day; 90 days groups by week. Every chart has a View as table
-      option. Restaurants with partner codes, or with guests who joined through a friend's link,
+      option. Restaurants with partner codes, or with guests who joined through a friend’s link,
       also have a Signups by source table for that range, with Referrals as its own row.
     </p>
     <p>
@@ -59,9 +59,9 @@
       <li><strong>Net new reviews:</strong> latest Google total minus the first recorded total.</li>
     </ul>
     <p>
-      A restaurant shows the one rate its redemption mode names, and every "used" figure (the
+      A restaurant shows the one rate its redemption mode names, and every “used” figure (the
       campaign pages, the source table, partner codes) counts by that same door. After a mode
-      change, the old door's clicks or taps stay in their own tile but stop counting as uses.
+      change, the old door’s clicks or taps stay in their own tile but stop counting as uses.
     </p>
     <p>
       Unused offers stay in the denominator. Clicks and guest redemption taps do not confirm an
@@ -107,7 +107,7 @@
       Owners and admins share the Campaigns page, reached through Owner view. It lists one-time
       campaigns first, then the always-on automations, the offer library and any partner codes.
       Automation pages show a row of figures, message previews, gifts and switches; gifts are edited
-      in a dialog, and moving or retiring one is in the row's menu. A By offer table appears once
+      in a dialog, and moving or retiring one is in the row’s menu. A By offer table appears once
       multiple gifts have been offered: Offered counts guests given the choice, Picked counts their
       selections.
     </p>
@@ -124,7 +124,7 @@
       personal link about an hour after using their welcome gift (the next morning, after a late
       dinner). The Google review request still follows a day after the visit, as before. A friend
       who joins through the link gets the ordinary welcome offer. When that friend uses it, the
-      guest who invited them is sent the reward: "$5 off $15" unless the owner has changed it, once
+      guest who invited them is sent the reward: “$5 off $15” unless the owner has changed it, once
       per friend, up to the reward limit on the page (five by default). The restaurant has to honour
       the reward, so check the wording with them. The page also counts guests invited, friends
       joined and friends who used their gift.
@@ -150,15 +150,16 @@
     <p>
       Enabling a text switch asks for confirmation and names its audience. Welcome texts reach
       future new signups; reminder, review and referral switches can reach guests already within
-      their windows on the next hourly pass. A paused restaurant's campaigns do not send.
+      their windows on the next hourly pass. A paused restaurant’s campaigns do not send.
     </p>
   </Topic>
 
   <Topic id="owner-qr">
     <p>
       The Print card at the foot of Results provides the signup QR as PNG and the table-card PDF
-      when an admin has uploaded one; until then the card reads "Being designed". Owners can reprint
-      these files; changes to the card design go through CustomersFly.
+      when an admin has uploaded one; until then the card reads “Not ready yet”, with a line to ask
+      us about it. Owners can reprint these files; changes to the card design go through
+      CustomersFly.
     </p>
     <p>
       Active partner codes appear read-only on Campaigns with signups, gift-use counts, QR PNGs and

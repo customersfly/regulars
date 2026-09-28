@@ -105,12 +105,7 @@
               <p class="truncate text-sm font-bold">{row.who}</p>
               <p class="text-xs text-muted-foreground">{row.kind}</p>
             </div>
-            <!-- `alert` on this ground is 4.39:1; the deeper tint holds 4.5 until the variant does. -->
-            <Badge
-              variant={row.status === 'failed' ? 'alert' : 'ground'}
-              size="sm"
-              class={row.status === 'failed' ? 'bg-destructive/12' : undefined}
-            >
+            <Badge variant={row.status === 'failed' ? 'alert' : 'ground'} size="sm">
               {row.status}
             </Badge>
           </li>

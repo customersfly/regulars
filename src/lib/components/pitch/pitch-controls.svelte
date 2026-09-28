@@ -32,9 +32,13 @@
 <nav
   aria-label="Slides"
   class={[
-    'fixed right-1/2 bottom-4 z-10 flex translate-x-1/2 items-center rounded-full bg-card px-2 py-1 shadow-hard select-none sm:top-1/2 sm:right-6 sm:bottom-auto sm:translate-x-0 sm:-translate-y-1/2 sm:flex-col sm:bg-transparent sm:p-0 sm:shadow-none print:hidden',
-    // Bare on a charcoal slide from `sm:`, where the ground's amber-ink ring is 2.9:1: the lamp instead.
-    onCharcoal && 'sm:[--ring:var(--primary)]'
+    'fixed right-1/2 bottom-4 z-10 flex translate-x-1/2 items-center rounded-full bg-card px-2 py-1 shadow-hard select-none sm:top-1/2 sm:right-6 sm:bottom-auto sm:translate-x-0 sm:-translate-y-1/2 sm:flex-col sm:shadow-none print:hidden',
+    // On a charcoal slide from `sm:` the rail crosses the amber disc, so it is
+    // backed by a charcoal pill, like the hint: one control, read against one ground.
+    // The ground's amber-ink focus ring is 2.9:1 there: the lamp instead.
+    onCharcoal
+      ? 'sm:bg-foreground sm:px-1 sm:py-1.5 sm:[--ring:var(--primary)]'
+      : 'sm:bg-transparent sm:p-0'
   ]}
 >
   {#each labels as label, i (label)}
@@ -56,10 +60,7 @@
             ? 'bg-primary max-sm:h-2 max-sm:w-6 sm:h-6 sm:w-2'
             : onCharcoal
               ? 'size-1.5 bg-border sm:bg-card/70 sm:group-hover/dot:bg-card'
-              : 'size-1.5 bg-border group-hover/dot:bg-muted-foreground',
-          // The charcoal slides' disc sits under the rail: a charcoal edge keeps every
-          // dot, and the lit one most of all, readable where it crosses the amber.
-          onCharcoal && 'sm:ring-2 sm:ring-foreground'
+              : 'size-1.5 bg-border group-hover/dot:bg-muted-foreground'
         ]}
       ></span>
       <!-- The slide's name, on hover or keyboard focus. Desktop only: on the

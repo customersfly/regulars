@@ -108,7 +108,7 @@
 {/snippet}
 
 <Card.Root class="gap-0 p-6">
-  <h2 class="text-xl font-bold">{title}</h2>
+  <Card.Title>{title}</Card.Title>
   <p class="mt-1.5 max-w-prose text-caption leading-relaxed text-muted-foreground">
     {@render description()}
   </p>

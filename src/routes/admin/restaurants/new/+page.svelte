@@ -11,6 +11,7 @@
   } from '$lib/components/admin/restaurant-fields.svelte';
   import SignupPreview from '$lib/components/admin/signup-preview.svelte';
   import * as Alert from '$lib/components/ui/alert';
+  import { ErrorSummary } from '$lib/components/ui/error-summary';
   import { Button } from '$lib/components/ui/button';
   import * as Card from '$lib/components/ui/card';
   import { Spinner } from '$lib/components/ui/spinner';
@@ -31,7 +32,7 @@
    * unmounting, and one POST carries the logo with everything else. The form is
    * `novalidate`: Continue checks its step and Create checks all three against
    * the rules below, and a failure puts our own message under each field and a
-   * summary, focused, at the top of the step. The server checks everything again.
+   * summary (from two problems up), focused, at the top of the step. The server checks everything again.
    */
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -47,8 +48,8 @@
       label: 'Restaurant',
       title: 'Which restaurant is this?',
       blurb: data.placesEnabled
-        ? 'Find it on Google to fill in the rest, then check the signup URL: it is printed and permanent.'
-        : 'Check the signup URL before you continue: it is printed on the table cards and permanent.',
+        ? 'Find it on Google to fill in the rest, then check each field.'
+        : 'The name guests see, the signup URL and the timezone.',
       sections: ['identity']
     },
     {
@@ -60,7 +61,8 @@
     {
       label: 'Brand & contact',
       title: 'Logo, replies and reviews',
-      blurb: 'All optional, and all editable later from the owner’s Settings.',
+      blurb:
+        'All optional. The owner can change the logo and reply-to in Settings; the review link lives on this restaurant’s page.',
       sections: ['brand', 'contact']
     }
   ]);
@@ -170,13 +172,18 @@
   // Whether a step has what the server insists on, for the pills' check marks.
   let done = $derived(steps.map((_, i) => problemsOf(i).length === 0));
 
-  /** Shows a step's messages and puts focus on its summary. */
+  /**
+   * Shows a step's messages. Two or more: focus the summary, which lists them.
+   * One: it is said beside its field, which takes focus (as contact and signup do).
+   */
   function refuse(index: number) {
     flushSync(() => {
       checked[index] = true;
       step = index;
     });
-    summary?.focus();
+    const found = problems[index];
+    if (found.length > 1) summary?.focus();
+    else if (found[0]) document.getElementById(found[0][0])?.focus();
   }
 
   function goTo(index: number) {
@@ -189,12 +196,6 @@
     reached = Math.max(reached, step + 1);
     goTo(step + 1);
   }
-
-  /** Moves to a summary line's field, on its own step. */
-  function focusField(event: MouseEvent, id: RestaurantFieldId) {
-    event.preventDefault();
-    document.getElementById(id)?.focus();
-  }
 </script>
 
 <Seo title="New restaurant" description="Provision a restaurant account." noindex />
@@ -202,7 +203,7 @@
 <div class="mb-6 min-w-0">
   <h1 class="font-display text-4xl text-balance sm:text-5xl">New restaurant</h1>
   <p class="mt-2.5 max-w-prose text-small leading-relaxed text-pretty text-muted-foreground">
-    Nothing is created until the last step, and the signup URL can’t change afterwards.
+    Nothing is created until the last step.
     <a
       href="/admin/handbook#create"
       class="font-medium whitespace-nowrap text-foreground underline underline-offset-[3px]"
@@ -279,32 +280,8 @@
       {steps[step].blurb}
     </p>
 
-    <!-- The error summary: every problem on this step, each a link to its field. -->
-    {#if problems[step].length}
-      <Alert.Root variant="destructive" bind:ref={summary} tabindex={-1} class="mt-5">
-        <CircleAlertIcon />
-        <Alert.Title>
-          {problems[step].length === 1
-            ? 'One thing to fix'
-            : `${problems[step].length} things to fix`}
-        </Alert.Title>
-        <Alert.Description>
-          <ul class="mt-1 flex flex-col gap-1">
-            {#each problems[step] as [id, message] (id)}
-              <li>
-                <a
-                  href="#{id}"
-                  onclick={(event) => focusField(event, id)}
-                  class="underline underline-offset-[3px]"
-                >
-                  {message}
-                </a>
-              </li>
-            {/each}
-          </ul>
-        </Alert.Description>
-      </Alert.Root>
-    {/if}
+    <!-- The error summary, from two problems up: each line a link to its field. -->
+    <ErrorSummary errors={problems[step]} bind:ref={summary} class="mt-5" />
 
     <div class="mt-5">
       <form
@@ -391,7 +368,7 @@
               <ArrowRightIcon data-icon="inline-end" />
             </Button>
           {:else}
-            <Button type="submit" variant="cta" size="cta" class="ml-auto" disabled={submitting}>
+            <Button type="submit" variant="cta" size="cta" class="ml-auto" pending={submitting}>
               {#if submitting}<Spinner data-icon="inline-start" />{/if}
               Create restaurant
             </Button>

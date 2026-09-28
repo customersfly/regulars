@@ -50,6 +50,25 @@
 
 <Seo title="Restaurants" description="CustomersFly administration." noindex />
 
+<!-- The page's h1 leads; the jobs come straight under it, before the cards. -->
+<SectionHeading title="Restaurants" level={1}>
+  {#snippet description()}
+    {#if needAttention > 0}
+      <!-- Counted, not a ratio: the demo can never be in the numerator. -->
+      {countOf(needAttention, 'restaurant')} still {needAttention === 1 ? 'needs' : 'need'} something
+      before {needAttention === 1 ? 'it is' : 'they’re'} fully set up.
+    {:else if data.restaurants.length}
+      Every restaurant is fully set up.
+    {/if}
+  {/snippet}
+  {#snippet actions()}
+    <Button href="/admin/restaurants/new" variant="cta" size="cta">
+      New restaurant
+      <ArrowRightIcon data-icon="inline-end" />
+    </Button>
+  {/snippet}
+</SectionHeading>
+
 <!-- First: this page is the last alert trigger, the one that fires when every schedule has stopped. -->
 <section aria-labelledby="jobs-heading" class="mb-8">
   {#if jobsHealthy}
@@ -63,7 +82,7 @@
   {:else}
     <Card.Root class="gap-0 p-6">
       <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="jobs-heading" class="text-xl font-bold">Scheduled jobs</h2>
+        <Card.Title id="jobs-heading">Scheduled jobs</Card.Title>
         <!-- Why silence is the signal lives in the handbook, not on every unhealthy render. -->
         <a
           href="/admin/handbook#daily-check"
@@ -114,29 +133,11 @@
         href="/admin/handbook#daily-check"
         class="font-medium text-foreground underline underline-offset-[3px]"
       >
-        What this means
+        Why sends age out
       </a>
     </p>
   {/if}
 </section>
-
-<SectionHeading title="Restaurants" level={1}>
-  {#snippet description()}
-    {#if needAttention > 0}
-      <!-- Counted, not a ratio: the demo can never be in the numerator. -->
-      {countOf(needAttention, 'restaurant')} still {needAttention === 1 ? 'needs' : 'need'} something
-      before {needAttention === 1 ? 'it is' : 'they’re'} fully set up.
-    {:else if data.restaurants.length}
-      Every restaurant is fully set up.
-    {/if}
-  {/snippet}
-  {#snippet actions()}
-    <Button href="/admin/restaurants/new" variant="cta" size="cta">
-      New restaurant
-      <ArrowRightIcon data-icon="inline-end" />
-    </Button>
-  {/snippet}
-</SectionHeading>
 
 {#if showFilter}
   <InputGroup.Root
@@ -165,10 +166,10 @@
   <Card.Root>
     <Empty.Root>
       <Empty.Header>
-        <Empty.Title class="text-xl font-bold">
+        <Empty.Title>
           {data.restaurants.length ? 'Nothing matches that' : 'No restaurants yet'}
         </Empty.Title>
-        <Empty.Description class="text-small">
+        <Empty.Description>
           {data.restaurants.length
             ? 'Try part of the name, or the slug printed on the restaurant’s QR code.'
             : 'The first one you create gets a signup page, a QR code and a welcome campaign.'}

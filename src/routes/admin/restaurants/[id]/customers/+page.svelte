@@ -184,14 +184,14 @@
   <Card.Root>
     <Empty.Root>
       <Empty.Header>
-        <Empty.Title class="text-xl font-bold">
+        <Empty.Title>
           {data.customers.total
             ? 'No guests on this page'
             : data.query
               ? 'No guest matches that'
               : 'No guests yet'}
         </Empty.Title>
-        <Empty.Description class="text-small">
+        <Empty.Description>
           {#if data.customers.total}
             That page number is past the end of the list.
           {:else if data.query}

@@ -263,7 +263,8 @@
   </div>
 
   <!-- The chosen figure's shape, beside what just happened. -->
-  <div class="grid gap-4 lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)] lg:items-start">
+  <!-- Stretched: the chart grows to the activity list's height, so the two bottoms meet. -->
+  <div class="grid gap-4 lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
     {#each flows as flow (flow.key)}
       <TabsPrimitive.Content value={flow.key} tabindex={-1} class="min-w-0">
         {#if flow.key === shown.key}
@@ -278,6 +279,7 @@
             empty={flow.all === 0}
             emptyTitle={flow.emptyTitle}
             emptyDescription={flow.emptyDescription}
+            fill
           />
         {/if}
       </TabsPrimitive.Content>
@@ -290,7 +292,7 @@
 <div
   class={[
     'mt-4 grid gap-4 lg:items-start',
-    sourceRows.length > 0 && 'lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]'
+    sourceRows.length > 0 && 'lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]'
   ]}
 >
   <TrendCard
@@ -345,9 +347,7 @@
                 >
                   {row.name}
                   {#if row.retired}
-                    <Badge variant="off" size="sm" class="ms-1.5 bg-muted align-middle font-bold"
-                      >Retired</Badge
-                    >
+                    <Badge variant="muted" size="sm" class="ms-1.5 align-middle">Retired</Badge>
                   {/if}
                 </Table.Head>
                 <Table.Cell class="px-3 py-2.5 text-end align-middle tabular-nums"

@@ -14,7 +14,7 @@
 
 <section
   {id}
-  class="grid scroll-mt-24 gap-6 border-t border-border py-8 lg:grid-cols-[18.75rem_minmax(0,1fr)] lg:gap-8"
+  class="grid gap-6 border-t border-border py-8 lg:grid-cols-[18.75rem_minmax(0,1fr)] lg:gap-8"
 >
   <div class="flex flex-col gap-2">
     <h2 class="font-display text-2xl sm:text-[1.75rem]">{title}</h2>

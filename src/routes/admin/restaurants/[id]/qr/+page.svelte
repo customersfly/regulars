@@ -14,6 +14,7 @@
   import { Button } from '$lib/components/ui/button';
   import * as Card from '$lib/components/ui/card';
   import * as Dialog from '$lib/components/ui/dialog';
+  import * as Empty from '$lib/components/ui/empty';
   import * as Field from '$lib/components/ui/field';
   import { Input } from '$lib/components/ui/input';
   import { Spinner } from '$lib/components/ui/spinner';
@@ -115,7 +116,7 @@
   <Card.Root class="gap-0 p-6">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0">
-        <h2 class="text-xl font-bold">Partner codes</h2>
+        <Card.Title>Partner codes</Card.Title>
         <p
           class="mt-1.5 max-w-prose text-caption leading-relaxed text-pretty text-muted-foreground"
         >
@@ -151,7 +152,7 @@
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <h3 class="text-lg font-bold">{partner.name}</h3>
                   {#if partner.retired}
-                    <Badge size="sm" variant="alert">Retired</Badge>
+                    <Badge size="sm" variant="muted">Retired</Badge>
                   {/if}
                   <Badge size="sm" variant="ground">
                     {partner.hasCard ? 'Card ready' : 'No card yet'}
@@ -197,16 +198,16 @@
           {/each}
         </ul>
       {:else}
-        <div
-          class="flex flex-col items-center gap-2 rounded-xl bg-background px-6 py-8 text-center"
-        >
-          <SignpostIcon class="size-6 text-muted-foreground" aria-hidden="true" />
-          <p class="text-sm font-bold">No partner codes yet</p>
-          <p class="max-w-md text-caption leading-relaxed text-muted-foreground">
-            {data.referred ? '' : 'Every guest so far joined from this restaurant’s own code.'} Add a
-            partner when a local business agrees to put a card in its window.
-          </p>
-        </div>
+        <Empty.Root>
+          <Empty.Header>
+            <Empty.Media variant="icon"><SignpostIcon aria-hidden="true" /></Empty.Media>
+            <Empty.Title>No partner codes yet</Empty.Title>
+            <Empty.Description>
+              {data.referred ? '' : 'Every guest so far joined from this restaurant’s own code.'} Add
+              a partner when a local business agrees to put a card in its window.
+            </Empty.Description>
+          </Empty.Header>
+        </Empty.Root>
       {/if}
     </div>
   </Card.Root>

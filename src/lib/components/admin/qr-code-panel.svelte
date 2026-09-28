@@ -27,7 +27,7 @@
 </script>
 
 <Card.Root class="gap-0 p-6">
-  <h2 class="text-xl font-bold">The QR code</h2>
+  <Card.Title>The QR code</Card.Title>
   <p class="mt-1.5 text-caption leading-relaxed text-muted-foreground">{description}</p>
   <div class="mt-5 flex flex-wrap items-start gap-6">
     <!-- A printed code is black on white whatever the console's theme. -->

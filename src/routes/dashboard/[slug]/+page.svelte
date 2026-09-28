@@ -120,8 +120,12 @@
             </a>
           {:else}
             <p class="max-w-[46ch] text-sm leading-relaxed text-pretty text-background/80">
-              Your table card is being designed. The code works on anything you print in the
-              meantime.
+              Your table card isn’t ready yet. The code works on anything you print in the meantime.
+              <a
+                href="/contact"
+                class="font-bold text-background underline decoration-2 underline-offset-4 hover:decoration-primary"
+                >Ask us</a
+              >
             </p>
           {/if}
         </div>
@@ -213,7 +217,7 @@
                   Download PDF
                 </Button>
               {:else}
-                <p class="text-sm font-medium text-muted-foreground">Being designed</p>
+                <p class="text-sm font-medium text-muted-foreground">Not ready yet</p>
               {/if}
             </li>
           </ul>

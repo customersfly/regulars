@@ -70,7 +70,7 @@
     <!-- The one lit thing on this slide. -->
     <div use:reveal={520}>
       <Button href="/demo" variant="cta" size="cta">
-        Open the live demo
+        Open the demo
         <ArrowRightIcon />
       </Button>
     </div>

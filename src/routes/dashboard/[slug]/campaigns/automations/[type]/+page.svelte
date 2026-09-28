@@ -316,7 +316,7 @@
   </div>
 
   <!-- Each figure names its own frame, so no paragraph has to explain them. -->
-  <h3 class="mt-2 text-xl font-bold tracking-tight">How it’s doing</h3>
+  <Card.Title level={3} class="mt-2">How it’s doing</Card.Title>
 
   {#if data.referral}
     <!-- The funnel above the reward's own figures. No sparks: these are all-time counts. -->

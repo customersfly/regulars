@@ -4,11 +4,12 @@
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import * as Card from '$lib/components/ui/card';
-  import MarkTile from '$lib/components/admin/mark-tile.svelte';
+  import BrandMark from '$lib/components/guest/brand-mark.svelte';
+  import { bandStatus, statusBadge } from '$lib/components/restaurant-band.svelte';
   import Sparkline from '$lib/components/dashboard/sparkline.svelte';
   import CheckIcon from '@lucide/svelte/icons/check';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
-  import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
+  import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import type { SetupState } from '$lib/server/setup-state';
 
   /** The week's signups below which the line is left out. */
@@ -22,7 +23,6 @@
       name: string;
       slug: string;
       logoKey: string | null;
-      accent: string | null;
       pausedAt: Date | null;
       isDemo: boolean;
       setup: SetupState;
@@ -45,33 +45,28 @@
   let weekTotal = $derived(r.activity.signupDays.reduce((sum, n) => sum + n, 0));
   // Below five a week the line is a flat floor and a spike, which says nothing the figure does not.
   let showLine = $derived(weekTotal >= SPARKLINE_FLOOR);
-  // "Live" is narrow: not paused, not the demo, and nothing left to set up.
-  let live = $derived(!paused && !r.isDemo && r.setup.kind === 'ready');
 </script>
 
 <!-- The same geometry on every card: name, then the status line, then a strip
      of three figures, the setup line and the doors. Twelve cards line up. -->
 <Card.Root class="gap-4 p-5">
   <div class="flex items-start gap-3.5">
-    <MarkTile name={r.name} logoKey={r.logoKey} accent={r.accent} />
+    <!-- The band's and the chooser's mark, so it does not change on Manage. -->
+    <BrandMark name={r.name} logoKey={r.logoKey} size="md" />
 
     <div class="min-w-0 flex-1">
       <!-- The link truncates, not the heading, so the focus ring outside it is not clipped. -->
-      <h2 class="flex text-xl font-bold">
+      <Card.Title class="flex">
         <a
           href="/admin/restaurants/{r.id}"
           class="min-w-0 truncate underline-offset-4 hover:underline">{r.name}</a
         >
-      </h2>
+      </Card.Title>
       <!-- Under the name, so a long name never pushes the chips around. -->
       <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <p class="min-w-0 truncate font-mono text-caption text-muted-foreground">/{r.slug}</p>
-        {#if r.isDemo}<Badge size="sm">Demo</Badge>{/if}
-        {#if paused}
-          <Badge size="sm" variant="alert">Paused</Badge>
-        {:else if live}
-          <Badge size="sm" variant="ink" lit>Live</Badge>
-        {/if}
+        <!-- The band's chip and its words: "Live" means sending, as it does there. -->
+        {@render statusBadge(bandStatus({ paused, demo: r.isDemo }), 'card', 'sm')}
         <!-- Zero-suppressed; links straight to the worklist. -->
         {#if r.failedSends}
           <Badge size="sm" variant="alert" href="/admin/restaurants/{r.id}/sends">
@@ -117,7 +112,7 @@
   {/if}
 
   <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-    <h3 class="text-caption text-muted-foreground">Setup</h3>
+    <p class="text-caption text-muted-foreground">Setup</p>
     {#if r.setup.kind === 'demo'}
       <span class="text-caption text-muted-foreground">Not applicable</span>
     {:else if r.setup.kind === 'ready'}
@@ -133,10 +128,8 @@
     {/if}
   </div>
 
-  <nav
-    class="mt-auto flex flex-wrap items-center gap-2 border-t border-background pt-3"
-    aria-label="Open {r.name}"
-  >
+  <!-- A row of buttons, not a landmark: twelve cards would be twelve navs. -->
+  <div class="mt-auto flex flex-wrap items-center gap-2 border-t border-background pt-3">
     <Button href="/admin/restaurants/{r.id}" variant="cta-charcoal" size="cta-sm">
       Manage<span class="sr-only">: {r.name}</span>
     </Button>
@@ -148,7 +141,7 @@
       size="cta-sm"
     >
       Owner view<span class="sr-only">: {r.name} (opens in a new tab)</span>
-      <ExternalLinkIcon data-icon="inline-end" class="size-3 text-muted-foreground" />
+      <ArrowUpRightIcon data-icon="inline-end" aria-hidden="true" />
     </Button>
     <Button
       href={signupPath(r.slug)}
@@ -158,7 +151,7 @@
       size="cta-sm"
     >
       Guest signup<span class="sr-only">: {r.name} (opens in a new tab)</span>
-      <ExternalLinkIcon data-icon="inline-end" class="size-3 text-muted-foreground" />
+      <ArrowUpRightIcon data-icon="inline-end" aria-hidden="true" />
     </Button>
-  </nav>
+  </div>
 </Card.Root>

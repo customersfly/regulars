@@ -24,7 +24,7 @@
 
 <section class="flex flex-col gap-4">
   <div>
-    <h3 class="text-xl font-bold tracking-tight">By offer</h3>
+    <Card.Title level={3}>By offer</Card.Title>
     <p class="mt-1 max-w-[62ch] text-caption leading-snug text-muted-foreground">
       Every guest gets to choose from all of your offers and takes one. Offered is how many guests
       had each to choose; Picked is how many took it, so the Picked column adds up to the guests who
@@ -73,9 +73,7 @@
               >
                 {offer.description}
                 {#if retired}
-                  <Badge variant="off" size="sm" class="ms-2 bg-muted align-middle font-bold">
-                    Retired
-                  </Badge>
+                  <Badge variant="muted" size="sm" class="ms-2 align-middle">Retired</Badge>
                 {/if}
               </Table.Head>
               <Table.Cell class="text-right tabular-nums">{formatCount(offer.issued)}</Table.Cell>

@@ -2,6 +2,7 @@
   import { countOf, formatCount } from '$lib/format';
   import { signupPath } from '$lib/guest-links';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
+  import { bandStatus, statusBadge } from '$lib/components/restaurant-band.svelte';
   import Segmented from '$lib/components/dashboard/segmented.svelte';
   import Sparkline from '$lib/components/dashboard/sparkline.svelte';
   import Seo from '$lib/components/seo.svelte';
@@ -10,7 +11,6 @@
   import * as Empty from '$lib/components/ui/empty';
   import * as InputGroup from '$lib/components/ui/input-group';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
-  import CirclePauseIcon from '@lucide/svelte/icons/circle-pause';
   import SearchIcon from '@lucide/svelte/icons/search';
   import SearchXIcon from '@lucide/svelte/icons/search-x';
   import ShieldIcon from '@lucide/svelte/icons/shield';
@@ -78,7 +78,7 @@
     </div>
     <p class="max-w-[62ch] text-small leading-relaxed text-muted-foreground">
       {#if data.admin}
-        Each card opens the dashboard that restaurant's owner sees. You can switch between them at
+        Each card opens the dashboard that restaurant’s owner sees. You can switch between them at
         any time from the top of the dashboard.
       {:else}
         Pick the one you want to look at. You can switch between them at any time from the top of
@@ -89,7 +89,10 @@
 
   {#if controls}
     <div class="flex flex-wrap items-center gap-2">
-      <InputGroup.Root class="min-h-12 w-full rounded-xl border-2 border-card bg-card sm:max-w-xs">
+      <!-- The admin guest search's field: a card block with the 3:1 field edge. -->
+      <InputGroup.Root
+        class="min-h-11 w-full rounded-xl border-2 border-input bg-card sm:w-80 dark:bg-card"
+      >
         <InputGroup.Addon>
           <SearchIcon />
         </InputGroup.Addon>
@@ -168,20 +171,18 @@
               <BrandMark name={rest.name} logoKey={rest.logoKey} size="sm" />
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <h3 class="min-w-0 truncate text-xl font-bold">
+                  <Card.Title level={3} class="min-w-0 truncate">
                     <a
                       href="/dashboard/{rest.slug}"
                       class="outline-none after:absolute after:inset-0">{rest.name}</a
                     >
-                  </h3>
-                  {#if rest.isDemo}
-                    <Badge variant="off" size="sm" class="bg-muted font-bold">Demo</Badge>
-                  {/if}
-                  {#if rest.paused}
-                    <Badge variant="alert" size="sm" class="font-bold"
-                      ><CirclePauseIcon />Paused</Badge
-                    >
-                  {/if}
+                  </Card.Title>
+                  <!-- The band's own chip, so a restaurant's state reads the same everywhere. -->
+                  {@render statusBadge(
+                    bandStatus({ paused: rest.paused, demo: rest.isDemo }),
+                    'card',
+                    'sm'
+                  )}
                 </div>
                 <!-- The slug is the console's handle for a restaurant; an owner knows it by name. -->
                 {#if data.admin}
@@ -200,7 +201,7 @@
                 <div class="rounded-xl border-2 border-dashed border-border px-3.5 py-3">
                   <p class="font-medium">Sample data</p>
                   <p class="text-caption text-muted-foreground">
-                    The demo's figures are generated, not counted from guests.
+                    The demo’s figures are generated, not counted from guests.
                   </p>
                 </div>
               {:else if rest.vips === 0}

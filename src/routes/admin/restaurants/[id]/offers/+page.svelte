@@ -85,7 +85,7 @@
         label: f.label,
         current: data.filter === f.value
       }))}
-      class="max-w-full py-1"
+      class="mx-0 max-w-full px-0 py-1"
     />
   {/snippet}
 </IndexToolbar>
@@ -151,7 +151,7 @@
   <Card.Root>
     <Empty.Root>
       <Empty.Header>
-        <Empty.Title class="text-xl font-bold">
+        <Empty.Title>
           {data.offers.total
             ? 'No offers on this page'
             : data.query
@@ -162,7 +162,7 @@
                 ? 'No offers issued yet'
                 : 'Nothing matches that filter'}
         </Empty.Title>
-        <Empty.Description class="text-small">
+        <Empty.Description>
           {#if data.offers.total}
             That page number is past the end of the list.
           {:else if data.query && data.filter === 'all'}

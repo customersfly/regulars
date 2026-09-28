@@ -3,7 +3,7 @@ import MonitorIcon from '@lucide/svelte/icons/monitor';
 import MoonIcon from '@lucide/svelte/icons/moon';
 import ShieldIcon from '@lucide/svelte/icons/shield';
 import SunIcon from '@lucide/svelte/icons/sun';
-import { consoleSections } from '$lib/components/admin/console-sections';
+import { consoleSections, restaurantSections } from '$lib/components/admin/console-sections';
 import { dashboardSections } from '$lib/dashboard/sections';
 
 /** What the header's two theme pickers offer: a menu on a wide screen, a toggle in the phone menu. */
@@ -54,6 +54,13 @@ export function appSections(
     return {
       title: data.restaurant.name,
       links: dashboardSections(data.restaurant, path, data.admin)
+    };
+  }
+  // Inside one restaurant the menu lists its pages, as the band's rail does.
+  if (routeId.startsWith('/admin/restaurants/[id]') && data.restaurant) {
+    return {
+      title: data.restaurant.name,
+      links: restaurantSections(data.restaurant.id, path)
     };
   }
   if (routeId === '/admin' || routeId.startsWith('/admin/')) {
