@@ -18,6 +18,17 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --no-audit --no-fund
+      # Lint runs here for the cache, not the verdict: a pull request can only
+      # restore caches saved on its own branch or on main, so without this every
+      # new PR's first lint is cold (13s against 3s). Main restores its own last
+      # save, so it pays about 3s.
+      - uses: actions/cache@v6
+        with:
+          path: .cache/prettier
+          key: prettier-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.run_id }}
+          restore-keys: prettier-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+      - name: Lint
+        run: npm run lint
       # The same reasoning as the Test step below: a commit pushed straight to
       # main never saw the PR's typecheck, and this is the cheaper of the two.
       # `svelte-kit sync` already ran as npm's `prepare` script during `npm ci`.
