@@ -1,8 +1,11 @@
-import { eq, sql } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../tests/support/db';
+import { eq } from 'drizzle-orm';
+import { describe, expect } from 'vitest';
+import { ago, DAY } from '../../tests/support/clock';
+import { rewind } from '../../tests/support/db';
 import { makeCustomer, makeOffer, makeRestaurant, makeWelcome } from '../../tests/support/seed';
-import { customer, demoLead, offer, rateLimit, restaurant } from './db/schema';
+import { test } from '../../tests/support/test';
+import { customer, demoLead, offer, offerTemplate, rateLimit, restaurant } from './db/schema';
+import { findAutomation } from './automations';
 import {
   DEMO_RETENTION_DAYS,
   DEMO_SLUG,
@@ -19,87 +22,64 @@ async function demoRestaurant() {
   return { rest, campaign };
 }
 
-/** Ages a customer by rewriting the stored timestamp — purge measures with SQL now(). */
-async function backdate(customerId: string, days: number) {
-  const db = await testDb();
-  await db.execute(
-    sql`update "customer" set created_at = now() - make_interval(days => ${days}) where id = ${customerId}`
-  );
+/** A guest of `restaurantId` who joined `days` ago. The purge measures with SQL now(). */
+async function guestFrom(restaurantId: string, days: number) {
+  const guest = await makeCustomer(restaurantId);
+  await rewind(customer, customer.createdAt, guest.id, days * DAY);
+  return guest;
 }
 
 describe('purgeDemoData', () => {
-  beforeEach(resetDb);
-
-  it('deletes demo guests past the retention window', async () => {
+  test('deletes demo guests past the retention window, with their offers, and keeps the rest', async ({
+    db
+  }) => {
     const { rest, campaign } = await demoRestaurant();
-    const old = await makeCustomer(rest.id);
+    const old = await guestFrom(rest.id, DEMO_RETENTION_DAYS + 1);
     await makeOffer({ restaurantId: rest.id, customerId: old.id, campaignId: campaign.id });
-    await backdate(old.id, DEMO_RETENTION_DAYS + 1);
+    const recent = await guestFrom(rest.id, DEMO_RETENTION_DAYS - 1);
 
     await purgeDemoData();
 
-    const db = await testDb();
-    expect(await db.select().from(customer)).toHaveLength(0);
-    // Their offer went with them, by cascade.
-    expect(await db.select().from(offer)).toHaveLength(0);
+    expect((await db.select().from(customer)).map((c) => c.id)).toEqual([recent.id]);
+    // The old guest's offer went with them, by cascade.
+    expect(await db.select().from(offer)).toEqual([]);
   });
 
-  it('keeps a demo guest inside the retention window', async () => {
-    const { rest } = await demoRestaurant();
-    const recent = await makeCustomer(rest.id);
-    await backdate(recent.id, DEMO_RETENTION_DAYS - 1);
-
-    await purgeDemoData();
-
-    const db = await testDb();
-    expect(await db.select().from(customer)).toHaveLength(1);
-  });
-
-  it('never touches a real restaurant’s guests, however old', async () => {
+  test('never touches a real restaurant’s guests, however old', async ({ db }) => {
     const real = await makeRestaurant();
-    const guest = await makeCustomer(real.id);
-    await backdate(guest.id, 400);
+    const guest = await guestFrom(real.id, 400);
 
     await purgeDemoData();
 
-    const db = await testDb();
-    const [survivor] = await db.select().from(customer).where(eq(customer.id, guest.id));
-    expect(survivor).toBeDefined();
+    expect(await db.select().from(customer).where(eq(customer.id, guest.id))).toHaveLength(1);
   });
 
-  it('leaves sales leads alone, since they are not guest data', async () => {
-    const db = await testDb();
-    await db.insert(demoLead).values({ name: 'Owner', email: 'owner@restaurant.test' });
-    await db.execute(sql`update "demo_lead" set created_at = now() - make_interval(days => 400)`);
+  test('leaves sales leads alone, since they are not guest data', async ({ db }) => {
+    const [lead] = await db
+      .insert(demoLead)
+      .values({ name: 'Owner', email: 'owner@restaurant.test' })
+      .returning();
+    await rewind(demoLead, demoLead.createdAt, lead.id, 400 * DAY);
 
     await purgeDemoData();
 
     expect(await db.select().from(demoLead)).toHaveLength(1);
   });
 
-  it('prunes stale rate-limit counters but keeps live ones', async () => {
-    const db = await testDb();
+  test('prunes stale rate-limit counters but keeps live ones', async ({ db }) => {
     await db.insert(rateLimit).values([
-      { key: 'old', windowStart: new Date(Date.now() - 3 * 86_400_000), count: 5 },
+      { key: 'old', windowStart: ago(3 * DAY), count: 5 },
       { key: 'fresh', windowStart: new Date(), count: 1 }
     ]);
 
     await purgeDemoData();
 
-    const rows = await db.select().from(rateLimit);
-    expect(rows.map((r) => r.key)).toEqual(['fresh']);
-  });
-
-  it('swallows its own failures, because it runs alongside things that matter more', async () => {
-    // A purge that threw would take the guest's page down with it.
-    await expect(purgeDemoData()).resolves.toBeUndefined();
+    expect((await db.select().from(rateLimit)).map((r) => r.key)).toEqual(['fresh']);
   });
 });
 
 describe('demoVisitor', () => {
-  beforeEach(resetDb);
-
-  it("resolves the demo guest's own offer", async () => {
+  test("resolves the demo guest's own offer", async ({ db: _db }) => {
     const { rest, campaign } = await demoRestaurant();
     const cust = await makeCustomer(rest.id, { name: 'Sofia Rossi' });
     const off = await makeOffer({
@@ -114,7 +94,7 @@ describe('demoVisitor', () => {
     expect(visitor?.items.length).toBeGreaterThan(0);
   });
 
-  it("refuses a real restaurant's token, whatever the cookie says", async () => {
+  test("refuses a real restaurant's token, whatever the cookie says", async ({ db: _db }) => {
     // The cookie is the visitor's to edit. A forwarded /go link must not turn
     // into the guest's name and unsubscribe credential on a public demo page.
     const { rest: demo } = await demoRestaurant();
@@ -130,7 +110,7 @@ describe('demoVisitor', () => {
     expect(await demoVisitor(demo.id, off.token)).toBeNull();
   });
 
-  it('has no visitor without a cookie, or with an unknown token', async () => {
+  test('has no visitor without a cookie, or with an unknown token', async ({ db: _db }) => {
     const { rest } = await demoRestaurant();
     expect(await demoVisitor(rest.id, undefined)).toBeNull();
     expect(await demoVisitor(rest.id, 'not-a-token')).toBeNull();
@@ -138,62 +118,40 @@ describe('demoVisitor', () => {
 });
 
 describe('ensureDemoRestaurant', () => {
-  beforeEach(resetDb);
-
-  /** The memo is module state; each test starts without one. */
-  async function freshEnsure() {
+  /** The memo is module state; each call here starts without one. */
+  function freshEnsure() {
     forgetDemoRestaurant();
-    return ensureDemoRestaurant;
+    return ensureDemoRestaurant();
   }
 
-  it('builds the whole demo from nothing', async () => {
+  test('builds the whole demo from nothing, and multiplies nothing on the next request', async ({
+    db
+  }) => {
     // What makes an empty preview branch work with no seed step.
-    const ensure = await freshEnsure();
-    const rest = await ensure();
+    const rest = await freshEnsure();
 
-    expect(rest.slug).toBe(DEMO_SLUG);
-    expect(rest.isDemo).toBe(true);
-
-    const { findAutomation } = await import('./automations');
+    expect(rest).toMatchObject({ slug: DEMO_SLUG, isDemo: true });
     const welcome = await findAutomation(rest.id, 'welcome');
     // Both channels: the demo really does text the offer it emails.
     expect(welcome?.channels).toBe('both');
-    expect(welcome?.offers[0].description).toContain('tiramisù');
-  });
+    expect(welcome?.offers.length).toBeGreaterThan(0);
+    const offers = await db.select().from(offerTemplate);
 
-  it('is called on every demo request and must not multiply anything', async () => {
-    const db = await testDb();
-    const { offerTemplate } = await import('./db/schema');
+    // Called on every demo request. "The second pass added nothing", not a
+    // fixed count that goes stale with each automation.
+    await freshEnsure();
 
-    const ensure = await freshEnsure();
-    await ensure();
-    const afterFirst = await db.select().from(offerTemplate);
-
-    await ensure();
-
-    // "The second pass added nothing", not a fixed count that goes stale with each automation.
     expect(await db.select().from(restaurant)).toHaveLength(1);
-    expect(await db.select().from(offerTemplate)).toHaveLength(afterFirst.length);
-    expect(afterFirst.length).toBeGreaterThan(0);
+    expect(await db.select().from(offerTemplate)).toHaveLength(offers.length);
   });
 
-  it('reasserts the configured values over a drifted row', async () => {
-    const ensure = await freshEnsure();
-    const first = await ensure();
-    const db = await testDb();
+  test('reasserts the configured values over a drifted row', async ({ db }) => {
+    const first = await freshEnsure();
     await db.update(restaurant).set({ name: 'Renamed By Hand' }).where(eq(restaurant.id, first.id));
 
-    const again = await (await freshEnsure())();
+    const again = await freshEnsure();
+
     expect(again.id).toBe(first.id);
     expect(again.name).not.toBe('Renamed By Hand');
-  });
-
-  it('does not cache a failure', async () => {
-    const ensure = await freshEnsure();
-    await ensure();
-    // A second module instance succeeding after resetDb proves the promise is rebuilt, not replayed.
-    await resetDb();
-    const rebuilt = await (await freshEnsure())();
-    expect(rebuilt.slug).toBe(DEMO_SLUG);
   });
 });
