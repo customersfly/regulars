@@ -72,7 +72,8 @@ const RESERVED_SLUGS = new Set([
   'privacy',
   'terms',
   'unsubscribe',
-  'logos'
+  'logos',
+  'sitemap.xml'
 ]);
 
 export function isReservedSlug(slug: string): boolean {

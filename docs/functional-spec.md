@@ -264,3 +264,6 @@ The demo ends on "Talk to us about your restaurant" (`/contact`).
 
 `/pitch` is a chrome-free, noindex slide deck reached from the admin rail. `?for=<slug>` selects
 an optional public-facts profile from `pitch/prospects.ts`.
+
+`/sitemap.xml` lists the indexable public pages (home, demo, contact and the legal pages) on
+`SITE_URL`, and `robots.txt` points to it. Restaurant signup pages and noindex pages are left out.
