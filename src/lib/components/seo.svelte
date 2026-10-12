@@ -16,8 +16,11 @@
 
   const fullTitle = $derived(title ? `${title} - ${SITE_NAME}` : `${SITE_NAME} - ${TAGLINE}`);
   // Always the production origin and never the query string, so preview hosts and
-  // tracking parameters fold into one URL.
-  const canonicalUrl = $derived(new URL(page.url.pathname, SITE_URL).href);
+  // tracking parameters fold into one URL. Concatenated, not `new URL(pathname, base)`,
+  // which reads a `//host/...` pathname as protocol-relative and leaves the site.
+  const canonicalUrl = $derived(SITE_URL + page.url.pathname);
+  // An error page is not the preferred address of anything.
+  const canonical = $derived(!noindex && page.status < 400);
 </script>
 
 <svelte:head>
@@ -28,7 +31,8 @@
   {/if}
   {#if noindex}
     <meta name="robots" content="noindex, nofollow" />
-  {:else}
+  {/if}
+  {#if canonical}
     <link rel="canonical" href={canonicalUrl} />
     <meta property="og:url" content={canonicalUrl} />
   {/if}
