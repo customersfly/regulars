@@ -39,6 +39,7 @@
 <Seo
   title="Owner dashboard · demo"
   description="The read-only results dashboard a restaurant owner sees, seeded with sample data."
+  noindex
 />
 
 <DemoStepper step={4} done={STEPS_DONE[data.progress]} />

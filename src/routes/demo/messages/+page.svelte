@@ -32,6 +32,7 @@
 <Seo
   title="Automated messages"
   description="Preview the welcome text and the follow-up emails CustomersFly sends automatically."
+  noindex
 />
 
 <DemoStepper step={2} done={STEPS_DONE[data.progress]} />
