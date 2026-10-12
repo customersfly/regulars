@@ -34,7 +34,7 @@
   }
 </script>
 
-<Seo {title} description="CustomersFly error page." />
+<Seo {title} description="CustomersFly error page." noindex />
 
 <section class="relative flex flex-1 items-center overflow-hidden">
   <div
