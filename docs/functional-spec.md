@@ -266,4 +266,5 @@ The demo ends on "Talk to us about your restaurant" (`/contact`).
 an optional public-facts profile from `pitch/prospects.ts`.
 
 `/sitemap.xml` lists the indexable public pages (home, demo, contact and the legal pages) on
-`SITE_URL`, and `robots.txt` points to it. Restaurant signup pages and noindex pages are left out.
+`SITE_URL`, and `robots.txt` points to it. Restaurant signup pages and noindex pages are left out;
+the demo's dashboard and messages steps are noindex, so search lands on `/demo`.
