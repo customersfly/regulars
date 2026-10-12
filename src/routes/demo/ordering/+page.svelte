@@ -39,6 +39,7 @@
 <Seo
   title="{data.restaurantName} · order online"
   description="The demo’s stand-in ordering site."
+  noindex
 />
 
 <GuestPage>

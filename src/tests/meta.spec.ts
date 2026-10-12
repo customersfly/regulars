@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CONTACT_EMAIL } from '$lib/constants';
+import { SLUG_RE } from '$lib/input-shapes';
 import { isReservedSlug } from '$lib/server/validation';
 
 import { TEST_FILE } from './files';
@@ -220,10 +221,12 @@ describe('the routes', () => {
   it('are all reserved as slugs at the top level, so no restaurant can shadow one', () => {
     // A static first segment outranks `[slug]`, so a restaurant slugged after a
     // top-level route would have its /<slug>/vip page taken over by that route.
+    // A name no slug can take (`sitemap.xml`) needs no reservation.
     const routes = readdirSync('src/routes').filter(
-      (entry) => statSync(join('src/routes', entry)).isDirectory() && !entry.startsWith('[')
+      (entry) => statSync(join('src/routes', entry)).isDirectory() && SLUG_RE.test(entry)
     );
 
+    expect(routes.length).toBeGreaterThan(10);
     expect(routes.filter((route) => !isReservedSlug(route))).toEqual([]);
   });
 });
