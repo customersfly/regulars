@@ -44,8 +44,11 @@ export default defineConfig({
     // shares one module registry per worker").
     isolate: false,
     // Vitest uses one worker fewer than the CPUs, which on GitHub's 2-vCPU
-    // runner is one: the suite ran serially there.
-    maxWorkers: process.env.CI ? '100%' : undefined,
+    // runner is one: the suite ran serially there. Locally that default is
+    // too many: each worker holds its own PGlite and server graph (~0.5 GB),
+    // so 15 workers on a 16-core laptop peaked at 8.5 GB and got the run
+    // OOM-killed, and ran slower than 6 (14.6s against 8.0s).
+    maxWorkers: process.env.CI ? '100%' : 6,
     // The database mock is lazy, so a pure unit test never starts Postgres, and
     // the one-time migration runs inside whichever `beforeEach` or fixture
     // first touches it. The default 10s was close on a loaded runner.
