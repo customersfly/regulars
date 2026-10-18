@@ -134,9 +134,11 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
 - `meta.spec.ts` guards architecture; `handbook/sections.spec.ts` checks handbook anchors, links
   and the journey figure's timings against `STAGES`.
 
-## Git
+## Git Commits & PRs
 
-- No AI attribution, generated-by lines or co-author trailers. Use change-based branches
-  (`feat/…`, `fix/…`, `docs/…`), never agent-name prefixes.
-- Use concise conventional commits. Non-trivial changes require a branch and PR; never push
-  directly to `main`. Keep the PR description aligned with the final change set.
+- No AI attribution anywhere, even if your tool adds it by default: no credit trailers or
+  "Generated with" lines, no tool-named branches, nothing about the tool in PRs. Check before each
+  commit and PR.
+- Write concise Conventional Commits messages and name branches after the change.
+- Every change goes on a feature branch with a PR. Never push directly to `main`.
+- After pushing more commits to an open PR, update its description to cover the full change set.
