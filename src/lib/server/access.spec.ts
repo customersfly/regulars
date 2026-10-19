@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { routeEvent, settle } from '../../tests/support/requests';
+import { query } from '$app/server';
+import type { Restaurant } from './db/schema';
+import { withEvent } from '../../tests/support/app-server';
+import { remote, remoteEvent, routeEvent, settle } from '../../tests/support/requests';
 import { makeMember, makeRestaurant, makeUser } from '../../tests/support/seed';
 import { test } from '../../tests/support/test';
 import {
+  adminRestaurant,
   landingPath,
   loginUrlFor,
+  ownerRestaurant,
+  requireAdmin,
   restaurantChoicesFor,
   restaurantOf,
   safeRedirect
@@ -129,6 +135,103 @@ describe('authorize: /dashboard', () => {
       kind: 'redirect',
       status: 302,
       location: '/login?redirect=%2Fdashboard'
+    });
+  });
+});
+
+// The hook never sees a remote call, so these helpers are the whole boundary
+// for remote functions. They read the request a remote function runs in.
+
+/** The page a remote form was posted from, which a login redirect returns to. */
+const PAGE = '/dashboard/bella/settings';
+
+const TO_LOGIN = {
+  kind: 'redirect',
+  status: 302,
+  location: `/login?redirect=${encodeURIComponent(PAGE)}`
+} as const;
+
+type Caller = 'nobody' | 'staff' | 'owner' | 'member' | 'admin';
+
+/** Who calls: `member` is an owner of `rest`, `staff` a member without the owner role. */
+async function caller(who: Caller, rest: Restaurant) {
+  if (who === 'nobody') return undefined;
+  const role = who === 'member' ? 'owner' : who;
+  const user = await makeUser({ role });
+  if (who === 'member' || who === 'staff') await makeMember(user.id, rest.id);
+  return user;
+}
+
+/** Runs `fn` as a remote function would run, for `user`, from PAGE. */
+const asRemote = (user: unknown, fn: () => unknown) =>
+  settle(() => withEvent(remoteEvent({ user, path: PAGE }), fn));
+
+describe('ownerRestaurant', () => {
+  test.for([
+    ['sends a signed-out caller to log in, returning to the page', 'nobody', TO_LOGIN],
+    ['refuses a staff account even with a membership', 'staff', { kind: 'error', status: 403 }],
+    ['answers 404 for a restaurant that is not theirs', 'owner', { kind: 'error', status: 404 }],
+    ['hands an owner their own restaurant', 'member', { kind: 'data' }],
+    ['hands an admin any restaurant without a membership', 'admin', { kind: 'data' }]
+  ] as const)('%s', async ([, who, expected], { db: _db }) => {
+    const rest = await makeRestaurant();
+    const user = await caller(who, rest);
+
+    const outcome = await asRemote(user, () => ownerRestaurant(rest.slug));
+
+    expect(outcome).toMatchObject(expected);
+    if (expected.kind === 'data') expect(outcome).toMatchObject({ data: { id: rest.id } });
+  });
+});
+
+describe('adminRestaurant', () => {
+  test.for([
+    ['sends a signed-out caller to log in, returning to the page', 'nobody', 'theirs', TO_LOGIN],
+    [
+      'refuses an owner, even of that restaurant',
+      'member',
+      'theirs',
+      { kind: 'error', status: 403 }
+    ],
+    [
+      'answers 404 for a restaurant that does not exist',
+      'admin',
+      'nope',
+      { kind: 'error', status: 404 }
+    ],
+    ['hands an admin the restaurant', 'admin', 'theirs', { kind: 'data' }]
+  ] as const)('%s', async ([, who, id, expected], { db: _db }) => {
+    const rest = await makeRestaurant();
+    const user = await caller(who, rest);
+
+    const outcome = await asRemote(user, () => adminRestaurant(id === 'theirs' ? rest.id : id));
+
+    expect(outcome).toMatchObject(expected);
+    if (expected.kind === 'data') expect(outcome).toMatchObject({ data: { id: rest.id } });
+  });
+});
+
+describe('requireAdmin', () => {
+  test.for([
+    ['sends a signed-out form to log in, returning to the page', 'nobody', TO_LOGIN],
+    ['refuses an owner', 'owner', { kind: 'error', status: 403 }],
+    ['hands back the admin', 'admin', { kind: 'data' }]
+  ] as const)('%s', async ([, who, expected], { db: _db }) => {
+    const user = await caller(who, await makeRestaurant());
+
+    const outcome = await asRemote(user, () => requireAdmin());
+
+    expect(outcome).toMatchObject(expected);
+    if (user && expected.kind === 'data') expect(outcome).toMatchObject({ data: { id: user.id } });
+  });
+
+  it('answers a signed-out query 401, since a query has no page to return to', async () => {
+    const places = query(async () => requireAdmin());
+
+    expect(await remote(places, undefined, { path: PAGE })).toMatchObject({
+      kind: 'error',
+      status: 401,
+      message: 'Your session has expired. Reload the page and sign in again.'
     });
   });
 });

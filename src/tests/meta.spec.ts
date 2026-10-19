@@ -236,6 +236,44 @@ describe('the routes', () => {
   });
 });
 
+describe('the remote functions', () => {
+  // SvelteKit's own pattern for a remote module: any file with a `remote` segment.
+  const REMOTE_SEGMENT = /[/.]remote\.[^/]+$/;
+  const REMOTE_EXPORT = /^export const \w+\s*=\s*(?:form|query|command|prerender)\b/gm;
+  const AUTHORIZES = /\b(?:ownerRestaurant|adminRestaurant)\(/g;
+
+  it('under a restaurant each authorize themselves, since the hook never sees a remote call', () => {
+    // Counted per module: a module with one helper call and two exports has
+    // an unguarded function. Each function must check the restaurant it was posted.
+    const modules = sources(
+      'src/routes/admin/restaurants/[id]',
+      'src/routes/dashboard/[slug]'
+    ).filter(({ file }) => REMOTE_SEGMENT.test(file));
+    const unguarded = modules
+      .filter(
+        ({ code }) =>
+          (code.match(AUTHORIZES)?.length ?? 0) < (code.match(REMOTE_EXPORT)?.length ?? 0)
+      )
+      .map(({ file }) => file);
+
+    expect(modules.length).toBeGreaterThan(0);
+    expect(unguarded).toEqual([]);
+    // The guard passes by finding nothing, so prove it counts what it should.
+    const probe = 'export const save = form(s, async ({ slug }) => ownerRestaurant(slug));';
+    expect(probe.match(REMOTE_EXPORT)?.length).toBe(1);
+    expect(probe.match(AUTHORIZES)?.length).toBe(1);
+    expect('export const places = query(async () => 1);'.match(AUTHORIZES)).toBeNull();
+  });
+
+  it('are the only files named with a remote segment, which Kit would read as a remote module', () => {
+    const named = SRC.filter(({ spec, file }) => spec && REMOTE_SEGMENT.test(file));
+    expect(named.map(({ file }) => file)).toEqual([]);
+    expect(REMOTE_SEGMENT.test('src/routes/x/settings.remote.spec.ts')).toBe(true);
+    expect(REMOTE_SEGMENT.test('src/tests/support/remote.ts')).toBe(true);
+    expect(REMOTE_SEGMENT.test('src/routes/x/server.spec.ts')).toBe(false);
+  });
+});
+
 describe('the migrations', () => {
   // Comments stripped: a migration has to be able to write the word CONCURRENTLY in prose.
   const migrations = readdirSync('drizzle')

@@ -1,4 +1,13 @@
-import { isActionFailure, isHttpError, isRedirect, type Cookies } from '@sveltejs/kit';
+import {
+  isActionFailure,
+  isHttpError,
+  isRedirect,
+  isValidationError,
+  type Cookies,
+  type RequestEvent
+} from '@sveltejs/kit';
+import type { RemoteCommand, RemoteForm, RemoteFormInput, RemoteQueryFunction } from '$app/server';
+import { withEvent } from './app-server';
 
 type Fields = Record<string, string | File>;
 
@@ -42,25 +51,82 @@ export async function routeEvent(routeId: string, request: RouteRequest = {}) {
   const url = `https://test.local${path}`;
   const method = request.method ?? (request.fields || request.body ? 'POST' : 'GET');
   const body = request.fields ? formOf(request.fields) : request.body;
-  const jar = new Map(Object.entries(request.cookies ?? {}));
-  const cookies = {
-    get: (name: string) => jar.get(name),
-    getAll: () => [...jar].map(([name, value]) => ({ name, value })),
-    set: (name: string, value: string) => void jar.set(name, value),
-    delete: (name: string) => void jar.delete(name),
-    serialize: (name: string, value: string) => `${name}=${value}`
-  } as Cookies;
   const event = {
     url: new URL(url),
     request: new Request(url, { method, body, headers: request.headers }),
     params,
     route: { id: routeId },
     locals: { user: request.user } as App.Locals,
-    cookies,
+    cookies: cookieJar(request.cookies),
     getClientAddress: () => request.ip ?? CLIENT_IP
   };
   await authorize(event);
   return event;
+}
+
+/** A cookie jar holding `cookies`, by name; `set` and `delete` change it. */
+function cookieJar(cookies: Record<string, string> = {}): Cookies {
+  const jar = new Map(Object.entries(cookies));
+  return {
+    get: (name: string) => jar.get(name),
+    getAll: () => [...jar].map(([name, value]) => ({ name, value })),
+    set: (name: string, value: string) => void jar.set(name, value),
+    delete: (name: string) => void jar.delete(name),
+    serialize: (name: string, value: string) => `${name}=${value}`
+  } as Cookies;
+}
+
+type RemoteRequest = Pick<RouteRequest, 'user' | 'headers' | 'ip' | 'cookies'> & {
+  /**
+   * The page the call came from, which a form's `event.url` names and a login
+   * redirect returns to. Defaults to `/`.
+   */
+  path?: string;
+};
+
+/**
+ * The event a remote function runs in: a POST to the page, with no route and
+ * no params, and no `authorize`, since the hook never sees a remote call. The
+ * function authorizes itself (`ownerRestaurant` and friends).
+ */
+export function remoteEvent(request: RemoteRequest = {}): RequestEvent {
+  const url = `https://test.local${request.path ?? '/'}`;
+  return {
+    url: new URL(url),
+    request: new Request(url, { method: 'POST', headers: request.headers }),
+    params: {},
+    route: { id: null },
+    locals: { user: request.user } as App.Locals,
+    cookies: cookieJar(request.cookies),
+    getClientAddress: () => request.ip ?? CLIENT_IP,
+    isRemoteRequest: true
+  } as unknown as RequestEvent;
+}
+
+/**
+ * Field names checked, values free: a spec posts what a browser might, not
+ * only what the schema accepts.
+ */
+type Posted<Input> = Input extends void ? void : { [K in keyof Input]?: unknown };
+
+/**
+ * Calls a remote function with `input` inside `remoteEvent(request)` and reads
+ * how it ended: `data` (its result), `invalid`, `redirect` or `error`.
+ */
+export function remote<Input extends RemoteFormInput | void, Output>(
+  fn: RemoteForm<Input, Output>,
+  input: Posted<Input>,
+  request?: RemoteRequest
+): Promise<Settled>;
+export function remote<Input, Output>(
+  fn: RemoteQueryFunction<Input, Output> | RemoteCommand<Input, Output>,
+  input: Input,
+  request?: RemoteRequest
+): Promise<Settled>;
+export function remote(fn: unknown, input: unknown, request: RemoteRequest = {}) {
+  // The `$app/server` double makes every remote function a plain async function.
+  const call = fn as (input: unknown) => unknown;
+  return settle(() => withEvent(remoteEvent(request), () => call(input)));
 }
 
 /** How a load, action or endpoint ended, whichever way SvelteKit expresses it. */
@@ -69,12 +135,14 @@ export type Settled =
   | { kind: 'response'; status: number; response: Response }
   | { kind: 'fail'; status: number; data: unknown }
   | { kind: 'redirect'; status: number; location: string }
-  | { kind: 'error'; status: number; message: string };
+  | { kind: 'error'; status: number; message: string }
+  | { kind: 'invalid'; issues: { path: string[]; message: string }[] };
 
 /**
- * Runs a handler and reads its outcome: `redirect()` and `error()` throw,
- * `fail()` returns, an endpoint answers a Response. Anything else thrown is
- * a real failure and propagates.
+ * Runs a handler and reads its outcome: `redirect()`, `error()` and a remote
+ * form's `invalid()` throw, `fail()` returns, an endpoint answers a Response.
+ * Anything else thrown is a real failure and propagates. An issue's path is
+ * strings, `[]` for one about the form as a whole.
  */
 export async function settle(fn: () => unknown): Promise<Settled> {
   try {
@@ -87,6 +155,13 @@ export async function settle(fn: () => unknown): Promise<Settled> {
   } catch (e) {
     if (isRedirect(e)) return { kind: 'redirect', status: e.status, location: e.location };
     if (isHttpError(e)) return { kind: 'error', status: e.status, message: e.body.message };
+    if (isValidationError(e)) {
+      const issues = e.issues.map(({ path = [], message }) => ({
+        path: path.map((segment) => String(typeof segment === 'object' ? segment.key : segment)),
+        message
+      }));
+      return { kind: 'invalid', issues };
+    }
     throw e;
   }
 }

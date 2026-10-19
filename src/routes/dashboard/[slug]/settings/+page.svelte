@@ -3,9 +3,8 @@
   import { REDEMPTION_LABELS, redeemsOnline } from '#lib/redemption.js';
   import { monogramLetter } from '#lib/monogram.js';
   import { DEFAULT_GUEST_ACCENT, GUEST_PAPER } from '#lib/guest-accent.js';
-  import type { SubmitFunction } from '$app/forms';
+  import { formIssue } from '#lib/remote-forms.js';
   import type { Attachment } from 'svelte/attachments';
-  import { enhance } from '$app/forms';
   import Seo from '#lib/components/seo.svelte';
   import BrandMark from '#lib/components/guest/brand-mark.svelte';
   import SettingsSection from '#lib/components/dashboard/settings-section.svelte';
@@ -23,47 +22,61 @@
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import ImageUpIcon from '@lucide/svelte/icons/image-up';
   import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
-  import type { ActionData, PageData } from './$types';
+  import {
+    removeLogo,
+    saveAccent,
+    saveContactEmail,
+    saveOrderingUrl,
+    uploadLogo
+  } from './settings.remote';
+  import type { PageData } from './$types';
 
-  let { data, form }: { data: PageData; form: ActionData } = $props();
+  let { data }: { data: PageData } = $props();
 
-  let uploading = $state(false);
-  let removing = $state(false);
   let removeOpen = $state(false);
-  let savingOrdering = $state(false);
-  let savingContact = $state(false);
-  let savingAccent = $state(false);
-  // Writable: the box owns what is typed, and a save's reloaded `data` replaces it.
-  let orderingUrl = $derived(data.orderingUrl);
-  let contactEmail = $derived(data.contactEmail);
   // The swatch being looked at, which the preview follows before it is saved.
   let picked = $derived(data.accent ?? DEFAULT_GUEST_ACCENT);
   // The file waiting to be uploaded, named in the drop area.
   let chosen = $state<string | null>(null);
+  // Both logo forms speak in the logo card's one slot, so the last one used has it.
+  let logoForm = $state<'upload' | 'remove' | null>(null);
 
-  let message = $derived(form && 'message' in form ? form.message : null);
-  let saved = $derived(
-    form && 'uploaded' in form
-      ? 'Logo updated.'
-      : form && 'removed' in form
-        ? 'Logo removed.'
-        : null
-  );
   // Each card has its own slots: an ordering-site failure in the logo card would read as a failed upload.
-  let orderingMessage = $derived(form && 'orderingMessage' in form ? form.orderingMessage : null);
-  let orderingSaved = $derived(form && 'orderingSaved' in form ? 'Ordering site updated.' : null);
-  let contactMessage = $derived(form && 'contactMessage' in form ? form.contactMessage : null);
+  let orderingMessage = $derived(
+    formIssue(saveOrderingUrl) ?? saveOrderingUrl.fields.orderingUrl.issues()?.[0]?.message
+  );
+  let orderingSaved = $derived(saveOrderingUrl.result?.saved ? 'Ordering site updated.' : null);
+  let contactMessage = $derived(
+    formIssue(saveContactEmail) ?? saveContactEmail.fields.contactEmail.issues()?.[0]?.message
+  );
   let contactSaved = $derived(
-    form && 'contactSaved' in form
-      ? form.cleared
+    saveContactEmail.result?.saved
+      ? saveContactEmail.result.cleared
         ? 'Reply address removed. Guests who reply now reach nobody.'
         : `Replies now go to ${data.contactEmail}.`
       : null
   );
-  let accentMessage = $derived(form && 'accentMessage' in form ? form.accentMessage : null);
-  let accentSaved = $derived(
-    form && 'accentSaved' in form ? 'Saved. Your guest pages and emails use it from now on.' : null
+  let accentMessage = $derived(
+    formIssue(saveAccent) ?? saveAccent.fields.accent.issues()?.[0]?.message
   );
+  let accentSaved = $derived(
+    saveAccent.result?.saved ? 'Saved. Your guest pages and emails use it from now on.' : null
+  );
+  let message = $derived(
+    logoForm === 'remove'
+      ? null
+      : (formIssue(uploadLogo) ?? uploadLogo.fields.logo.issues()?.[0]?.message)
+  );
+  let saved = $derived(
+    logoForm !== 'remove' && uploadLogo.result?.uploaded
+      ? 'Logo updated.'
+      : logoForm !== 'upload' && removeLogo.result?.removed
+        ? 'Logo removed.'
+        : null
+  );
+  // Shown in the dialog, which stays open on a refusal.
+  let removeMessage = $derived(formIssue(removeLogo));
+  let logoBusy = $derived(uploadLogo.pending > 0 || removeLogo.pending > 0);
 
   // Read from the saved value, not the box: the warning is about what is happening now.
   let repliesLand = $derived(data.contactEmail !== '');
@@ -76,33 +89,25 @@
   // The email's own fill for the saved ink; the swatch's measured fill for one not saved yet.
   let emailFill = $derived(unsavedInk ? { fill: accent.fill, onFill: accent.onFill } : data.email);
 
-  /** Busy flags for a form; `update` re-runs the load, so `data` holds what was stored. */
-  function saving(set: (busy: boolean) => void): SubmitFunction {
-    return () => {
-      set(true);
-      return async ({ update }) => {
-        await update({ reset: false });
-        set(false);
-      };
-    };
-  }
+  // The other three forms keep Kit's default: a success re-runs the loads, then
+  // resets the form to what was stored (the trimmed link, the lower-cased address).
 
-  // A submit inside `AlertDialog.Action` does not dismiss the dialog, so it is closed here.
-  function track(which: 'upload' | 'remove'): SubmitFunction {
-    return () => {
-      if (which === 'upload') uploading = true;
-      else {
-        removing = true;
-        removeOpen = false;
-      }
-      return async ({ result, update }) => {
-        uploading = false;
-        removing = false;
-        if (result.type === 'success') chosen = null;
-        await update({ reset: result.type === 'success' });
-      };
-    };
-  }
+  const upload: Parameters<typeof uploadLogo.enhance>[0] = async ({ submit, element }) => {
+    logoForm = 'upload';
+    if (await submit()) {
+      chosen = null;
+      element.reset();
+    }
+  };
+
+  // A submit inside `AlertDialog.Action` does not dismiss the dialog, so a success closes it here.
+  const remove: Parameters<typeof removeLogo.enhance>[0] = async ({ submit }) => {
+    logoForm = 'remove';
+    if (await submit()) {
+      chosen = null;
+      removeOpen = false;
+    }
+  };
 
   // A refusal takes focus where it appears, so it is read out and the owner is taken to it.
   const focusOnShow: Attachment<HTMLElement> = (element) => element.focus();
@@ -158,12 +163,8 @@
           </p>
         </div>
 
-        <form
-          method="post"
-          action="?/saveOrderingUrl"
-          use:enhance={saving((busy) => (savingOrdering = busy))}
-          class="flex flex-col gap-4"
-        >
+        <form {...saveOrderingUrl} class="flex flex-col gap-4">
+          <input {...saveOrderingUrl.fields.slug.as('hidden', data.restaurant.slug)} />
           <Field.Field>
             <!-- The saved site opens from the label row; the box is where its address is said. -->
             <div class="flex items-center justify-between gap-3">
@@ -182,10 +183,8 @@
               {/if}
             </div>
             <Input
+              {...saveOrderingUrl.fields.orderingUrl.as('url', data.orderingUrl)}
               id="orderingUrl"
-              name="orderingUrl"
-              type="url"
-              bind:value={orderingUrl}
               required
             />
             <Field.FieldDescription>
@@ -193,8 +192,13 @@
             </Field.FieldDescription>
           </Field.Field>
           <div>
-            <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={savingOrdering}>
-              {#if savingOrdering}<Spinner data-icon="inline-start" />{/if}
+            <Button
+              type="submit"
+              variant="cta-charcoal"
+              size="cta-sm"
+              pending={saveOrderingUrl.pending > 0}
+            >
+              {#if saveOrderingUrl.pending > 0}<Spinner data-icon="inline-start" />{/if}
               Save ordering site
             </Button>
           </div>
@@ -235,20 +239,14 @@
             </p>
           </div>
 
-          <form
-            method="post"
-            action="?/saveContactEmail"
-            use:enhance={saving((busy) => (savingContact = busy))}
-            class="flex flex-col gap-4"
-          >
+          <form {...saveContactEmail} class="flex flex-col gap-4">
+            <input {...saveContactEmail.fields.slug.as('hidden', data.restaurant.slug)} />
             <Field.Field>
               <Field.FieldLabel for="contactEmail">Reply-to address</Field.FieldLabel>
               <Input
+                {...saveContactEmail.fields.contactEmail.as('email', data.contactEmail)}
                 id="contactEmail"
-                name="contactEmail"
-                type="email"
                 autocomplete="email"
-                bind:value={contactEmail}
                 placeholder="e.g. hello@yourrestaurant.com"
               />
               <Field.FieldDescription>
@@ -257,8 +255,13 @@
               </Field.FieldDescription>
             </Field.Field>
             <div>
-              <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={savingContact}>
-                {#if savingContact}<Spinner data-icon="inline-start" />{/if}
+              <Button
+                type="submit"
+                variant="cta-charcoal"
+                size="cta-sm"
+                pending={saveContactEmail.pending > 0}
+              >
+                {#if saveContactEmail.pending > 0}<Spinner data-icon="inline-start" />{/if}
                 Save reply address
               </Button>
             </div>
@@ -292,14 +295,15 @@
     <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_18.75rem] xl:items-start">
       <Card.Root class="gap-0">
         <Card.Content class="flex flex-col gap-6">
-          <form
-            method="post"
-            action="?/saveAccent"
-            use:enhance={saving((busy) => (savingAccent = busy))}
-            class="flex flex-col gap-4"
-          >
+          <form {...saveAccent} class="flex flex-col gap-4">
+            <input {...saveAccent.fields.slug.as('hidden', data.restaurant.slug)} />
             {@render outcome(accentMessage, accentSaved)}
-            <fieldset class="flex flex-col gap-3">
+            <!-- The preview follows the swatch picked, before it is saved. -->
+            <fieldset
+              class="flex flex-col gap-3"
+              oninput={(event) =>
+                (picked = (event.target as HTMLInputElement).value as typeof picked)}
+            >
               <legend class="mb-3 text-sm font-medium">Ink</legend>
               <div class="grid grid-cols-4 gap-1.5 sm:gap-2">
                 {#each data.accents as option (option.key)}
@@ -307,10 +311,7 @@
                     class="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-transparent px-1 py-3 text-center focus-ring-within hover:bg-muted/60 has-checked:border-foreground has-checked:bg-muted"
                   >
                     <input
-                      type="radio"
-                      name="accent"
-                      value={option.key}
-                      bind:group={picked}
+                      {...saveAccent.fields.accent.as('radio', option.key, picked === option.key)}
                       class="sr-only"
                     />
                     <span
@@ -327,8 +328,13 @@
               </div>
             </fieldset>
             <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={savingAccent}>
-                {#if savingAccent}<Spinner data-icon="inline-start" />{/if}
+              <Button
+                type="submit"
+                variant="cta-charcoal"
+                size="cta-sm"
+                pending={saveAccent.pending > 0}
+              >
+                {#if saveAccent.pending > 0}<Spinner data-icon="inline-start" />{/if}
                 Save ink
               </Button>
               {#if unsavedInk}
@@ -340,13 +346,12 @@
           </form>
 
           <form
+            {...uploadLogo.enhance(upload)}
             id="logo-section"
-            method="post"
-            action="?/uploadLogo"
             enctype="multipart/form-data"
-            use:enhance={track('upload')}
             class="flex flex-col gap-4 border-t border-muted pt-6"
           >
+            <input {...uploadLogo.fields.slug.as('hidden', data.restaurant.slug)} />
             {@render outcome(message, saved)}
             <Field.Field>
               <Field.FieldLabel id="logo-label" for="logo">Logo</Field.FieldLabel>
@@ -382,9 +387,8 @@
                   </span>
                 </span>
                 <input
+                  {...uploadLogo.fields.logo.as('file')}
                   id="logo"
-                  name="logo"
-                  type="file"
                   accept={data.logoAccept}
                   required
                   class="sr-only"
@@ -400,9 +404,9 @@
                 variant="cta-charcoal"
                 size="cta-sm"
                 disabled={!chosen}
-                pending={uploading || removing}
+                pending={logoBusy}
               >
-                {#if uploading}<Spinner data-icon="inline-start" />{/if}
+                {#if uploadLogo.pending > 0}<Spinner data-icon="inline-start" />{/if}
                 {data.restaurant.logoKey ? 'Replace logo' : 'Upload logo'}
               </Button>
 
@@ -411,13 +415,8 @@
                 <AlertDialog.Root bind:open={removeOpen}>
                   <AlertDialog.Trigger>
                     {#snippet child({ props })}
-                      <Button
-                        {...props}
-                        variant="cta-outline"
-                        size="cta-sm"
-                        pending={uploading || removing}
-                      >
-                        {#if removing}<Spinner data-icon="inline-start" />{/if}
+                      <Button {...props} variant="cta-outline" size="cta-sm" pending={logoBusy}>
+                        {#if removeLogo.pending > 0}<Spinner data-icon="inline-start" />{/if}
                         Remove logo
                       </Button>
                     {/snippet}
@@ -431,17 +430,26 @@
                         where the logo was.
                       </AlertDialog.Description>
                     </AlertDialog.Header>
+                    {#if removeMessage}
+                      <Alert.Root variant="destructive" tabindex={-1} {@attach focusOnShow}>
+                        <CircleAlertIcon />
+                        <Alert.Description>{removeMessage}</Alert.Description>
+                      </Alert.Root>
+                    {/if}
                     <AlertDialog.Footer>
                       <AlertDialog.Cancel variant="cta-outline" size="cta-sm"
                         >Keep it</AlertDialog.Cancel
                       >
-                      <form method="post" action="?/removeLogo" use:enhance={track('remove')}>
+                      <form {...removeLogo.enhance(remove)}>
+                        <input {...removeLogo.fields.slug.as('hidden', data.restaurant.slug)} />
                         <AlertDialog.Action
                           type="submit"
                           variant="destructive"
                           size="cta-sm"
                           class="font-bold"
+                          aria-busy={removeLogo.pending > 0 || undefined}
                         >
+                          {#if removeLogo.pending > 0}<Spinner data-icon="inline-start" />{/if}
                           Remove logo
                         </AlertDialog.Action>
                       </form>

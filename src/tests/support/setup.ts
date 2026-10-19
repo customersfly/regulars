@@ -59,4 +59,9 @@ vi.mock('#lib/server/db/index.js', async () => {
 //    against msw.
 vi.mock('#lib/server/email/resend', async () => (await import('./providers')).emailMock());
 vi.mock('#lib/server/sms/twilio', async () => (await import('./providers')).smsMock());
-vi.mock('$app/server', () => ({ getRequestEvent: () => undefined }));
+
+// 5. `$app/server`: the remote-function constructors and `getRequestEvent`
+//    (./app-server). A remote module's exports become plain functions that
+//    `remote()` (./requests) calls inside an event; outside one,
+//    `getRequestEvent()` is `undefined`, as Better Auth's cookie plugin expects.
+vi.mock('$app/server', async () => import('./app-server'));
