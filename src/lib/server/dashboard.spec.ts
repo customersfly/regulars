@@ -12,9 +12,15 @@ import {
 } from '../../tests/support/seed';
 import { test } from '../../tests/support/test';
 import { customer } from './db/schema';
-import { DIRECT_SOURCE } from '$lib/constants';
-import { ACTIVITY_LIMIT } from '$lib/dashboard/activity';
-import { addDays, flowDelta, HISTORY_DAYS, rangeFor, type DayPoint } from '$lib/dashboard/series';
+import { DIRECT_SOURCE } from '#lib/constants.js';
+import { ACTIVITY_LIMIT } from '#lib/dashboard/activity.js';
+import {
+  addDays,
+  flowDelta,
+  HISTORY_DAYS,
+  rangeFor,
+  type DayPoint
+} from '#lib/dashboard/series.js';
 import {
   DEMO_BASELINE,
   dashboardStats,

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { SITE_URL } from '$lib/constants';
+import { SITE_URL } from '#lib/constants.js';
 import { GET, _SITEMAP_PATHS } from './+server';
 
 describe('GET /sitemap.xml', () => {

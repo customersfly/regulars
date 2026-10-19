@@ -4,7 +4,7 @@ import { test } from '../../tests/support/test';
 import { makeCustomer, makeOffer, makeRestaurant, makeWelcome } from '../../tests/support/seed';
 import { offer, restaurant } from './db/schema';
 import { countUsed, qualifiedAt } from './use-rule';
-import { REDEMPTION_MODES, type Redemption } from '$lib/redemption';
+import { REDEMPTION_MODES, type Redemption } from '#lib/redemption.js';
 
 /**
  * The rule, as a table: which of an offer's stamps make it used, per mode. Both

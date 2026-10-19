@@ -1,13 +1,13 @@
 import { describe, expect } from 'vitest';
-import { restaurant } from '$lib/server/db/schema';
-import { findPartner } from '$lib/server/partners';
+import { restaurant } from '#lib/server/db/schema.js';
+import { findPartner } from '#lib/server/partners.js';
 import { ORIGIN } from '../../../../../tests/support/clock';
 import { findRow } from '../../../../../tests/support/db';
 import {
+  bindUploads,
   fakeBucket,
   PDF_TEXT,
   pdfFile,
-  uploadsPlatform,
   type FakeBucket
 } from '../../../../../tests/support/r2';
 import { routeEvent, settle } from '../../../../../tests/support/requests';
@@ -31,13 +31,10 @@ interface Posted {
   bucket?: FakeBucket | null;
 }
 
-const eventOn = (route: string, admin: unknown, params: Record<string, string>, opts: Posted) =>
-  routeEvent(route, {
-    user: admin,
-    params,
-    fields: opts.fields,
-    platform: opts.bucket === null ? undefined : uploadsPlatform(opts.bucket ?? fakeBucket())
-  });
+const eventOn = (route: string, admin: unknown, params: Record<string, string>, opts: Posted) => {
+  bindUploads(opts.bucket);
+  return routeEvent(route, { user: admin, params, fields: opts.fields });
+};
 
 type Page = { signupUrl: string; qrSvg: string; prompt: string | null };
 

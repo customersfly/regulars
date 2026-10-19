@@ -1,8 +1,8 @@
 // Timezone-aware date helpers. Every Intl call passes an explicit timeZone, so
 // results are identical on the Node dev server and on workerd (default zone UTC).
 
-import { DAY_MS, partsInZone, zonedDateFormat } from '$lib/wall-clock';
-import { countOf } from '$lib/format';
+import { DAY_MS, partsInZone, zonedDateFormat } from '#lib/wall-clock.js';
+import { countOf } from '#lib/format.js';
 
 /** "July 29, 2026", rendered in the given timezone. */
 export function formatDate(date: Date, timeZone: string): string {

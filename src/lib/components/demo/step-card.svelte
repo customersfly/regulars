@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { cn } from '$lib/utils';
-  import { buttonVariants } from '$lib/components/ui/button';
+  import { cn } from '#lib/utils.js';
+  import { buttonVariants } from '#lib/components/ui/button/index.js';
   import type { DemoStep } from './steps';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CheckIcon from '@lucide/svelte/icons/check';

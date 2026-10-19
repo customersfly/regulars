@@ -1,7 +1,7 @@
 <script lang="ts">
-  import Seo from '$lib/components/seo.svelte';
-  import Legal from '$lib/components/legal.svelte';
-  import { CONTACT_EMAIL, SITE_NAME } from '$lib/constants';
+  import Seo from '#lib/components/seo.svelte';
+  import Legal from '#lib/components/legal.svelte';
+  import { CONTACT_EMAIL, SITE_NAME } from '#lib/constants.js';
 
   const updated = 'July 28, 2026';
 

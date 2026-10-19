@@ -2,28 +2,28 @@
   import { flushSync, tick } from 'svelte';
   import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
-  import { rail } from '$lib/actions/rail';
-  import Seo from '$lib/components/seo.svelte';
+  import { rail } from '#lib/actions/rail.js';
+  import Seo from '#lib/components/seo.svelte';
   import RestaurantFields, {
     type RestaurantFieldErrors,
     type RestaurantFieldId,
     type RestaurantSectionId
-  } from '$lib/components/admin/restaurant-fields.svelte';
-  import SignupPreview from '$lib/components/admin/signup-preview.svelte';
-  import * as Alert from '$lib/components/ui/alert';
-  import { ErrorSummary } from '$lib/components/ui/error-summary';
-  import { Button } from '$lib/components/ui/button';
-  import * as Card from '$lib/components/ui/card';
-  import { Spinner } from '$lib/components/ui/spinner';
-  import * as Field from '$lib/components/ui/field';
+  } from '#lib/components/admin/restaurant-fields.svelte';
+  import SignupPreview from '#lib/components/admin/signup-preview.svelte';
+  import * as Alert from '#lib/components/ui/alert/index.js';
+  import { ErrorSummary } from '#lib/components/ui/error-summary/index.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
+  import * as Field from '#lib/components/ui/field/index.js';
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CheckIcon from '@lucide/svelte/icons/check';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
-  import { signupPath } from '$lib/guest-links';
-  import { modeOf, redeemsOnline } from '$lib/redemption';
-  import { SLUG_MAX_LENGTH } from '$lib/slugify';
-  import { EMAIL_RE, PROMO_CODE_RE, SLUG_MIN_LENGTH, SLUG_RE } from '$lib/input-shapes';
+  import { signupPath } from '#lib/guest-links.js';
+  import { modeOf, redeemsOnline } from '#lib/redemption.js';
+  import { SLUG_MAX_LENGTH } from '#lib/slugify.js';
+  import { EMAIL_RE, PROMO_CODE_RE, SLUG_MIN_LENGTH, SLUG_RE } from '#lib/input-shapes.js';
   import type { ActionData, PageData } from './$types';
 
   /**

@@ -19,11 +19,11 @@ import { automationRow } from './automations';
 import { signupSources } from './partners';
 import { formatAge, todayInZone } from './time';
 import { countUsed, useRate } from './use-rule';
-import { HISTORY_DAYS, addDays, parseDay, type DayPoint } from '$lib/dashboard/series';
-import type { DashboardHistory, DashboardStats } from '$lib/dashboard/stats';
-import { ACTIVITY_LIMIT, type ActivityItem } from '$lib/dashboard/activity';
-import type { Redemption } from '$lib/redemption';
-import { DAY_MS } from '$lib/wall-clock';
+import { HISTORY_DAYS, addDays, parseDay, type DayPoint } from '#lib/dashboard/series.js';
+import type { DashboardHistory, DashboardStats } from '#lib/dashboard/stats.js';
+import { ACTIVITY_LIMIT, type ActivityItem } from '#lib/dashboard/activity.js';
+import type { Redemption } from '#lib/redemption.js';
+import { DAY_MS } from '#lib/wall-clock.js';
 
 // Owner results: one restaurant's figures and daily history, its recent
 // activity, the demo's sample overlay, and the summary of many restaurants the

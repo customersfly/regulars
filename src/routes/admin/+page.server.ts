@@ -1,13 +1,13 @@
 import { asc, eq } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { restaurant, restaurantMember, user } from '$lib/server/db/schema';
-import { JOBS, type JobName, checkJobHealth, jobHealth } from '$lib/server/jobs';
-import { failedSendCounts } from '$lib/server/retries';
-import { countAgedOut } from '$lib/server/stages';
-import { EMPTY_ACTIVITY, restaurantActivity } from '$lib/server/dashboard';
-import { setupGaps } from '$lib/server/setup-state';
-import { logError } from '$lib/server/log';
-import { DAY_MS } from '$lib/wall-clock';
+import { db } from '#lib/server/db/index.js';
+import { restaurant, restaurantMember, user } from '#lib/server/db/schema.js';
+import { JOBS, type JobName, checkJobHealth, jobHealth } from '#lib/server/jobs.js';
+import { failedSendCounts } from '#lib/server/retries.js';
+import { countAgedOut } from '#lib/server/stages.js';
+import { EMPTY_ACTIVITY, restaurantActivity } from '#lib/server/dashboard.js';
+import { setupGaps } from '#lib/server/setup-state.js';
+import { logError } from '#lib/server/log.js';
+import { DAY_MS } from '#lib/wall-clock.js';
 import type { PageServerLoad } from './$types';
 
 /** How long without a signup before the list stops muting the date. */

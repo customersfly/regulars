@@ -27,7 +27,7 @@ export const REDEMPTION_LABELS: Record<Redemption, string> = {
 
 /**
  * How a restaurant's results name a used gift, in the terms of its doors. What
- * counts as used is the same rule in SQL (`$lib/server/use-rule`): a click for
+ * counts as used is the same rule in SQL (`#lib/server/use-rule.js`): a click for
  * online, a redemption in store, either for both. A restaurant switched between
  * modes keeps the stamps from its old door, so a counter restaurant's old
  * clicks are not uses.

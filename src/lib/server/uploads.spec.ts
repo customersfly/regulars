@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fakeBucket, PDF_TEXT, pdfFile } from '../../tests/support/r2';
+import { bindBuckets } from '../../tests/support/cloudflare-workers';
+import { bindUploads, PDF_TEXT, pdfFile } from '../../tests/support/r2';
 import { settle } from '../../tests/support/requests';
-import { getUpload, readCardUpload, removeUpload, replaceUpload } from './uploads';
+import {
+  getUpload,
+  readCardUpload,
+  removeUpload,
+  replaceUpload,
+  type UploadBucket
+} from './uploads';
 
 /** The fallback is consulted only on a miss, never written to, and absent where unbound. */
 
@@ -28,24 +35,27 @@ function bucketWith(...keys: string[]) {
 
 type Fake = ReturnType<typeof bucketWith>;
 
-/** The shape the routes pass: `platform`, with the fallback only sometimes bound. */
-function envOf(uploads: Fake, fallback?: Fake) {
-  return { env: { UPLOADS: uploads, UPLOADS_FALLBACK: fallback } } as unknown as App.Platform;
+/** Binds the Worker's buckets, the fallback only sometimes. */
+function bind(uploads: Fake, fallback?: Fake) {
+  bindBuckets({
+    UPLOADS: uploads as unknown as UploadBucket,
+    UPLOADS_FALLBACK: fallback as unknown as UploadBucket | undefined
+  });
 }
 
 describe('getUpload', () => {
   it('fails plainly when no bucket is bound, rather than answering "not found"', async () => {
-    expect(await settle(() => getUpload(undefined, 'logo.webp'))).toMatchObject({ status: 500 });
+    expect(await settle(() => getUpload('logo.webp'))).toMatchObject({ status: 500 });
   });
 
   describe('where no fallback is bound: production and local dev', () => {
     it('serves from the only bucket there is, and misses without reaching for anything else', async () => {
       const uploads = bucketWith('logo.webp');
 
-      expect(await getUpload(envOf(uploads), 'logo.webp')).toMatchObject({
-        body: 'logo.webp-bytes'
-      });
-      expect(await getUpload(envOf(uploads), 'gone.webp')).toBeNull();
+      bind(uploads);
+
+      expect(await getUpload('logo.webp')).toMatchObject({ body: 'logo.webp-bytes' });
+      expect(await getUpload('gone.webp')).toBeNull();
       expect(uploads.calls).toEqual(['get:logo.webp', 'get:gone.webp']);
     });
   });
@@ -55,7 +65,9 @@ describe('getUpload', () => {
       const uploads = bucketWith('new.webp');
       const fallback = bucketWith('new.webp');
 
-      const object = await getUpload(envOf(uploads, fallback), 'new.webp');
+      bind(uploads, fallback);
+
+      const object = await getUpload('new.webp');
 
       expect(object).toMatchObject({ body: 'new.webp-bytes' });
       expect(uploads.calls).toEqual(['get:new.webp']);
@@ -67,7 +79,9 @@ describe('getUpload', () => {
       const uploads = bucketWith();
       const fallback = bucketWith('prod.webp');
 
-      const object = await getUpload(envOf(uploads, fallback), 'prod.webp');
+      bind(uploads, fallback);
+
+      const object = await getUpload('prod.webp');
 
       expect(object).toMatchObject({ body: 'prod.webp-bytes' });
       expect(uploads.calls).toEqual(['get:prod.webp']);
@@ -79,8 +93,10 @@ describe('getUpload', () => {
       // meta.spec.ts guard are what "read-only" means here.
       const fallback = bucketWith('prod.pdf');
 
-      await getUpload(envOf(bucketWith(), fallback), 'prod.pdf');
-      expect(await getUpload(envOf(bucketWith(), fallback), 'absent.pdf')).toBeNull();
+      bind(bucketWith(), fallback);
+
+      await getUpload('prod.pdf');
+      expect(await getUpload('absent.pdf')).toBeNull();
 
       expect(fallback.put).not.toHaveBeenCalled();
       expect(fallback.delete).not.toHaveBeenCalled();
@@ -94,7 +110,9 @@ describe('getUpload', () => {
       const uploads = bucketWith();
       const fallback = bucketWith('prod.webp');
 
-      await getUpload(envOf(uploads, fallback), 'prod.webp', options);
+      bind(uploads, fallback);
+
+      await getUpload('prod.webp', options);
 
       expect(uploads.get).toHaveBeenCalledWith('prod.webp', options);
       expect(fallback.get).toHaveBeenCalledWith('prod.webp', options);
@@ -107,9 +125,9 @@ describe('getUpload', () => {
       const uploads = { get: vi.fn(async () => notModified) };
       const fallback = bucketWith('k.webp');
 
-      const object = await getUpload(envOf(uploads as unknown as Fake, fallback), 'k.webp', {
-        onlyIf: { etagDoesNotMatch: 'abc123' }
-      });
+      bind(uploads as unknown as Fake, fallback);
+
+      const object = await getUpload('k.webp', { onlyIf: { etagDoesNotMatch: 'abc123' } });
 
       expect(object).toBe(notModified);
       expect(fallback.calls).toEqual([]);
@@ -127,57 +145,57 @@ describe('replaceUpload', () => {
   };
 
   it('stores, points, then deletes the old object, in that order', async () => {
-    const bucket = fakeBucket();
+    const bucket = bindUploads();
     const point = vi.fn(async () => {
       bucket.calls.push('point');
     });
 
-    expect(await replaceUpload(bucket, upload, point, 'old.pdf')).toBeNull();
+    expect(await replaceUpload(upload, point, 'old.pdf')).toBeNull();
     expect(bucket.calls).toEqual(['put:new.pdf', 'point', 'delete:old.pdf']);
     expect(bucket.store.get('new.pdf')?.contentType).toBe('application/pdf');
   });
 
   it('never points the row at an object that failed to store', async () => {
-    const bucket = fakeBucket();
+    const bucket = bindUploads();
     bucket.put = async () => {
       throw new Error('R2 is down');
     };
     const point = vi.fn(async () => undefined);
 
-    expect(await replaceUpload(bucket, upload, point, 'old.pdf')).toBe('store');
+    expect(await replaceUpload(upload, point, 'old.pdf')).toBe('store');
     expect(point).not.toHaveBeenCalled();
     expect(bucket.calls).toEqual([]);
   });
 
   it('keeps the old object and collects the new one when the row cannot be pointed', async () => {
-    const bucket = fakeBucket();
+    const bucket = bindUploads();
     const point = async () => {
       throw new Error('database is down');
     };
 
-    expect(await replaceUpload(bucket, upload, point, 'old.pdf')).toBe('point');
+    expect(await replaceUpload(upload, point, 'old.pdf')).toBe('point');
     expect(bucket.calls).toEqual(['put:new.pdf', 'delete:new.pdf']);
   });
 });
 
 describe('removeUpload', () => {
   it('clears the row before deleting the object', async () => {
-    const bucket = fakeBucket();
+    const bucket = bindUploads();
     const clear = async () => {
       bucket.calls.push('clear');
     };
 
-    expect(await removeUpload(bucket, 'old.pdf', clear)).toBe(true);
+    expect(await removeUpload('old.pdf', clear)).toBe(true);
     expect(bucket.calls).toEqual(['clear', 'delete:old.pdf']);
   });
 
   it('leaves the object alone when the row cannot be cleared', async () => {
-    const bucket = fakeBucket();
+    const bucket = bindUploads();
     const clear = async () => {
       throw new Error('database is down');
     };
 
-    expect(await removeUpload(bucket, 'old.pdf', clear)).toBe(false);
+    expect(await removeUpload('old.pdf', clear)).toBe(false);
     expect(bucket.calls).toEqual([]);
   });
 });

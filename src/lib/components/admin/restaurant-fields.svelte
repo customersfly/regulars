@@ -24,18 +24,18 @@
 </script>
 
 <script lang="ts">
-  import { formatCount } from '$lib/format';
-  import BrandMark from '$lib/components/guest/brand-mark.svelte';
-  import { Button } from '$lib/components/ui/button';
-  import { Input } from '$lib/components/ui/input';
-  import { Textarea } from '$lib/components/ui/textarea';
-  import * as Field from '$lib/components/ui/field';
-  import * as NativeSelect from '$lib/components/ui/native-select';
+  import { formatCount } from '#lib/format.js';
+  import BrandMark from '#lib/components/guest/brand-mark.svelte';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import { Input } from '#lib/components/ui/input/index.js';
+  import { Textarea } from '#lib/components/ui/textarea/index.js';
+  import * as Field from '#lib/components/ui/field/index.js';
+  import * as NativeSelect from '#lib/components/ui/native-select/index.js';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
-  import { signupPath } from '$lib/guest-links';
-  import { REDEMPTION_LABELS, REDEMPTION_MODES, modeOf, redeemsOnline } from '$lib/redemption';
-  import { slugify } from '$lib/slugify';
-  import type { PlaceDetails } from '$lib/server/places';
+  import { signupPath } from '#lib/guest-links.js';
+  import { REDEMPTION_LABELS, REDEMPTION_MODES, modeOf, redeemsOnline } from '#lib/redemption.js';
+  import { slugify } from '#lib/slugify.js';
+  import type { PlaceDetails } from '#lib/server/places.js';
   import PlaceSearch from './place-search.svelte';
 
   /** The owner-owned fields are optional: the settings page does not carry them. */

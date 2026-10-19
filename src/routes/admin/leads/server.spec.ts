@@ -1,5 +1,5 @@
 import { describe, expect } from 'vitest';
-import { demoLead } from '$lib/server/db/schema';
+import { demoLead } from '#lib/server/db/schema.js';
 import type { TestDb } from '../../../tests/support/db';
 import { routeEvent, settle } from '../../../tests/support/requests';
 import { test } from '../../../tests/support/test';

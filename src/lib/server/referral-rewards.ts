@@ -19,7 +19,7 @@ import {
 import { SEQUENCE_PAGE } from './stages';
 import { qualifiedAt } from './use-rule';
 import { logError } from './log';
-import { DAY_MS } from '$lib/wall-clock';
+import { DAY_MS } from '#lib/wall-clock.js';
 
 /**
  * Referral rewards: when a friend uses their welcome gift, the guest who

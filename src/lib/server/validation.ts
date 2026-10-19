@@ -1,5 +1,5 @@
-import { SLUG_MAX_LENGTH } from '$lib/slugify';
-import { EMAIL_RE, PROMO_CODE_RE, SLUG_MIN_LENGTH, SLUG_RE } from '$lib/input-shapes';
+import { SLUG_MAX_LENGTH } from '#lib/slugify.js';
+import { EMAIL_RE, PROMO_CODE_RE, SLUG_MIN_LENGTH, SLUG_RE } from '#lib/input-shapes.js';
 
 export { EMAIL_RE };
 

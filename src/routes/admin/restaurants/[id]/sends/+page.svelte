@@ -1,21 +1,21 @@
 <script lang="ts">
-  import { countOf, formatPhone } from '$lib/format';
-  import type { SubmitFunction } from '@sveltejs/kit';
+  import { countOf, formatPhone } from '#lib/format.js';
+  import type { SubmitFunction } from '$app/forms';
   import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
-  import Pager from '$lib/components/admin/pager.svelte';
-  import SectionHeading from '$lib/components/admin/section-heading.svelte';
-  import Seo from '$lib/components/seo.svelte';
-  import { zonedDateFormat } from '$lib/wall-clock';
-  import { Button } from '$lib/components/ui/button';
-  import * as Card from '$lib/components/ui/card';
-  import * as Empty from '$lib/components/ui/empty';
-  import { Spinner } from '$lib/components/ui/spinner';
-  import * as Table from '$lib/components/ui/table';
+  import Pager from '#lib/components/admin/pager.svelte';
+  import SectionHeading from '#lib/components/admin/section-heading.svelte';
+  import Seo from '#lib/components/seo.svelte';
+  import { zonedDateFormat } from '#lib/wall-clock.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import * as Empty from '#lib/components/ui/empty/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
+  import * as Table from '#lib/components/ui/table/index.js';
   import MailCheckIcon from '@lucide/svelte/icons/mail-check';
   import MailIcon from '@lucide/svelte/icons/mail';
   import MessageSquareIcon from '@lucide/svelte/icons/message-square';
-  import type { FailedSendRow, RetryFailure } from '$lib/server/retries';
+  import type { FailedSendRow, RetryFailure } from '#lib/server/retries.js';
   import type { PageData } from './$types';
 
   // The messages that never reached their guest. A row that cannot be retried
@@ -69,7 +69,9 @@
       retrying = id;
       return async ({ result, update }) => {
         retrying = '';
-        await update({ reset: false });
+        // `navigate: false` keeps the page, search and filter in the URL: the
+        // action's own URL (`?/retry`) is the bare list, which update() would open.
+        await update({ reset: false, navigate: false });
         if (result.type === 'success') toast.success('Sent.');
         else if (result.type === 'failure') toast.error(result.data?.message ?? 'Retry failed.');
       };

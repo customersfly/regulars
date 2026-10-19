@@ -5,8 +5,8 @@ import type {
   message,
   offer,
   restaurant
-} from '$lib/server/db/schema';
-import { rewardRunKey } from '$lib/server/referral-rewards';
+} from '#lib/server/db/schema.js';
+import { rewardRunKey } from '#lib/server/referral-rewards.js';
 import { ago, DAY, HOUR } from './clock';
 import {
   makeAutomation,

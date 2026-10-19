@@ -2,13 +2,13 @@
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import CheckIcon from '@lucide/svelte/icons/check';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
-  import { Button } from '$lib/components/ui/button';
-  import type { SetupCheck, SetupCheckKey } from '$lib/server/setup-state';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import type { SetupCheck, SetupCheckKey } from '#lib/server/setup-state.js';
 
   /**
    * Every setup check, settled or not, each gap with what it silently stops
    * and where it is fixed. `checks` travels with the page data: a component
-   * cannot import `$lib/server`.
+   * cannot import `#lib/server`.
    */
   let {
     checks,

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import { STOP_NOTICE } from '$lib/sms';
+  import { STOP_NOTICE } from '#lib/sms.js';
 
   /**
    * A sample welcome text, in the order `welcomeOfferSms` assembles one and at

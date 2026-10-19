@@ -12,9 +12,9 @@ import {
   restaurantMember,
   reviewCountEntry,
   user
-} from '$lib/server/db/schema';
-import { generateToken } from '$lib/server/codes';
-import { DEFAULT_PER_PAGE, type PageRequest } from '$lib/server/admin-lists';
+} from '#lib/server/db/schema.js';
+import { generateToken } from '#lib/server/codes.js';
+import { DEFAULT_PER_PAGE, type PageRequest } from '#lib/server/admin-lists.js';
 import { testDb } from './db';
 
 /**

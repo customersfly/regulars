@@ -1,4 +1,4 @@
-import { parseRedemption, redeemsOnline, type Redemption } from '$lib/redemption';
+import { parseRedemption, redeemsOnline, type Redemption } from '#lib/redemption.js';
 import {
   EMAIL_RE,
   isHttpUrl,

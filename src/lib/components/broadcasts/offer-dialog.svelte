@@ -1,16 +1,16 @@
 <script lang="ts">
   import { applyAction, enhance } from '$app/forms';
-  import { invalidateAll } from '$app/navigation';
-  import { redeemsInStore, redeemsOnline, type Redemption } from '$lib/redemption';
-  import { Button } from '$lib/components/ui/button';
-  import { Input } from '$lib/components/ui/input';
-  import { Spinner } from '$lib/components/ui/spinner';
-  import { Textarea } from '$lib/components/ui/textarea';
-  import * as Alert from '$lib/components/ui/alert';
-  import * as Dialog from '$lib/components/ui/dialog';
-  import * as Field from '$lib/components/ui/field';
+  import { refreshAll } from '$app/navigation';
+  import { redeemsInStore, redeemsOnline, type Redemption } from '#lib/redemption.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import { Input } from '#lib/components/ui/input/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
+  import { Textarea } from '#lib/components/ui/textarea/index.js';
+  import * as Alert from '#lib/components/ui/alert/index.js';
+  import * as Dialog from '#lib/components/ui/dialog/index.js';
+  import * as Field from '#lib/components/ui/field/index.js';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
-  import type { SubmitFunction } from '@sveltejs/kit';
+  import type { SubmitFunction } from '$app/forms';
   import type { Snippet } from 'svelte';
 
   /**
@@ -64,7 +64,7 @@
       if (result.type === 'success') {
         open = false;
         // Reloaded before `onsaved`: a select bound to the new id needs its option first.
-        await invalidateAll();
+        await refreshAll();
         onsaved?.(result.data);
       } else if (result.type === 'failure') {
         error = String(result.data?.message ?? 'That didn’t save. Try again.');

@@ -1,6 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { gsm7, septets, sendsEmail, sendsSms } from '$lib/sms';
-import { restaurantOf } from '$lib/server/access';
+import { gsm7, septets, sendsEmail, sendsSms } from '#lib/sms.js';
+import { restaurantOf } from '#lib/server/access.js';
 import {
   BROADCAST_CHANNELS,
   cancelBroadcast,
@@ -16,10 +16,10 @@ import {
   startBroadcast,
   type BroadcastInput,
   type StartFailure
-} from '$lib/server/broadcasts';
-import { smsBodyBudget } from '$lib/server/sms/templates';
-import { parseDateTimeLocalInZone } from '$lib/server/time';
-import { EMAIL_RE, formText } from '$lib/server/validation';
+} from '#lib/server/broadcasts.js';
+import { smsBodyBudget } from '#lib/server/sms/templates.js';
+import { parseDateTimeLocalInZone } from '#lib/server/time.js';
+import { EMAIL_RE, formText } from '#lib/server/validation.js';
 import type { Actions, PageServerLoad } from './$types';
 
 /** The segment of a broadcast that does not exist yet; its first save redirects to the real id. */

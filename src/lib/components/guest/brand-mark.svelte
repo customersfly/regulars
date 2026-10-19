@@ -18,8 +18,8 @@
 </script>
 
 <script lang="ts">
-  import { cn } from '$lib/utils';
-  import { monogramLetter } from '$lib/monogram';
+  import { cn } from '#lib/utils.js';
+  import { monogramLetter } from '#lib/monogram.js';
 
   // The restaurant's mark: the uploaded logo, or the monogram the emails open
   // with (`monogramLetter` is the one answer to "which letter"). Size it with

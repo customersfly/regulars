@@ -1,18 +1,18 @@
 <script lang="ts">
-  import Seo from '$lib/components/seo.svelte';
-  import Results from '$lib/components/dashboard/results.svelte';
-  import { getResultsRange } from '$lib/components/dashboard/range-context.svelte';
-  import { Button } from '$lib/components/ui/button';
-  import * as Alert from '$lib/components/ui/alert';
-  import * as Card from '$lib/components/ui/card';
-  import type { Redemption } from '$lib/redemption';
+  import Seo from '#lib/components/seo.svelte';
+  import Results from '#lib/components/dashboard/results.svelte';
+  import { getResultsRange } from '#lib/components/dashboard/range-context.svelte.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import * as Alert from '#lib/components/ui/alert/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import type { Redemption } from '#lib/redemption.js';
   import CirclePauseIcon from '@lucide/svelte/icons/circle-pause';
   import DownloadIcon from '@lucide/svelte/icons/download';
   import GiftIcon from '@lucide/svelte/icons/gift';
   import ScanQrCodeIcon from '@lucide/svelte/icons/scan-qr-code';
   import StarIcon from '@lucide/svelte/icons/star';
   import UserIcon from '@lucide/svelte/icons/user';
-  import { zonedDateFormat } from '$lib/wall-clock';
+  import { zonedDateFormat } from '#lib/wall-clock.js';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();

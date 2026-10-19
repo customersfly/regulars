@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { modeOf, redeemsInStore, redeemsOnline } from '$lib/redemption';
+  import { modeOf, redeemsInStore, redeemsOnline } from '#lib/redemption.js';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import StoreIcon from '@lucide/svelte/icons/store';
-  import { guestAccent } from '$lib/guest-accent';
-  import { signupPath } from '$lib/guest-links';
-  import { monogramLetter } from '$lib/monogram';
-  import { hostOf } from '$lib/utils';
+  import { guestAccent } from '#lib/guest-accent.js';
+  import { signupPath } from '#lib/guest-links.js';
+  import { monogramLetter } from '#lib/monogram.js';
+  import { hostOf } from '#lib/utils.js';
 
   /**
    * The guest's side of the form being filled in, live: the signup page and the

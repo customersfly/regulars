@@ -1,9 +1,9 @@
 import { error, fail } from '@sveltejs/kit';
 import { and, count, eq, gte, isNotNull, sql, type SQL } from 'drizzle-orm';
-import { countOf, formatCount } from '$lib/format';
-import { redeemsInStore } from '$lib/redemption';
-import { sendsSms } from '$lib/sms';
-import { restaurantOf } from '$lib/server/access';
+import { countOf, formatCount } from '#lib/format.js';
+import { redeemsInStore } from '#lib/redemption.js';
+import { sendsSms } from '#lib/sms.js';
+import { restaurantOf } from '#lib/server/access.js';
 import {
   AUTOMATION_POLICY,
   AUTOMATION_TYPES,
@@ -25,24 +25,24 @@ import {
   type AutomationType,
   type OfferSetFailure,
   type TextSwitch
-} from '$lib/server/automations';
-import { automationStats, offerStats } from '$lib/server/campaign-stats';
-import { generateToken } from '$lib/server/codes';
-import { localToday } from '$lib/server/dashboard';
-import { db } from '$lib/server/db';
-import { customer, type Restaurant } from '$lib/server/db/schema';
-import type { Message } from '$lib/server/messages';
+} from '#lib/server/automations.js';
+import { automationStats, offerStats } from '#lib/server/campaign-stats.js';
+import { generateToken } from '#lib/server/codes.js';
+import { localToday } from '#lib/server/dashboard.js';
+import { db } from '#lib/server/db/index.js';
+import { customer, type Restaurant } from '#lib/server/db/schema.js';
+import type { Message } from '#lib/server/messages.js';
 import {
   REFERRAL_DEFAULTS,
   REWARD_CAP_MAX,
   referralStats,
   rewardCapProblem,
   setRewardCap
-} from '$lib/server/referrals';
-import { smsEligible } from '$lib/server/sending';
+} from '#lib/server/referrals.js';
+import { smsEligible } from '#lib/server/sending.js';
 // Who a switch would text comes from the stage records the job selects by.
-import { countOwedTexts, stageFollows } from '$lib/server/stages';
-import { formText } from '$lib/server/validation';
+import { countOwedTexts, stageFollows } from '#lib/server/stages.js';
+import { formText } from '#lib/server/validation.js';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 /** The type in the URL, validated rather than cast: it reaches a `campaign.type` comparison. */

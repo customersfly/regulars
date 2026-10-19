@@ -1,6 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { openOffer, redeemInStore, useOnline, type Refusal } from '$lib/server/offer-doors';
-import { formText } from '$lib/server/validation';
+import { openOffer, redeemInStore, useOnline, type Refusal } from '#lib/server/offer-doors.js';
+import { formText } from '#lib/server/validation.js';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
@@ -32,7 +32,8 @@ const refused = ({ reason, message, item }: Refusal) =>
 export const load: PageServerLoad = async ({ params, request }) => {
   const opened = await openOffer(params.token, { prefetch: isPrefetch(request) });
   if (opened.kind === 'gone') error(404, GONE);
-  if (opened.kind === 'redirect') redirect(302, opened.to);
+  // The ordering site, another origin: Kit refuses that unless told it is meant.
+  if (opened.kind === 'redirect') redirect(302, opened.to, { external: true });
   return opened.view;
 };
 
@@ -46,7 +47,7 @@ export const actions: Actions = {
     const used = await useOnline(params.token, await itemOf(request));
     if (used.kind === 'gone') error(404, GONE);
     if (used.kind === 'refused') return refused(used);
-    redirect(302, used.to);
+    redirect(302, used.to, { external: true });
   },
 
   /** The in-store door. The token comes from the URL, never the body. */

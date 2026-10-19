@@ -8,7 +8,7 @@
  * `dayFormat` does with a bucket's `start` day.
  */
 
-import { DAY_MS } from '$lib/wall-clock';
+import { DAY_MS } from '#lib/wall-clock.js';
 
 export type Grain = 'day' | 'week';
 

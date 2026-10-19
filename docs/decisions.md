@@ -20,8 +20,8 @@ lets a matching index be built by hand first, and a reset `lock_timeout` bounds 
 
 **A preview reads uploads through to production's bucket.** Its branched database names
 production object keys, and R2 has no branching. `getUpload` falls back to `UPLOADS_FALLBACK`;
-writes go to the preview bucket. R2 bindings cannot be read-only, so `meta.spec.ts` keeps the
-fallback's name inside `uploads.ts`.
+writes go to the preview bucket. R2 bindings cannot be read-only, so `uploads.ts` alone reads them
+from `cloudflare:workers` and `meta.spec.ts` keeps the fallback's name inside it.
 
 **Tests run on PGlite, migrated from `drizzle/`.** Partial indexes and conflicts need a real
 engine. PGlite's single connection means races are written as interleavings, and its

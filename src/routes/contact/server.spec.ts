@@ -1,6 +1,6 @@
 import { describe, expect } from 'vitest';
-import { CONTACT_EMAIL } from '$lib/constants';
-import type { EmailMessage } from '$lib/server/email/resend';
+import { CONTACT_EMAIL } from '#lib/constants.js';
+import type { EmailMessage } from '#lib/server/email/resend.js';
 import { testEnv } from '../../tests/support/env';
 import { routeEvent, settle } from '../../tests/support/requests';
 import { test } from '../../tests/support/test';

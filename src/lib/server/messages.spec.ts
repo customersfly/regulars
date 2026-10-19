@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { COMPANY_ADDRESS } from '$lib/constants';
+import { COMPANY_ADDRESS } from '#lib/constants.js';
 import {
   offerPath,
   offerUrl,
@@ -8,9 +8,9 @@ import {
   resubscribeUrl,
   reviewUrl,
   unsubscribeUrl
-} from '$lib/guest-links';
-import type { Redemption } from '$lib/redemption';
-import { segments, STOP_NOTICE } from '$lib/sms';
+} from '#lib/guest-links.js';
+import type { Redemption } from '#lib/redemption.js';
+import { segments, STOP_NOTICE } from '#lib/sms.js';
 import { ORIGIN } from '../../tests/support/clock';
 import { confirmResubscribeEmail } from './email/templates/guest';
 import { escapeHtml, INK } from './email/templates/layout';
@@ -163,7 +163,7 @@ describe('compose', () => {
     }
   });
 
-  it('spells guest links only through $lib/guest-links', () => {
+  it('spells guest links only through #lib/guest-links', () => {
     for (const file of [
       'src/lib/server/messages.ts',
       'src/lib/server/email/templates/guest.ts',

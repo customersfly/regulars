@@ -24,8 +24,6 @@ interface RouteRequest {
   headers?: Record<string, string>;
   /** A raw body, for a webhook or a JSON endpoint. */
   body?: string;
-  /** The Worker's bindings, for a route that reads a bucket. */
-  platform?: App.Platform;
   ip?: string;
   /** The cookies the request carries, by name. */
   cookies?: Record<string, string>;
@@ -37,7 +35,7 @@ interface RouteRequest {
  * pass `authorize` untouched, so this builds their events too.
  */
 export async function routeEvent(routeId: string, request: RouteRequest = {}) {
-  const { authorize } = await import('$lib/server/access');
+  const { authorize } = await import('#lib/server/access.js');
   const params = request.params ?? {};
   const path =
     request.path ?? routeId.replace(/\[(\w+)\]/g, (_, name: string) => params[name] ?? name);
@@ -58,7 +56,6 @@ export async function routeEvent(routeId: string, request: RouteRequest = {}) {
     params,
     route: { id: routeId },
     locals: { user: request.user } as App.Locals,
-    platform: request.platform,
     cookies,
     getClientAddress: () => request.ip ?? CLIENT_IP
   };

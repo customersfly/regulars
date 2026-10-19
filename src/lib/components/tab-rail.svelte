@@ -16,11 +16,11 @@
 </script>
 
 <script lang="ts">
-  import { rail } from '$lib/actions/rail';
-  import { formatCount } from '$lib/format';
+  import { rail } from '#lib/actions/rail.js';
+  import { formatCount } from '#lib/format.js';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import LockIcon from '@lucide/svelte/icons/lock';
-  import { cn } from '$lib/utils';
+  import { cn } from '#lib/utils.js';
 
   /**
    * A segmented pill of links, the current one charcoal: the console's sections,

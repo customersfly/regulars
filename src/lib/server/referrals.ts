@@ -3,8 +3,8 @@ import { db } from './db';
 import { campaign, customer, message, offer, restaurant } from './db/schema';
 import { referralCampaign } from './sending';
 import { qualifiedAt, welcomeOfferJoin } from './use-rule';
-import { firstName } from '$lib/guest-name';
-import { signupPath } from '$lib/guest-links';
+import { firstName } from '#lib/guest-name.js';
+import { signupPath } from '#lib/guest-links.js';
 
 // Refer a friend: a guest's personal link onto the one signup page. Like a
 // partner code it is a source (`customer.referred_by_customer_id`, written once

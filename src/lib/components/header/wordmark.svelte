@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Logo from '$lib/assets/logo.svelte';
+  import Logo from '#lib/assets/logo.svelte';
 
   /**
    * The site's wordmark: the favicon's charcoal with the lamp's plane and cream

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import { tv } from '$lib/utils.js';
+  import { tv } from '#lib/utils.js';
   import type { VariantProps } from 'tailwind-variants';
 
   export const toggleVariants = tv({
@@ -33,7 +33,7 @@
 
 <script lang="ts">
   import { Toggle as TogglePrimitive } from 'bits-ui';
-  import { cn } from '$lib/utils.js';
+  import { cn } from '#lib/utils.js';
 
   let {
     ref = $bindable(null),

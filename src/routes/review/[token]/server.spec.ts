@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect } from 'vitest';
-import { restaurant } from '$lib/server/db/schema';
+import { restaurant } from '#lib/server/db/schema.js';
 import { routeEvent, settle } from '../../../tests/support/requests';
 import { makeWelcomedOffer } from '../../../tests/support/seed';
 import { test } from '../../../tests/support/test';

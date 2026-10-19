@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
-  import { spyOn } from '$lib/actions/scroll-spy';
+  import { spyOn } from '#lib/actions/scroll-spy.js';
   import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 
   /**

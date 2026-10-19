@@ -1,24 +1,24 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import type { SubmitFunction } from '@sveltejs/kit';
+  import type { SubmitFunction } from '$app/forms';
   import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
-  import { monogramLetter } from '$lib/monogram';
-  import Seo from '$lib/components/seo.svelte';
+  import { monogramLetter } from '#lib/monogram.js';
+  import Seo from '#lib/components/seo.svelte';
   import RestaurantFields, {
     type RestaurantSectionId
-  } from '$lib/components/admin/restaurant-fields.svelte';
-  import SetupGaps from '$lib/components/admin/setup-gaps.svelte';
-  import * as Alert from '$lib/components/ui/alert';
-  import * as AlertDialog from '$lib/components/ui/alert-dialog';
-  import * as Avatar from '$lib/components/ui/avatar';
-  import { Badge } from '$lib/components/ui/badge';
-  import { Button } from '$lib/components/ui/button';
-  import * as Card from '$lib/components/ui/card';
-  import * as Dialog from '$lib/components/ui/dialog';
-  import * as Field from '$lib/components/ui/field';
-  import { Input } from '$lib/components/ui/input';
-  import { Spinner } from '$lib/components/ui/spinner';
+  } from '#lib/components/admin/restaurant-fields.svelte';
+  import SetupGaps from '#lib/components/admin/setup-gaps.svelte';
+  import * as Alert from '#lib/components/ui/alert/index.js';
+  import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+  import * as Avatar from '#lib/components/ui/avatar/index.js';
+  import { Badge } from '#lib/components/ui/badge/index.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import * as Dialog from '#lib/components/ui/dialog/index.js';
+  import * as Field from '#lib/components/ui/field/index.js';
+  import { Input } from '#lib/components/ui/input/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import MailPlusIcon from '@lucide/svelte/icons/mail-plus';
   import type { ActionData, PageData } from './$types';

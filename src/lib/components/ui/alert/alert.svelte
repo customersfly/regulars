@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import { tv } from '$lib/utils.js';
+  import { tv } from '#lib/utils.js';
   import type { VariantProps } from 'tailwind-variants';
 
   export const alertVariants = tv({
@@ -21,7 +21,7 @@
 
 <script lang="ts">
   import type { HTMLAttributes } from 'svelte/elements';
-  import { cn, type WithElementRef } from '$lib/utils.js';
+  import { cn, type WithElementRef } from '#lib/utils.js';
 
   let {
     ref = $bindable(null),

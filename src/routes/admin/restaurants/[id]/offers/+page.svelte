@@ -1,19 +1,19 @@
 <script lang="ts">
-  import { formatCount, formatPercent } from '$lib/format';
-  import { redeemsInStore } from '$lib/redemption';
-  import IndexToolbar from '$lib/components/admin/index-toolbar.svelte';
-  import Pager from '$lib/components/admin/pager.svelte';
-  import SectionHeading from '$lib/components/admin/section-heading.svelte';
-  import TabRail from '$lib/components/tab-rail.svelte';
-  import Seo from '$lib/components/seo.svelte';
-  import { Button } from '$lib/components/ui/button';
-  import * as Card from '$lib/components/ui/card';
-  import * as Empty from '$lib/components/ui/empty';
-  import * as Table from '$lib/components/ui/table';
+  import { formatCount, formatPercent } from '#lib/format.js';
+  import { redeemsInStore } from '#lib/redemption.js';
+  import IndexToolbar from '#lib/components/admin/index-toolbar.svelte';
+  import Pager from '#lib/components/admin/pager.svelte';
+  import SectionHeading from '#lib/components/admin/section-heading.svelte';
+  import TabRail from '#lib/components/tab-rail.svelte';
+  import Seo from '#lib/components/seo.svelte';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import * as Empty from '#lib/components/ui/empty/index.js';
+  import * as Table from '#lib/components/ui/table/index.js';
   import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
   import StoreIcon from '@lucide/svelte/icons/store';
-  import { zonedDateFormat } from '$lib/wall-clock';
-  import type { OfferFilter } from '$lib/server/admin-lists';
+  import { zonedDateFormat } from '#lib/wall-clock.js';
+  import type { OfferFilter } from '#lib/server/admin-lists.js';
   import type { PageData } from './$types';
 
   /** Every offer this restaurant has issued, and whether its link was used. */

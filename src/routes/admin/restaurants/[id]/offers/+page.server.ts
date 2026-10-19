@@ -1,11 +1,11 @@
-import { restaurantOf } from '$lib/server/access';
+import { restaurantOf } from '#lib/server/access.js';
 import {
   listOffers,
   offerTotals,
   parseFilter,
   parsePage,
   parseQuery
-} from '$lib/server/admin-lists';
+} from '#lib/server/admin-lists.js';
 import type { PageServerLoad } from './$types';
 
 // No actions: an offer is a tracked link with nothing on it to correct by hand.

@@ -9,7 +9,7 @@ import { toE164 } from './sms/phone';
 import { offerItemsJson, parseItems } from './offer-items';
 import { ensureAutomations, writeSeedOffers } from './automations';
 import { logError } from './log';
-import { CONTACT_EMAIL } from '$lib/constants';
+import { CONTACT_EMAIL } from '#lib/constants.js';
 
 export const DEMO_SLUG = 'trattoria-sole';
 

@@ -1,5 +1,5 @@
 import { and, eq, isNull, lt, lte, sql } from 'drizzle-orm';
-import { broadcastPerMinute } from '$lib/constants';
+import { broadcastPerMinute } from '#lib/constants.js';
 import { countRecipients, ensureRun, runAudience, type LiveRun } from './broadcasts';
 import { db } from './db';
 import { campaign, campaignRun, message, offerTemplate, restaurant } from './db/schema';

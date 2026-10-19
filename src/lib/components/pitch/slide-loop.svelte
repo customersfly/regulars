@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { reveal } from '$lib/actions/reveal';
+  import { reveal } from '#lib/actions/reveal.js';
   import SlideShell from './slide-shell.svelte';
   import type { SlideProps } from './slides';
   import QrCodeIcon from '@lucide/svelte/icons/qr-code';

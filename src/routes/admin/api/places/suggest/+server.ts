@@ -1,6 +1,6 @@
-import { error, json } from '@sveltejs/kit';
-import { isPlacesConfigured, placesLookupAllowed, suggestPlaces } from '$lib/server/places';
-import { logError } from '$lib/server/log';
+import { error } from '@sveltejs/kit';
+import { isPlacesConfigured, placesLookupAllowed, suggestPlaces } from '#lib/server/places.js';
+import { logError } from '#lib/server/log.js';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ request, getClientAddress }) => {
@@ -14,10 +14,10 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
     sessionToken?: string;
   };
   const query = (input ?? '').trim();
-  if (query.length < 2 || !sessionToken) return json({ suggestions: [] });
+  if (query.length < 2 || !sessionToken) return Response.json({ suggestions: [] });
 
   try {
-    return json({ suggestions: await suggestPlaces(query, sessionToken) });
+    return Response.json({ suggestions: await suggestPlaces(query, sessionToken) });
   } catch (e) {
     logError('places: suggest failed', e);
     error(502, 'Place search is unavailable right now.');

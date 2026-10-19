@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import Seo from '$lib/components/seo.svelte';
-  import Logo from '$lib/assets/logo.svelte';
+  import Seo from '#lib/components/seo.svelte';
+  import Logo from '#lib/assets/logo.svelte';
   import GuestPage from './guest-page.svelte';
 
   /**

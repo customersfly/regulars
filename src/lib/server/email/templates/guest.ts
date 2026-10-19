@@ -1,6 +1,6 @@
-import { firstName } from '$lib/guest-name';
-import { joinOffers, type OfferLike } from '$lib/offer-text';
-import { redeemsInStore, redeemsOnline, type Redemption } from '$lib/redemption';
+import { firstName } from '#lib/guest-name.js';
+import { joinOffers, type OfferLike } from '#lib/offer-text.js';
+import { redeemsInStore, redeemsOnline, type Redemption } from '#lib/redemption.js';
 import type { EmailMessage } from '../resend';
 import {
   button,

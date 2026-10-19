@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { encode, renderSVG } from 'uqr';
-import { signupUrl } from '$lib/guest-links';
+import { signupUrl } from '#lib/guest-links.js';
 import { partnerSignupUrl } from './partners';
 import { getUpload, uploadResponse } from './uploads';
 
@@ -152,13 +152,12 @@ export async function signupQrFile(url: URL, slug: string, partnerKey?: string):
  * the key behind it changes on every upload, the other reason it is never cached.
  */
 export async function cardPdfFile(
-  platform: App.Platform | undefined,
   key: string | null,
   slug: string,
   partnerKey?: string
 ): Promise<Response> {
   if (!key) error(404, 'No card has been made yet.');
-  const object = await getUpload(platform, key);
+  const object = await getUpload(key);
   if (!object) error(404, 'The card is no longer in storage.');
 
   const filename = partnerKey ? `${slug}-${partnerKey}-card.pdf` : `${slug}-table-card.pdf`;

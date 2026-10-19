@@ -1,6 +1,6 @@
 <script lang="ts" module>
-  import type { RailTab } from '$lib/components/tab-rail.svelte';
-  import { Badge } from '$lib/components/ui/badge';
+  import type { RailTab } from '#lib/components/tab-rail.svelte';
+  import { Badge } from '#lib/components/ui/badge/index.js';
   import CirclePauseIcon from '@lucide/svelte/icons/circle-pause';
 
   export type BandStatus = 'live' | 'paused' | 'demo';
@@ -28,11 +28,11 @@
 
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import BrandMark from '$lib/components/guest/brand-mark.svelte';
-  import RestaurantSwitcher from '$lib/components/restaurant-switcher.svelte';
-  import TabRail from '$lib/components/tab-rail.svelte';
+  import BrandMark from '#lib/components/guest/brand-mark.svelte';
+  import RestaurantSwitcher from '#lib/components/restaurant-switcher.svelte';
+  import TabRail from '#lib/components/tab-rail.svelte';
   import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
-  import { cn } from '$lib/utils';
+  import { cn } from '#lib/utils.js';
 
   /**
    * One restaurant's band: its mark, its name (the page's `h1`), its status, and

@@ -1,5 +1,5 @@
-import { restaurantChoicesFor, restaurantOf } from '$lib/server/access';
-import { isAdmin } from '$lib/server/auth';
+import { restaurantChoicesFor, restaurantOf } from '#lib/server/access.js';
+import { isAdmin } from '#lib/server/auth.js';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ locals, params }) => {

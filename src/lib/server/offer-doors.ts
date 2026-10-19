@@ -8,7 +8,7 @@ import { consumeRateLimit } from './rate-limit';
 import { rewardsEarned } from './referral-rewards';
 import { programmeRewardCap } from './referrals';
 import { inReferralProgrammeRow, isPaused, referralCampaign, referralJoin } from './sending';
-import { redeemsInStore, redeemsOnline } from '$lib/redemption';
+import { redeemsInStore, redeemsOnline } from '#lib/redemption.js';
 
 /**
  * An offer's doors, behind its tracked `/go/{token}` link: what opening it
@@ -124,7 +124,7 @@ function viewOf(row: Page) {
       canOrderOnline: online && Boolean(destinationOf(item, row))
     })),
     // The instant for the settled badge; the age for the live countdown, which
-    // the client maps onto its own clock (see $lib/redeem-window).
+    // the client maps onto its own clock (see #lib/redeem-window).
     redeemedAt: row.redeemedAt?.toISOString() ?? null,
     redeemedAgoMs: row.redeemedAt ? ageOf(row.redeemedAt) : null
   };

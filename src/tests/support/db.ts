@@ -2,7 +2,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { drizzle, type PgliteDatabase } from 'drizzle-orm/pglite';
-import * as schema from '$lib/server/db/schema';
+import * as schema from '#lib/server/db/schema.js';
 
 /**
  * The database the suite runs against: real Postgres, in-process, migrated
@@ -19,7 +19,7 @@ interface Cache {
   [INSTANCE]?: Promise<TestDb>;
 }
 
-/** The instance behind the `$lib/server/db` mock. Created on first use. */
+/** The instance behind the `#lib/server/db/index.js` mock. Created on first use. */
 export function createTestDb(): Promise<TestDb> {
   const cache = globalThis as Cache;
   cache[INSTANCE] ??= (async () => {
@@ -40,7 +40,7 @@ export function markDbInUse(on: boolean): void {
 
 /**
  * The mocked `db`, typed for PGlite so specs can query it directly. Imports
- * through `$lib/server/db` rather than `createTestDb`, so a mock that failed
+ * through `#lib/server/db` rather than `createTestDb`, so a mock that failed
  * to install fails loudly instead of passing against a second empty database.
  *
  * Refuses a test that never asked for the `db` fixture: that fixture is what
@@ -53,7 +53,7 @@ export async function testDb(): Promise<TestDb> {
       'This test touches the database without the `db` fixture: import `test` from src/tests/support/test and destructure `db`.'
     );
   }
-  const { db } = await import('$lib/server/db');
+  const { db } = await import('#lib/server/db/index.js');
   return db as unknown as TestDb;
 }
 

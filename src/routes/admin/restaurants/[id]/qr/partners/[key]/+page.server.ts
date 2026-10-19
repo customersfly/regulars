@@ -1,8 +1,8 @@
-import { restaurantOf } from '$lib/server/access';
-import { findAutomation } from '$lib/server/automations';
-import { countsFor, partnerSignupUrl, requirePartner, sourceCounts } from '$lib/server/partners';
-import { cardPrompt, qrSvg } from '$lib/server/qr';
-import { CARD_ACCEPT_ATTR, partnerCard, removeCard, uploadCard } from '$lib/server/uploads';
+import { restaurantOf } from '#lib/server/access.js';
+import { findAutomation } from '#lib/server/automations.js';
+import { countsFor, partnerSignupUrl, requirePartner, sourceCounts } from '#lib/server/partners.js';
+import { cardPrompt, qrSvg } from '#lib/server/qr.js';
+import { CARD_ACCEPT_ATTR, partnerCard, removeCard, uploadCard } from '#lib/server/uploads.js';
 import type { Actions, PageServerLoad } from './$types';
 
 /** One partner code: its QR, its figures and its window card, made like the table card. */
@@ -42,6 +42,6 @@ export const actions: Actions = {
 
   removePdf: async (event) => {
     const partner = await requirePartner(restaurantOf(event).id, event.params.key);
-    return removeCard(event, partner.qrPdfKey, partnerCard(partner.id));
+    return removeCard(partner.qrPdfKey, partnerCard(partner.id));
   }
 };

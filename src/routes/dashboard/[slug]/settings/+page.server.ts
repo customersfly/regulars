@@ -1,15 +1,21 @@
 import { fail } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
-import { env } from '$env/dynamic/private';
-import { db } from '$lib/server/db';
-import { restaurant } from '$lib/server/db/schema';
-import { LOGO_ACCEPT_ATTR, readLogoUpload, removeUpload, replaceUpload } from '$lib/server/uploads';
-import { restaurantOf } from '$lib/server/access';
-import { EMAIL_RE, isHttpUrl, formText } from '$lib/server/validation';
-import { redeemsOnline } from '$lib/redemption';
-import { DEFAULT_GUEST_ACCENT, GUEST_ACCENTS, parseGuestAccent } from '$lib/guest-accent';
-import { logError } from '$lib/server/log';
-import { PALETTE, emailInk } from '$lib/server/email/templates/layout';
+import { EMAIL_FROM } from '$app/env/private';
+import { db } from '#lib/server/db/index.js';
+import { restaurant } from '#lib/server/db/schema.js';
+import {
+  LOGO_ACCEPT_ATTR,
+  readLogoUpload,
+  removeUpload,
+  replaceUpload,
+  uploadsConfigured
+} from '#lib/server/uploads.js';
+import { restaurantOf } from '#lib/server/access.js';
+import { EMAIL_RE, isHttpUrl, formText } from '#lib/server/validation.js';
+import { redeemsOnline } from '#lib/redemption.js';
+import { DEFAULT_GUEST_ACCENT, GUEST_ACCENTS, parseGuestAccent } from '#lib/guest-accent.js';
+import { logError } from '#lib/server/log.js';
+import { PALETTE, emailInk } from '#lib/server/email/templates/layout.js';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
@@ -24,11 +30,11 @@ export const load: PageServerLoad = async (event) => {
     redemption: rest.redemption,
     orderingUrl: rest.orderingUrl ?? '',
     contactEmail: rest.contactEmail ?? '',
-    /** The guest paper's ink; null is the house amber (`$lib/guest-accent`). */
+    /** The guest paper's ink; null is the house amber (`#lib/guest-accent.js`). */
     accent: parseGuestAccent(rest.accent),
     accents: GUEST_ACCENTS,
     /** The From address on every guest email. Not a secret. */
-    sendingAddress: env.EMAIL_FROM ?? '',
+    sendingAddress: EMAIL_FROM,
     logoAccept: LOGO_ACCEPT_ATTR,
     // The email preview's colours: the mail's own hex palette, which is light in every theme.
     email: {
@@ -127,11 +133,9 @@ export const actions: Actions = {
     if (upload.status === 'none') return fail(400, { message: 'Choose an image first.' });
     if (upload.status === 'invalid') return fail(400, { message: upload.message });
 
-    const bucket = event.platform?.env.UPLOADS;
-    if (!bucket) return fail(500, { message: 'Uploads are not configured.' });
+    if (!uploadsConfigured()) return fail(500, { message: 'Uploads are not configured.' });
 
     const failed = await replaceUpload(
-      bucket,
       upload,
       () => writeColumns(rest.id, { logoKey: upload.key }),
       rest.logoKey
@@ -145,7 +149,7 @@ export const actions: Actions = {
     const rest = restaurantOf(event);
     if (!rest.logoKey) return { removed: true as const };
 
-    const removed = await removeUpload(event.platform?.env.UPLOADS, rest.logoKey, () =>
+    const removed = await removeUpload(rest.logoKey, () =>
       writeColumns(rest.id, { logoKey: null })
     );
     if (!removed) return fail(500, { message: "Couldn't remove the logo just now." });

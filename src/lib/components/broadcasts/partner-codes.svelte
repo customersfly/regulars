@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { countOf, formatCount, formatPercent } from '$lib/format';
-  import { Button } from '$lib/components/ui/button';
-  import * as Card from '$lib/components/ui/card';
+  import { countOf, formatCount, formatPercent } from '#lib/format.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
   import QrCodeIcon from '@lucide/svelte/icons/qr-code';
 
   // The owner's read-only view of live partner codes: the key is printed and the

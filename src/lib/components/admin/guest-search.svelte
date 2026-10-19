@@ -1,5 +1,5 @@
 <script lang="ts">
-  import * as InputGroup from '$lib/components/ui/input-group';
+  import * as InputGroup from '#lib/components/ui/input-group/index.js';
   import SearchIcon from '@lucide/svelte/icons/search';
   import XIcon from '@lucide/svelte/icons/x';
 

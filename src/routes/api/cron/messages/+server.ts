@@ -1,8 +1,8 @@
-import { alertAgedOut, runCronJob } from '$lib/server/jobs';
-import { purgeDemoData } from '$lib/server/demo';
-import { refreshReviewCounts } from '$lib/server/reviews';
-import { runSequence } from '$lib/server/sequence';
-import { AGE_OUT_BAND_HOURS } from '$lib/server/stages';
+import { alertAgedOut, runCronJob } from '#lib/server/jobs.js';
+import { purgeDemoData } from '#lib/server/demo.js';
+import { refreshReviewCounts } from '#lib/server/reviews.js';
+import { runSequence } from '#lib/server/sequence.js';
+import { AGE_OUT_BAND_HOURS } from '#lib/server/stages.js';
 import type { RequestHandler } from './$types';
 
 /**

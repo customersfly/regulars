@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { reveal } from '$lib/actions/reveal';
+  import { reveal } from '#lib/actions/reveal.js';
 
   /**
    * The row every slide opens with: the zero-padded numeral, a short lamp rule,

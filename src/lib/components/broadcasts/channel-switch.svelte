@@ -1,9 +1,9 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
-  import { Switch } from '$lib/components/ui/switch';
-  import * as AlertDialog from '$lib/components/ui/alert-dialog';
-  import type { SubmitFunction } from '@sveltejs/kit';
+  import { Switch } from '#lib/components/ui/switch/index.js';
+  import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+  import type { SubmitFunction } from '$app/forms';
 
   // One "also by text" switch, confirmed only when turning on (texts cost money).
   // It submits no value: the server flips the stored column. On is the lamp:

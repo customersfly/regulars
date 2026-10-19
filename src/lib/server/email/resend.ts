@@ -1,4 +1,4 @@
-import { env } from '$env/dynamic/private';
+import { RESEND_API_KEY, EMAIL_FROM } from '$app/env/private';
 import { Resend } from 'resend';
 
 export interface EmailMessage {
@@ -32,7 +32,7 @@ function redactEmail(to: string): string {
  * missing the key would otherwise claim every due offer and mark it failed.
  */
 export function isEmailConfigured(): boolean {
-  return Boolean(env.RESEND_API_KEY && env.EMAIL_FROM);
+  return Boolean(RESEND_API_KEY && EMAIL_FROM);
 }
 
 /**
@@ -82,8 +82,8 @@ export async function sendEmail(to: string | string[], message: EmailMessage): P
   const redacted = (Array.isArray(to) ? to : [to]).map(redactEmail).join(', ');
   // JSON.stringify yields an RFC 5322 quoted-string, so restaurant names cannot
   // break the header.
-  const from = `${JSON.stringify(message.fromName ?? 'CustomersFly')} <${env.EMAIL_FROM}>`;
-  const key = env.RESEND_API_KEY;
+  const from = `${JSON.stringify(message.fromName ?? 'CustomersFly')} <${EMAIL_FROM}>`;
+  const key = RESEND_API_KEY;
   let resend = client?.key === key ? client?.resend : undefined;
   if (!resend) {
     resend = new Resend(key);

@@ -23,7 +23,7 @@ import { canEmail, canSms, isPaused, sendsEmail, sendsSms } from './sending';
 import { toE164 } from './sms/phone';
 import { isSmsConfigured } from './sms/twilio';
 import { EMAIL_RE } from './validation';
-import { resubscribeUrl } from '$lib/guest-links';
+import { resubscribeUrl } from '#lib/guest-links.js';
 
 /**
  * A guest joining a restaurant's list: who they are, what may change about a

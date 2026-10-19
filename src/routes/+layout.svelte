@@ -1,11 +1,11 @@
 <script lang="ts">
   import './layout.css';
-  import favicon from '$lib/assets/favicon.svg';
+  import favicon from '#lib/assets/favicon.svg';
   import { navigating, page } from '$app/state';
   import { ModeWatcher } from 'mode-watcher';
-  import { Toaster } from '$lib/components/ui/sonner';
-  import Header from '$lib/components/header/header.svelte';
-  import Footer from '$lib/components/footer.svelte';
+  import { Toaster } from '#lib/components/ui/sonner/index.js';
+  import Header from '#lib/components/header/header.svelte';
+  import Footer from '#lib/components/footer.svelte';
 
   let { children } = $props();
 

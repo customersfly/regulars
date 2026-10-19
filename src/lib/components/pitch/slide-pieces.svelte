@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { signupUrl } from '$lib/guest-links';
+  import { signupUrl } from '#lib/guest-links.js';
   import { renderSVG } from 'uqr';
-  import { reveal } from '$lib/actions/reveal';
-  import { SITE_URL } from '$lib/constants';
-  import { monogramLetter } from '$lib/monogram';
+  import { reveal } from '#lib/actions/reveal.js';
+  import { SITE_URL } from '#lib/constants.js';
+  import { monogramLetter } from '#lib/monogram.js';
   import SlideShell from './slide-shell.svelte';
   import { GENERIC, GENERIC_PLACEMENTS, type Placement } from './prospects';
   import type { SlideProps } from './slides';
@@ -53,7 +53,7 @@
     return norm(place).includes(norm(label)) ? label : `${label} · ${place}`;
   };
 
-  // The codes are real: same renderer as `$lib/server/qr.ts`, which a client
+  // The codes are real: same renderer as `#lib/server/qr.ts`, which a client
   // component cannot import. Safe to {@html}: the URL is built from a slug the
   // profile file fixes, never user input.
   const qr = $derived(

@@ -1,13 +1,18 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { restaurant } from '$lib/server/db/schema';
-import { ensureAutomations } from '$lib/server/automations';
-import { isPlacesConfigured } from '$lib/server/places';
-import { parseRestaurantForm } from '$lib/server/restaurant-form';
-import { slugProblem } from '$lib/server/validation';
-import { deleteUpload, LOGO_ACCEPT_ATTR, putUpload } from '$lib/server/uploads';
-import { logError } from '$lib/server/log';
+import { db } from '#lib/server/db/index.js';
+import { restaurant } from '#lib/server/db/schema.js';
+import { ensureAutomations } from '#lib/server/automations.js';
+import { isPlacesConfigured } from '#lib/server/places.js';
+import { parseRestaurantForm } from '#lib/server/restaurant-form.js';
+import { slugProblem } from '#lib/server/validation.js';
+import {
+  deleteUpload,
+  LOGO_ACCEPT_ATTR,
+  putUpload,
+  uploadsConfigured
+} from '#lib/server/uploads.js';
+import { logError } from '#lib/server/log.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = () => ({
@@ -28,14 +33,13 @@ export const actions: Actions = {
       return fail(400, { message: form.message, rejectedSlug });
     }
 
-    const bucket = event.platform?.env.UPLOADS;
     const logo = form.logo.status === 'ok' ? form.logo : null;
-    if (logo && !bucket) return fail(500, { message: 'Uploads are not configured.' });
+    if (logo && !uploadsConfigured()) return fail(500, { message: 'Uploads are not configured.' });
 
     // Stored before the insert, so a saved row never points at a logo that was never stored.
-    if (logo && bucket) {
+    if (logo) {
       try {
-        await putUpload(bucket, logo);
+        await putUpload(logo);
       } catch (e) {
         logError('admin: uploading logo failed', e);
         return fail(500, { message: "Couldn't upload that logo." });
@@ -43,7 +47,7 @@ export const actions: Actions = {
     }
     // No transactions on neon-http: each later failure undoes what landed by hand.
     const discardLogo = async () => {
-      if (logo && bucket) await deleteUpload(bucket, logo.key);
+      if (logo) await deleteUpload(logo.key);
     };
 
     // The welcome text and promo code belong to the welcome campaign, not the restaurant row.

@@ -1,9 +1,9 @@
 <script lang="ts">
   import { Tabs as TabsPrimitive } from 'bits-ui';
   import { changeSentence } from './change';
-  import { cn } from '$lib/utils';
+  import { cn } from '#lib/utils.js';
   import Sparkline from './sparkline.svelte';
-  import type { Delta, Range } from '$lib/dashboard/series';
+  import type { Delta, Range } from '#lib/dashboard/series.js';
 
   /**
    * One headline number with its time frame said beside it, its change over the

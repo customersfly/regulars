@@ -1,7 +1,7 @@
 /**
  * The last few things that actually happened, for the results page's activity
  * card. Declared here, beside `stats.ts`, because the component cannot import
- * from `$lib/server`.
+ * from `#lib/server`.
  *
  * Every field is already rendered: the age is a string because `formatAge`
  * lives on the server. The card draws what it is given and computes nothing.

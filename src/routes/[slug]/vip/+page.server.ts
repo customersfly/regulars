@@ -1,18 +1,18 @@
 import { error, fail } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { restaurant, type Restaurant } from '$lib/server/db/schema';
+import { db } from '#lib/server/db/index.js';
+import { restaurant, type Restaurant } from '#lib/server/db/schema.js';
 import {
   captureDemoLead,
   DEMO_COOKIE_MAX_AGE,
   DEMO_OFFER_COOKIE,
   DEMO_SLUG,
   ensureDemoRestaurant
-} from '$lib/server/demo';
-import { attributionFor, enroll, parseSignup, welcomeFor } from '$lib/server/enrollment';
-import { VIA_PARAM } from '$lib/server/partners';
-import { REF_PARAM } from '$lib/server/referrals';
-import { formText } from '$lib/server/validation';
+} from '#lib/server/demo.js';
+import { attributionFor, enroll, parseSignup, welcomeFor } from '#lib/server/enrollment.js';
+import { VIA_PARAM } from '#lib/server/partners.js';
+import { REF_PARAM } from '#lib/server/referrals.js';
+import { formText } from '#lib/server/validation.js';
 import type { Actions, PageServerLoad } from './$types';
 
 // The signup page: the form in, a response out. Who the guest is, what may
@@ -53,7 +53,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
       // In the set's order: the page names a lone gift and numbers several.
       offerDescriptions: welcome.offers.map((o) => o.description),
       logoKey: found.logoKey,
-      /** The restaurant's ink for the guest paper (`$lib/guest-accent`). */
+      /** The restaurant's ink for the guest paper (`#lib/guest-accent.js`). */
       accent: found.accent,
       isDemo: found.isDemo
     }

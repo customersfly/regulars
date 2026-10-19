@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { replaceState } from '$app/navigation';
-  import Seo from '$lib/components/seo.svelte';
-  import PitchControls from '$lib/components/pitch/pitch-controls.svelte';
-  import { isCharcoal } from '$lib/components/pitch/deck';
-  import { slidesFor } from '$lib/components/pitch/slides';
+  import { goto } from '$app/navigation';
+  import Seo from '#lib/components/seo.svelte';
+  import PitchControls from '#lib/components/pitch/pitch-controls.svelte';
+  import { isCharcoal } from '#lib/components/pitch/deck.js';
+  import { slidesFor } from '#lib/components/pitch/slides.js';
 
   let { data } = $props();
 
@@ -53,7 +53,7 @@
         if (best === current) return;
         current = best;
         navigated = true;
-        replaceState(`#${deck[best].id}`, {});
+        goto(`#${deck[best].id}`, { shallow: true, replace: true });
       },
       { threshold: [0.15, 0.35, 0.55, 0.75] }
     );

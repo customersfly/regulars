@@ -1,6 +1,6 @@
-import { error, json } from '@sveltejs/kit';
-import { isPlacesConfigured, placeDetails, placesLookupAllowed } from '$lib/server/places';
-import { logError } from '$lib/server/log';
+import { error } from '@sveltejs/kit';
+import { isPlacesConfigured, placeDetails, placesLookupAllowed } from '#lib/server/places.js';
+import { logError } from '#lib/server/log.js';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ request, getClientAddress }) => {
@@ -16,7 +16,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
   if (!placeId || !sessionToken) error(400, 'Missing place.');
 
   try {
-    return json(await placeDetails(placeId, sessionToken));
+    return Response.json(await placeDetails(placeId, sessionToken));
   } catch (e) {
     logError('places: details failed', e);
     error(502, 'Could not load that place right now.');

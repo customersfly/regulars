@@ -1,4 +1,10 @@
-import { env } from '$env/dynamic/private';
+import {
+  TWILIO_ACCOUNT_SID,
+  TWILIO_API_KEY_SID,
+  TWILIO_API_KEY_SECRET,
+  TWILIO_MESSAGING_SERVICE_SID,
+  TWILIO_FROM_NUMBER
+} from '$app/env/private';
 
 export interface SmsMessage {
   body: string;
@@ -10,7 +16,13 @@ export type SmsResult =
   // request, nothing sent or billed, so callers release the claim rather than
   // settle `failed`. A timeout is deliberately not flagged: the POST may have
   // been accepted, and releasing that claim could text the guest twice.
-  | { ok: false; error: string; code?: number; skipped?: true; rateLimited?: true };
+  | {
+      ok: false;
+      error: string;
+      code?: number;
+      skipped?: true;
+      rateLimited?: true;
+    };
 
 /** Twilio's "too many requests" application error code. */
 const SMS_ERROR_RATE_LIMITED = 20429;
@@ -28,10 +40,10 @@ const TIMEOUT_MS = 8_000;
  */
 export function isSmsConfigured(): boolean {
   return Boolean(
-    env.TWILIO_ACCOUNT_SID &&
-    env.TWILIO_API_KEY_SID &&
-    env.TWILIO_API_KEY_SECRET &&
-    (env.TWILIO_MESSAGING_SERVICE_SID || env.TWILIO_FROM_NUMBER)
+    TWILIO_ACCOUNT_SID &&
+    TWILIO_API_KEY_SID &&
+    TWILIO_API_KEY_SECRET &&
+    (TWILIO_MESSAGING_SERVICE_SID || TWILIO_FROM_NUMBER)
   );
 }
 
@@ -47,15 +59,15 @@ export async function sendSms(to: string, message: SmsMessage): Promise<SmsResul
     console.error('sms: Twilio credentials or a sender are not set, skipping send');
     return { ok: false, error: 'SMS is not configured', skipped: true };
   }
-  const accountSid = env.TWILIO_ACCOUNT_SID;
-  const keySid = env.TWILIO_API_KEY_SID;
-  const keySecret = env.TWILIO_API_KEY_SECRET;
+  const accountSid = TWILIO_ACCOUNT_SID;
+  const keySid = TWILIO_API_KEY_SID;
+  const keySecret = TWILIO_API_KEY_SECRET;
 
   // A Messaging Service carries the verified sender and STOP/HELP handling. The
   // bare From number is for Twilio's test credentials, which reject it.
-  const sender: Record<string, string> = env.TWILIO_MESSAGING_SERVICE_SID
-    ? { MessagingServiceSid: env.TWILIO_MESSAGING_SERVICE_SID }
-    : { From: env.TWILIO_FROM_NUMBER! };
+  const sender: Record<string, string> = TWILIO_MESSAGING_SERVICE_SID
+    ? { MessagingServiceSid: TWILIO_MESSAGING_SERVICE_SID }
+    : { From: TWILIO_FROM_NUMBER! };
 
   const redacted = redactPhone(to);
   try {

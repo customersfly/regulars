@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { getUpload, uploadResponse } from '$lib/server/uploads';
+import { getUpload, uploadResponse } from '#lib/server/uploads.js';
 import type { RequestHandler } from './$types';
 
 /**
@@ -7,8 +7,8 @@ import type { RequestHandler } from './$types';
  * no session. Keys are random and never reused, so the object caches
  * immutably; guest emails use the stable `/{slug}/logo` instead.
  */
-export const GET: RequestHandler = async ({ params, platform }) => {
-  const object = await getUpload(platform, params.key);
+export const GET: RequestHandler = async ({ params }) => {
+  const object = await getUpload(params.key);
   if (!object) error(404, 'Not found');
 
   return uploadResponse(object, {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fakeBucket, uploadsPlatform, type FakeBucket } from '../../../tests/support/r2';
+import { bindBuckets } from '../../../tests/support/cloudflare-workers';
+import { fakeBucket, type FakeBucket } from '../../../tests/support/r2';
 import { routeEvent, settle } from '../../../tests/support/requests';
 import { GET } from './+server';
 
@@ -7,10 +8,8 @@ import { GET } from './+server';
 // immutably. Guest mail uses `/[slug]/logo` instead. No rows, so no `db`.
 
 async function fetchLogo(key: string, bucket?: FakeBucket, fallback?: FakeBucket) {
-  const event = await routeEvent('/logos/[key]', {
-    params: { key },
-    platform: bucket && uploadsPlatform(bucket, { UPLOADS_FALLBACK: fallback })
-  });
+  if (bucket) bindBuckets({ UPLOADS: bucket, UPLOADS_FALLBACK: fallback });
+  const event = await routeEvent('/logos/[key]', { params: { key } });
   return settle(() => GET(event as unknown as Parameters<typeof GET>[0]));
 }
 

@@ -1,5 +1,5 @@
 // Wall-clock helpers shared by the server and the browser; the zone-aware
-// parsers stay in `$lib/server/time.ts`. This is the one place that hands a
+// parsers stay in `#lib/server/time.ts`. This is the one place that hands a
 // possibly-invalid zone to Intl: an unusable stored value degrades to UTC
 // instead of throwing mid-render.
 

@@ -1,18 +1,18 @@
 import { fail } from '@sveltejs/kit';
 import { and, asc, eq } from 'drizzle-orm';
-import { restaurantOf } from '$lib/server/access';
-import { apiErrorCode, auth } from '$lib/server/auth';
-import { db } from '$lib/server/db';
-import { restaurant, restaurantMember, user } from '$lib/server/db/schema';
-import { sendEmail } from '$lib/server/email/resend';
-import { ownerInviteEmail } from '$lib/server/email/templates/owner-invite';
-import { ensureAutomations } from '$lib/server/automations';
-import { isPlacesConfigured } from '$lib/server/places';
-import { parseRestaurantSettings } from '$lib/server/restaurant-form';
-import { redeemsOnline } from '$lib/redemption';
-import { SETUP_CHECKS, setupGaps } from '$lib/server/setup-state';
-import { EMAIL_RE, formText } from '$lib/server/validation';
-import { logError } from '$lib/server/log';
+import { restaurantOf } from '#lib/server/access.js';
+import { apiErrorCode, auth } from '#lib/server/auth.js';
+import { db } from '#lib/server/db/index.js';
+import { restaurant, restaurantMember, user } from '#lib/server/db/schema.js';
+import { sendEmail } from '#lib/server/email/resend.js';
+import { ownerInviteEmail } from '#lib/server/email/templates/owner-invite.js';
+import { ensureAutomations } from '#lib/server/automations.js';
+import { isPlacesConfigured } from '#lib/server/places.js';
+import { parseRestaurantSettings } from '#lib/server/restaurant-form.js';
+import { redeemsOnline } from '#lib/redemption.js';
+import { SETUP_CHECKS, setupGaps } from '#lib/server/setup-state.js';
+import { EMAIL_RE, formText } from '#lib/server/validation.js';
+import { logError } from '#lib/server/log.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -30,7 +30,7 @@ export const load: PageServerLoad = async (event) => {
     owners,
     // The same call the list makes, so the two pages agree on "ready".
     setup: setupGaps({ ...row, hasOwner: owners.length > 0 }),
-    // A component cannot import `$lib/server`, so the list travels with the data.
+    // A component cannot import `#lib/server`, so the list travels with the data.
     setupChecks: SETUP_CHECKS,
     placesEnabled: isPlacesConfigured(),
     timezones: Intl.supportedValuesOf('timeZone')

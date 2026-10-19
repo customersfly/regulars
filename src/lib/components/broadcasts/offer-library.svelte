@@ -1,16 +1,16 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
-  import { hostOf } from '$lib/utils';
-  import type { Redemption } from '$lib/redemption';
-  import { Button } from '$lib/components/ui/button';
-  import { Spinner } from '$lib/components/ui/spinner';
-  import * as AlertDialog from '$lib/components/ui/alert-dialog';
-  import * as Card from '$lib/components/ui/card';
+  import { hostOf } from '#lib/utils.js';
+  import type { Redemption } from '#lib/redemption.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
+  import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
   import TicketIcon from '@lucide/svelte/icons/ticket';
   import TrashIcon from '@lucide/svelte/icons/trash';
   import OfferDialog from './offer-dialog.svelte';
-  import type { LibraryOffer } from '$lib/server/broadcasts';
+  import type { LibraryOffer } from '#lib/server/broadcasts.js';
 
   let { templates, redemption }: { templates: LibraryOffer[]; redemption: Redemption } = $props();
 

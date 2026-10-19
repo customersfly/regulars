@@ -1,5 +1,5 @@
 import { describe, expect } from 'vitest';
-import { customer, message } from '$lib/server/db/schema';
+import { customer, message } from '#lib/server/db/schema.js';
 import { findRow } from '../../../tests/support/db';
 import { setEnv, testEnv } from '../../../tests/support/env';
 import { routeEvent, settle } from '../../../tests/support/requests';
@@ -115,9 +115,11 @@ describe('the signature check', () => {
 
   test('accepts a secret configured without its whsec_ prefix', async ({ db: _db }) => {
     await sentMessage();
-    setEnv({ RESEND_WEBHOOK_SECRET: SECRET.slice('whsec_'.length) });
+    // A key of its own, not the baseline's, so only the configured value can verify.
+    const key = 'YS1yb3RhdGVkLXdlYmhvb2stc2VjcmV0LWZvci10ZXN0';
+    setEnv({ RESEND_WEBHOOK_SECRET: key });
 
-    expect(await post(DELIVERED)).toMatchObject({ kind: 'response', status: 200 });
+    expect(await post(DELIVERED, { secret: key })).toMatchObject({ kind: 'response', status: 200 });
   });
 
   test('accepts any one of several signatures, as Svix sends while a secret rotates', async ({

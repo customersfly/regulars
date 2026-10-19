@@ -3,17 +3,17 @@
   import { page } from '$app/state';
   import { tick } from 'svelte';
   import type { ActionData, PageData } from './$types';
-  import type { SubmitFunction } from '@sveltejs/kit';
-  import { Button } from '$lib/components/ui/button';
-  import { Input } from '$lib/components/ui/input';
-  import { Spinner } from '$lib/components/ui/spinner';
-  import * as Alert from '$lib/components/ui/alert';
-  import * as Field from '$lib/components/ui/field';
-  import * as InputOTP from '$lib/components/ui/input-otp';
-  import Seo from '$lib/components/seo.svelte';
-  import SignInArt from '$lib/components/login/sign-in-art.svelte';
-  import { CONTACT_EMAIL } from '$lib/constants';
-  import { countdown } from '$lib/redeem-window';
+  import type { SubmitFunction } from '$app/forms';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import { Input } from '#lib/components/ui/input/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
+  import * as Alert from '#lib/components/ui/alert/index.js';
+  import * as Field from '#lib/components/ui/field/index.js';
+  import * as InputOTP from '#lib/components/ui/input-otp/index.js';
+  import Seo from '#lib/components/seo.svelte';
+  import SignInArt from '#lib/components/login/sign-in-art.svelte';
+  import { CONTACT_EMAIL } from '#lib/constants.js';
+  import { countdown } from '#lib/redeem-window.js';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
@@ -82,8 +82,9 @@
       }
       resent = again && result.type === 'success';
       // Nothing this page loads changes when a code goes out, so the step
-      // switches without a second round trip.
-      await update({ invalidateAll: false });
+      // switches without a second round trip. `navigate: false` stays on this
+      // URL, whose `?redirect=` the action's own URL (`?/sendOtp`) drops.
+      await update({ refreshAll: false, navigate: false });
       changingEmail = false;
       submitting = false;
       await tick();
@@ -103,7 +104,8 @@
     resent = false;
     return async ({ result, update }) => {
       if (result.type === 'failure') code = '';
-      await update();
+      // A redirect is still followed; a refusal keeps `?redirect=` in the URL.
+      await update({ navigate: false });
       // A good code leaves for the dashboard; the button stays busy until it is gone.
       if (result.type !== 'redirect') submitting = false;
       await tick();

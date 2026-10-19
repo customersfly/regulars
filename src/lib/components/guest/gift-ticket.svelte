@@ -1,12 +1,12 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
-  import { invalidateAll } from '$app/navigation';
-  import { countdown, isLive, remainingMs, type LiveAnchor } from '$lib/redeem-window';
-  import { zonedDateFormat } from '$lib/wall-clock';
-  import { Button } from '$lib/components/ui/button';
-  import { Spinner } from '$lib/components/ui/spinner';
-  import * as Alert from '$lib/components/ui/alert';
-  import * as AlertDialog from '$lib/components/ui/alert-dialog';
+  import { refreshAll } from '$app/navigation';
+  import { countdown, isLive, remainingMs, type LiveAnchor } from '#lib/redeem-window.js';
+  import { zonedDateFormat } from '#lib/wall-clock.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
+  import * as Alert from '#lib/components/ui/alert/index.js';
+  import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import Ticket from './ticket.svelte';
   import Stamp from './stamp.svelte';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
@@ -14,7 +14,7 @@
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CopyIcon from '@lucide/svelte/icons/copy';
   import StoreIcon from '@lucide/svelte/icons/store';
-  import type { SubmitFunction } from '@sveltejs/kit';
+  import type { SubmitFunction } from '$app/forms';
 
   // One gift on a guest's offer, printed as a ticket (`ticket.svelte`). The
   // gift in hand is filled with the restaurant's ink (the page's lamp) and
@@ -204,7 +204,7 @@
       await update();
       // `update()` re-fetches only on success; after a refusal the ticket must
       // stop offering a door that is shut.
-      if (result.type === 'failure') await invalidateAll();
+      if (result.type === 'failure') await refreshAll();
     };
   };
 </script>

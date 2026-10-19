@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { countOf, formatCount, formatPhone } from '$lib/format';
-  import IndexToolbar from '$lib/components/admin/index-toolbar.svelte';
-  import SectionHeading from '$lib/components/admin/section-heading.svelte';
-  import Seo from '$lib/components/seo.svelte';
-  import { Badge } from '$lib/components/ui/badge';
-  import * as Alert from '$lib/components/ui/alert';
-  import * as Card from '$lib/components/ui/card';
-  import * as Empty from '$lib/components/ui/empty';
-  import * as Table from '$lib/components/ui/table';
+  import { countOf, formatCount, formatPhone } from '#lib/format.js';
+  import IndexToolbar from '#lib/components/admin/index-toolbar.svelte';
+  import SectionHeading from '#lib/components/admin/section-heading.svelte';
+  import Seo from '#lib/components/seo.svelte';
+  import { Badge } from '#lib/components/ui/badge/index.js';
+  import * as Alert from '#lib/components/ui/alert/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import * as Empty from '#lib/components/ui/empty/index.js';
+  import * as Table from '#lib/components/ui/table/index.js';
   import InboxIcon from '@lucide/svelte/icons/inbox';
   import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
   import type { PageData } from './$types';

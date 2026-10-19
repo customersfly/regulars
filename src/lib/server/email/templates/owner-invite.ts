@@ -1,7 +1,7 @@
 import type { EmailMessage } from '../resend';
 import { button, platformShell, escapeHtml, heading, note, paragraph } from './layout';
-import { CONTACT_EMAIL } from '$lib/constants';
-import { firstName } from '$lib/guest-name';
+import { CONTACT_EMAIL } from '#lib/constants.js';
+import { firstName } from '#lib/guest-name.js';
 
 export interface OwnerInviteData {
   name: string;

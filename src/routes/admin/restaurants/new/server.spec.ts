@@ -1,9 +1,9 @@
 import { describe, expect } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { restaurant } from '$lib/server/db/schema';
-import { automationRow, findAutomation } from '$lib/server/automations';
+import { restaurant } from '#lib/server/db/schema.js';
+import { automationRow, findAutomation } from '#lib/server/automations.js';
 import type { TestDb } from '../../../../tests/support/db';
-import { fakeBucket, uploadsPlatform } from '../../../../tests/support/r2';
+import { bindUploads } from '../../../../tests/support/r2';
 import { routeEvent, settle } from '../../../../tests/support/requests';
 import { makeRestaurant } from '../../../../tests/support/seed';
 import { test } from '../../../../tests/support/test';
@@ -25,8 +25,8 @@ const FORM = {
 
 type Request = NonNullable<Parameters<typeof routeEvent>[1]>;
 
-async function create(user: unknown, fields: Request['fields'], platform?: App.Platform) {
-  const event = await routeEvent('/admin/restaurants/new', { user, fields, platform });
+async function create(user: unknown, fields: Request['fields']) {
+  const event = await routeEvent('/admin/restaurants/new', { user, fields });
   return settle(() => actions.default(event as unknown as Parameters<typeof actions.default>[0]));
 }
 
@@ -62,12 +62,12 @@ describe('/admin/restaurants/new', () => {
 
   test('refuses a taken signup URL and collects the logo it stored', async ({ admin }) => {
     await makeRestaurant({ slug: 'trattoria-sole' });
-    const bucket = fakeBucket();
+    const bucket = bindUploads();
     const logo = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'logo.png', {
       type: 'image/png'
     });
 
-    const outcome = await create(admin, { ...FORM, logo }, uploadsPlatform(bucket));
+    const outcome = await create(admin, { ...FORM, logo });
 
     // Named, so the page can show the refusal beside the signup URL field.
     expect(outcome).toMatchObject({ kind: 'fail', status: 409, data: { rejectedSlug: FORM.slug } });

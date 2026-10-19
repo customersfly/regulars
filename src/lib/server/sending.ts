@@ -10,7 +10,7 @@ import {
   type SQLWrapper
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { sendsEmail, sendsSms } from '$lib/sms';
+import { sendsEmail, sendsSms } from '#lib/sms.js';
 import { db } from './db';
 import { campaign, customer, message, offer, restaurant } from './db/schema';
 import type { Channel } from './delivery';
@@ -162,7 +162,7 @@ export function notSentInRun(runId: string | SQLWrapper) {
     );
 }
 
-/** Re-exported from `$lib/sms` (shared with the browser composer) so server code has one address for eligibility. */
+/** Re-exported from `#lib/sms.js` (shared with the browser composer) so server code has one address for eligibility. */
 export { sendsEmail, sendsSms };
 
 /** A restaurant without a `googleReviewUrl` has no review to ask for. */
