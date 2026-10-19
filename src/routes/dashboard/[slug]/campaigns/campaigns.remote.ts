@@ -7,8 +7,8 @@ import { offerEntries } from '#lib/server/offer-schema.js';
 
 /**
  * The offer library's writes. Each form carries the restaurant's slug as a
- * hidden field and re-authorizes it through `ownerRestaurant`; the hook never
- * sees a remote call.
+ * hidden field and re-authorizes it through `ownerRestaurant`; the hook leaves
+ * remote calls to the function.
  */
 
 /** Also posted by the composer's "New offer", which then attaches the returned id. */

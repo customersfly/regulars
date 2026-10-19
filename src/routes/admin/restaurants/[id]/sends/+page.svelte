@@ -1,6 +1,6 @@
 <script lang="ts">
   import { countOf, formatPhone } from '#lib/format.js';
-  import { formIssue } from '#lib/remote-forms.js';
+  import { formIssue, succeeded } from '#lib/remote-forms.js';
   import { toast } from 'svelte-sonner';
   import Pager from '#lib/components/admin/pager.svelte';
   import SectionHeading from '#lib/components/admin/section-heading.svelte';
@@ -68,13 +68,16 @@
   /** One row's retry: its own form instance, so its pending state and refusal are its own. */
   const retryOf = (id: string) => retry.for(id);
 
-  // A success re-runs the load in place, page and filter kept.
+  // A success re-runs the load in place, page and filter kept. A redirect (a lapsed
+  // session's login) is neither a success nor a refusal, so says nothing.
   function retried(id: string): Parameters<ReturnType<typeof retryOf>['enhance']>[0] {
-    return async ({ submit }) => {
+    return async (form) => {
       retrying = id;
       try {
-        if (await submit()) toast.success('Sent.');
-        else toast.error(formIssue(retryOf(id)) ?? 'Retry failed.');
+        if (await succeeded(form)) toast.success('Sent.');
+        else if (form.fields.allIssues()?.length) {
+          toast.error(formIssue(form) ?? 'Retry failed.');
+        }
       } finally {
         retrying = '';
       }

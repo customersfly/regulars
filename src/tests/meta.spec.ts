@@ -242,7 +242,7 @@ describe('the remote functions', () => {
   const REMOTE_EXPORT = /^export const \w+\s*=\s*(?:form|query|command|prerender)\b/gm;
   const AUTHORIZES = /\b(?:ownerRestaurant|adminRestaurant)\(/g;
 
-  it('under a restaurant each authorize themselves, since the hook never sees a remote call', () => {
+  it('under a restaurant each authorize themselves, since the hook leaves remote calls to them', () => {
     // Counted per module: a module with one helper call and two exports has
     // an unguarded function. Each function must check the restaurant it was posted.
     const modules = sources(

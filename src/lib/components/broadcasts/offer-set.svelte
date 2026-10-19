@@ -13,6 +13,7 @@
   import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
   import UndoIcon from '@lucide/svelte/icons/undo-2';
   import OfferDialog from './offer-dialog.svelte';
+  import { succeeded } from '#lib/remote-forms.js';
   import type { RemoteForm } from '$app/server';
   import type { AutomationTemplate, AutomationType } from '#lib/server/automations.js';
   import type { OfferFields } from '#lib/server/offer-schema.js';
@@ -79,15 +80,13 @@
   /** Posts a small form and toasts on success; a refusal lands in the page's alert. */
   const posted =
     (success: string, done?: () => void) =>
-    async ({
-      submit,
-      fields
-    }: {
+    async (form: {
       submit: () => Promise<boolean>;
+      readonly result: unknown;
       fields: { allIssues(): { message: string }[] | undefined };
     }) => {
-      const ok = await submit();
-      onrefusal(ok ? null : (fields.allIssues()?.[0]?.message ?? null));
+      const ok = await succeeded(form);
+      onrefusal(ok ? null : (form.fields.allIssues()?.[0]?.message ?? null));
       if (!ok) return;
       done?.();
       toast.success(success);

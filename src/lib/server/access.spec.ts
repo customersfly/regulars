@@ -139,7 +139,7 @@ describe('authorize: /dashboard', () => {
   });
 });
 
-// The hook never sees a remote call, so these helpers are the whole boundary
+// The hook leaves remote calls to the function, so these helpers are the whole boundary
 // for remote functions. They read the request a remote function runs in.
 
 /** The page a remote form was posted from, which a login redirect returns to. */

@@ -59,8 +59,9 @@ read, and a form's success already re-runs the loads. Guest pages keep form acti
 token-authenticated, one action each, and the online door's redirect leaves the origin. There are
 no `command`s: nothing here needs a write that is not a form.
 
-**A remote function authorizes itself.** The call goes to SvelteKit's own endpoint, so the hook
-cannot key it on a route. The restaurant comes in as a hidden `slug` or `id` field (the same
+**A remote function authorizes itself.** The hook skips remote calls on purpose: the route one
+matches comes from a header the client sets, which is no basis for authorization, and a redirect
+thrown in the hook reaches an enhanced form as a silent success. The restaurant comes in as a hidden `slug` or `id` field (the same
 trust as a URL param) and `ownerRestaurant` / `adminRestaurant` re-read it by membership; a form
 redirects a signed-out caller to log in, a `query` cannot read `event.url` and answers 401
 instead. `meta.spec.ts` checks every `*.remote.ts` under the restaurant routes calls one.

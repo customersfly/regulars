@@ -9,6 +9,7 @@
   import * as Field from '#lib/components/ui/field/index.js';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import type { RemoteForm } from '$app/server';
+  import { succeeded } from '#lib/remote-forms.js';
   import type { Snippet } from 'svelte';
   import type { OfferFields } from '#lib/server/offer-schema.js';
 
@@ -73,11 +74,11 @@
   let failure = $state<string | null>(null);
   let refusal = $derived(failure ?? instance.fields.allIssues()?.[0]?.message ?? null);
 
-  const submit: Parameters<typeof instance.enhance>[0] = async ({ submit, result }) => {
+  const submit: Parameters<typeof instance.enhance>[0] = async (posted) => {
     failure = null;
     let saved: boolean;
     try {
-      saved = await submit();
+      saved = await succeeded(posted);
     } catch {
       failure = 'That didn’t save. Try again.';
       return;
@@ -85,7 +86,8 @@
     if (!saved) return;
     open = false;
     // Kit has reloaded the page data by now: a select bound to the new id has its option.
-    onsaved?.(result);
+    // Read now, never destructured before the submit: `result` is a getter for the latest answer.
+    onsaved?.(posted.result);
   };
 </script>
 

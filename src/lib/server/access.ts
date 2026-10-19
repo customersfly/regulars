@@ -10,9 +10,10 @@ import { restaurant, restaurantMember, type Restaurant } from './db/schema';
  * on the route the request matched, so loads, actions and endpoints are all
  * guarded alike and read the restaurant from `locals` instead of the URL.
  *
- * The hook never sees a remote call for what it is: the request goes to
- * SvelteKit's own endpoint, whose `route.id` is null (or the page a header the
- * client chose names). So every remote function authorizes itself with
+ * The hook leaves remote calls alone: their `route.id` is null, or the page a
+ * header the client chose names, which is no basis for authorization, and a
+ * redirect thrown in the hook would reach the client as a silent success. So
+ * every remote function authorizes itself with
  * `ownerRestaurant`, `adminRestaurant` or `requireAdmin`, which read the request
  * through `getRequestEvent()` and refuse exactly as `authorize` does
  * (`meta.spec.ts` checks the restaurant routes' remote modules call one).

@@ -86,7 +86,7 @@ type RemoteRequest = Pick<RouteRequest, 'user' | 'headers' | 'ip' | 'cookies'> &
 
 /**
  * The event a remote function runs in: a POST to the page, with no route and
- * no params, and no `authorize`, since the hook never sees a remote call. The
+ * no params, and no `authorize`, since the hook leaves remote calls alone. The
  * function authorizes itself (`ownerRestaurant` and friends).
  */
 export function remoteEvent(request: RemoteRequest = {}): RequestEvent {

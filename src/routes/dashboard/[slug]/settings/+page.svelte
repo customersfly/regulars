@@ -3,7 +3,7 @@
   import { REDEMPTION_LABELS, redeemsOnline } from '#lib/redemption.js';
   import { monogramLetter } from '#lib/monogram.js';
   import { DEFAULT_GUEST_ACCENT, GUEST_PAPER } from '#lib/guest-accent.js';
-  import { formIssue } from '#lib/remote-forms.js';
+  import { formIssue, succeeded } from '#lib/remote-forms.js';
   import type { Attachment } from 'svelte/attachments';
   import Seo from '#lib/components/seo.svelte';
   import BrandMark from '#lib/components/guest/brand-mark.svelte';
@@ -22,16 +22,18 @@
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import ImageUpIcon from '@lucide/svelte/icons/image-up';
   import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
-  import {
-    removeLogo,
-    saveAccent,
-    saveContactEmail,
-    saveOrderingUrl,
-    uploadLogo
-  } from './settings.remote';
+  import * as remote from './settings.remote';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
+
+  // One instance of each form per restaurant: Kit keeps a form's values, issues and
+  // result for the visit, and the switcher opens another restaurant on this same page.
+  let saveOrderingUrl = $derived(remote.saveOrderingUrl.for(data.restaurant.slug));
+  let saveContactEmail = $derived(remote.saveContactEmail.for(data.restaurant.slug));
+  let saveAccent = $derived(remote.saveAccent.for(data.restaurant.slug));
+  let uploadLogo = $derived(remote.uploadLogo.for(data.restaurant.slug));
+  let removeLogo = $derived(remote.removeLogo.for(data.restaurant.slug));
 
   let removeOpen = $state(false);
   // The swatch being looked at, which the preview follows before it is saved.
@@ -92,18 +94,18 @@
   // The other three forms keep Kit's default: a success re-runs the loads, then
   // resets the form to what was stored (the trimmed link, the lower-cased address).
 
-  const upload: Parameters<typeof uploadLogo.enhance>[0] = async ({ submit, element }) => {
+  const upload: Parameters<typeof uploadLogo.enhance>[0] = async (form) => {
     logoForm = 'upload';
-    if (await submit()) {
+    if (await succeeded(form)) {
       chosen = null;
-      element.reset();
+      form.element.reset();
     }
   };
 
   // A submit inside `AlertDialog.Action` does not dismiss the dialog, so a success closes it here.
-  const remove: Parameters<typeof removeLogo.enhance>[0] = async ({ submit }) => {
+  const remove: Parameters<typeof removeLogo.enhance>[0] = async (form) => {
     logoForm = 'remove';
-    if (await submit()) {
+    if (await succeeded(form)) {
       chosen = null;
       removeOpen = false;
     }

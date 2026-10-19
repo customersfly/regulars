@@ -23,7 +23,7 @@ export default defineConfig({
         // Remote functions need the async compiler.
         experimental: { async: true }
       },
-      // Writes on the signed-in surfaces are remote `form`s and `command`s
+      // Writes on the signed-in surfaces and the contact form are remote `form`s
       // (docs/decisions.md, "Writes are remote functions").
       experimental: { remoteFunctions: true },
       adapter

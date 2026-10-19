@@ -1,6 +1,7 @@
 <script lang="ts">
   import { flushSync, tick } from 'svelte';
   import { toast } from 'svelte-sonner';
+  import { page } from '$app/state';
   import { rail } from '#lib/actions/rail.js';
   import Seo from '#lib/components/seo.svelte';
   import RestaurantFields, {
@@ -237,7 +238,10 @@
 
     const sent = { ...values, logo: logoFile };
     if (await submit()) {
-      toast.success('Restaurant created. Invite the owner, then get the table card made.');
+      // Success redirects to the new restaurant; a lapsed session's redirect lands on login.
+      if (page.route.id === '/admin/restaurants/[id]') {
+        toast.success('Restaurant created. Invite the owner, then get the table card made.');
+      }
       return;
     }
 

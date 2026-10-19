@@ -23,11 +23,17 @@ type HandleInput = Parameters<typeof handleGuards>[0];
 async function matched(
   admin: App.Locals['user'],
   routeId: string,
-  request: { path?: string; params?: Record<string, string>; user?: App.Locals['user'] } = {}
+  request: {
+    path?: string;
+    params?: Record<string, string>;
+    user?: App.Locals['user'];
+    /** A remote function's call, which names `routeId` through the page it came from. */
+    remote?: boolean;
+  } = {}
 ) {
   const event = await routeEvent(routeId, { ...request, user: admin });
   event.locals = { user: request.user };
-  return event;
+  return { ...event, isRemoteRequest: request.remote ?? false };
 }
 
 /** Runs the hook with a page behind it, and whether the request reached that page. */
@@ -76,6 +82,19 @@ describe('the server hook’s guard', () => {
 
     const { outcome, reached } = await throughHook(
       await matched(admin, '/[slug]/vip', { params: { slug: rest.slug } })
+    );
+
+    expect(outcome).toMatchObject({ kind: 'response', status: 200 });
+    expect(reached).toBe(true);
+  });
+
+  test('leaves a remote call to the function, even one naming an /admin page', async ({
+    admin
+  }) => {
+    // Signed out: the function's own `adminRestaurant` / `requireAdmin` refuses it,
+    // so the client receives a redirect it follows rather than a hook's.
+    const { outcome, reached } = await throughHook(
+      await matched(admin, '/admin', { remote: true })
     );
 
     expect(outcome).toMatchObject({ kind: 'response', status: 200 });

@@ -16,8 +16,8 @@ import { logError } from '#lib/server/log.js';
 
 /**
  * The restaurant page's writes. Each form carries the restaurant's id as a
- * hidden field and re-authorizes it through `adminRestaurant`; the hook never
- * sees a remote call.
+ * hidden field and re-authorizes it through `adminRestaurant`; the hook leaves
+ * remote calls to the function.
  */
 
 const id = v.pipe(v.string(), v.uuid());

@@ -56,6 +56,7 @@
   import { REDEMPTION_LABELS, REDEMPTION_MODES, modeOf, redeemsOnline } from '#lib/redemption.js';
   import { slugify } from '#lib/slugify.js';
   import type { PlaceDetails } from '#lib/server/places.js';
+  import { bound } from '#lib/remote-forms.js';
   import PlaceSearch from './place-search.svelte';
 
   /** The owner-owned fields are optional: the settings page does not carry them. */
@@ -195,7 +196,7 @@
   <Field.Field>
     <Field.FieldLabel for="name">Restaurant name</Field.FieldLabel>
     <Input
-      {...fields.name.as('text')}
+      {...bound(fields.name.as('text'))}
       id="name"
       bind:value={values.name}
       oninput={onNameInput}
@@ -217,7 +218,7 @@
       <div class="flex items-center gap-1 sm:max-w-md">
         <span class="text-sm text-muted-foreground">/</span>
         <Input
-          {...fields.slug?.as('text')}
+          {...bound(fields.slug?.as('text'))}
           id="slug"
           bind:value={values.slug}
           oninput={() => (slugTouched = true)}
@@ -239,7 +240,7 @@
   <Field.Field>
     <Field.FieldLabel for="timezone">Timezone</Field.FieldLabel>
     <Input
-      {...fields.timezone.as('text')}
+      {...bound(fields.timezone.as('text'))}
       id="timezone"
       list="timezones"
       bind:value={values.timezone}
@@ -261,7 +262,7 @@
   <Field.Field>
     <Field.FieldLabel for="address">Postal address {@render optional()}</Field.FieldLabel>
     <Input
-      {...fields.address.as('text')}
+      {...bound(fields.address.as('text'))}
       id="address"
       bind:value={values.address}
       class="sm:max-w-md"
@@ -286,7 +287,7 @@
   <Field.Field>
     <Field.FieldLabel for="redemption">How guests use it</Field.FieldLabel>
     <NativeSelect.Root
-      {...fields.redemption.as('select')}
+      {...bound(fields.redemption.as('select'))}
       id="redemption"
       class="sm:max-w-md"
       bind:value={values.redemption}
@@ -332,7 +333,7 @@
         {#if !online}{@render optional()}{/if}
       </Field.FieldLabel>
       <Input
-        {...fields.orderingUrl?.as('url')}
+        {...bound(fields.orderingUrl?.as('url'))}
         id="orderingUrl"
         type="url"
         inputmode="url"
@@ -353,7 +354,7 @@
     <Field.Field>
       <Field.FieldLabel for="offerDescription">Welcome offer</Field.FieldLabel>
       <Textarea
-        {...fields.offerDescription?.as('text')}
+        {...bound(fields.offerDescription?.as('text'))}
         id="offerDescription"
         bind:value={values.offerDescription}
         rows={2}
@@ -373,7 +374,7 @@
         Welcome promo code {@render optional()}
       </Field.FieldLabel>
       <Input
-        {...fields.welcomePromoCode?.as('text')}
+        {...bound(fields.welcomePromoCode?.as('text'))}
         id="welcomePromoCode"
         maxlength={16}
         placeholder="BOGOPIZZA"
@@ -443,7 +444,7 @@
     <Field.Field>
       <Field.FieldLabel for="contactEmail">Reply-to address {@render optional()}</Field.FieldLabel>
       <Input
-        {...fields.contactEmail?.as('email')}
+        {...bound(fields.contactEmail?.as('email'))}
         id="contactEmail"
         type="email"
         autocomplete="off"
@@ -463,7 +464,7 @@
       Google review link {@render optional()}
     </Field.FieldLabel>
     <Input
-      {...fields.googleReviewUrl.as('url')}
+      {...bound(fields.googleReviewUrl.as('url'))}
       id="googleReviewUrl"
       type="url"
       inputmode="url"

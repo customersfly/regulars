@@ -2,7 +2,7 @@
   import { DIRECT_SOURCE } from '#lib/constants.js';
   import { countOf, formatCount } from '#lib/format.js';
   import { toast } from 'svelte-sonner';
-  import { formIssue } from '#lib/remote-forms.js';
+  import { formIssue, bound, succeeded } from '#lib/remote-forms.js';
   import Seo from '#lib/components/seo.svelte';
   import CardRecipe from '#lib/components/admin/card-recipe.svelte';
   import CopyButton from '#lib/components/copy-button.svelte';
@@ -37,12 +37,16 @@
   // The owner's endpoints, which admins reach too.
   let downloads = $derived(`/dashboard/${data.restaurant.slug}/qr`);
 
+  // One instance of each form per restaurant: Kit keeps a form's issues and
+  // result for the visit, and another restaurant opens on this same page.
+  let uploadCard = $derived(uploadTableCard.for(data.restaurant.id));
+  let removeCard = $derived(removeTableCard.for(data.restaurant.id));
+
   let addOpen = $state(false);
   // A fresh instance of the form each time the dialog opens or closes, so a
-  // reopened dialog starts clean. (`for` needs a string; the hidden `id` field
-  // still names the restaurant.)
+  // reopened dialog starts clean. (The hidden `id` field still names the restaurant.)
   let opened = $state(0);
-  let add = $derived(addPartner.for(String(opened)));
+  let add = $derived(addPartner.for(`${data.restaurant.id}:${opened}`));
   // A refused key keeps the dialog open with its message; the first problem is the one shown.
   let addError = $derived(add.fields.allIssues()?.[0]?.message ?? null);
 
@@ -51,8 +55,8 @@
   let typedKey = $state<string | null>(null);
   let key = $derived(typedKey ?? slugify(name));
 
-  const onAdd: Parameters<typeof addPartner.enhance>[0] = async (form) => {
-    if (await form.submit()) {
+  const onAdd: Parameters<typeof add.enhance>[0] = async (form) => {
+    if (await succeeded(form)) {
       addOpen = false;
       toast.success(`${form.result?.partnerAdded ?? 'The partner'} has its own code now.`);
       name = '';
@@ -61,6 +65,7 @@
   };
 
   const onChange: Parameters<typeof retireOrRestorePartner.enhance>[0] = async (form) => {
+    // A redirect (a lapsed session's login) resolves true with no result, and says nothing.
     if (!(await form.submit())) {
       toast.error(formIssue(form) ?? 'Couldn’t change that partner.');
     } else if (form.result?.partnerRetired) {
@@ -105,8 +110,8 @@
     svgHref="{downloads}?format=svg"
     pdfHref="{downloads}/pdf"
     timezone={data.restaurant.timezone}
-    upload={uploadTableCard}
-    remove={removeTableCard}
+    upload={uploadCard}
+    remove={removeCard}
     identity={{ id: data.restaurant.id }}
   >
     {#snippet description()}
@@ -143,7 +148,7 @@
       {#if data.partners.length}
         <ul class="flex flex-col gap-3">
           {#each data.partners as partner (partner.key)}
-            {@const change = retireOrRestorePartner.for(partner.key)}
+            {@const change = retireOrRestorePartner.for(`${data.restaurant.id}:${partner.key}`)}
             <li class="flex flex-col gap-4 rounded-xl bg-background p-4 sm:flex-row sm:items-start">
               <div
                 class="mx-auto size-24 shrink-0 rounded-lg bg-white p-1.5 sm:mx-0 [&_svg]:size-full"
@@ -234,7 +239,7 @@
         <Field.Field>
           <Field.FieldLabel for="partner-name">Partner business</Field.FieldLabel>
           <Input
-            {...add.fields.name.as('text')}
+            {...bound(add.fields.name.as('text'))}
             id="partner-name"
             bind:value={name}
             placeholder="Main Street Barber"
@@ -247,7 +252,7 @@
         <Field.Field>
           <Field.FieldLabel for="partner-key">Code name</Field.FieldLabel>
           <Input
-            {...add.fields.key.as('text')}
+            {...bound(add.fields.key.as('text'))}
             id="partner-key"
             bind:value={() => key, (typed) => (typedKey = typed)}
             placeholder="main-street-barber"

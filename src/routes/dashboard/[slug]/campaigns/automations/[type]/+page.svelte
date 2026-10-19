@@ -24,7 +24,7 @@
   import * as Field from '#lib/components/ui/field/index.js';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import PauseIcon from '@lucide/svelte/icons/circle-pause';
-  import { formIssue } from '#lib/remote-forms.js';
+  import { formIssue, succeeded } from '#lib/remote-forms.js';
   import {
     addOffer,
     moveOffer,
@@ -72,12 +72,17 @@
   let message = $state<string | null>(null);
   afterNavigate(() => (message = null));
 
-  // One instance per restaurant: another's referral page opens on this same page.
+  // One instance per restaurant and automation: another opens on this same page,
+  // and Kit keeps a form's issues and result for the visit.
+  let key = $derived(`${data.restaurant.slug}/${data.type}`);
   let cap = $derived(saveCap.for(data.restaurant.slug));
   let capMessage = $derived(formIssue(cap) ?? cap.fields.cap.issues()?.[0]?.message);
   // The two doors of the automation's own switch, which never stand at once.
-  const turnOn = toggle.for('on');
-  const turnOff = toggle.for('off');
+  let turnOn = $derived(toggle.for(`${key}/on`));
+  let turnOff = $derived(toggle.for(`${key}/off`));
+  let textSwitch = $derived(toggleText.for(key));
+  let reminderTextSwitch = $derived(toggleReminderText.for(key));
+  let reviewTextSwitch = $derived(toggleReviewText.for(key));
   let paused = $derived(data.restaurant.paused);
 
   let showClicks = $derived(redeemsOnline(data.redemption));
@@ -111,17 +116,17 @@
   /** Turns the automation on or off and toasts; a refusal goes to the page's alert. */
   const announce =
     (success: string): Parameters<typeof toggle.enhance>[0] =>
-    async ({ submit, fields }) => {
-      const switched = await submit();
-      refused(switched ? null : (fields.allIssues()?.[0]?.message ?? null));
+    async (form) => {
+      const switched = await succeeded(form);
+      refused(switched ? null : (form.fields.allIssues()?.[0]?.message ?? null));
       if (!switched) return;
       offOpen = false;
       toast.success(success);
     };
 
   // Its refusal stays beside the field.
-  const saveLimit: Parameters<typeof saveCap.enhance>[0] = async ({ submit }) => {
-    if (await submit()) toast.success('Reward limit saved.');
+  const saveLimit: Parameters<typeof saveCap.enhance>[0] = async (form) => {
+    if (await succeeded(form)) toast.success('Reward limit saved.');
   };
 </script>
 
@@ -278,7 +283,7 @@
             {/if}
           </div>
           <ChannelSwitch
-            form={toggleText}
+            form={textSwitch}
             slug={data.restaurant.slug}
             type={data.type}
             onrefusal={refused}
@@ -291,7 +296,7 @@
           />
           {#if data.reminderChannels !== null && data.audience.reminder !== null}
             <ChannelSwitch
-              form={toggleReminderText}
+              form={reminderTextSwitch}
               slug={data.restaurant.slug}
               type={data.type}
               onrefusal={refused}
@@ -303,7 +308,7 @@
           {/if}
           {#if data.reviewChannels !== null && data.audience.review !== null}
             <ChannelSwitch
-              form={toggleReviewText}
+              form={reviewTextSwitch}
               slug={data.restaurant.slug}
               type={data.type}
               onrefusal={refused}

@@ -22,8 +22,8 @@ import { EMAIL_RE } from '#lib/server/validation.js';
 /**
  * The one-time campaign composer's writes. Every form carries the
  * restaurant's slug and the campaign's id as hidden fields; the slug is
- * re-authorized through `ownerRestaurant` (the hook never sees a remote call)
- * and every writer scopes the campaign id to that restaurant.
+ * re-authorized through `ownerRestaurant` (the hook leaves remote calls to
+ * the function) and every writer scopes the campaign id to that restaurant.
  */
 
 /** The segment of a broadcast that does not exist yet; its first save redirects to the real id. */

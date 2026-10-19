@@ -61,14 +61,30 @@ describe('the contact form', () => {
     expect(email.sendEmail).not.toHaveBeenCalled();
   });
 
-  test('answers the honeypot with success and sends nothing', async ({ email }) => {
-    // An error would teach a bot which field gave it away.
-    expect(await post({ website: 'https://example.test' })).toMatchObject({
-      kind: 'data',
-      data: { sent: true }
-    });
-    expect(email.sendEmail).not.toHaveBeenCalled();
-  });
+  // An error would teach a bot which field gave it away, so the honeypot is
+  // checked before any other field.
+  test.for([
+    ['every other field right', {}],
+    [
+      'every other field wrong',
+      {
+        name: '',
+        email: 'not an address',
+        restaurant: 'r'.repeat(200),
+        phone: '5'.repeat(200),
+        message: 'hi'
+      }
+    ]
+  ] as const)(
+    'answers a filled honeypot with success and sends nothing, with %s',
+    async ([, over], { email }) => {
+      expect(await post({ ...over, website: 'https://example.test' })).toMatchObject({
+        kind: 'data',
+        data: { sent: true }
+      });
+      expect(email.sendEmail).not.toHaveBeenCalled();
+    }
+  );
 
   test('says the message was lost when the send fails, naming the address that works', async ({
     email

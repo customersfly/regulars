@@ -2,7 +2,7 @@
   import { toast } from 'svelte-sonner';
   import { Switch } from '#lib/components/ui/switch/index.js';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
-  import type { RemoteForm } from '$app/server';
+  import { succeeded, type Keyed } from '#lib/remote-forms.js';
   import type { AutomationType } from '#lib/server/automations.js';
 
   // One "also by text" switch, confirmed only when turning on (texts cost money).
@@ -19,8 +19,11 @@
     audience,
     onrefusal
   }: {
-    /** The automation's own switch for this message: one form each, never a posted column. */
-    form: RemoteForm<{ slug: string; type: AutomationType }, { texts: boolean }>;
+    /**
+     * The automation's own switch for this message: one form each, never a posted
+     * column, keyed by the page to the restaurant and automation.
+     */
+    form: Keyed<{ slug: string; type: AutomationType }, { texts: boolean }>;
     slug: string;
     type: AutomationType;
     on: boolean;
@@ -39,11 +42,11 @@
   // One form for both directions: the dialog's button, portalled out of it,
   // submits it through `form=`. Turning on closes the dialog as it posts: an
   // `AlertDialog.Action` given `type="submit"` no longer closes on click.
-  const flip: Parameters<typeof form.enhance>[0] = async ({ submit, fields }) => {
+  const flip: Parameters<typeof form.enhance>[0] = async (posted) => {
     const turningOn = !on;
     open = false;
-    const flipped = await submit();
-    onrefusal(flipped ? null : (fields.allIssues()?.[0]?.message ?? null));
+    const flipped = await succeeded(posted);
+    onrefusal(flipped ? null : (posted.fields.allIssues()?.[0]?.message ?? null));
     if (flipped) toast.success(`${label} switched ${turningOn ? 'on' : 'off'}.`);
   };
 </script>

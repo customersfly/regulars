@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { toast } from 'svelte-sonner';
   import { monogramLetter } from '#lib/monogram.js';
-  import { formIssue } from '#lib/remote-forms.js';
+  import { formIssue, succeeded } from '#lib/remote-forms.js';
   import Seo from '#lib/components/seo.svelte';
   import RestaurantFields, {
     type RestaurantSectionId
@@ -93,9 +93,11 @@
   // One instance per restaurant, so a refusal never follows the switcher to another one.
   let saveForm = $derived(save.for(data.restaurant.id));
   let inviteForm = $derived(inviteOwner.for(data.restaurant.id));
+  let pauseForm = $derived(togglePause.for(data.restaurant.id));
+  let removeForm = $derived(removeOwner.for(data.restaurant.id));
 
   let saving = $derived(saveForm.pending > 0);
-  let pausing = $derived(togglePause.pending > 0);
+  let pausing = $derived(pauseForm.pending > 0);
   let inviting = $derived(inviteForm.pending > 0);
   // The settings save's refusal: the first, whether about a field or the whole save.
   let saveMessage = $derived(saveForm.fields.allIssues()?.[0]?.message);
@@ -117,32 +119,33 @@
 
   // The fields keep what was typed: a refused save is corrected, not retyped,
   // and a save leaves them as they are while the loads refresh.
-  const saveChanges: Parameters<typeof saveForm.enhance>[0] = async ({ submit }) => {
-    if (await submit()) toast.success('Changes saved.');
+  const saveChanges: Parameters<typeof saveForm.enhance>[0] = async (form) => {
+    if (await succeeded(form)) toast.success('Changes saved.');
   };
 
-  const pause: Parameters<typeof togglePause.enhance>[0] = async ({ submit }) => {
+  const pause: Parameters<typeof pauseForm.enhance>[0] = async ({ submit }) => {
     pauseOpen = false;
     await submit();
   };
 
   // A refusal renders inside the dialog, so only a success closes it.
-  const invite: Parameters<typeof inviteForm.enhance>[0] = async ({ submit, element }) => {
-    if (!(await submit())) return;
-    const result = inviteForm.result;
-    element.reset();
+  const invite: Parameters<typeof inviteForm.enhance>[0] = async (form) => {
+    if (!(await succeeded(form))) return;
+    const result = form.result;
+    form.element.reset();
     inviteOpen = false;
     unsentInvite = result && !result.emailSent ? result.email : null;
     if (result?.emailSent) toast.success(`${result.email} can now sign in with an emailed code.`);
   };
 
-  const remove: Parameters<typeof removeOwner.enhance>[0] = async ({ submit }) => {
+  // A redirect (a lapsed session's login) is neither, so says nothing.
+  const remove: Parameters<typeof removeForm.enhance>[0] = async (form) => {
     removing = null;
-    if (await submit()) {
-      const email = removeOwner.result?.email;
+    if (await succeeded(form)) {
+      const email = form.result?.email;
       toast.success(email ? `${email} no longer has access.` : 'That owner was already removed.');
-    } else {
-      toast.error(formIssue(removeOwner) ?? 'Couldn’t remove that owner.');
+    } else if (form.fields.allIssues()?.length) {
+      toast.error(formIssue(form) ?? 'Couldn’t remove that owner.');
     }
   };
 </script>
@@ -277,8 +280,8 @@
       </p>
       <!-- One form for both ways: a remote form takes one element, so the pause
            dialog's button submits this one through `form=`. -->
-      <form {...togglePause.enhance(pause)} id="pause-form" class="mt-4">
-        <input {...togglePause.fields.id.as('hidden', data.restaurant.id)} />
+      <form {...pauseForm.enhance(pause)} id="pause-form" class="mt-4">
+        <input {...pauseForm.fields.id.as('hidden', data.restaurant.id)} />
         {#if paused}
           <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={pausing}>
             {#if pausing}<Spinner data-icon="inline-start" />{/if}
@@ -417,9 +420,9 @@
     </AlertDialog.Header>
     <AlertDialog.Footer>
       <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-      <form {...removeOwner.enhance(remove)}>
-        <input {...removeOwner.fields.id.as('hidden', data.restaurant.id)} />
-        <input {...removeOwner.fields.userId.as('hidden', removing?.id ?? '')} />
+      <form {...removeForm.enhance(remove)}>
+        <input {...removeForm.fields.id.as('hidden', data.restaurant.id)} />
+        <input {...removeForm.fields.userId.as('hidden', removing?.id ?? '')} />
         <AlertDialog.Action type="submit" variant="destructive">Remove owner</AlertDialog.Action>
       </form>
     </AlertDialog.Footer>

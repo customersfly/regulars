@@ -216,7 +216,9 @@ describe('dashboardStats: the history behind the charts', () => {
     const rest = await eastern();
     await makeReviewReading(rest.id, 40, ago(400 * DAY));
     await makeReviewReading(rest.id, 87, ago(300 * DAY));
-    await makeReviewReading(rest.id, 114, ago(HOUR));
+    // Both of today's readings sit within the same second: an hour back would
+    // fall on yesterday during the first hour after the restaurant's midnight.
+    await makeReviewReading(rest.id, 114, ago(1000));
     await makeReviewReading(rest.id, 113, new Date());
     await makeReviewReading((await eastern()).id, 500, ago(300 * DAY));
 

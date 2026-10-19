@@ -1,12 +1,13 @@
 <script lang="ts" module>
-  import type { RemoteForm, RemoteFormField, RemoteFormInput } from '$app/server';
+  import type { RemoteFormField, RemoteFormInput } from '$app/server';
+  import type { Keyed } from '#lib/remote-forms.js';
 
   /**
-   * A card's remote form: the restaurant's `id`, plus a partner's `key` when
-   * it is a window card. `key` is optional here so the table card's forms,
-   * which have none, fit the same prop.
+   * A card's remote form, keyed by the page to the card: the restaurant's `id`,
+   * plus a partner's `key` when it is a window card. `key` is optional here so
+   * the table card's forms, which have none, fit the same prop.
    */
-  export type CardForm<Input extends RemoteFormInput, Output> = RemoteForm<Input, Output> & {
+  export type CardForm<Input extends RemoteFormInput, Output> = Keyed<Input, Output> & {
     fields: { key?: RemoteFormField<string> };
   };
 </script>
@@ -14,7 +15,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { toast } from 'svelte-sonner';
-  import { formIssue } from '#lib/remote-forms.js';
+  import { formIssue, succeeded } from '#lib/remote-forms.js';
   import CopyButton from '#lib/components/copy-button.svelte';
   import * as Alert from '#lib/components/ui/alert/index.js';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -90,26 +91,27 @@
   const refusal = (form: typeof upload | typeof remove) =>
     formIssue(form) ?? form.fields.allIssues()?.[0]?.message ?? 'That did not work.';
 
+  // A submit that redirected (a lapsed session's login) answered neither way, so says nothing.
   const said = (ok: boolean, form: typeof upload | typeof remove, success: string) => {
     if (ok) {
       fileName = null;
       stepsOpen = null;
       toast.success(success);
-    } else {
+    } else if (form.fields.allIssues()?.length) {
       toast.error(refusal(form));
     }
   };
 
-  const onUpload: Parameters<typeof upload.enhance>[0] = async ({ submit, element }) => {
-    const ok = await submit();
+  const onUpload: Parameters<typeof upload.enhance>[0] = async (form) => {
+    const ok = await succeeded(form);
     // A stored card clears the chosen file, as a full post would.
-    if (ok) element.reset();
+    if (ok) form.element.reset();
     said(ok, upload, 'Card uploaded.');
   };
 
-  const onRemove: Parameters<typeof remove.enhance>[0] = async ({ submit }) => {
+  const onRemove: Parameters<typeof remove.enhance>[0] = async (form) => {
     removeOpen = false;
-    said(await submit(), remove, 'Card removed.');
+    said(await succeeded(form), remove, 'Card removed.');
   };
 </script>
 

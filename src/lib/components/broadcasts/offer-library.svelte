@@ -9,6 +9,7 @@
   import TicketIcon from '@lucide/svelte/icons/ticket';
   import TrashIcon from '@lucide/svelte/icons/trash';
   import OfferDialog from './offer-dialog.svelte';
+  import { succeeded } from '#lib/remote-forms.js';
   import type { RemoteForm } from '$app/server';
   import type { LibraryOffer } from '#lib/server/broadcasts.js';
   import type { OfferFields } from '#lib/server/offer-schema.js';
@@ -37,10 +38,10 @@
   /** Deletes one offer; the dialog closes whatever the answer, and a refusal goes to the page. */
   const removeOne =
     (t: LibraryOffer): Parameters<typeof remove.enhance>[0] =>
-    async ({ submit, fields }) => {
-      const removed = await submit();
+    async (form) => {
+      const removed = await succeeded(form);
       confirming = null;
-      onrefusal(removed ? null : (fields.allIssues()?.[0]?.message ?? null));
+      onrefusal(removed ? null : (form.fields.allIssues()?.[0]?.message ?? null));
       if (removed) toast.success(`“${t.name}” deleted.`);
     };
 </script>

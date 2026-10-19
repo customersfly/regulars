@@ -72,9 +72,9 @@ build events with `routeEvent`, which runs the same `authorize`.
 Page data comes from `load`. Writes on the owner and admin surfaces, and the contact form, are
 SvelteKit remote `form`s in a `*.remote.ts` beside the page (`settings.remote.ts`,
 `automations.remote.ts`, `restaurant.remote.ts`...), each validated by a valibot schema; the
-Places lookups behind the admin's place search are remote `query`s. A remote call reaches
-SvelteKit's own endpoint, which the hook does not match, so every remote function authorizes
-itself: the restaurant's `slug` or `id` is a hidden field the schema checks and
+Places lookups behind the admin's place search are remote `query`s. The hook leaves remote
+calls alone (the page a call names comes from a client header), so every remote function
+authorizes itself: the restaurant's `slug` or `id` is a hidden field the schema checks and
 `ownerRestaurant` / `adminRestaurant` re-read by membership (`requireAdmin` where there is no
 restaurant). A refusal is `invalid(...)`, on the field it is about or on the form as a whole;
 a success returns a small result the page reads from `form.result`, and the page's loads re-run.

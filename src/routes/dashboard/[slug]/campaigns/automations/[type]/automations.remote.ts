@@ -26,7 +26,7 @@ import { stageFollows } from '#lib/server/stages.js';
  * An automation's writes: its offer set, its switches and the referral's
  * reward limit. Every form carries the restaurant's slug and the automation's
  * type as hidden fields; the slug is re-authorized through `ownerRestaurant`
- * (the hook never sees a remote call) and every writer is addressed by
+ * (the hook leaves remote calls to the function) and every writer is addressed by
  * restaurant and type, so a posted id can only match that restaurant's set.
  */
 

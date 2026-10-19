@@ -15,7 +15,12 @@
   import MailIcon from '@lucide/svelte/icons/mail';
   import SendIcon from '@lucide/svelte/icons/send';
   import { formIssue } from '#lib/remote-forms.js';
-  import { sendMessage } from './contact.remote';
+  import { sendMessage as contactForm } from './contact.remote';
+
+  // One instance per visit: Kit keeps a form's result for the whole session, so a
+  // receipt from an earlier visit would otherwise stand where the form should be.
+  const visit = $props.id();
+  const sendMessage = contactForm.for(visit);
 
   // What happens after Send. Nothing here is automated: no autoresponder, no sequence.
   const next = [
@@ -58,9 +63,10 @@
     )
   );
 
-  const send: Parameters<typeof sendMessage.enhance>[0] = async ({ submit }) => {
-    // The page loads nothing, so there is nothing to refresh.
-    const ok = await submit().updates();
+  const send: Parameters<typeof sendMessage.enhance>[0] = async (form) => {
+    // The page loads nothing, so there is nothing to refresh. Only an answer is a
+    // send: a redirect would resolve true with no result.
+    const ok = (await form.submit().updates()) && form.result !== undefined;
     await tick();
     // Focus follows the result: the receipt, the summary of several wrong
     // fields, or the one field that is wrong. A refusal about the whole

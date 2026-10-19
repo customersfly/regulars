@@ -12,6 +12,11 @@
 
   // The owner's endpoints, which admins reach too.
   let downloads = $derived(`/dashboard/${data.restaurant.slug}/qr/partners/${data.partner.key}`);
+  // One instance per card: Kit keeps a form's issues for the visit, and another
+  // partner's card opens on this same page.
+  let card = $derived(`${data.restaurant.id}:${data.partner.key}`);
+  let upload = $derived(uploadPartnerCard.for(card));
+  let remove = $derived(removePartnerCard.for(card));
 </script>
 
 <Seo title="{data.partner.name} partner code" description="A partner’s QR code and card." noindex />
@@ -41,8 +46,8 @@
     svgHref="{downloads}?format=svg"
     pdfHref="{downloads}/pdf"
     timezone={data.restaurant.timezone}
-    upload={uploadPartnerCard}
-    remove={removePartnerCard}
+    {upload}
+    {remove}
     identity={{ id: data.restaurant.id, key: data.partner.key }}
   >
     {#snippet description()}

@@ -72,9 +72,9 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
 
 - **Access:** every `/admin` and `/dashboard` page read passes `authorize` in the hook, keyed on
   `event.route.id`; loads and endpoints read the route's restaurant with `restaurantOf(event)`.
-  The hook never sees a remote call, so a remote function authorizes itself: the restaurant
-  travels as a hidden `slug` or `id` field and is re-read with `ownerRestaurant(slug)` /
-  `adminRestaurant(id)` (`requireAdmin()` where there is none). Never look a restaurant up from
+  The hook skips remote calls (their route comes from a client header), so a remote function
+  authorizes itself: the restaurant travels as a hidden `slug` or `id` field and is re-read with
+  `ownerRestaurant(slug)` / `adminRestaurant(id)` (`requireAdmin()` where there is none). Never look a restaurant up from
   the URL or trust an id unchecked.
 - **Remote functions:** reads stay in `load`. Writes on the signed-in surfaces and the contact
   form are remote `form`s in a `*.remote.ts` beside the page; the Places lookups are remote

@@ -29,6 +29,7 @@
   import OfferDialog from './offer-dialog.svelte';
   import type { RemoteForm } from '$app/server';
   import type { BroadcastSummary, LibraryOffer } from '#lib/server/broadcasts.js';
+  import { bound, type Keyed } from '#lib/remote-forms.js';
   import type { OfferFields } from '#lib/server/offer-schema.js';
 
   /** Every composer form names the restaurant and the campaign. */
@@ -82,11 +83,11 @@
     campaignId: string;
     /** The composer's writes, and the offer library's add for the "New offer" dialog. */
     forms: {
-      save: RemoteForm<Draft, unknown>;
-      start: RemoteForm<Campaign & { scheduledFor: string }, unknown>;
-      cancel: RemoteForm<Campaign, unknown>;
-      remove: RemoteForm<Campaign, unknown>;
-      test: RemoteForm<Campaign & { to: string }, unknown>;
+      save: Keyed<Draft, unknown>;
+      start: Keyed<Campaign & { scheduledFor: string }, unknown>;
+      cancel: Keyed<Campaign, unknown>;
+      remove: Keyed<Campaign, unknown>;
+      test: Keyed<Campaign & { to: string }, unknown>;
       addOffer: RemoteForm<OfferFields & { slug: string; name: string }, { templateId: string }>;
     };
     /** After one of the composer's forms has answered, with the campaign it posted for. */
@@ -259,7 +260,7 @@
 </script>
 
 <!-- The restaurant and campaign every form here names. -->
-{#snippet identity(form: RemoteForm<Campaign, unknown>)}
+{#snippet identity(form: Keyed<Campaign, unknown>)}
   <input {...form.fields.slug.as('hidden', slug)} />
   <input {...form.fields.campaignId.as('hidden', campaignId)} />
 {/snippet}
@@ -343,7 +344,7 @@
             <Field.Field>
               <Field.FieldLabel for="name">Name</Field.FieldLabel>
               <Input
-                {...forms.save.fields.name.as('text')}
+                {...bound(forms.save.fields.name.as('text'))}
                 id="name"
                 bind:value={values.name}
                 required
@@ -356,7 +357,7 @@
             <Field.Field>
               <Field.FieldLabel for="channels">Send by</Field.FieldLabel>
               <NativeSelect.Root
-                {...forms.save.fields.channels.as('select')}
+                {...bound(forms.save.fields.channels.as('select'))}
                 id="channels"
                 bind:value={values.channels}
                 class="w-full"
@@ -375,7 +376,7 @@
               <Field.Field>
                 <Field.FieldLabel for="subject">Subject</Field.FieldLabel>
                 <Input
-                  {...forms.save.fields.subject.as('text')}
+                  {...bound(forms.save.fields.subject.as('text'))}
                   id="subject"
                   bind:value={values.subject}
                   required
@@ -385,7 +386,7 @@
               <Field.Field>
                 <Field.FieldLabel for="body">Email</Field.FieldLabel>
                 <Textarea
-                  {...forms.save.fields.body.as('text')}
+                  {...bound(forms.save.fields.body.as('text'))}
                   id="body"
                   rows={10}
                   bind:value={values.body}
@@ -406,7 +407,7 @@
               <Field.Field data-invalid={smsOver ? true : undefined}>
                 <Field.FieldLabel for="smsBody">Text message</Field.FieldLabel>
                 <Textarea
-                  {...forms.save.fields.smsBody.as('text')}
+                  {...bound(forms.save.fields.smsBody.as('text'))}
                   id="smsBody"
                   rows={3}
                   bind:value={values.smsBody}
@@ -467,7 +468,7 @@
                 </OfferDialog>
               </div>
               <NativeSelect.Root
-                {...forms.save.fields.templateId.as('select')}
+                {...bound(forms.save.fields.templateId.as('select'))}
                 id="templateId"
                 bind:value={values.templateId}
                 class="w-full"

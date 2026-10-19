@@ -15,7 +15,16 @@
 
   let { data }: { data: PageData } = $props();
 
-  const forms = { save, start, cancel, remove, test };
+  // One instance of each per campaign: Kit keeps a form's values, issues and result
+  // for the visit, and another campaign or restaurant opens on this same page.
+  let key = $derived(`${data.restaurant.slug}/${data.campaignId}`);
+  let forms = $derived({
+    save: save.for(key),
+    start: start.for(key),
+    cancel: cancel.for(key),
+    remove: remove.for(key),
+    test: test.for(key)
+  });
   // The form that answered last. Another campaign opening on this page starts with none.
   let last = $state<ComposerForm | null>(null);
   afterNavigate(() => (last = null));
@@ -23,6 +32,7 @@
   let message = $derived(last && (forms[last].fields.allIssues()?.[0]?.message ?? null));
   // What the last form came to, when it was not a refusal.
   let notice = $derived.by(() => {
+    const { start, cancel, test, save } = forms;
     if (last === 'start' && start.result) {
       return start.result.scheduled
         ? 'Scheduled. Nothing goes out until then, and you can still stop it.'

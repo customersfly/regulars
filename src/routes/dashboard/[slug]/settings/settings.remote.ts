@@ -19,7 +19,7 @@ import { logError } from '#lib/server/log.js';
 /**
  * The owner's own settings: ordering site, reply-to address, ink and logo.
  * Each form carries the restaurant's slug as a hidden field and re-authorizes
- * it through `ownerRestaurant`; the hook never sees a remote call.
+ * it through `ownerRestaurant`; the hook leaves remote calls to the function.
  */
 
 /** The columns this page writes: the owner's own, never a provisioning fact. */

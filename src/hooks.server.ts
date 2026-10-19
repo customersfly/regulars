@@ -14,9 +14,14 @@ const handleBetterAuth: Handle = async ({ event, resolve }) => {
 /**
  * Every /admin and /dashboard request, page, action or endpoint, passes here.
  * A 403 thrown in a hook renders `src/error.html`, not `+error.svelte`.
+ *
+ * A remote call is left to the function: it authorizes itself (`ownerRestaurant`,
+ * `adminRestaurant`, `requireAdmin` in `access.ts`), so its login redirect reaches
+ * the client as a redirect it follows. The route a remote call matches comes from
+ * a header the client sets, which is no basis for authorization either way.
  */
 export const handleGuards: Handle = async ({ event, resolve }) => {
-  await authorize(event);
+  if (!event.isRemoteRequest) await authorize(event);
   return resolve(event);
 };
 

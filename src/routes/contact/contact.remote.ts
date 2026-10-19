@@ -54,7 +54,39 @@ const message = v.object({
   website: v.optional(v.string())
 });
 
-export const sendMessage = form(message, async (input) => {
+type Message = v.InferOutput<typeof message>;
+
+/** The posted honeypot, when something filled it in. */
+function honeypot(value: unknown): string | null {
+  const website = (value as { website?: unknown } | null)?.website;
+  return typeof website === 'string' && website !== '' ? website : null;
+}
+
+/**
+ * `message`, except that a filled honeypot passes before any field is checked:
+ * a refusal of another field would tell a bot which one gave it away.
+ */
+const screened: Pick<typeof message, '~standard'> = {
+  '~standard': {
+    ...message['~standard'],
+    validate(value) {
+      const website = honeypot(value);
+      if (website === null) return message['~standard'].validate(value);
+      const name = (value as { name?: unknown }).name;
+      const caught: Message = {
+        name: typeof name === 'string' ? name.trim() : '',
+        email: '',
+        restaurant: '',
+        phone: '',
+        message: '',
+        website
+      };
+      return { value: caught };
+    }
+  }
+};
+
+export const sendMessage = form(screened, async (input) => {
   // Answered with success rather than an error a bot could learn from.
   if (input.website) return { sent: true as const, name: input.name };
 
