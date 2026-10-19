@@ -5,7 +5,7 @@ import { dashboardStats } from '#lib/server/dashboard.js';
 import { findAutomation, type AutomationType } from '#lib/server/automations.js';
 import { ago, DAY } from '../../../../../../tests/support/clock';
 import { testDb } from '../../../../../../tests/support/db';
-import { routeEvent, settle } from '../../../../../../tests/support/requests';
+import { remote, routeEvent, settle } from '../../../../../../tests/support/requests';
 import {
   makeAutomation,
   makeCustomer,
@@ -15,34 +15,50 @@ import {
   makeWelcome
 } from '../../../../../../tests/support/seed';
 import { test } from '../../../../../../tests/support/test';
-import { actions, load } from './+page.server';
+import type { RemoteForm, RemoteFormInput } from '$app/server';
+import { load } from './+page.server';
+import {
+  addOffer,
+  moveOffer,
+  restoreOffer,
+  retireOffer,
+  saveCap,
+  saveOffer,
+  toggle,
+  toggleReminderText,
+  toggleReviewText,
+  toggleText
+} from './automations.remote';
 
 // What a text switch's confirmation counts is `countOwedTexts`'s (stages.spec);
 // the reward limit's rules are `rewardCapProblem` and `setRewardCap`'s (referrals.spec).
-
-const eventFor = (user: unknown, rest: Restaurant, type: string, fields?: Record<string, string>) =>
-  routeEvent('/dashboard/[slug]/campaigns/automations/[type]', {
-    user,
-    params: { slug: rest.slug, type },
-    fields
-  });
+// Every offer form posts its code box, empty or not, so an offer's post carries `promoCode`.
 
 async function pageOf(user: unknown, rest: Restaurant, type: AutomationType = 'welcome') {
-  return load((await eventFor(user, rest, type)) as unknown as Parameters<typeof load>[0]);
+  const event = await routeEvent('/dashboard/[slug]/campaigns/automations/[type]', {
+    user,
+    params: { slug: rest.slug, type }
+  });
+  return load(event as unknown as Parameters<typeof load>[0]);
 }
 
-async function post(
+/** Posts one of the automation's forms, naming the restaurant and the type as the page does. */
+function post<Input extends RemoteFormInput, Output>(
   user: unknown,
-  action: keyof typeof actions,
+  form: RemoteForm<Input, Output>,
   rest: Restaurant,
   fields: Record<string, string> = {},
-  type: AutomationType = 'welcome'
+  type: string = 'welcome'
 ) {
-  const event = await eventFor(user, rest, type, fields);
-  return settle(() => actions[action](event as unknown as Parameters<typeof actions.toggle>[0]));
+  // Values unchecked, as a browser posts them.
+  return remote(form, { slug: rest.slug, type, ...fields } as never, { user });
 }
 
 const ok = { kind: 'data', data: { ok: true } };
+/** A refusal of the request as a whole: the page's alert says it. */
+const refusal = { kind: 'invalid', issues: [{ path: [] }] };
+/** A refusal of one field's value. */
+const refusedField = (field: string) => ({ kind: 'invalid', issues: [{ path: [field] }] });
 
 /** A birthday campaign the owner has switched off: a draft, email only. */
 async function makeBirthday(restaurantId: string, over: Record<string, unknown> = {}) {
@@ -201,7 +217,12 @@ describe('editing an automation offer', () => {
     await makeWelcome(rest.id);
     const [{ id: templateId }] = await offersOf(rest.id);
     const edit = (orderingUrl: string) =>
-      post(admin, 'saveOffer', rest, { templateId, description: 'A free tiramisù', orderingUrl });
+      post(admin, saveOffer, rest, {
+        promoCode: '',
+        templateId,
+        description: 'A free tiramisù',
+        orderingUrl
+      });
 
     const linked = await edit('https://order.example/items/tiramisu');
     const stored = (await offersOf(rest.id))[0];
@@ -214,7 +235,7 @@ describe('editing an automation offer', () => {
       description: 'A free tiramisù',
       orderingUrl: 'https://order.example/items/tiramisu'
     });
-    expect(refused).toMatchObject({ kind: 'fail', status: 400 });
+    expect(refused).toMatchObject(refusedField('orderingUrl'));
     expect((await offersOf(rest.id))[0].orderingUrl).toBeNull();
   });
 
@@ -224,7 +245,7 @@ describe('editing an automation offer', () => {
     await makeWelcome(rest.id, {}, [{ orderingUrl: 'https://order.example/items/tiramisu' }]);
     const [{ id: templateId }] = await offersOf(rest.id);
 
-    await post(admin, 'saveOffer', rest, { templateId, description: 'Reworded' });
+    await post(admin, saveOffer, rest, { promoCode: '', templateId, description: 'Reworded' });
 
     expect((await offersOf(rest.id))[0]).toMatchObject({
       description: 'Reworded',
@@ -236,12 +257,13 @@ describe('editing an automation offer', () => {
     const rest = await makeRestaurant();
     const { template } = await makeWelcome(rest.id);
 
-    const outcome = await post(admin, 'saveOffer', rest, {
+    const outcome = await post(admin, saveOffer, rest, {
+      promoCode: '',
       templateId: template.id,
       description: '   '
     });
 
-    expect(outcome).toMatchObject({ kind: 'fail', status: 400 });
+    expect(outcome).toMatchObject(refusedField('description'));
     expect(await setOf(rest.id)).toEqual([template.description]);
   });
 
@@ -251,9 +273,9 @@ describe('editing an automation offer', () => {
 
     await post(
       admin,
-      'saveOffer',
+      saveOffer,
       rest,
-      { templateId: template.id, description: 'A free dessert' },
+      { templateId: template.id, description: 'A free dessert', promoCode: '' },
       'birthday'
     );
 
@@ -266,14 +288,15 @@ describe('editing an automation offer', () => {
     const theirs = await makeRestaurant();
     const { template } = await makeWelcome(theirs.id, {}, [{ description: 'Theirs' }]);
 
-    const saved = await post(admin, 'saveOffer', mine, {
+    const saved = await post(admin, saveOffer, mine, {
+      promoCode: '',
       templateId: template.id,
       description: 'Sneaky'
     });
-    const retired = await post(admin, 'retireOffer', mine, { templateId: template.id });
+    const retired = await post(admin, retireOffer, mine, { templateId: template.id });
 
-    expect(saved).toMatchObject({ kind: 'fail', status: 404 });
-    expect(retired).toMatchObject({ kind: 'fail', status: 404 });
+    expect(saved).toMatchObject(refusal);
+    expect(retired).toMatchObject(refusal);
     expect(await setOf(theirs.id)).toEqual(['Theirs']);
   });
 });
@@ -283,14 +306,14 @@ describe('an automation’s offer set', () => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id, {}, [{ description: 'Offer 1' }]);
     for (const description of ['Offer 2', 'Offer 3', 'Offer 4', 'Offer 5']) {
-      expect(await post(admin, 'addOffer', rest, { description })).toMatchObject(ok);
+      expect(await post(admin, addOffer, rest, { promoCode: '', description })).toMatchObject(ok);
     }
 
-    const full = await post(admin, 'addOffer', rest, { description: 'Offer 6' });
-    await post(admin, 'retireOffer', rest, { templateId: (await offersOf(rest.id))[4].id });
-    const roomAgain = await post(admin, 'addOffer', rest, { description: 'Offer 6' });
+    const full = await post(admin, addOffer, rest, { promoCode: '', description: 'Offer 6' });
+    await post(admin, retireOffer, rest, { templateId: (await offersOf(rest.id))[4].id });
+    const roomAgain = await post(admin, addOffer, rest, { promoCode: '', description: 'Offer 6' });
 
-    expect(full).toMatchObject({ kind: 'fail', status: 400 });
+    expect(full).toMatchObject(refusal);
     expect(roomAgain).toMatchObject(ok);
     expect(await setOf(rest.id)).toEqual(['Offer 1', 'Offer 2', 'Offer 3', 'Offer 4', 'Offer 6']);
   });
@@ -303,14 +326,13 @@ describe('an automation’s offer set', () => {
     await makeReferral(rest.id);
 
     for (const type of ['birthday', 'referral'] as const) {
-      expect(await post(admin, 'addOffer', rest, { description: 'A second' }, type)).toMatchObject({
-        kind: 'fail',
-        status: 400
-      });
+      expect(
+        await post(admin, addOffer, rest, { promoCode: '', description: 'A second' }, type)
+      ).toMatchObject(refusal);
     }
     expect(
-      await post(admin, 'restoreOffer', rest, { templateId: birthday.id }, 'birthday')
-    ).toMatchObject({ kind: 'fail', status: 400 });
+      await post(admin, restoreOffer, rest, { templateId: birthday.id }, 'birthday')
+    ).toMatchObject(refusal);
   });
 
   test('moves an offer up and down, and does nothing at the ends', async ({ admin }) => {
@@ -322,7 +344,7 @@ describe('an automation’s offer set', () => {
     ]);
     const [first, , third] = await offersOf(rest.id);
     const move = (templateId: string, direction: string) =>
-      post(admin, 'moveOffer', rest, { templateId, direction });
+      post(admin, moveOffer, rest, { templateId, direction });
 
     await move(third.id, 'up');
     expect(await setOf(rest.id)).toEqual(['First', 'Third', 'Second']);
@@ -333,7 +355,7 @@ describe('an automation’s offer set', () => {
     expect(await move(first.id, 'up')).toMatchObject(ok);
     expect(await setOf(rest.id)).toEqual(['First', 'Second', 'Third']);
 
-    expect(await move(first.id, 'sideways')).toMatchObject({ kind: 'fail', status: 400 });
+    expect(await move(first.id, 'sideways')).toMatchObject(refusedField('direction'));
   });
 
   test('retires an offer, keeps it listed as retired, and puts it back at the end', async ({
@@ -347,11 +369,11 @@ describe('an automation’s offer set', () => {
     ]);
     const [first] = await offersOf(rest.id);
 
-    expect(await post(admin, 'retireOffer', rest, { templateId: first.id })).toMatchObject(ok);
+    expect(await post(admin, retireOffer, rest, { templateId: first.id })).toMatchObject(ok);
     expect(await setOf(rest.id)).toEqual(['Second', 'Third']);
     expect((await pageOf(admin, rest)).retired.map((o) => o.description)).toEqual(['First']);
 
-    expect(await post(admin, 'restoreOffer', rest, { templateId: first.id })).toMatchObject(ok);
+    expect(await post(admin, restoreOffer, rest, { templateId: first.id })).toMatchObject(ok);
     expect(await setOf(rest.id)).toEqual(['Second', 'Third', 'First']);
   });
 
@@ -360,13 +382,12 @@ describe('an automation’s offer set', () => {
     const rest = await makeRestaurant();
     const { template } = await makeWelcome(rest.id);
 
-    const outcome = await post(admin, 'retireOffer', rest, { templateId: template.id });
+    const outcome = await post(admin, retireOffer, rest, { templateId: template.id });
 
     // The refusal says why, so the owner knows to add another first.
     expect(outcome).toMatchObject({
-      kind: 'fail',
-      status: 400,
-      data: { message: expect.any(String) }
+      kind: 'invalid',
+      issues: [{ path: [], message: expect.any(String) }]
     });
     expect(await setOf(rest.id)).toHaveLength(1);
   });
@@ -377,9 +398,9 @@ describe('switching an automation on and off', () => {
     const rest = await makeRestaurant();
     await makeBirthday(rest.id);
 
-    const on = await post(admin, 'toggle', rest, {}, 'birthday');
+    const on = await post(admin, toggle, rest, {}, 'birthday');
     const whileOn = (await rowOf(rest.id, 'birthday')).status;
-    const off = await post(admin, 'toggle', rest, {}, 'birthday');
+    const off = await post(admin, toggle, rest, {}, 'birthday');
 
     expect(on).toMatchObject({ kind: 'data', data: { active: true } });
     expect(whileOn).toBe('active');
@@ -391,18 +412,15 @@ describe('switching an automation on and off', () => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id);
 
-    expect(await post(admin, 'toggle', rest)).toMatchObject({ kind: 'fail', status: 400 });
+    expect(await post(admin, toggle, rest)).toMatchObject(refusal);
     expect((await rowOf(rest.id, 'welcome')).status).toBe('active');
   });
 
   test('says so rather than conjuring a campaign that was never provisioned', async ({ admin }) => {
     const rest = await makeRestaurant();
 
-    expect(await post(admin, 'toggle', rest, {}, 'birthday')).toMatchObject({
-      kind: 'fail',
-      status: 404
-    });
-    expect(await post(admin, 'toggleText', rest)).toMatchObject({ kind: 'fail', status: 404 });
+    expect(await post(admin, toggle, rest, {}, 'birthday')).toMatchObject(refusal);
+    expect(await post(admin, toggleText, rest)).toMatchObject(refusal);
   });
 });
 
@@ -415,19 +433,19 @@ describe('the text switches', () => {
       reviewChannels: 'email'
     });
 
-    expect(await post(admin, 'toggleText', rest)).toMatchObject({
+    expect(await post(admin, toggleText, rest)).toMatchObject({
       kind: 'data',
       data: { texts: false }
     });
-    await post(admin, 'toggleReminderText', rest);
+    await post(admin, toggleReminderText, rest);
     expect(await rowOf(rest.id, 'welcome')).toMatchObject({
       channels: 'email',
       reminderChannels: 'both',
       reviewChannels: 'email'
     });
 
-    await post(admin, 'toggleReviewText', rest);
-    await post(admin, 'toggleText', rest);
+    await post(admin, toggleReviewText, rest);
+    await post(admin, toggleText, rest);
     expect(await rowOf(rest.id, 'welcome')).toMatchObject({
       channels: 'both',
       reminderChannels: 'both',
@@ -441,8 +459,8 @@ describe('the text switches', () => {
     const rest = await makeRestaurant();
     await makeBirthday(rest.id);
 
-    await post(admin, 'toggleText', rest, {}, 'birthday');
-    await post(admin, 'toggleReminderText', rest, {}, 'birthday');
+    await post(admin, toggleText, rest, {}, 'birthday');
+    await post(admin, toggleReminderText, rest, {}, 'birthday');
 
     expect(await rowOf(rest.id, 'birthday')).toMatchObject({
       channels: 'both',
@@ -457,10 +475,7 @@ describe('the text switches', () => {
     const rest = await makeRestaurant();
     await makeBirthday(rest.id);
 
-    expect(await post(admin, 'toggleReviewText', rest, {}, 'birthday')).toMatchObject({
-      kind: 'fail',
-      status: 400
-    });
+    expect(await post(admin, toggleReviewText, rest, {}, 'birthday')).toMatchObject(refusal);
     expect((await rowOf(rest.id, 'birthday')).reviewChannels).toBe('both');
   });
 
@@ -468,7 +483,37 @@ describe('the text switches', () => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id, { channels: 'sms' });
 
-    expect(await post(admin, 'toggleText', rest)).toMatchObject({ kind: 'fail', status: 409 });
+    expect(await post(admin, toggleText, rest)).toMatchObject(refusal);
     expect((await rowOf(rest.id, 'welcome')).channels).toBe('sms');
+  });
+});
+
+describe('naming the automation', () => {
+  test('refuses a type that is not an automation, as the page 404s on one', async ({ admin }) => {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+
+    expect(await post(admin, toggleText, rest, {}, 'broadcast')).toMatchObject(
+      refusedField('type')
+    );
+    expect((await rowOf(rest.id, 'welcome')).channels).toBe('email');
+  });
+});
+
+describe('the reward limit', () => {
+  test.for([
+    ['saves a whole number in range', { cap: 7 }, 'referral', 'saved'],
+    ['refuses an empty box on its field', {}, 'referral', 'cap'],
+    ['refuses a limit on an automation that has none', { cap: 7 }, 'welcome', 'form']
+  ] as const)('%s', async ([, fields, type, outcome], { admin }) => {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+    await makeReferral(rest.id, { rewardCap: 5 });
+
+    const saved = await remote(saveCap, { slug: rest.slug, type, ...fields }, { user: admin });
+
+    if (outcome === 'saved') expect(saved).toMatchObject({ kind: 'data', data: { saved: true } });
+    else expect(saved).toMatchObject(outcome === 'cap' ? refusedField('cap') : refusal);
+    expect((await rowOf(rest.id, 'referral')).rewardCap).toBe(outcome === 'saved' ? 7 : 5);
   });
 });

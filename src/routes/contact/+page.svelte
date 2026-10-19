@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { enhance } from '$app/forms';
   import { tick } from 'svelte';
   import Seo from '#lib/components/seo.svelte';
   import { CONTACT_EMAIL, CONTACT_MESSAGE_MAX } from '#lib/constants.js';
@@ -15,10 +14,8 @@
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import MailIcon from '@lucide/svelte/icons/mail';
   import SendIcon from '@lucide/svelte/icons/send';
-  import type { SubmitFunction } from '$app/forms';
-  import type { ActionData } from './$types';
-
-  let { form }: { form: ActionData } = $props();
+  import { formIssue } from '#lib/remote-forms.js';
+  import { sendMessage } from './contact.remote';
 
   // What happens after Send. Nothing here is automated: no autoresponder, no sequence.
   const next = [
@@ -36,44 +33,49 @@
     }
   ];
 
-  let submitting = $state(false);
   let typed = $state(0);
 
-  /** The fields the action can refuse. */
-  type Wrong = 'name' | 'email' | 'restaurant' | 'phone' | 'message';
+  /** The fields the form can refuse, in the order it shows them. */
+  const FIELDS = ['name', 'email', 'restaurant', 'phone', 'message'] as const;
+  type Wrong = (typeof FIELDS)[number];
 
   // The receipt greets by first name; the form keeps whatever was typed.
-  let sent = $derived(form && 'sent' in form ? (form.name?.split(/\s+/)[0] ?? '') : null);
-  let failure = $derived(form && 'errors' in form ? form : null);
-  let errors = $derived<Partial<Record<Wrong, string>>>(failure?.errors ?? {});
+  let sent = $derived(
+    sendMessage.result?.sent ? (sendMessage.result.name.split(/\s+/)[0] ?? '') : null
+  );
+  // A refusal about the whole message (the send failed, too many messages), shown above the button.
+  let failure = $derived(formIssue(sendMessage));
+  // Each field's first problem, named under it.
+  let errors = $derived<Partial<Record<Wrong, string>>>(
+    Object.fromEntries(
+      FIELDS.map((field) => [field, sendMessage.fields[field].issues()?.[0]?.message])
+    )
+  );
   // In form order, as the summary lists them: `[control id, message]`.
   let summary = $derived(
-    (['name', 'email', 'restaurant', 'phone', 'message'] as const)
-      .filter((field) => errors[field])
-      .map((field) => [`contact-${field}`, errors[field] ?? ''] as const)
+    FIELDS.filter((field) => errors[field]).map(
+      (field) => [`contact-${field}`, errors[field] ?? ''] as const
+    )
   );
 
-  const track: SubmitFunction = () => {
-    submitting = true;
-    return async ({ result, update }) => {
-      submitting = false;
-      // The page loads nothing, so there is nothing to refresh.
-      await update({ refreshAll: false });
-      await tick();
-      // Focus follows the result: the receipt, the summary of several wrong
-      // fields, or the one field that is wrong. A refusal about the whole
-      // message is an alert beside the button focus is already on.
-      if (result.type === 'success') {
-        document.getElementById('contact-sent')?.focus();
-      } else if (result.type === 'failure') {
-        // The same list the summary shows, so focus never goes to a summary that is not there.
-        if (summary.length > 1) document.getElementById('contact-summary')?.focus();
-        else if (summary.length === 1) document.getElementById(summary[0][0])?.focus();
-      }
-    };
+  const send: Parameters<typeof sendMessage.enhance>[0] = async ({ submit }) => {
+    // The page loads nothing, so there is nothing to refresh.
+    const ok = await submit().updates();
+    await tick();
+    // Focus follows the result: the receipt, the summary of several wrong
+    // fields, or the one field that is wrong. A refusal about the whole
+    // message is an alert beside the button focus is already on.
+    if (ok) {
+      document.getElementById('contact-sent')?.focus();
+    } else if (summary.length > 1) {
+      // The same list the summary shows, so focus never goes to a summary that is not there.
+      document.getElementById('contact-summary')?.focus();
+    } else if (summary.length === 1) {
+      document.getElementById(summary[0][0])?.focus();
+    }
   };
 
-  // `true` or absent, as `data-invalid` and `aria-invalid` want it.
+  // `true` or absent, as `data-invalid` wants it.
   const invalid = (field: Wrong) => (errors[field] ? true : undefined);
 </script>
 
@@ -153,15 +155,14 @@
         {:else}
           <!-- `novalidate`: the action checks every field at once and says what
                is wrong with each, where the browser would stop at the first. -->
-          <form method="post" novalidate use:enhance={track}>
+          <form {...sendMessage.enhance(send)} novalidate>
             <!-- Honeypot: off-screen rather than `hidden`, since many bots skip display:none inputs.
                  The action answers a filled one with success and sends nothing. -->
             <div class="absolute -left-[9999px] w-px" aria-hidden="true">
               <label for="contact-website">Website</label>
               <input
+                {...sendMessage.fields.website.as('text')}
                 id="contact-website"
-                name="website"
-                type="text"
                 tabindex="-1"
                 autocomplete="off"
               />
@@ -175,13 +176,11 @@
                 <Field.Field data-invalid={invalid('name')}>
                   <Field.FieldLabel for="contact-name">Name</Field.FieldLabel>
                   <Input
+                    {...sendMessage.fields.name.as('text')}
                     id="contact-name"
-                    name="name"
                     autocomplete="name"
                     required
-                    aria-invalid={invalid('name')}
                     aria-describedby={errors.name ? 'contact-name-error' : undefined}
-                    value={failure?.name ?? ''}
                   />
                   {#if errors.name}<Field.FieldError id="contact-name-error"
                       >{errors.name}</Field.FieldError
@@ -190,14 +189,11 @@
                 <Field.Field data-invalid={invalid('email')}>
                   <Field.FieldLabel for="contact-email">Email</Field.FieldLabel>
                   <Input
+                    {...sendMessage.fields.email.as('email')}
                     id="contact-email"
-                    name="email"
-                    type="email"
                     autocomplete="email"
                     required
-                    aria-invalid={invalid('email')}
                     aria-describedby={errors.email ? 'contact-email-error' : undefined}
-                    value={failure?.email ?? ''}
                   />
                   {#if errors.email}<Field.FieldError id="contact-email-error"
                       >{errors.email}</Field.FieldError
@@ -211,12 +207,10 @@
                     Restaurant <span class="font-normal text-muted-foreground">(optional)</span>
                   </Field.FieldLabel>
                   <Input
+                    {...sendMessage.fields.restaurant.as('text')}
                     id="contact-restaurant"
-                    name="restaurant"
                     autocomplete="organization"
-                    aria-invalid={invalid('restaurant')}
                     aria-describedby={errors.restaurant ? 'contact-restaurant-error' : undefined}
-                    value={failure?.restaurant ?? ''}
                   />
                   {#if errors.restaurant}<Field.FieldError id="contact-restaurant-error"
                       >{errors.restaurant}</Field.FieldError
@@ -227,13 +221,10 @@
                     Phone <span class="font-normal text-muted-foreground">(optional)</span>
                   </Field.FieldLabel>
                   <Input
+                    {...sendMessage.fields.phone.as('tel')}
                     id="contact-phone"
-                    name="phone"
-                    type="tel"
                     autocomplete="tel"
-                    aria-invalid={invalid('phone')}
                     aria-describedby={errors.phone ? 'contact-phone-error' : undefined}
-                    value={failure?.phone ?? ''}
                   />
                   {#if errors.phone}<Field.FieldError id="contact-phone-error"
                       >{errors.phone}</Field.FieldError
@@ -247,16 +238,14 @@
               <Field.Field data-invalid={invalid('message')}>
                 <Field.FieldLabel for="contact-message">What can we help with?</Field.FieldLabel>
                 <Textarea
+                  {...sendMessage.fields.message.as('text')}
                   id="contact-message"
-                  name="message"
                   rows={6}
                   class="min-h-44"
                   required
                   maxlength={CONTACT_MESSAGE_MAX}
                   placeholder="The kind of place you run, how guests order today, and what you’re hoping to fix."
-                  aria-invalid={invalid('message')}
                   aria-describedby={errors.message ? 'contact-message-error' : undefined}
-                  value={failure?.message ?? ''}
                   oninput={(e) => (typed = e.currentTarget.value.length)}
                 />
                 {#if errors.message}<Field.FieldError id="contact-message-error"
@@ -270,10 +259,10 @@
               </Field.Field>
 
               <!-- Only refusals about the whole message; one about a field is shown under it. -->
-              {#if failure?.error}
+              {#if failure}
                 <Alert.Root variant="destructive">
                   <CircleAlertIcon />
-                  <Alert.Description>{failure.error}</Alert.Description>
+                  <Alert.Description>{failure}</Alert.Description>
                 </Alert.Root>
               {/if}
 
@@ -283,9 +272,9 @@
                   variant="cta"
                   size="cta-sm"
                   class="max-sm:w-full"
-                  pending={submitting}
+                  pending={sendMessage.pending > 0}
                 >
-                  {#if submitting}
+                  {#if sendMessage.pending > 0}
                     <Spinner />
                   {:else}
                     <SendIcon />

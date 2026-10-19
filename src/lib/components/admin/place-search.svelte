@@ -1,10 +1,12 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import { isHttpError } from '@sveltejs/kit';
   import * as Command from '#lib/components/ui/command/index.js';
   import * as Popover from '#lib/components/ui/popover/index.js';
   import { Spinner } from '#lib/components/ui/spinner/index.js';
   import SearchIcon from '@lucide/svelte/icons/search';
   import type { PlaceDetails, PlaceSuggestion } from '#lib/server/places.js';
+  import { placeDetails, suggestPlaces } from '../../../routes/admin/places.remote';
 
   let { label, onselect }: { label: string; onselect: (details: PlaceDetails) => void } = $props();
 
@@ -16,79 +18,56 @@
 
   // One token spans "type, then pick", so Google bills it as a single session.
   let sessionToken = crypto.randomUUID();
-  let pending: AbortController | undefined;
+  // Which search is the latest: an answer to an older one is dropped.
+  let latest = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   onDestroy(() => {
     clearTimeout(timer);
-    pending?.abort();
+    latest++;
   });
 
-  // A lapsed session redirects to the login page, which fetch follows and
-  // reports as 200, so only a JSON answer counts.
-  async function postJson<T>(url: string, body: unknown, signal?: AbortSignal): Promise<T> {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-      signal
-    });
-    if (!response.headers.get('content-type')?.includes('application/json')) {
-      throw new Error('Your session has expired. Reload the page and sign in again.');
-    }
-    const data = await response.json();
-    if (!response.ok) throw new Error(data?.message ?? 'Place search is unavailable.');
-    return data;
-  }
-
+  // A lapsed session answers 401 with the words to show, as every refusal does.
   const messageOf = (e: unknown) =>
-    e instanceof Error ? e.message : 'Place search is unavailable.';
+    isHttpError(e) ? e.body.message : 'Place search is unavailable.';
 
-  // Debounced, and each keystroke aborts the last request, so a slow earlier
-  // answer never replaces the suggestions for what is typed now.
+  // Debounced, and numbered, so a slow earlier answer never replaces the
+  // suggestions for what is typed now.
   function search() {
     clearTimeout(timer);
-    pending?.abort();
+    const request = ++latest;
     const q = query.trim();
     if (q.length < 2) {
       suggestions = [];
       loading = false;
       return;
     }
-    const controller = new AbortController();
-    pending = controller;
     loading = true;
     timer = setTimeout(async () => {
       try {
-        const data = await postJson<{ suggestions: PlaceSuggestion[] }>(
-          '/admin/api/places/suggest',
-          { input: q, sessionToken },
-          controller.signal
-        );
-        suggestions = data.suggestions;
+        const found = await suggestPlaces({ input: q, sessionToken });
+        if (request !== latest) return;
+        suggestions = found;
         problem = null;
       } catch (e) {
-        if (controller.signal.aborted) return;
+        if (request !== latest) return;
         suggestions = [];
         problem = messageOf(e);
       } finally {
-        if (pending === controller) loading = false;
+        if (request === latest) loading = false;
       }
     }, 250);
   }
 
   async function choose(suggestion: PlaceSuggestion) {
+    clearTimeout(timer);
+    latest++;
     open = false;
     query = '';
     suggestions = [];
     loading = true;
     try {
-      onselect(
-        await postJson<PlaceDetails>('/admin/api/places/details', {
-          placeId: suggestion.placeId,
-          sessionToken
-        })
-      );
+      onselect(await placeDetails({ placeId: suggestion.placeId, sessionToken }));
       problem = null;
     } catch (e) {
       problem = messageOf(e);

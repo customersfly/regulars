@@ -4,6 +4,7 @@
   import CardRecipe from '#lib/components/admin/card-recipe.svelte';
   import QrCodePanel from '#lib/components/admin/qr-code-panel.svelte';
   import SectionHeading from '#lib/components/admin/section-heading.svelte';
+  import { removePartnerCard, uploadPartnerCard } from '../../qr.remote';
   import type { PageData } from './$types';
 
   // A sub-page of QR & print: no back link and no restaurant name of its own.
@@ -40,6 +41,9 @@
     svgHref="{downloads}?format=svg"
     pdfHref="{downloads}/pdf"
     timezone={data.restaurant.timezone}
+    upload={uploadPartnerCard}
+    remove={removePartnerCard}
+    identity={{ id: data.restaurant.id, key: data.partner.key }}
   >
     {#snippet description()}
       A 5.5&nbsp;×&nbsp;8.5&nbsp;in card for {data.partner.name}’s window, made the same way as the

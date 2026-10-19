@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
+  import { afterNavigate } from '$app/navigation';
   import Seo from '#lib/components/seo.svelte';
   import AlwaysOn from '#lib/components/broadcasts/always-on.svelte';
   import BroadcastList from '#lib/components/broadcasts/broadcast-list.svelte';
@@ -7,17 +8,23 @@
   import PartnerCodes from '#lib/components/broadcasts/partner-codes.svelte';
   import * as Alert from '#lib/components/ui/alert/index.js';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
-  import type { ActionData, PageData } from './$types';
+  import { addTemplate, removeTemplate } from './campaigns.remote';
+  import type { PageData } from './$types';
 
-  let { data, form }: { data: PageData; form: ActionData } = $props();
-  let message = $derived(form && 'message' in form ? form.message : null);
+  let { data }: { data: PageData } = $props();
+  // The last delete's refusal; a dialog's own refusal stays in its dialog.
+  let message = $state<string | null>(null);
+  // Another restaurant's campaigns open on this same page: its refusal is not theirs.
+  afterNavigate(() => (message = null));
   let basePath = $derived(`/dashboard/${data.restaurant.slug}/campaigns`);
 
   // A refusal is announced where it lands: the form that asked is further down.
   let alert = $state<HTMLElement | null>(null);
-  $effect(() => {
-    if (message) tick().then(() => alert?.focus());
-  });
+  async function refused(refusal: string | null) {
+    message = refusal;
+    await tick();
+    if (refusal) alert?.focus();
+  }
 </script>
 
 <Seo
@@ -49,7 +56,14 @@
     redemption={data.redemption}
     {basePath}
   />
-  <OfferLibrary templates={data.templates} redemption={data.redemption} />
+  <OfferLibrary
+    templates={data.templates}
+    redemption={data.redemption}
+    slug={data.restaurant.slug}
+    add={addTemplate}
+    remove={removeTemplate}
+    onrefusal={refused}
+  />
   <!-- Only once there is a partner code: a section about an unused feature is one to scroll past. -->
   {#if data.partners.length > 0}
     <PartnerCodes partners={data.partners} slug={data.restaurant.slug} />

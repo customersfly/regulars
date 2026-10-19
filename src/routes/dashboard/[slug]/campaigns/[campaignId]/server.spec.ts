@@ -1,7 +1,8 @@
 import { describe, expect } from 'vitest';
 import { campaign, type Restaurant } from '#lib/server/db/schema.js';
 import { findRow } from '../../../../../tests/support/db';
-import { routeEvent, settle } from '../../../../../tests/support/requests';
+import { withEvent } from '../../../../../tests/support/app-server';
+import { remoteEvent, routeEvent, settle } from '../../../../../tests/support/requests';
 import { PREVIEW_ORIGIN } from '../../../../../tests/support/sms-fixtures';
 import {
   makeBroadcast,
@@ -10,7 +11,8 @@ import {
   makeTemplate
 } from '../../../../../tests/support/seed';
 import { test } from '../../../../../tests/support/test';
-import { actions, load } from './+page.server';
+import { load } from './+page.server';
+import { save, start, test as sendTest } from './composer.remote';
 
 // Saving, cancelling and deleting a broadcast are `broadcasts.ts`'s rules
 // (broadcasts.spec); this spec keeps what the composer itself decides.
@@ -18,39 +20,36 @@ import { actions, load } from './+page.server';
 const PRODUCTION = 'https://customersfly.com';
 
 /**
- * An event on the composer. The SMS budget is measured against the host the
- * offer link will carry, so the origin is production's unless a spec says otherwise.
+ * The SMS budget is measured against the host the offer link will carry, so
+ * the origin is production's unless a spec says otherwise.
  */
-async function eventFor(
-  user: unknown,
-  rest: Restaurant,
-  campaignId: string,
-  fields?: Record<string, string>,
-  origin = PRODUCTION
-) {
+async function pageOf(user: unknown, rest: Restaurant, campaignId: string) {
   const event = await routeEvent('/dashboard/[slug]/campaigns/[campaignId]', {
     user,
-    params: { slug: rest.slug, campaignId },
-    fields
+    params: { slug: rest.slug, campaignId }
   });
-  return { ...event, url: new URL(event.url.pathname, origin) };
+  const onProduction = { ...event, url: new URL(event.url.pathname, PRODUCTION) };
+  return settle(() => load(onProduction as unknown as Parameters<typeof load>[0]));
 }
 
-async function pageOf(user: unknown, rest: Restaurant, campaignId: string) {
-  const event = await eventFor(user, rest, campaignId);
-  return settle(() => load(event as unknown as Parameters<typeof load>[0]));
-}
+const forms = { save, start, test: sendTest };
 
-async function post(
+/**
+ * Posts one of the composer's forms for `campaignId`, as the page names it,
+ * from `origin`. `remote()` always calls from the test host, whose name is
+ * shorter than production's, so the call is made here.
+ */
+function post(
   user: unknown,
-  action: keyof typeof actions,
+  form: keyof typeof forms,
   rest: Restaurant,
   campaignId: string,
   fields: Record<string, string> = {},
-  origin?: string
+  origin = PRODUCTION
 ) {
-  const event = await eventFor(user, rest, campaignId, fields, origin);
-  return settle(() => actions[action](event as unknown as Parameters<typeof actions.save>[0]));
+  const event = { ...remoteEvent({ user }), url: new URL('/', origin) };
+  const call = forms[form] as unknown as (input: unknown) => unknown;
+  return settle(() => withEvent(event, () => call({ slug: rest.slug, campaignId, ...fields })));
 }
 
 type Page = Awaited<ReturnType<typeof load>>;
@@ -130,7 +129,10 @@ describe('saving a draft', () => {
     const broadcast = await makeBroadcast(rest.id);
     const save = (over: Record<string, string>) =>
       post(admin, 'save', rest, broadcast.id, draft(over));
-    const refusal = (about: RegExp) => ({ kind: 'fail', status: 400, data: { message: about } });
+    const refusal = (about: RegExp) => ({
+      kind: 'invalid',
+      issues: [{ path: [], message: about }]
+    });
 
     expect(await save({ name: '' })).toMatchObject(refusal(/name/));
     expect(await save({ subject: '' })).toMatchObject(refusal(/subject/));
@@ -160,7 +162,7 @@ describe('saving a draft', () => {
         draft({ channels: 'both', smsBody, templateId }),
         origin
       );
-    const tooLong = { kind: 'fail', status: 400 };
+    const tooLong = { kind: 'invalid', issues: [{ path: [] }] };
 
     expect(await save('x'.repeat(200))).toMatchObject(tooLong);
     // An offer's link and code come out of the same message.
@@ -200,9 +202,9 @@ describe('sending', () => {
     });
     const nobody = await post(admin, 'start', rest, broadcast.id, { scheduledFor: '' });
 
-    expect(unreadable).toMatchObject({ kind: 'fail', status: 400 });
+    expect(unreadable).toMatchObject({ kind: 'invalid', issues: [{ path: [] }] });
     // `startBroadcast`'s reason, worded for the owner: the list is empty.
-    expect(nobody).toMatchObject({ kind: 'fail', status: 400, data: { message: /empty/ } });
+    expect(nobody).toMatchObject({ kind: 'invalid', issues: [{ path: [], message: /empty/ }] });
     expect((await findRow(campaign, broadcast.id)).status).toBe('draft');
   });
 
@@ -213,7 +215,7 @@ describe('sending', () => {
     const refused = await post(admin, 'test', rest, broadcast.id, { to: 'nope' });
     const tested = await post(admin, 'test', rest, broadcast.id, { to: 'Owner@Example.test' });
 
-    expect(refused).toMatchObject({ kind: 'fail', status: 400 });
+    expect(refused).toMatchObject({ kind: 'invalid', issues: [{ path: ['to'] }] });
     expect(tested).toEqual({
       kind: 'data',
       status: 200,

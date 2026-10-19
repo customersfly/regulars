@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
   import { hostOf } from '#lib/utils.js';
   import type { Redemption } from '#lib/redemption.js';
@@ -10,13 +9,40 @@
   import TicketIcon from '@lucide/svelte/icons/ticket';
   import TrashIcon from '@lucide/svelte/icons/trash';
   import OfferDialog from './offer-dialog.svelte';
+  import type { RemoteForm } from '$app/server';
   import type { LibraryOffer } from '#lib/server/broadcasts.js';
+  import type { OfferFields } from '#lib/server/offer-schema.js';
 
-  let { templates, redemption }: { templates: LibraryOffer[]; redemption: Redemption } = $props();
+  let {
+    templates,
+    redemption,
+    slug,
+    add,
+    remove,
+    onrefusal
+  }: {
+    templates: LibraryOffer[];
+    redemption: Redemption;
+    /** The restaurant every form here names. */
+    slug: string;
+    add: RemoteForm<OfferFields & { slug: string; name: string }, { templateId: string }>;
+    remove: RemoteForm<{ slug: string; templateId: string }, { removed: true }>;
+    /** A delete's refusal for the page's alert, or null once one goes through. */
+    onrefusal: (message: string | null) => void;
+  } = $props();
 
-  // Which offer's delete is being confirmed, and which is on its way, by id.
+  // Which offer's delete is being confirmed, by id.
   let confirming = $state<string | null>(null);
-  let removing = $state<string | null>(null);
+
+  /** Deletes one offer; the dialog closes whatever the answer, and a refusal goes to the page. */
+  const removeOne =
+    (t: LibraryOffer): Parameters<typeof remove.enhance>[0] =>
+    async ({ submit, fields }) => {
+      const removed = await submit();
+      confirming = null;
+      onrefusal(removed ? null : (fields.allIssues()?.[0]?.message ?? null));
+      if (removed) toast.success(`“${t.name}” deleted.`);
+    };
 </script>
 
 <section class="flex flex-col gap-4">
@@ -29,7 +55,8 @@
     </div>
 
     <OfferDialog
-      action="?/addTemplate"
+      form={add}
+      hidden={{ slug }}
       title="New offer"
       description="Any one-time campaign can attach it, as many times as you like."
       {redemption}
@@ -97,28 +124,18 @@
               <AlertDialog.Footer>
                 <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Keep it</AlertDialog.Cancel>
                 <!-- Content is portalled, so the submit needs a form of its own in here. -->
-                <form
-                  method="post"
-                  action="?/removeTemplate"
-                  use:enhance={() => {
-                    removing = t.id;
-                    return async ({ result, update }) => {
-                      await update();
-                      removing = null;
-                      confirming = null;
-                      if (result.type === 'success') toast.success(`“${t.name}” deleted.`);
-                    };
-                  }}
-                >
-                  <input type="hidden" name="templateId" value={t.id} />
+                {@const removing = remove.for(t.id)}
+                <form {...removing.enhance(removeOne(t))}>
+                  <input {...removing.fields.slug.as('hidden', slug)} />
+                  <input {...removing.fields.templateId.as('hidden', t.id)} />
                   <AlertDialog.Action
                     type="submit"
                     variant="destructive"
                     size="cta-sm"
                     class="font-bold"
-                    disabled={removing === t.id}
+                    disabled={removing.pending > 0}
                   >
-                    {#if removing === t.id}<Spinner data-icon="inline-start" />{/if}
+                    {#if removing.pending > 0}<Spinner data-icon="inline-start" />{/if}
                     Delete it
                   </AlertDialog.Action>
                 </form>

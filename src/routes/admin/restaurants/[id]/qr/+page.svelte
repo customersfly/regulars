@@ -1,9 +1,8 @@
 <script lang="ts">
   import { DIRECT_SOURCE } from '#lib/constants.js';
   import { countOf, formatCount } from '#lib/format.js';
-  import type { SubmitFunction } from '$app/forms';
-  import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
+  import { formIssue } from '#lib/remote-forms.js';
   import Seo from '#lib/components/seo.svelte';
   import CardRecipe from '#lib/components/admin/card-recipe.svelte';
   import CopyButton from '#lib/components/copy-button.svelte';
@@ -24,6 +23,12 @@
   import SignpostIcon from '@lucide/svelte/icons/signpost';
   import { signupPath } from '#lib/guest-links.js';
   import { slugify } from '#lib/slugify.js';
+  import {
+    addPartner,
+    removeTableCard,
+    retireOrRestorePartner,
+    uploadTableCard
+  } from './qr.remote';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -33,42 +38,36 @@
   let downloads = $derived(`/dashboard/${data.restaurant.slug}/qr`);
 
   let addOpen = $state(false);
-  // Local, not `form`: the retire actions fail with a message too, and a reopened dialog starts clean.
-  let addError = $state<string | null>(null);
-  let adding = $state(false);
+  // A fresh instance of the form each time the dialog opens or closes, so a
+  // reopened dialog starts clean. (`for` needs a string; the hidden `id` field
+  // still names the restaurant.)
+  let opened = $state(0);
+  let add = $derived(addPartner.for(String(opened)));
+  // A refused key keeps the dialog open with its message; the first problem is the one shown.
+  let addError = $derived(add.fields.allIssues()?.[0]?.message ?? null);
 
   // The key follows the name until an admin types one themselves.
   let name = $state('');
   let typedKey = $state<string | null>(null);
   let key = $derived(typedKey ?? slugify(name));
 
-  const add: SubmitFunction = () => {
-    adding = true;
-    return async ({ result, update }) => {
-      adding = false;
-      await update({ reset: false });
-      // A refused key keeps the dialog open with its message.
-      addError = result.type === 'failure' ? (result.data?.partnerMessage ?? null) : null;
-      if (result.type === 'success') {
-        addOpen = false;
-        toast.success(`${result.data?.partnerAdded ?? 'The partner'} has its own code now.`);
-        name = '';
-        typedKey = null;
-      }
-    };
+  const onAdd: Parameters<typeof addPartner.enhance>[0] = async (form) => {
+    if (await form.submit()) {
+      addOpen = false;
+      toast.success(`${form.result?.partnerAdded ?? 'The partner'} has its own code now.`);
+      name = '';
+      typedKey = null;
+    }
   };
 
-  const retire: SubmitFunction = () => {
-    return async ({ result, update }) => {
-      await update();
-      if (result.type === 'success' && result.data?.partnerRetired) {
-        toast.success(`${result.data.partnerRetired} is retired. Its code still credits it.`);
-      } else if (result.type === 'success' && result.data?.partnerRestored) {
-        toast.success(`${result.data.partnerRestored} is live again.`);
-      } else if (result.type === 'failure') {
-        toast.error(result.data?.partnerMessage ?? 'Couldn’t change that partner.');
-      }
-    };
+  const onChange: Parameters<typeof retireOrRestorePartner.enhance>[0] = async (form) => {
+    if (!(await form.submit())) {
+      toast.error(formIssue(form) ?? 'Couldn’t change that partner.');
+    } else if (form.result?.partnerRetired) {
+      toast.success(`${form.result.partnerRetired} is retired. Its code still credits it.`);
+    } else if (form.result?.partnerRestored) {
+      toast.success(`${form.result.partnerRestored} is live again.`);
+    }
   };
 </script>
 
@@ -106,6 +105,9 @@
     svgHref="{downloads}?format=svg"
     pdfHref="{downloads}/pdf"
     timezone={data.restaurant.timezone}
+    upload={uploadTableCard}
+    remove={removeTableCard}
+    identity={{ id: data.restaurant.id }}
   >
     {#snippet description()}
       A 5.5&nbsp;×&nbsp;8.5&nbsp;in card for the table. Make it with any AI agent, then keep the PDF
@@ -141,6 +143,7 @@
       {#if data.partners.length}
         <ul class="flex flex-col gap-3">
           {#each data.partners as partner (partner.key)}
+            {@const change = retireOrRestorePartner.for(partner.key)}
             <li class="flex flex-col gap-4 rounded-xl bg-background p-4 sm:flex-row sm:items-start">
               <div
                 class="mx-auto size-24 shrink-0 rounded-lg bg-white p-1.5 sm:mx-0 [&_svg]:size-full"
@@ -180,13 +183,15 @@
                     <ArrowRightIcon data-icon="inline-end" />
                   </Button>
                   <!-- Retired, not deleted, and reversible, so no confirmation. -->
-                  <form
-                    method="post"
-                    action={partner.retired ? '?/restorePartner' : '?/retirePartner'}
-                    use:enhance={retire}
-                  >
-                    <input type="hidden" name="key" value={partner.key} />
-                    <Button type="submit" variant="ghost" size="cta-sm" class="font-bold">
+                  <form {...change.enhance(onChange)}>
+                    <input {...change.fields.id.as('hidden', data.restaurant.id)} />
+                    <input {...change.fields.key.as('hidden', partner.key)} />
+                    <Button
+                      {...change.fields.change.as('submit', partner.retired ? 'restore' : 'retire')}
+                      variant="ghost"
+                      size="cta-sm"
+                      class="font-bold"
+                    >
                       {partner.retired ? 'Restore' : 'Retire'}<span class="sr-only"
                         >: {partner.name}</span
                       >
@@ -213,7 +218,7 @@
   </Card.Root>
 </div>
 
-<Dialog.Root bind:open={addOpen} onOpenChange={() => (addError = null)}>
+<Dialog.Root bind:open={addOpen} onOpenChange={() => (opened += 1)}>
   <Dialog.Content>
     <Dialog.Header>
       <Dialog.Title>Add a partner code</Dialog.Title>
@@ -223,13 +228,14 @@
       </Dialog.Description>
     </Dialog.Header>
     <!-- Inside the portalled content, so the submit button belongs to this form. -->
-    <form method="post" action="?/addPartner" use:enhance={add}>
+    <form {...add.enhance(onAdd)}>
+      <input {...add.fields.id.as('hidden', data.restaurant.id)} />
       <Field.FieldGroup>
         <Field.Field>
           <Field.FieldLabel for="partner-name">Partner business</Field.FieldLabel>
           <Input
+            {...add.fields.name.as('text')}
             id="partner-name"
-            name="name"
             bind:value={name}
             placeholder="Main Street Barber"
             required
@@ -241,8 +247,8 @@
         <Field.Field>
           <Field.FieldLabel for="partner-key">Code name</Field.FieldLabel>
           <Input
+            {...add.fields.key.as('text')}
             id="partner-key"
-            name="key"
             bind:value={() => key, (typed) => (typedKey = typed)}
             placeholder="main-street-barber"
             required
@@ -259,8 +265,8 @@
             <Alert.Description>{addError}</Alert.Description>
           </Alert.Root>
         {/if}
-        <Button type="submit" variant="cta" size="cta-sm" pending={adding}>
-          {#if adding}<Spinner data-icon="inline-start" />{/if}
+        <Button type="submit" variant="cta" size="cta-sm" pending={add.pending > 0}>
+          {#if add.pending > 0}<Spinner data-icon="inline-start" />{/if}
           Create code
         </Button>
       </Field.FieldGroup>

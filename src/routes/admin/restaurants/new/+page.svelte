@@ -1,6 +1,5 @@
 <script lang="ts">
   import { flushSync, tick } from 'svelte';
-  import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
   import { rail } from '#lib/actions/rail.js';
   import Seo from '#lib/components/seo.svelte';
@@ -24,7 +23,8 @@
   import { modeOf, redeemsOnline } from '#lib/redemption.js';
   import { SLUG_MAX_LENGTH } from '#lib/slugify.js';
   import { EMAIL_RE, PROMO_CODE_RE, SLUG_MIN_LENGTH, SLUG_RE } from '#lib/input-shapes.js';
-  import type { ActionData, PageData } from './$types';
+  import { createRestaurant } from './create.remote';
+  import type { PageData } from './$types';
 
   /**
    * Onboarding a restaurant in three steps of one form. Every step stays
@@ -32,9 +32,10 @@
    * unmounting, and one POST carries the logo with everything else. The form is
    * `novalidate`: Continue checks its step and Create checks all three against
    * the rules below, and a failure puts our own message under each field and a
-   * summary (from two problems up), focused, at the top of the step. The server checks everything again.
+   * summary (from two problems up), focused, at the top of the step. The server
+   * checks everything again, and what it refuses lands the same way.
    */
-  let { data, form }: { data: PageData; form: ActionData } = $props();
+  let { data }: { data: PageData } = $props();
 
   // The four field groups, gathered into three steps. One sentence each: the
   // why is the handbook's "Create the restaurant" step, linked from the lede.
@@ -72,7 +73,7 @@
   let reached = $state(0);
   // Which steps have been checked, so a message never appears before its step was tried.
   let checked = $state([false, false, false]);
-  let submitting = $state(false);
+  let submitting = $derived(createRestaurant.pending > 0);
   let logoFile = $state<File | null>(null);
   let heading = $state<HTMLElement | null>(null);
   let summary = $state<HTMLElement | null>(null);
@@ -106,12 +107,30 @@
     }
   }
 
-  // The slug the server last refused, and why: shown by the field until it changes.
-  let rejected = $derived(
-    form && 'rejectedSlug' in form && form.rejectedSlug
-      ? { slug: form.rejectedSlug, message: form.message }
-      : null
-  );
+  /** Each section's fields, in the order they appear. */
+  const SECTION_FIELDS: Record<RestaurantSectionId, readonly RestaurantFieldId[]> = {
+    identity: ['name', 'slug', 'timezone', 'address'],
+    offer: ['redemption', 'orderingUrl', 'offerDescription', 'welcomePromoCode'],
+    brand: ['logo'],
+    contact: ['contactEmail', 'googleReviewUrl']
+  };
+  let stepFields = $derived(steps.map((s) => s.sections.flatMap((id) => SECTION_FIELDS[id])));
+
+  const isFieldId = (key: unknown): key is RestaurantFieldId =>
+    Object.values(SECTION_FIELDS).some((ids) => ids.includes(key as RestaurantFieldId));
+
+  /** What a field holds now, to compare with what was sent. */
+  const current = (id: RestaurantFieldId) =>
+    id === 'logo' ? logoFile : values[id as keyof typeof values];
+
+  // What the server last refused, by field, and what it was sent: a message
+  // stays by its field until that field changes (a reserved or taken slug,
+  // which only the server knows). A refusal of the request as a whole is `refusalMessage`.
+  let refused = $state.raw<{
+    sent: Partial<Record<RestaurantFieldId, unknown>>;
+    issues: [RestaurantFieldId, string][];
+  } | null>(null);
+  let refusalMessage = $state<string | null>(null);
 
   /** Each step's problems, in the order its fields appear. */
   function problemsOf(index: number): [RestaurantFieldId, string][] {
@@ -129,7 +148,7 @@
           'slug',
           `Use 2 to ${SLUG_MAX_LENGTH} lowercase letters, numbers and single hyphens.`
         ]);
-      } else if (rejected && slug === rejected.slug) out.push(['slug', rejected.message]);
+      }
       if (!values.timezone.trim()) {
         out.push(['timezone', 'Enter a timezone, such as America/New_York.']);
       }
@@ -163,7 +182,13 @@
         out.push(['googleReviewUrl', 'Enter the full review link, with https:// at the start.']);
       }
     }
-    return out;
+    // Our own message first; the server's where we found nothing and the field is as it was sent.
+    const order = stepFields[index];
+    for (const [id, message] of refused?.issues ?? []) {
+      if (!order.includes(id) || out.some(([found]) => found === id)) continue;
+      if (current(id) === refused?.sent[id]) out.push([id, message]);
+    }
+    return out.sort(([a], [b]) => order.indexOf(a) - order.indexOf(b));
   }
 
   // Live once a step has been tried: a fixed field's message goes as it is fixed.
@@ -196,6 +221,40 @@
     reached = Math.max(reached, step + 1);
     goTo(step + 1);
   }
+
+  /** Marks every step with a problem as tried and opens the first; false when there is none. */
+  function refuseFirst(): boolean {
+    const failing = steps.findIndex((_, i) => problemsOf(i).length > 0);
+    if (failing < 0) return false;
+    steps.forEach((_, i) => (checked[i] = checked[i] || problemsOf(i).length > 0));
+    refuse(failing);
+    return true;
+  }
+
+  const create: Parameters<typeof createRestaurant.enhance>[0] = async ({ submit }) => {
+    // Every step is checked before anything is sent; the first failing one opens.
+    if (refuseFirst()) return;
+
+    const sent = { ...values, logo: logoFile };
+    if (await submit()) {
+      toast.success('Restaurant created. Invite the owner, then get the table card made.');
+      return;
+    }
+
+    // A field's refusal goes back beside its field on its step (a refused slug
+    // to step one); anything else is said under the form.
+    const issues = createRestaurant.fields.allIssues() ?? [];
+    refused = {
+      sent,
+      issues: issues.flatMap(({ path: [key], message }) =>
+        isFieldId(key) ? [[key, message] as [RestaurantFieldId, string]] : []
+      )
+    };
+    refusalMessage = issues.find(({ path: [key] }) => !isFieldId(key))?.message ?? null;
+    if (refuseFirst()) return;
+    await tick();
+    refusal?.focus();
+  };
 </script>
 
 <Seo title="New restaurant" description="Provision a restaurant account." noindex />
@@ -284,41 +343,14 @@
     <ErrorSummary errors={problems[step]} bind:ref={summary} class="mt-5" />
 
     <div class="mt-5">
-      <form
-        method="post"
-        enctype="multipart/form-data"
-        novalidate
-        use:enhance={({ cancel }) => {
-          // Every step is checked before anything is sent; the first failing one opens.
-          const failing = steps.findIndex((_, i) => problemsOf(i).length > 0);
-          if (failing >= 0) {
-            cancel();
-            steps.forEach((_, i) => (checked[i] = checked[i] || problemsOf(i).length > 0));
-            refuse(failing);
-            return;
-          }
-          submitting = true;
-          return async ({ result, update }) => {
-            submitting = false;
-            await update({ reset: false });
-            if (result.type === 'redirect') {
-              toast.success('Restaurant created. Invite the owner, then get the table card made.');
-            } else if (rejected) {
-              // A slug the server refused goes back beside its field on step one.
-              refuse(0);
-            } else {
-              await tick();
-              refusal?.focus();
-            }
-          };
-        }}
-      >
+      <form {...createRestaurant.enhance(create)} enctype="multipart/form-data" novalidate>
         {#each steps as s, i (s.label)}
           <fieldset hidden={i !== step}>
             <Field.FieldGroup>
               {#each s.sections as section (section)}
                 <RestaurantFields
                   bind:values
+                  fields={createRestaurant.fields}
                   {section}
                   {errors}
                   timezones={data.timezones}
@@ -331,10 +363,10 @@
           </fieldset>
         {/each}
 
-        {#if form?.message && !rejected}
+        {#if refusalMessage}
           <Alert.Root variant="destructive" bind:ref={refusal} tabindex={-1} class="mt-6">
             <CircleAlertIcon />
-            <Alert.Description>{form.message}</Alert.Description>
+            <Alert.Description>{refusalMessage}</Alert.Description>
           </Alert.Root>
         {/if}
 

@@ -3,67 +3,41 @@ import { restaurant } from '#lib/server/db/schema.js';
 import { findPartner } from '#lib/server/partners.js';
 import { ORIGIN } from '../../../../../tests/support/clock';
 import { findRow } from '../../../../../tests/support/db';
-import {
-  bindUploads,
-  fakeBucket,
-  PDF_TEXT,
-  pdfFile,
-  type FakeBucket
-} from '../../../../../tests/support/r2';
-import { routeEvent, settle } from '../../../../../tests/support/requests';
+import { bindUploads, fakeBucket, PDF_TEXT, pdfFile } from '../../../../../tests/support/r2';
+import { remote, routeEvent, settle } from '../../../../../tests/support/requests';
 import { makePartner, makeRestaurant, makeWelcome } from '../../../../../tests/support/seed';
 import { test } from '../../../../../tests/support/test';
-import { actions, load } from './+page.server';
-import { actions as partnerActions, load as partnerLoad } from './partners/[key]/+page.server';
+import { load } from './+page.server';
+import { load as partnerLoad } from './partners/[key]/+page.server';
+import {
+  addPartner,
+  removePartnerCard,
+  removeTableCard,
+  retireOrRestorePartner,
+  uploadPartnerCard,
+  uploadTableCard
+} from './qr.remote';
 
 /**
  * The QR page and one partner code's page: the prompts an admin hands to a
  * designer, the printable cards they upload, and the partner codes. A card
  * follows `replaceUpload`'s order, store-new, point-row, delete-old, and the
- * bucket's `watch` reads the row as each write found it.
+ * bucket's `watch` reads the row as each write found it. Who may call the
+ * forms is `adminRestaurant`'s table in access.spec.ts.
  */
 
 const QR = '/admin/restaurants/[id]/qr';
 const PARTNER = '/admin/restaurants/[id]/qr/partners/[key]';
 
-interface Posted {
-  fields?: Record<string, string | File>;
-  bucket?: FakeBucket | null;
-}
-
-const eventOn = (route: string, admin: unknown, params: Record<string, string>, opts: Posted) => {
-  bindUploads(opts.bucket);
-  return routeEvent(route, { user: admin, params, fields: opts.fields });
-};
-
 type Page = { signupUrl: string; qrSvg: string; prompt: string | null };
 
 async function page(admin: unknown, id: string, key?: string): Promise<Page> {
   if (key === undefined) {
-    const event = await eventOn(QR, admin, { id }, {});
+    const event = await routeEvent(QR, { user: admin, params: { id } });
     return (await load(event as unknown as Parameters<typeof load>[0])) as Page;
   }
-  const event = await eventOn(PARTNER, admin, { id, key }, {});
+  const event = await routeEvent(PARTNER, { user: admin, params: { id, key } });
   return (await partnerLoad(event as unknown as Parameters<typeof partnerLoad>[0])) as Page;
-}
-
-async function onQr(admin: unknown, action: keyof typeof actions, id: string, opts: Posted = {}) {
-  const event = await eventOn(QR, admin, { id }, opts);
-  return settle(() =>
-    actions[action](event as unknown as Parameters<typeof actions.addPartner>[0])
-  );
-}
-
-async function onPartner(
-  admin: unknown,
-  action: keyof typeof partnerActions,
-  params: { id: string; key: string },
-  opts: Posted = {}
-) {
-  const event = await eventOn(PARTNER, admin, params, opts);
-  return settle(() =>
-    partnerActions[action](event as unknown as Parameters<typeof partnerActions.uploadPdf>[0])
-  );
 }
 
 const cardKeyOf = async (id: string) => (await findRow(restaurant, id)).qrPdfKey;
@@ -102,12 +76,13 @@ describe('the table card', () => {
       watch: async (call) => seen.push([call, await cardKeyOf(rest.id)])
     });
 
-    await onQr(admin, 'uploadPdf', rest.id, { fields: { pdf: pdfFile() }, bucket });
+    bindUploads(bucket);
+    await remote(uploadTableCard, { id: rest.id, pdf: pdfFile() }, { user: admin });
     const first = await cardKeyOf(rest.id);
-    const outcome = await onQr(admin, 'uploadPdf', rest.id, { fields: { pdf: pdfFile() }, bucket });
+    const outcome = await remote(uploadTableCard, { id: rest.id, pdf: pdfFile() }, { user: admin });
     const second = await cardKeyOf(rest.id);
 
-    expect(outcome).toMatchObject({ kind: 'data', data: { pdfSaved: true } });
+    expect(outcome).toMatchObject({ kind: 'data', data: { uploaded: true } });
     expect(second).not.toBe(first);
     // A failure part-way can orphan an object but never leave the row naming a deleted one.
     expect(seen).toEqual([
@@ -119,25 +94,24 @@ describe('the table card', () => {
     expect(new TextDecoder().decode(bucket.store.get(second!)?.bytes)).toBe(PDF_TEXT);
   });
 
+  // An empty file input posts nothing, so "no file" is a missing field.
   test.for([
     [
       'a file that is not a PDF',
-      400,
+      ['pdf'],
       new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'card.pdf', { type: 'application/pdf' }),
       fakeBucket
     ],
-    ['any card while the bucket is not bound', 500, pdfFile(), () => null]
-  ] as const)('refuses %s, writing nothing', async ([, status, pdf, bucketOf], { admin }) => {
+    ['an upload with no file', ['pdf'], undefined, fakeBucket],
+    ['any card while the bucket is not bound', [], pdfFile(), () => null]
+  ] as const)('refuses %s, writing nothing', async ([, path, pdf, bucketOf], { admin }) => {
     const rest = await makeRestaurant();
     const bucket = bucketOf();
 
-    const outcome = await onQr(admin, 'uploadPdf', rest.id, { fields: { pdf }, bucket });
+    bindUploads(bucket);
+    const outcome = await remote(uploadTableCard, { id: rest.id, pdf }, { user: admin });
 
-    expect(outcome).toMatchObject({
-      kind: 'fail',
-      status,
-      data: { pdfMessage: expect.any(String) }
-    });
+    expect(outcome).toMatchObject({ kind: 'invalid', issues: [{ path }] });
     expect(bucket?.calls ?? []).toEqual([]);
     expect(await cardKeyOf(rest.id)).toBeNull();
   });
@@ -149,9 +123,10 @@ describe('the table card', () => {
       watch: async (call) => seen.push([call, await cardKeyOf(rest.id)])
     });
 
-    const outcome = await onQr(admin, 'removePdf', rest.id, { bucket });
+    bindUploads(bucket);
+    const outcome = await remote(removeTableCard, { id: rest.id }, { user: admin });
 
-    expect(outcome).toMatchObject({ kind: 'data', data: { pdfRemoved: true } });
+    expect(outcome).toMatchObject({ kind: 'data', data: { removed: true } });
     expect(seen).toEqual([['delete:qr-pdf-old.pdf', null]]);
     expect((await findRow(restaurant, rest.id)).qrPdfUploadedAt).toBeNull();
   });
@@ -163,9 +138,11 @@ describe('partner codes', () => {
   }) => {
     const rest = await makeRestaurant();
 
-    const outcome = await onQr(admin, 'addPartner', rest.id, {
-      fields: { name: 'Main Street Barber', key: 'Main-Street' }
-    });
+    const outcome = await remote(
+      addPartner,
+      { id: rest.id, name: 'Main Street Barber', key: 'Main-Street' },
+      { user: admin }
+    );
     const listed = (await page(admin, rest.id)) as Page & { partners: { url: string }[] };
 
     expect(outcome).toMatchObject({ kind: 'data', data: { partnerAdded: 'Main Street Barber' } });
@@ -176,16 +153,16 @@ describe('partner codes', () => {
   });
 
   test.for([
-    ['a malformed key', { name: 'Gym', key: 'no spaces here' }, 400],
-    ['a missing name', { name: '  ', key: 'gym' }, 400],
-    ['a key this restaurant already has', { name: 'Another', key: 'taken' }, 409]
-  ] as const)('refuses %s, creating nothing', async ([, fields, status], { db, admin }) => {
+    ['a malformed key', { name: 'Gym', key: 'no spaces here' }, 'key'],
+    ['a missing name', { name: '  ', key: 'gym' }, 'name'],
+    ['a key this restaurant already has', { name: 'Another', key: 'taken' }, 'key']
+  ] as const)('refuses %s, creating nothing', async ([, fields, field], { db, admin }) => {
     const rest = await makeRestaurant();
     await makePartner(rest.id, { key: 'taken', name: 'First' });
 
-    const outcome = await onQr(admin, 'addPartner', rest.id, { fields });
+    const outcome = await remote(addPartner, { id: rest.id, ...fields }, { user: admin });
 
-    expect(outcome).toMatchObject({ kind: 'fail', status });
+    expect(outcome).toMatchObject({ kind: 'invalid', issues: [{ path: [field] }] });
     expect(await db.query.partner.findMany()).toMatchObject([{ key: 'taken', name: 'First' }]);
   });
 
@@ -195,12 +172,15 @@ describe('partner codes', () => {
     await makePartner(theirs.id, { key: 'gym' });
     await makePartner(mine.id, { key: 'barber', name: 'Main Street Barber' });
 
-    const foreign = await onQr(admin, 'retirePartner', mine.id, { fields: { key: 'gym' } });
-    const retired = await onQr(admin, 'retirePartner', mine.id, { fields: { key: 'barber' } });
-    const whileRetired = (await findPartner(mine.id, 'barber'))?.retiredAt;
-    const restored = await onQr(admin, 'restorePartner', mine.id, { fields: { key: 'barber' } });
+    const set = (key: string, change: 'retire' | 'restore') =>
+      remote(retireOrRestorePartner, { id: mine.id, key, change }, { user: admin });
 
-    expect(foreign).toMatchObject({ kind: 'fail', status: 404 });
+    const foreign = await set('gym', 'retire');
+    const retired = await set('barber', 'retire');
+    const whileRetired = (await findPartner(mine.id, 'barber'))?.retiredAt;
+    const restored = await set('barber', 'restore');
+
+    expect(foreign).toMatchObject({ kind: 'invalid', issues: [{ path: [] }] });
     expect((await findPartner(theirs.id, 'gym'))?.retiredAt).toBeNull();
     expect(retired).toMatchObject({ kind: 'data', data: { partnerRetired: 'Main Street Barber' } });
     expect(whileRetired).toBeInstanceOf(Date);
@@ -226,20 +206,18 @@ describe('partner codes', () => {
   test('stores a partner’s window card on its own row, and removes it', async ({ admin }) => {
     const rest = await makeRestaurant({ qrPdfKey: null });
     await makePartner(rest.id, { key: 'barber' });
-    const params = { id: rest.id, key: 'barber' };
+    const card = { id: rest.id, key: 'barber' };
     const bucket = fakeBucket();
 
-    const saved = await onPartner(admin, 'uploadPdf', params, {
-      fields: { pdf: pdfFile() },
-      bucket
-    });
+    bindUploads(bucket);
+    const saved = await remote(uploadPartnerCard, { ...card, pdf: pdfFile() }, { user: admin });
     const stored = (await findPartner(rest.id, 'barber'))?.qrPdfKey;
-    const removed = await onPartner(admin, 'removePdf', params, { bucket });
+    const removed = await remote(removePartnerCard, card, { user: admin });
 
-    expect(saved).toMatchObject({ kind: 'data', data: { pdfSaved: true } });
+    expect(saved).toMatchObject({ kind: 'data', data: { uploaded: true } });
     expect(stored).toMatch(/^qr-pdf-.*\.pdf$/);
     expect(await cardKeyOf(rest.id)).toBeNull();
-    expect(removed).toMatchObject({ kind: 'data', data: { pdfRemoved: true } });
+    expect(removed).toMatchObject({ kind: 'data', data: { removed: true } });
     expect(bucket.calls).toEqual([`put:${stored}`, `delete:${stored}`]);
     expect(await findPartner(rest.id, 'barber')).toMatchObject({
       qrPdfKey: null,

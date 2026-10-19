@@ -70,9 +70,18 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
 
 [docs/architecture.md](docs/architecture.md) maps the modules; these are the rules that keep it true.
 
-- **Access:** every `/admin` and `/dashboard` request passes `authorize` in the hook, keyed on
-  `event.route.id`. Read the route's restaurant with `restaurantOf(event)`; never look it up from
-  the URL or trust an id from a form.
+- **Access:** every `/admin` and `/dashboard` page read passes `authorize` in the hook, keyed on
+  `event.route.id`; loads and endpoints read the route's restaurant with `restaurantOf(event)`.
+  The hook never sees a remote call, so a remote function authorizes itself: the restaurant
+  travels as a hidden `slug` or `id` field and is re-read with `ownerRestaurant(slug)` /
+  `adminRestaurant(id)` (`requireAdmin()` where there is none). Never look a restaurant up from
+  the URL or trust an id unchecked.
+- **Remote functions:** reads stay in `load`. Writes on the signed-in surfaces and the contact
+  form are remote `form`s in a `*.remote.ts` beside the page; the Places lookups are remote
+  `query`s; there are no `command`s. A refusal is `invalid(...)`: a field's problem on its field
+  through `issue`, the request's as a plain string (`formIssue` reads it); a success returns a
+  small result. Guest and login routes keep form actions. No other file may carry a `remote`
+  segment in its name (a spec would become a remote module).
 - **Shared modules** in `src/lib` (not `server/`) run in the browser and never import
   `#lib/server`. Use their helpers for time zones, septet counts, greetings, SMS offer text,
   number formatting and guest links (`signupUrl`, `offerUrl`, `reviewUrl`, `referralUrl`,
@@ -132,7 +141,9 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
   contract (STOP notice, unsubscribe footer, escaping).
 - Build rows, scenes, requests and rate-limit states with the helpers in `src/tests/support/`
   before writing a per-spec one. Route specs build events with `routeEvent` (which authorizes
-  them exactly as the hook does) and read outcomes with `settle`. Test behaviour at the route,
+  them exactly as the hook does) and read outcomes with `settle`; remote functions run through
+  `remote(fn, input, { user })`, against the `$app/server` double in `app-server.ts`, and settle
+  as `data`, `invalid`, `redirect` or `error`. Test behaviour at the route,
   action, job or rendered-message level rather than private helpers. A spec that reaches an
   outside API (Places, the provider adapters) intercepts it with `msw.ts`. Tests never sleep:
   the pacer's gap is instant, and `virtuallyPaced` moves a faked clock for deadline tests.

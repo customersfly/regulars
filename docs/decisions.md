@@ -51,6 +51,20 @@ the in-app error page. Loads read the restaurant
 through `restaurantOf(event)`, which touches the route param: SvelteKit tracks params, not
 locals, and would otherwise reuse one restaurant's data for the next.
 
+**Writes are remote functions, reads are loads.** A remote `form` gives each form its own
+`pending`, `result` and field issues, so a page with five forms no longer multiplexes one `form`
+prop, and it degrades to a plain POST without JavaScript. Page data stays in `load`: remote
+functions are still experimental in SvelteKit 3, the hook's `authorize` keeps guarding every page
+read, and a form's success already re-runs the loads. Guest pages keep form actions: they are
+token-authenticated, one action each, and the online door's redirect leaves the origin. There are
+no `command`s: nothing here needs a write that is not a form.
+
+**A remote function authorizes itself.** The call goes to SvelteKit's own endpoint, so the hook
+cannot key it on a route. The restaurant comes in as a hidden `slug` or `id` field (the same
+trust as a URL param) and `ownerRestaurant` / `adminRestaurant` re-read it by membership; a form
+redirects a signed-out caller to log in, a `query` cannot read `event.url` and answers 401
+instead. `meta.spec.ts` checks every `*.remote.ts` under the restaurant routes calls one.
+
 ## Sending
 
 **No Twilio webhooks; `List-Unsubscribe` yes, `List-Unsubscribe-Post` no.** Cross-origin form

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { enhance } from '$app/forms';
   import { tick } from 'svelte';
+  import { afterNavigate } from '$app/navigation';
   import { toast } from 'svelte-sonner';
   import { formatCount, formatPercent } from '#lib/format.js';
   import { USE_WORDING, redeemsInStore, redeemsOnline } from '#lib/redemption.js';
@@ -24,10 +24,22 @@
   import * as Field from '#lib/components/ui/field/index.js';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import PauseIcon from '@lucide/svelte/icons/circle-pause';
-  import type { SubmitFunction } from '$app/forms';
-  import type { ActionData, PageData } from './$types';
+  import { formIssue } from '#lib/remote-forms.js';
+  import {
+    addOffer,
+    moveOffer,
+    restoreOffer,
+    retireOffer,
+    saveCap,
+    saveOffer,
+    toggle,
+    toggleReminderText,
+    toggleReviewText,
+    toggleText
+  } from './automations.remote';
+  import type { PageData } from './$types';
 
-  let { data, form }: { data: PageData; form: ActionData } = $props();
+  let { data }: { data: PageData } = $props();
 
   /** How each automation introduces itself, in the guest's terms. */
   const COPY = {
@@ -54,8 +66,18 @@
   };
 
   let copy = $derived(COPY[data.type]);
-  let message = $derived(form && 'message' in form ? form.message : null);
-  let capMessage = $derived(form && 'capMessage' in form ? form.capMessage : null);
+  // The last small form's refusal (a switch, a move, a retirement); the offer
+  // dialogs keep theirs. Another automation opens on this same page, so a
+  // navigation clears it.
+  let message = $state<string | null>(null);
+  afterNavigate(() => (message = null));
+
+  // One instance per restaurant: another's referral page opens on this same page.
+  let cap = $derived(saveCap.for(data.restaurant.slug));
+  let capMessage = $derived(formIssue(cap) ?? cap.fields.cap.issues()?.[0]?.message);
+  // The two doors of the automation's own switch, which never stand at once.
+  const turnOn = toggle.for('on');
+  const turnOff = toggle.for('off');
   let paused = $derived(data.restaurant.paused);
 
   let showClicks = $derived(redeemsOnline(data.redemption));
@@ -77,28 +99,37 @@
 
   // A refusal is announced where it lands: the form that asked is further down.
   let alert = $state<HTMLElement | null>(null);
-  $effect(() => {
-    if (message) tick().then(() => alert?.focus());
-  });
+  async function refused(refusal: string | null) {
+    message = refusal;
+    await tick();
+    if (refusal) alert?.focus();
+  }
 
   let offOpen = $state(false);
-  let toggling = $state(false);
-  let savingCap = $state(false);
+  let toggling = $derived(turnOn.pending > 0 || turnOff.pending > 0);
 
-  /** Posts a form, marks it pending and toasts on success. */
-  function announce(success: string, pending: (on: boolean) => void): SubmitFunction {
-    return () => {
-      pending(true);
-      return async ({ result, update }) => {
-        await update({ reset: false });
-        pending(false);
-        if (result.type !== 'success') return;
-        offOpen = false;
-        toast.success(success);
-      };
+  /** Turns the automation on or off and toasts; a refusal goes to the page's alert. */
+  const announce =
+    (success: string): Parameters<typeof toggle.enhance>[0] =>
+    async ({ submit, fields }) => {
+      const switched = await submit();
+      refused(switched ? null : (fields.allIssues()?.[0]?.message ?? null));
+      if (!switched) return;
+      offOpen = false;
+      toast.success(success);
     };
-  }
+
+  // Its refusal stays beside the field.
+  const saveLimit: Parameters<typeof saveCap.enhance>[0] = async ({ submit }) => {
+    if (await submit()) toast.success('Reward limit saved.');
+  };
 </script>
+
+<!-- The automation every form here names, beside the restaurant. -->
+{#snippet identity(form: typeof turnOn)}
+  <input {...form.fields.slug.as('hidden', data.restaurant.slug)} />
+  <input {...form.fields.type.as('hidden', data.type)} />
+{/snippet}
 
 <Seo title={copy.title} description="An always-on campaign." noindex />
 
@@ -162,11 +193,8 @@
             <AlertDialog.Footer>
               <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Keep it on</AlertDialog.Cancel
               >
-              <form
-                method="post"
-                action="?/toggle"
-                use:enhance={announce(`${copy.title} turned off.`, (on) => (toggling = on))}
-              >
+              <form {...turnOff.enhance(announce(`${copy.title} turned off.`))}>
+                {@render identity(turnOff)}
                 <AlertDialog.Action
                   type="submit"
                   variant="cta-charcoal"
@@ -181,11 +209,8 @@
           </AlertDialog.Content>
         </AlertDialog.Root>
       {:else}
-        <form
-          method="post"
-          action="?/toggle"
-          use:enhance={announce(`${copy.title} is on.`, (on) => (toggling = on))}
-        >
+        <form {...turnOn.enhance(announce(`${copy.title} is on.`))}>
+          {@render identity(turnOn)}
           <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={toggling}>
             {#if toggling}<Spinner data-icon="inline-start" />{/if}
             Turn on
@@ -206,6 +231,16 @@
       placeholder={copy.placeholder}
       label={copy.title}
       title={data.referral ? 'The reward' : undefined}
+      slug={data.restaurant.slug}
+      type={data.type}
+      forms={{
+        save: saveOffer,
+        add: addOffer,
+        move: moveOffer,
+        retire: retireOffer,
+        restore: restoreOffer
+      }}
+      onrefusal={refused}
     />
 
     <div class="flex flex-col gap-4">
@@ -243,7 +278,10 @@
             {/if}
           </div>
           <ChannelSwitch
-            action="?/toggleText"
+            form={toggleText}
+            slug={data.restaurant.slug}
+            type={data.type}
+            onrefusal={refused}
             on={sendsSms(data.channels)}
             label="{copy.title} by text"
             hint={data.referral
@@ -253,7 +291,10 @@
           />
           {#if data.reminderChannels !== null && data.audience.reminder !== null}
             <ChannelSwitch
-              action="?/toggleReminderText"
+              form={toggleReminderText}
+              slug={data.restaurant.slug}
+              type={data.type}
+              onrefusal={refused}
               on={sendsSms(data.reminderChannels)}
               label="Reminder texts"
               hint="A follow-up a few days later if the offer goes unused, by text as well as email."
@@ -262,7 +303,10 @@
           {/if}
           {#if data.reviewChannels !== null && data.audience.review !== null}
             <ChannelSwitch
-              action="?/toggleReviewText"
+              form={toggleReviewText}
+              slug={data.restaurant.slug}
+              type={data.type}
+              onrefusal={refused}
               on={sendsSms(data.reviewChannels)}
               label="Review request texts"
               hint="Follows a day or two after a guest {wording.engagement}, by text as well as email."
@@ -282,30 +326,25 @@
             </Card.Description>
           </Card.Header>
           <Card.Content>
-            <form
-              method="post"
-              action="?/saveCap"
-              class="flex flex-wrap items-end gap-3"
-              use:enhance={announce('Reward limit saved.', (on) => (savingCap = on))}
-            >
+            <form {...cap.enhance(saveLimit)} class="flex flex-wrap items-end gap-3">
+              <input {...cap.fields.slug.as('hidden', data.restaurant.slug)} />
+              <input {...cap.fields.type.as('hidden', data.type)} />
               <Field.Field class="w-36" data-invalid={capMessage ? true : undefined}>
                 <Field.FieldLabel for="reward-cap">Rewards per guest</Field.FieldLabel>
                 <Input
+                  {...cap.fields.cap.as('number', data.referral.cap)}
                   id="reward-cap"
-                  name="cap"
-                  type="number"
                   inputmode="numeric"
                   min="1"
                   max={data.referral.capMax}
                   step="1"
                   required
-                  value={data.referral.cap}
                   aria-invalid={capMessage ? true : undefined}
                   aria-describedby={capMessage ? 'reward-cap-error' : undefined}
                 />
               </Field.Field>
-              <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={savingCap}>
-                {#if savingCap}<Spinner data-icon="inline-start" />{/if}
+              <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={cap.pending > 0}>
+                {#if cap.pending > 0}<Spinner data-icon="inline-start" />{/if}
                 Save
               </Button>
             </form>

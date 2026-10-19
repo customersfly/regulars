@@ -1,66 +1,75 @@
+import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
-import { formOf } from '../../tests/support/requests';
-import { parseRestaurantForm, parseRestaurantSettings } from './restaurant-form';
+import { restaurantForm, restaurantSettings } from './restaurant-form';
 
 /**
- * The two admin restaurant parsers. On the create form the ordering site is the
- * load-bearing field: every guest's /go/{token} link redirects to it, so a
- * restaurant cannot be created without one, and only an absolute http(s)
- * address is a place a redirect can send someone. On the settings form the
- * point is what it will not read.
+ * The two admin restaurant schemas. On the create form the ordering site is
+ * the load-bearing field: every guest's /go/{token} link redirects to it, and
+ * only an absolute http(s) address is a place a redirect can send someone
+ * (whether the mode needs one at all is the create handler's check). On the
+ * settings form the point is what it will not read.
  */
 
 const VALID = {
   name: 'Testaurant',
   slug: 'testaurant',
   offerDescription: 'A free starter on your next visit',
+  welcomePromoCode: '',
   redemption: 'online',
   orderingUrl: 'https://order.testaurant.test',
-  timezone: 'America/New_York'
+  timezone: 'America/New_York',
+  contactEmail: '',
+  googleReviewUrl: '',
+  googlePlaceId: '',
+  address: ''
 };
 
-function parse(over: Record<string, string> = {}) {
-  return parseRestaurantForm(formOf({ ...VALID, ...over }));
+/** The first message on each field, by field name. */
+function problems(result: v.SafeParseResult<v.GenericSchema>) {
+  if (result.success) return {};
+  const nested = v.flatten(result.issues).nested ?? {};
+  return Object.fromEntries(Object.entries(nested).map(([key, messages]) => [key, messages?.[0]]));
 }
 
-describe('parseRestaurantForm', () => {
+const parse = (over: Record<string, unknown> = {}) =>
+  v.safeParse(restaurantForm, { ...VALID, ...over });
+
+const problemsOf = (over: Record<string, unknown> = {}) => problems(parse(over));
+
+describe('restaurantForm', () => {
   it('accepts a complete form, on plain http too, which a small restaurant site may still be', () => {
     const result = parse();
-    expect(result.message).toBeNull();
-    expect(result.parsed.orderingUrl).toBe('https://order.testaurant.test');
-    expect(result.parsed.welcomePromoCode).toBeNull();
-    expect(parse({ orderingUrl: 'http://order.testaurant.test/menu' }).message).toBeNull();
+    expect(result.success && result.output).toMatchObject({
+      orderingUrl: 'https://order.testaurant.test',
+      welcomePromoCode: null,
+      contactEmail: null
+    });
+    expect(parse({ orderingUrl: 'http://order.testaurant.test/menu' }).success).toBe(true);
   });
 
-  it('requires the ordering site whenever the link has an online door', () => {
-    for (const redemption of ['online', 'both']) {
-      expect(parse({ redemption, orderingUrl: '' }).message).toBe(
-        "Please enter the link to the restaurant's online ordering site."
-      );
-    }
-  });
-
-  it('lets an in-store-only restaurant leave the ordering site empty', () => {
+  it('lets any mode leave the ordering site empty, for the handler to require by mode', () => {
     const result = parse({ redemption: 'in-store', orderingUrl: '' });
-    expect(result.message).toBeNull();
-    expect(result.parsed.redemption).toBe('in-store');
-    expect(result.parsed.orderingUrl).toBeNull();
+    expect(result.success && result.output).toMatchObject({
+      redemption: 'in-store',
+      orderingUrl: null
+    });
   });
 
   it('still refuses a broken ordering site on an in-store-only restaurant', () => {
     // A present address is checked in every mode, so switching the mode later
     // can never expose a link /go cannot redirect to.
-    expect(parse({ redemption: 'in-store', orderingUrl: 'order.testaurant.test' }).message).toBe(
-      'The ordering site link must be a full http(s) address.'
-    );
+    expect(problemsOf({ redemption: 'in-store', orderingUrl: 'order.testaurant.test' })).toEqual({
+      orderingUrl: 'The ordering site link must be a full http(s) address.'
+    });
   });
 
   it('insists on a redemption mode it knows', () => {
-    expect(parse({ redemption: '' }).message).toBe('Please choose how guests redeem their offer.');
-    expect(parse({ redemption: 'counter' }).message).toBe(
-      'Please choose how guests redeem their offer.'
-    );
-    expect(parse({ redemption: 'both' }).parsed.redemption).toBe('both');
+    expect(problemsOf({ redemption: '' })).toEqual({
+      redemption: 'Please choose how guests redeem their offer.'
+    });
+    expect(problemsOf({ redemption: 'counter' })).toEqual({
+      redemption: 'Please choose how guests redeem their offer.'
+    });
   });
 
   it.each([
@@ -68,46 +77,61 @@ describe('parseRestaurantForm', () => {
     'ftp://order.testaurant.test', // parses, but /go cannot redirect there
     'javascript:alert(1)' // parses, and must never become a redirect target
   ])('rejects an ordering site that is not absolute http(s): %s', (orderingUrl) => {
-    expect(parse({ orderingUrl }).message).toBe(
-      'The ordering site link must be a full http(s) address.'
-    );
+    expect(problemsOf({ orderingUrl })).toEqual({
+      orderingUrl: 'The ordering site link must be a full http(s) address.'
+    });
   });
 
-  it('normalizes the welcome promo code and treats empty as none', () => {
-    expect(parse({ welcomePromoCode: '  welcome10 ' }).parsed.welcomePromoCode).toBe('WELCOME10');
-    expect(parse({ welcomePromoCode: '' }).parsed.welcomePromoCode).toBeNull();
+  it('normalizes the slug and the welcome promo code, and treats an empty code as none', () => {
+    const result = parse({ slug: ' Testaurant ', welcomePromoCode: '  welcome10 ' });
+    expect(result.success && result.output).toMatchObject({
+      slug: 'testaurant',
+      welcomePromoCode: 'WELCOME10'
+    });
   });
 
   it('refuses an unusable promo code with the shared message', () => {
-    const result = parse({ welcomePromoCode: 'has spaces' });
-    expect(result.message).toContain('Promo codes are');
-    expect(result.parsed.welcomePromoCode).toBeNull();
+    expect(problemsOf({ welcomePromoCode: 'has spaces' }).welcomePromoCode).toContain(
+      'Promo codes are'
+    );
   });
 
-  it('still requires name, slug, offer text and a real timezone', () => {
-    expect(parse({ name: '' }).message).toContain('restaurant name');
-    expect(parse({ slug: '' }).message).not.toBeNull();
-    expect(parse({ offerDescription: '' }).message).toContain('welcome offer');
-    expect(parse({ timezone: 'Mars/Olympus_Mons' }).message).toContain('timezone');
+  it('names a reserved signup URL beside its field', () => {
+    expect(problemsOf({ slug: 'admin' })).toEqual({
+      slug: 'That URL name is reserved by the app.'
+    });
+  });
+
+  it('still requires name, slug, offer text and a real timezone, each on its own field', () => {
+    expect(
+      problemsOf({ name: ' ', slug: '', offerDescription: '', timezone: 'Mars/Olympus_Mons' })
+    ).toEqual({
+      name: 'Please enter the restaurant name.',
+      slug: expect.any(String),
+      offerDescription: 'Please describe the welcome offer.',
+      timezone: 'Please choose a valid timezone.'
+    });
   });
 
   it.each(['g.page/r/test/review', 'javascript:alert(1)'])(
     'rejects a review link /review cannot redirect to: %s',
     (googleReviewUrl) => {
-      expect(parse({ googleReviewUrl }).message).toBe(
-        'The Google review link must be a full http(s) address.'
-      );
+      expect(problemsOf({ googleReviewUrl })).toEqual({
+        googleReviewUrl: 'The Google review link must be a full http(s) address.'
+      });
     }
   );
 
-  it('names the reply-to address when it is not a real one', () => {
-    expect(parse({ contactEmail: 'not an address' }).message).toBe(
-      'Please enter a valid reply-to address.'
-    );
+  it('lower-cases the reply-to address, and names it when it is not a real one', () => {
+    const result = parse({ contactEmail: 'Hello@Testaurant.TEST' });
+    expect(result.success && result.output.contactEmail).toBe('hello@testaurant.test');
+    expect(problemsOf({ contactEmail: 'not an address' })).toEqual({
+      contactEmail: 'Please enter a valid reply-to address.'
+    });
   });
 });
 
-describe('parseRestaurantSettings', () => {
+describe('restaurantSettings', () => {
   const SETTINGS = {
     name: 'Testaurant',
     redemption: 'both',
@@ -117,53 +141,48 @@ describe('parseRestaurantSettings', () => {
     googlePlaceId: 'place-1'
   };
 
+  const settings = (over: Record<string, unknown> = {}) =>
+    v.safeParse(restaurantSettings, { ...SETTINGS, ...over });
+
   it('reads the provisioning facts', () => {
-    const result = parseRestaurantSettings(formOf(SETTINGS));
-    expect(result.message).toBeNull();
-    expect(result.parsed).toEqual(SETTINGS);
+    const result = settings();
+    expect(result.success && result.output).toEqual(SETTINGS);
   });
 
   it('reads nothing the owner edits, whatever is posted', () => {
-    // A crafted post carrying the owner's fields reaches nothing: `parsed` is
+    // A crafted post carrying the owner's fields reaches nothing: the output is
     // exactly the columns the settings save writes.
-    const result = parseRestaurantSettings(
-      formOf({
-        ...SETTINGS,
-        slug: 'smuggled',
-        orderingUrl: 'https://evil.test',
-        contactEmail: 'x@evil.test',
-        offerDescription: 'Hijacked',
-        welcomePromoCode: 'HIJACK'
-      })
-    );
-    expect(Object.keys(result.parsed).sort()).toEqual(
+    const result = settings({
+      slug: 'smuggled',
+      orderingUrl: 'https://evil.test',
+      contactEmail: 'x@evil.test',
+      offerDescription: 'Hijacked',
+      welcomePromoCode: 'HIJACK'
+    });
+    expect(Object.keys(result.success ? result.output : {}).sort()).toEqual(
       ['address', 'googlePlaceId', 'googleReviewUrl', 'name', 'redemption', 'timezone'].sort()
     );
   });
 
   it('treats empty optional fields as none', () => {
-    const result = parseRestaurantSettings(
-      formOf({ ...SETTINGS, address: '', googleReviewUrl: '', googlePlaceId: '' })
-    );
-    expect(result.parsed).toMatchObject({
+    const result = settings({ address: '', googleReviewUrl: '', googlePlaceId: '' });
+    expect(result.success && result.output).toMatchObject({
       address: null,
       googleReviewUrl: null,
       googlePlaceId: null
     });
   });
 
-  it('shares the create form’s messages for name, mode and timezone', () => {
-    expect(parseRestaurantSettings(formOf({ ...SETTINGS, name: '' })).message).toBe(
-      'Please enter the restaurant name.'
-    );
-    expect(parseRestaurantSettings(formOf({ ...SETTINGS, redemption: 'counter' })).message).toBe(
-      'Please choose how guests redeem their offer.'
-    );
-    expect(parseRestaurantSettings(formOf({ ...SETTINGS, timezone: 'Nowhere' })).message).toBe(
-      'Please choose a valid timezone.'
-    );
-    expect(
-      parseRestaurantSettings(formOf({ ...SETTINGS, googleReviewUrl: 'g.page/r/test' })).message
-    ).toBe('The Google review link must be a full http(s) address.');
+  it('shares the create form’s messages for name, mode, timezone and review link', () => {
+    expect(problems(settings({ name: '' }))).toEqual({ name: 'Please enter the restaurant name.' });
+    expect(problems(settings({ redemption: 'counter' }))).toEqual({
+      redemption: 'Please choose how guests redeem their offer.'
+    });
+    expect(problems(settings({ timezone: 'Nowhere' }))).toEqual({
+      timezone: 'Please choose a valid timezone.'
+    });
+    expect(problems(settings({ googleReviewUrl: 'g.page/r/test' }))).toEqual({
+      googleReviewUrl: 'The Google review link must be a full http(s) address.'
+    });
   });
 });

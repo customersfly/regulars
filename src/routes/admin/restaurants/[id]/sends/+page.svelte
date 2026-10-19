@@ -1,7 +1,6 @@
 <script lang="ts">
   import { countOf, formatPhone } from '#lib/format.js';
-  import type { SubmitFunction } from '$app/forms';
-  import { enhance } from '$app/forms';
+  import { formIssue } from '#lib/remote-forms.js';
   import { toast } from 'svelte-sonner';
   import Pager from '#lib/components/admin/pager.svelte';
   import SectionHeading from '#lib/components/admin/section-heading.svelte';
@@ -16,12 +15,14 @@
   import MailIcon from '@lucide/svelte/icons/mail';
   import MessageSquareIcon from '@lucide/svelte/icons/message-square';
   import type { FailedSendRow, RetryFailure } from '#lib/server/retries.js';
+  import { retry } from './sends.remote';
   import type { PageData } from './$types';
 
   // The messages that never reached their guest. A row that cannot be retried
   // says why in the button's place.
   let { data }: { data: PageData } = $props();
 
+  // The row being retried: the others wait for it.
   let retrying = $state('');
 
   let dateFormat = $derived(
@@ -64,17 +65,19 @@
   const recipientOf = (row: FailedSendRow) =>
     row.channel === 'sms' ? formatPhone(row.recipient) : row.recipient;
 
-  function retry(id: string): SubmitFunction {
-    return () => {
+  /** One row's retry: its own form instance, so its pending state and refusal are its own. */
+  const retryOf = (id: string) => retry.for(id);
+
+  // A success re-runs the load in place, page and filter kept.
+  function retried(id: string): Parameters<ReturnType<typeof retryOf>['enhance']>[0] {
+    return async ({ submit }) => {
       retrying = id;
-      return async ({ result, update }) => {
+      try {
+        if (await submit()) toast.success('Sent.');
+        else toast.error(formIssue(retryOf(id)) ?? 'Retry failed.');
+      } finally {
         retrying = '';
-        // `navigate: false` keeps the page, search and filter in the URL: the
-        // action's own URL (`?/retry`) is the bare list, which update() would open.
-        await update({ reset: false, navigate: false });
-        if (result.type === 'success') toast.success('Sent.');
-        else if (result.type === 'failure') toast.error(result.data?.message ?? 'Retry failed.');
-      };
+      }
     };
   }
 </script>
@@ -93,24 +96,35 @@
   <SectionHeading title="Failed sends" />
 {/if}
 
+<!-- Each row's form, once: the row is drawn twice (list and table) and a remote
+     form takes one element, so both Retry buttons name it through `form=`. -->
+{#each data.sends.rows as row (row.id)}
+  {#if !row.blockedReason}
+    {@const form = retryOf(row.id)}
+    <form {...form.enhance(retried(row.id))} id="retry-{row.id}" hidden>
+      <input {...form.fields.id.as('hidden', data.restaurant.id)} />
+      <input {...form.fields.messageId.as('hidden', row.id)} />
+    </form>
+  {/if}
+{/each}
+
 <!-- The retry control, or why there is none, said in the button's place. -->
 {#snippet retryCell(row: FailedSendRow)}
   {#if row.blockedReason}
     <span class="text-caption text-muted-foreground">{BLOCKED_LABELS[row.blockedReason]}</span>
   {:else}
-    <form method="post" action="?/retry" use:enhance={retry(row.id)}>
-      <input type="hidden" name="messageId" value={row.id} />
-      <Button
-        type="submit"
-        variant="cta-outline"
-        size="cta-sm"
-        pending={retrying === row.id}
-        disabled={retrying !== '' && retrying !== row.id}
-      >
-        {#if retrying === row.id}<Spinner data-icon="inline-start" />{/if}
-        Retry<span class="sr-only">: {row.recipient}</span>
-      </Button>
-    </form>
+    {@const pending = retryOf(row.id).pending > 0}
+    <Button
+      type="submit"
+      form="retry-{row.id}"
+      variant="cta-outline"
+      size="cta-sm"
+      {pending}
+      disabled={retrying !== '' && retrying !== row.id}
+    >
+      {#if pending}<Spinner data-icon="inline-start" />{/if}
+      Retry<span class="sr-only">: {row.recipient}</span>
+    </Button>
   {/if}
 {/snippet}
 

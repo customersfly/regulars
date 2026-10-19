@@ -2,10 +2,13 @@ import { restaurantOf } from '#lib/server/access.js';
 import { findAutomation } from '#lib/server/automations.js';
 import { countsFor, partnerSignupUrl, requirePartner, sourceCounts } from '#lib/server/partners.js';
 import { cardPrompt, qrSvg } from '#lib/server/qr.js';
-import { CARD_ACCEPT_ATTR, partnerCard, removeCard, uploadCard } from '#lib/server/uploads.js';
-import type { Actions, PageServerLoad } from './$types';
+import { CARD_ACCEPT_ATTR } from '#lib/server/uploads.js';
+import type { PageServerLoad } from './$types';
 
-/** One partner code: its QR, its figures and its window card, made like the table card. */
+/**
+ * One partner code: its QR, its figures and its window card, made like the
+ * table card. Its card's writes are the remote forms in `../../qr.remote.ts`.
+ */
 export const load: PageServerLoad = async (event) => {
   const rest = restaurantOf(event);
   const partner = await requirePartner(rest.id, event.params.key);
@@ -32,16 +35,4 @@ export const load: PageServerLoad = async (event) => {
     pdfAccept: CARD_ACCEPT_ATTR,
     pdf: { uploaded: partner.qrPdfKey !== null, uploadedAt: partner.qrPdfUploadedAt }
   };
-};
-
-export const actions: Actions = {
-  uploadPdf: async (event) => {
-    const partner = await requirePartner(restaurantOf(event).id, event.params.key);
-    return uploadCard(event, partner.qrPdfKey, partnerCard(partner.id));
-  },
-
-  removePdf: async (event) => {
-    const partner = await requirePartner(restaurantOf(event).id, event.params.key);
-    return removeCard(partner.qrPdfKey, partnerCard(partner.id));
-  }
 };

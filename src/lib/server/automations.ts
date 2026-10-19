@@ -6,7 +6,6 @@ import { campaign, offerTemplate } from './db/schema';
 import { compose, type Message, type Recipient, type Sender } from './messages';
 import type { PlannedItem } from './offer-items';
 import { REFERRAL_DEFAULTS } from './referrals';
-import { formText, parseOfferLink, parsePromoCode } from './validation';
 
 /**
  * The automations a restaurant permanently owns, one campaign row each, and the
@@ -17,6 +16,10 @@ import { formText, parseOfferLink, parsePromoCode } from './validation';
 export const AUTOMATION_TYPES = ['welcome', 'birthday', 'referral'] as const;
 
 export type AutomationType = (typeof AUTOMATION_TYPES)[number];
+
+/** Why an automation page or its forms have nothing to work on. */
+export const notSetUp = (type: AutomationType) =>
+  `This restaurant has no ${type} offer set up yet.`;
 
 export interface AutomationPolicy {
   /** The campaign's name when it is created. */
@@ -156,23 +159,6 @@ export interface OfferValues {
   description: string;
   promoCode?: string | null;
   orderingUrl?: string | null;
-}
-
-/**
- * An offer's fields from a posted form. No Link field at all means "leave it":
- * a restaurant without an online door is never shown one. Empty means "back to
- * the ordering site".
- */
-export function offerFromForm(formData: FormData): { values: OfferValues } | { message: string } {
-  const description = formText(formData, 'description');
-  const promo = parsePromoCode(formText(formData, 'promoCode'));
-  const link = formData.has('orderingUrl')
-    ? parseOfferLink(formText(formData, 'orderingUrl'))
-    : { url: undefined, message: null };
-  if (!description) return { message: 'Please describe the offer.' };
-  if (promo.message) return { message: promo.message };
-  if (link.message) return { message: link.message };
-  return { values: { description, promoCode: promo.code, orderingUrl: link.url } };
 }
 
 /**

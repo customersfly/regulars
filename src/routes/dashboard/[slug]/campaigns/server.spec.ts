@@ -1,7 +1,7 @@
 import { describe, expect } from 'vitest';
 import { offerTemplate, type Restaurant } from '#lib/server/db/schema.js';
 import { findRow } from '../../../../tests/support/db';
-import { routeEvent, settle } from '../../../../tests/support/requests';
+import { remote, routeEvent } from '../../../../tests/support/requests';
 import {
   makeAutomation,
   makeBroadcast,
@@ -13,24 +13,22 @@ import {
   makeWelcome
 } from '../../../../tests/support/seed';
 import { test } from '../../../../tests/support/test';
-import { actions, load } from './+page.server';
+import { load } from './+page.server';
+import { addTemplate as addToLibrary, removeTemplate } from './campaigns.remote';
 
 // The library's deletion rules are `deleteTemplate`'s (broadcasts.spec), bar the
 // one this route owes AGENTS.md: an automation's offer is retired, never deleted.
 
-const eventFor = (user: unknown, rest: Restaurant, fields?: Record<string, string>) =>
-  routeEvent('/dashboard/[slug]/campaigns', { user, params: { slug: rest.slug }, fields });
-
 async function pageOf(user: unknown, rest: Restaurant) {
-  return load((await eventFor(user, rest)) as unknown as Parameters<typeof load>[0]);
+  const event = await routeEvent('/dashboard/[slug]/campaigns', {
+    user,
+    params: { slug: rest.slug }
+  });
+  return load(event as unknown as Parameters<typeof load>[0]);
 }
 
-async function addTemplate(user: unknown, rest: Restaurant, fields: Record<string, string>) {
-  const event = await eventFor(user, rest, fields);
-  return settle(() =>
-    actions.addTemplate(event as unknown as Parameters<typeof actions.addTemplate>[0])
-  );
-}
+const addTemplate = (user: unknown, rest: Restaurant, fields: Record<string, string>) =>
+  remote(addToLibrary, { slug: rest.slug, ...fields }, { user });
 
 describe('the campaigns list', () => {
   test('shows each automation by its first active offer, with its figures', async ({ admin }) => {
@@ -146,7 +144,7 @@ describe('adding to the offer library', () => {
 
     const { templateId } = (added as { data: { templateId: string } }).data;
     expect((await findRow(offerTemplate, templateId)).orderingUrl).toBe(link);
-    expect(refused).toMatchObject({ kind: 'fail', status: 400 });
+    expect(refused).toMatchObject({ kind: 'invalid', issues: [{ path: ['orderingUrl'] }] });
   });
 
   test('refuses a nameless, descriptionless or badly coded offer, and stores nothing', async ({
@@ -155,13 +153,16 @@ describe('adding to the offer library', () => {
   }) => {
     const rest = await makeRestaurant();
 
-    // One per check: the route's own name check, then `offerFromForm`'s two.
-    for (const fields of [
-      { ...VALID, name: '  ' },
-      { ...VALID, description: '' },
-      { ...VALID, promoCode: 'NO SPACES' }
-    ]) {
-      expect(await addTemplate(admin, rest, fields)).toMatchObject({ kind: 'fail', status: 400 });
+    // One per check, each on its own field: the name, then the offer schema's two.
+    for (const [field, fields] of [
+      ['name', { ...VALID, name: '  ' }],
+      ['description', { ...VALID, description: '' }],
+      ['promoCode', { ...VALID, promoCode: 'NO SPACES' }]
+    ] as const) {
+      expect(await addTemplate(admin, rest, fields)).toMatchObject({
+        kind: 'invalid',
+        issues: [{ path: [field] }]
+      });
     }
     expect(await db.select().from(offerTemplate)).toEqual([]);
   });
@@ -171,13 +172,14 @@ describe('removing from the offer library', () => {
   test('never deletes an automation’s offer, which is retired instead', async ({ admin }) => {
     const rest = await makeRestaurant();
     const { template } = await makeWelcome(rest.id);
-    const event = await eventFor(admin, rest, { templateId: template.id });
 
-    const outcome = await settle(() =>
-      actions.removeTemplate(event as unknown as Parameters<typeof actions.removeTemplate>[0])
+    const outcome = await remote(
+      removeTemplate,
+      { slug: rest.slug, templateId: template.id },
+      { user: admin }
     );
 
-    expect(outcome).toMatchObject({ kind: 'fail', status: 400 });
+    expect(outcome).toMatchObject({ kind: 'invalid', issues: [{ path: [] }] });
     expect((await findRow(offerTemplate, template.id))?.id).toBe(template.id);
   });
 });

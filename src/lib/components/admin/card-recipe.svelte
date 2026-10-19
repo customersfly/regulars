@@ -1,8 +1,20 @@
+<script lang="ts" module>
+  import type { RemoteForm, RemoteFormField, RemoteFormInput } from '$app/server';
+
+  /**
+   * A card's remote form: the restaurant's `id`, plus a partner's `key` when
+   * it is a window card. `key` is optional here so the table card's forms,
+   * which have none, fit the same prop.
+   */
+  export type CardForm<Input extends RemoteFormInput, Output> = RemoteForm<Input, Output> & {
+    fields: { key?: RemoteFormField<string> };
+  };
+</script>
+
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import type { SubmitFunction } from '$app/forms';
-  import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
+  import { formIssue } from '#lib/remote-forms.js';
   import CopyButton from '#lib/components/copy-button.svelte';
   import * as Alert from '#lib/components/ui/alert/index.js';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -18,9 +30,9 @@
 
   /**
    * A printable card and the recipe for making one, for the table card and
-   * every partner's window card. The page owns the `?/uploadPdf` and
-   * `?/removePdf` actions; this owns the steps, the stored-file row and says
-   * how the actions went.
+   * every partner's window card. The page hands over its upload and remove
+   * forms and the card's identity; this owns the steps, the stored-file row
+   * and says how the forms went.
    */
   let {
     title,
@@ -31,7 +43,10 @@
     pdfAccept,
     svgHref,
     pdfHref,
-    timezone
+    timezone,
+    upload,
+    remove,
+    identity
   }: {
     title: string;
     description: Snippet;
@@ -46,9 +61,15 @@
     /** The stored card, as a download. */
     pdfHref: string;
     timezone: string;
+    upload: CardForm<{ id: string; pdf?: File }, { uploaded: true }>;
+    remove: CardForm<{ id: string }, { removed: true }>;
+    /** The restaurant, and the partner for a window card: hidden fields on both forms. */
+    identity: { id: string; key?: string };
   } = $props();
 
-  let busy = $state<'upload' | 'remove' | null>(null);
+  let busy = $derived<'upload' | 'remove' | null>(
+    upload.pending > 0 ? 'upload' : remove.pending > 0 ? 'remove' : null
+  );
   let removeOpen = $state(false);
   let promptOpen = $state(false);
 
@@ -65,23 +86,31 @@
     zonedDateFormat(timezone, { month: 'short', day: 'numeric', year: 'numeric' })
   );
 
-  function track(which: 'upload' | 'remove'): SubmitFunction {
-    return () => {
-      busy = which;
-      removeOpen = false;
-      return async ({ result, update }) => {
-        busy = null;
-        await update();
-        if (result.type === 'success') {
-          fileName = null;
-          stepsOpen = null;
-          toast.success(which === 'upload' ? 'Card uploaded.' : 'Card removed.');
-        } else if (result.type === 'failure') {
-          toast.error(result.data?.pdfMessage ?? 'That did not work.');
-        }
-      };
-    };
-  }
+  /** What a form's refusal says, a problem with the file or with the request as a whole. */
+  const refusal = (form: typeof upload | typeof remove) =>
+    formIssue(form) ?? form.fields.allIssues()?.[0]?.message ?? 'That did not work.';
+
+  const said = (ok: boolean, form: typeof upload | typeof remove, success: string) => {
+    if (ok) {
+      fileName = null;
+      stepsOpen = null;
+      toast.success(success);
+    } else {
+      toast.error(refusal(form));
+    }
+  };
+
+  const onUpload: Parameters<typeof upload.enhance>[0] = async ({ submit, element }) => {
+    const ok = await submit();
+    // A stored card clears the chosen file, as a full post would.
+    if (ok) element.reset();
+    said(ok, upload, 'Card uploaded.');
+  };
+
+  const onRemove: Parameters<typeof remove.enhance>[0] = async ({ submit }) => {
+    removeOpen = false;
+    said(await submit(), remove, 'Card removed.');
+  };
 </script>
 
 <!-- One numbered step; the connector line belongs to the step above, so the last one trails none. -->
@@ -234,20 +263,21 @@
             handOff
           )}
 
-          {#snippet upload()}
+          {#snippet uploadStep()}
             <form
-              method="post"
-              action="?/uploadPdf"
+              {...upload.enhance(onUpload)}
               enctype="multipart/form-data"
-              use:enhance={track('upload')}
               class="flex flex-wrap items-center gap-2"
             >
+              <input {...upload.fields.id.as('hidden', identity.id)} />
+              {#if identity.key !== undefined && upload.fields.key}
+                <input {...upload.fields.key.as('hidden', identity.key)} />
+              {/if}
               <label for="pdf" class="sr-only">PDF file</label>
               <input
+                {...upload.fields.pdf.as('file')}
                 bind:this={fileInput}
                 id="pdf"
-                name="pdf"
-                type="file"
                 accept={pdfAccept}
                 class="sr-only"
                 onchange={(e) => (fileName = e.currentTarget.files?.[0]?.name ?? null)}
@@ -285,7 +315,7 @@
             true,
             'Upload the finished PDF',
             'Stored here, so anyone can reprint it later.',
-            upload
+            uploadStep
           )}
         </ol>
       {/if}
@@ -305,7 +335,11 @@
     </AlertDialog.Header>
     <AlertDialog.Footer>
       <AlertDialog.Cancel>Keep it</AlertDialog.Cancel>
-      <form method="post" action="?/removePdf" use:enhance={track('remove')}>
+      <form {...remove.enhance(onRemove)}>
+        <input {...remove.fields.id.as('hidden', identity.id)} />
+        {#if identity.key !== undefined && remove.fields.key}
+          <input {...remove.fields.key.as('hidden', identity.key)} />
+        {/if}
         <AlertDialog.Action type="submit" variant="destructive">Remove</AlertDialog.Action>
       </form>
     </AlertDialog.Footer>

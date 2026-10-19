@@ -1,4 +1,10 @@
 <script lang="ts" module>
+  import type { RemoteForm } from '$app/server';
+  import type {
+    RestaurantFormInput,
+    RestaurantSettingsInput
+  } from '#lib/server/restaurant-form.js';
+
   /**
    * The form's four field groups. The create page gathers them into steps and
    * the settings page shows the three it edits as sections, whose ids the
@@ -21,6 +27,20 @@
     | 'googleReviewUrl';
 
   export type RestaurantFieldErrors = Partial<Record<RestaurantFieldId, string>>;
+
+  type CreateFields = RemoteForm<RestaurantFormInput, unknown>['fields'];
+
+  /**
+   * The remote form's fields, from either page: the provisioning facts always,
+   * the owner's fields only from the create form, whose schema alone has them.
+   */
+  export type RestaurantFormFields = Pick<CreateFields, keyof RestaurantSettingsInput> &
+    Partial<
+      Pick<
+        CreateFields,
+        'slug' | 'orderingUrl' | 'offerDescription' | 'welcomePromoCode' | 'logo' | 'contactEmail'
+      >
+    >;
 </script>
 
 <script lang="ts">
@@ -60,6 +80,7 @@
   // reasons behind them are the handbook's "Create the restaurant" step.
   let {
     values = $bindable(),
+    fields,
     section,
     mode = 'create',
     timezones,
@@ -69,6 +90,12 @@
     errors = {}
   }: {
     values: Values;
+    /**
+     * The remote form's fields. Each control spreads its field's `as()` for the
+     * name the form reads it under; `values` stays the source of what is typed,
+     * which the preview and the create page's own checks read.
+     */
+    fields: RestaurantFormFields;
     section: RestaurantSectionId;
     /** Settings shows the slug fixed and renders only the admin-owned fields. */
     mode?: 'create' | 'settings';
@@ -168,8 +195,8 @@
   <Field.Field>
     <Field.FieldLabel for="name">Restaurant name</Field.FieldLabel>
     <Input
+      {...fields.name.as('text')}
       id="name"
-      name="name"
       bind:value={values.name}
       oninput={onNameInput}
       required
@@ -190,8 +217,8 @@
       <div class="flex items-center gap-1 sm:max-w-md">
         <span class="text-sm text-muted-foreground">/</span>
         <Input
+          {...fields.slug?.as('text')}
           id="slug"
-          name="slug"
           bind:value={values.slug}
           oninput={() => (slugTouched = true)}
           required
@@ -212,8 +239,8 @@
   <Field.Field>
     <Field.FieldLabel for="timezone">Timezone</Field.FieldLabel>
     <Input
+      {...fields.timezone.as('text')}
       id="timezone"
-      name="timezone"
       list="timezones"
       bind:value={values.timezone}
       required
@@ -233,7 +260,12 @@
 
   <Field.Field>
     <Field.FieldLabel for="address">Postal address {@render optional()}</Field.FieldLabel>
-    <Input id="address" name="address" bind:value={values.address} class="sm:max-w-md" />
+    <Input
+      {...fields.address.as('text')}
+      id="address"
+      bind:value={values.address}
+      class="sm:max-w-md"
+    />
     <Field.FieldDescription>
       Printed in every guest email’s footer, as the law requires; ours if left blank.
     </Field.FieldDescription>
@@ -249,13 +281,13 @@
     </Field.Field>
   {/if}
 
-  <input type="hidden" name="googlePlaceId" value={values.googlePlaceId} />
+  <input {...fields.googlePlaceId.as('hidden', values.googlePlaceId)} />
 {:else if section === 'offer'}
   <Field.Field>
     <Field.FieldLabel for="redemption">How guests use it</Field.FieldLabel>
     <NativeSelect.Root
+      {...fields.redemption.as('select')}
       id="redemption"
-      name="redemption"
       class="sm:max-w-md"
       bind:value={values.redemption}
     >
@@ -300,8 +332,8 @@
         {#if !online}{@render optional()}{/if}
       </Field.FieldLabel>
       <Input
+        {...fields.orderingUrl?.as('url')}
         id="orderingUrl"
-        name="orderingUrl"
         type="url"
         inputmode="url"
         bind:value={values.orderingUrl}
@@ -321,8 +353,8 @@
     <Field.Field>
       <Field.FieldLabel for="offerDescription">Welcome offer</Field.FieldLabel>
       <Textarea
+        {...fields.offerDescription?.as('text')}
         id="offerDescription"
-        name="offerDescription"
         bind:value={values.offerDescription}
         rows={2}
         required
@@ -341,8 +373,8 @@
         Welcome promo code {@render optional()}
       </Field.FieldLabel>
       <Input
+        {...fields.welcomePromoCode?.as('text')}
         id="welcomePromoCode"
-        name="welcomePromoCode"
         maxlength={16}
         placeholder="BOGOPIZZA"
         class="w-48 uppercase"
@@ -389,9 +421,11 @@
         </div>
       {/if}
     </div>
+    <!-- Only the name: the picked file is the browser's own, and the Input's `files`
+         binding would otherwise be handed the form's copy of it. -->
     <Input
+      name={fields.logo?.as('file').name}
       id="logo"
-      name="logo"
       type="file"
       accept={logoAccept}
       aria-invalid={errors.logo ? true : undefined}
@@ -409,8 +443,8 @@
     <Field.Field>
       <Field.FieldLabel for="contactEmail">Reply-to address {@render optional()}</Field.FieldLabel>
       <Input
+        {...fields.contactEmail?.as('email')}
         id="contactEmail"
-        name="contactEmail"
         type="email"
         autocomplete="off"
         bind:value={values.contactEmail}
@@ -429,8 +463,8 @@
       Google review link {@render optional()}
     </Field.FieldLabel>
     <Input
+      {...fields.googleReviewUrl.as('url')}
       id="googleReviewUrl"
-      name="googleReviewUrl"
       type="url"
       inputmode="url"
       bind:value={values.googleReviewUrl}

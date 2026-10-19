@@ -2,9 +2,9 @@ import { GOOGLE_PLACES_API_KEY } from '$app/env/private';
 import { consumeRateLimit } from './rate-limit';
 
 /**
- * Google Places (New). The key stays on the server; the browser talks to
- * /admin/api/places/*. With no key, provisioning degrades to typing the details
- * in by hand and review counts stop refreshing.
+ * Google Places (New). The key stays on the server; the browser asks the
+ * queries in src/routes/admin/places.remote.ts. With no key, provisioning
+ * degrades to typing the details in by hand and review counts stop refreshing.
  */
 
 const AUTOCOMPLETE_URL = 'https://places.googleapis.com/v1/places:autocomplete';
@@ -15,7 +15,7 @@ export function isPlacesConfigured(): boolean {
 }
 
 /**
- * Whether the admin's lookup endpoints may make one more call. They sit under
+ * Whether the admin's lookup queries may make one more call. They sit under
  * /admin, so the limits are not about abuse by an admin: per-IP is a ceiling
  * on what a runaway keystroke loop can do, and the daily global is the hard
  * spend cap every metered API here carries (compare sms:global). Places bills
