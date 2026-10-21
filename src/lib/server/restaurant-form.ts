@@ -7,6 +7,7 @@ import {
   slugProblem,
   formText
 } from './validation';
+import { toE164 } from './sms/phone';
 import { readLogoUpload, type LogoUpload } from './uploads';
 
 /**
@@ -50,6 +51,8 @@ export interface ParsedRestaurantForm {
     redemption: Redemption;
     /** Null only for an in-store-only restaurant, which has no use for one. */
     orderingUrl: string | null;
+    /** The call door's number as E.164; null means no call door. */
+    orderingPhone: string | null;
     timezone: string;
     contactEmail: string | null;
     googleReviewUrl: string | null;
@@ -66,6 +69,8 @@ export function parseRestaurantForm(formData: FormData): ParsedRestaurantForm {
   const promo = parsePromoCode(formText(formData, 'welcomePromoCode'));
   const redemption = parseRedemption(formText(formData, 'redemption'));
   const orderingUrl = formText(formData, 'orderingUrl');
+  const typedPhone = formText(formData, 'orderingPhone');
+  const orderingPhone = toE164(typedPhone);
   const timezone = formText(formData, 'timezone');
   const contactEmail = formText(formData, 'contactEmail').toLowerCase();
   const listing = listingFields(formData);
@@ -84,6 +89,9 @@ export function parseRestaurantForm(formData: FormData): ParsedRestaurantForm {
   } else if (orderingUrl && !isHttpUrl(orderingUrl)) {
     // Refused in every mode: a later switch to online must not inherit a broken link.
     message = 'The ordering site link must be a full http(s) address.';
+  } else if (typedPhone && !orderingPhone) {
+    // Optional in every mode; a number that will not dial is refused rather than stored.
+    message = 'Please enter a valid phone number for orders, with the area code.';
   } else if (!isValidTimeZone(timezone)) message = MESSAGES.timezone;
   else if (contactEmail && !EMAIL_RE.test(contactEmail)) {
     message = 'Please enter a valid reply-to address.';
@@ -101,6 +109,7 @@ export function parseRestaurantForm(formData: FormData): ParsedRestaurantForm {
       // The fallback only ever reaches a refused form, which writes nothing.
       redemption: redemption ?? 'online',
       orderingUrl: orderingUrl || null,
+      orderingPhone,
       timezone,
       contactEmail: contactEmail || null,
       ...listing
@@ -124,8 +133,8 @@ export interface ParsedRestaurantSettings {
 
 /**
  * The settings form: the provisioning facts, and nothing an owner edits. It
- * never reads `slug`, `orderingUrl`, `contactEmail`, the welcome offer or a
- * logo, so no crafted post can reach them.
+ * never reads `slug`, `orderingUrl`, `orderingPhone`, `contactEmail`, the
+ * welcome offer or a logo, so no crafted post can reach them.
  */
 export function parseRestaurantSettings(formData: FormData): ParsedRestaurantSettings {
   const name = formText(formData, 'name');

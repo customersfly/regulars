@@ -7,8 +7,8 @@
  * lives on the server. The card draws what it is given and computes nothing.
  */
 
-/** Which of the four things happened. Picks the row's icon, nothing else. */
-export type ActivityKind = 'signup' | 'click' | 'redemption' | 'review';
+/** Which of the five things happened. Picks the row's icon, nothing else. */
+export type ActivityKind = 'signup' | 'click' | 'call' | 'redemption' | 'review';
 
 export interface ActivityItem {
   /** Unique within one list; the `{#each}` key. */

@@ -86,6 +86,7 @@
     welcomePromoCode: '',
     redemption: 'online',
     orderingUrl: '',
+    orderingPhone: '',
     timezone: 'America/New_York',
     contactEmail: '',
     googleReviewUrl: '',

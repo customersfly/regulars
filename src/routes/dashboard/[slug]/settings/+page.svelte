@@ -22,6 +22,7 @@
   import CornerUpLeftIcon from '@lucide/svelte/icons/corner-up-left';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import ImageUpIcon from '@lucide/svelte/icons/image-up';
+  import PhoneIcon from '@lucide/svelte/icons/phone';
   import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
   import type { ActionData, PageData } from './$types';
 
@@ -31,10 +32,12 @@
   let removing = $state(false);
   let removeOpen = $state(false);
   let savingOrdering = $state(false);
+  let savingPhone = $state(false);
   let savingContact = $state(false);
   let savingAccent = $state(false);
   // Writable: the box owns what is typed, and a save's reloaded `data` replaces it.
   let orderingUrl = $derived(data.orderingUrl);
+  let orderingPhone = $derived(data.orderingPhone);
   let contactEmail = $derived(data.contactEmail);
   // The swatch being looked at, which the preview follows before it is saved.
   let picked = $derived(data.accent ?? DEFAULT_GUEST_ACCENT);
@@ -52,6 +55,14 @@
   // Each card has its own slots: an ordering-site failure in the logo card would read as a failed upload.
   let orderingMessage = $derived(form && 'orderingMessage' in form ? form.orderingMessage : null);
   let orderingSaved = $derived(form && 'orderingSaved' in form ? 'Ordering site updated.' : null);
+  let phoneMessage = $derived(form && 'phoneMessage' in form ? form.phoneMessage : null);
+  let phoneSaved = $derived(
+    form && 'phoneSaved' in form
+      ? form.cleared
+        ? 'Phone number removed. Offer links no longer offer a call.'
+        : 'Phone number saved. Guests see a Call to order button beside Order online.'
+      : null
+  );
   let contactMessage = $derived(form && 'contactMessage' in form ? form.contactMessage : null);
   let contactSaved = $derived(
     form && 'contactSaved' in form
@@ -131,13 +142,14 @@
     {#snippet intro()}
       {#if data.redemption === 'online'}
         Where the link in every offer sends a guest who taps it: welcome gifts, reminders, birthday
-        treats and one-time campaigns, unless the offer carries a link of its own.
+        treats and one-time campaigns, unless the offer carries a link of its own. Add a phone
+        number and the link opens a page instead, with Order online beside Call to order.
       {:else if inStoreOnly}
         Every offer link opens a page where the guest taps Redeem in store in front of your staff.
         No ordering site is needed.
       {:else}
-        Every offer link opens a page with two doors: order online, or redeem in store in front of
-        your staff. The online door sends guests here.
+        Every offer link opens a page with a door per way to order: online, by phone if you add a
+        number, or redeem in store in front of your staff. The online door sends guests here.
       {/if}
     {/snippet}
 
@@ -196,6 +208,51 @@
             <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={savingOrdering}>
               {#if savingOrdering}<Spinner data-icon="inline-start" />{/if}
               Save ordering site
+            </Button>
+          </div>
+        </form>
+
+        <!-- Its own form, so saving the site never clears the number, or the reverse. -->
+        <form
+          method="post"
+          action="?/saveOrderingPhone"
+          use:enhance={saving((busy) => (savingPhone = busy))}
+          class="flex flex-col gap-4 border-t border-muted pt-6"
+        >
+          {@render outcome(phoneMessage, phoneSaved)}
+          <Field.Field>
+            <div class="flex items-center justify-between gap-3">
+              <Field.FieldLabel for="orderingPhone">
+                Phone for orders <span class="font-normal text-muted-foreground">(optional)</span>
+              </Field.FieldLabel>
+              {#if data.orderingPhone}
+                <span
+                  class="flex items-center gap-1 text-caption font-medium text-muted-foreground"
+                >
+                  <PhoneIcon class="size-4" aria-hidden="true" />
+                  Call to order is on
+                </span>
+              {/if}
+            </div>
+            <Input
+              id="orderingPhone"
+              name="orderingPhone"
+              type="tel"
+              autocomplete="tel"
+              bind:value={orderingPhone}
+              placeholder="e.g. (617) 555-0142"
+              aria-invalid={phoneMessage ? true : undefined}
+              class="sm:max-w-xs"
+            />
+            <Field.FieldDescription>
+              Guests get a Call to order button beside Order online, and we count the taps. Leave it
+              empty for no phone door.
+            </Field.FieldDescription>
+          </Field.Field>
+          <div>
+            <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={savingPhone}>
+              {#if savingPhone}<Spinner data-icon="inline-start" />{/if}
+              Save phone number
             </Button>
           </div>
         </form>

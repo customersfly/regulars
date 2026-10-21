@@ -225,6 +225,7 @@ export async function listOffers(
         description: giftList,
         issuedAt: offer.issuedAt,
         clickedAt: offer.clickedAt,
+        calledAt: offer.calledAt,
         redeemedAt: offer.redeemedAt,
         customerId: offer.customerId,
         name: customer.name,
@@ -263,6 +264,7 @@ export async function offerCsvRows(restaurantId: string, timezone: string): Prom
       campaignName: campaign.name,
       issuedAt: offer.issuedAt,
       clickedAt: offer.clickedAt,
+      calledAt: offer.calledAt,
       redeemedAt: offer.redeemedAt
     })
     .from(offer)
@@ -271,8 +273,9 @@ export async function offerCsvRows(restaurantId: string, timezone: string): Prom
     .where(eq(offer.restaurantId, restaurantId))
     .orderBy(desc(offer.issuedAt));
 
+  // A call is also a click, so "Clicked" is set whenever "Called" is.
   return [
-    ['Offer', 'Campaign', 'Guest', 'Email', 'Issued', 'Clicked', 'Redeemed'],
+    ['Offer', 'Campaign', 'Guest', 'Email', 'Issued', 'Clicked', 'Called', 'Redeemed'],
     ...rows.map((r) => [
       r.description,
       r.campaignName,
@@ -280,6 +283,7 @@ export async function offerCsvRows(restaurantId: string, timezone: string): Prom
       r.email,
       csvLocalDateTime(r.issuedAt, timezone),
       csvLocalDateTime(r.clickedAt, timezone),
+      csvLocalDateTime(r.calledAt, timezone),
       csvLocalDateTime(r.redeemedAt, timezone)
     ])
   ];

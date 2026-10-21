@@ -346,6 +346,24 @@ describe('offerCsvRows', () => {
   });
 });
 
+describe('a call in the offer list', () => {
+  test('is carried on the row and printed beside the click it also is', async ({ db: _db }) => {
+    const { rest, welcome, cust } = await makeWelcomedGuest();
+    const at = new Date('2026-08-16T03:30:00Z');
+    await makeOffer(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
+      { clickedAt: at, calledAt: at }
+    );
+
+    const [listed] = (await listOffers(rest.id, FIRST_PAGE, 'clicked')).rows;
+    expect(listed.calledAt).toEqual(at);
+
+    const [header, row] = await offerCsvRows(rest.id, 'UTC');
+    expect(row[header.indexOf('Clicked')]).toBe('2026-08-16 03:30:00');
+    expect(row[header.indexOf('Called')]).toBe('2026-08-16 03:30:00');
+  });
+});
+
 describe('offerTotals', () => {
   test('counts what was issued and what was clicked, and is all zeros before anything', async ({
     db: _db

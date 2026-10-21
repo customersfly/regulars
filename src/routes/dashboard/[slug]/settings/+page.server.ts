@@ -6,6 +6,8 @@ import { restaurant } from '$lib/server/db/schema';
 import { LOGO_ACCEPT_ATTR, readLogoUpload, removeUpload, replaceUpload } from '$lib/server/uploads';
 import { restaurantOf } from '$lib/server/access';
 import { EMAIL_RE, isHttpUrl, formText } from '$lib/server/validation';
+import { toE164 } from '$lib/server/sms/phone';
+import { formatPhone } from '$lib/format';
 import { redeemsOnline } from '$lib/redemption';
 import { DEFAULT_GUEST_ACCENT, GUEST_ACCENTS, parseGuestAccent } from '$lib/guest-accent';
 import { logError } from '$lib/server/log';
@@ -13,7 +15,7 @@ import { PALETTE, emailInk } from '$lib/server/email/templates/layout';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
- * The owner's own settings: logo, ordering site, reply-to address, ink. The
+ * The owner's own settings: logo, ordering site and phone, reply-to address, ink. The
  * provisioning facts (name, address, review link) stay with the admin form.
  * The name, slug and logo come from the layout's `restaurant`.
  */
@@ -23,6 +25,8 @@ export const load: PageServerLoad = async (event) => {
     /** Read-only here: the mode changes what every link already in inboxes does. */
     redemption: rest.redemption,
     orderingUrl: rest.orderingUrl ?? '',
+    /** As a person reads it; the save parses it back to E.164. Empty means no call door. */
+    orderingPhone: rest.orderingPhone ? formatPhone(rest.orderingPhone) : '',
     contactEmail: rest.contactEmail ?? '',
     /** The guest paper's ink; null is the house amber (`$lib/guest-accent`). */
     accent: parseGuestAccent(rest.accent),
@@ -44,7 +48,10 @@ export const load: PageServerLoad = async (event) => {
 
 /** The columns this page writes: the owner's own, never a provisioning fact. */
 type OwnerColumns = Partial<
-  Pick<typeof restaurant.$inferInsert, 'orderingUrl' | 'contactEmail' | 'accent' | 'logoKey'>
+  Pick<
+    typeof restaurant.$inferInsert,
+    'orderingUrl' | 'orderingPhone' | 'contactEmail' | 'accent' | 'logoKey'
+  >
 >;
 
 const writeColumns = (id: string, values: OwnerColumns) =>
@@ -84,6 +91,29 @@ export const actions: Actions = {
       return fail(500, { orderingMessage: "Couldn't save that link just now." });
     }
     return { orderingSaved: true as const };
+  },
+
+  /**
+   * The call door's number, stored as E.164. Optional in every mode: clearing
+   * it takes the door off every link. Its own action, not a field of the
+   * ordering-site form, so a save of one never clears the other.
+   */
+  saveOrderingPhone: async (event) => {
+    const rest = restaurantOf(event);
+    const typed = formText(await event.request.formData(), 'orderingPhone');
+    const orderingPhone = toE164(typed);
+
+    if (typed && !orderingPhone) {
+      return fail(400, {
+        phoneMessage:
+          'Please enter a valid phone number. Include the country code if you’re outside the US.'
+      });
+    }
+
+    if (!(await saveField(rest.id, { orderingPhone }, 'ordering phone'))) {
+      return fail(500, { phoneMessage: "Couldn't save that number just now." });
+    }
+    return { phoneSaved: true as const, cleared: orderingPhone === null };
   },
 
   /**

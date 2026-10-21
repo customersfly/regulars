@@ -22,7 +22,8 @@ import { actions, load } from './+page.server';
 // online-only restaurant with one answer, a page with POST doors otherwise. A
 // GET never stamps, since scanners fetch links; each door writes the pick with
 // its stamp in one conditional update. See docs/decisions.md, "In-store
-// redemption is the guest's own tap" and "A welcome offers several gifts".
+// redemption is the guest's own tap", "The call door is a link" and "A welcome
+// offers several gifts".
 
 type LoadEvent = Parameters<typeof load>[0];
 type ActionEvent = Parameters<(typeof actions)['online']>[0];
@@ -44,12 +45,13 @@ async function page(token: string, method?: string) {
 }
 
 /** A door's POST: the token names the offer, the body names the gift. */
-async function tap(door: 'online' | 'redeem', token: string, item = '', ip?: string) {
+async function tap(door: 'online' | 'call' | 'redeem', token: string, item = '', ip?: string) {
   const event = await routeEvent('/go/[token]', { params: { token }, fields: { item }, ip });
   return settle(() => actions[door](event as unknown as ActionEvent));
 }
 
 const online = (token: string, item?: string) => tap('online', token, item);
+const call = (token: string, item?: string) => tap('call', token, item);
 const redeem = (token: string, item?: string, ip?: string) => tap('redeem', token, item, ip);
 
 /** A guest's welcome offer at a restaurant set up by `rest`, with a gift per entry of `gifts`. */
@@ -70,7 +72,9 @@ const TWO = [
   }
 ];
 
-const UNSTAMPED = { clickedAt: null, redeemedAt: null, chosenItemId: null };
+const UNSTAMPED = { clickedAt: null, calledAt: null, redeemedAt: null, chosenItemId: null };
+
+const PHONE = '+16175550142';
 
 describe('an unknown token', () => {
   test('is a dead end at every door', async ({ db: _db }) => {
@@ -517,6 +521,119 @@ describe('a restaurant with an in-store door', () => {
       });
       expect(await redeem(neighbour.off.token, neighbour.gift)).toMatchObject({ kind: 'data' });
     });
+  });
+});
+
+describe('the call door', () => {
+  test('is drawn only where there is an online door and a number', async ({ db: _db }) => {
+    const both = await offerFor({ redemption: 'both', orderingPhone: PHONE });
+    const silent = await offerFor({ redemption: 'both' });
+    const counter = await offerFor({
+      redemption: 'in-store',
+      orderingUrl: null,
+      orderingPhone: PHONE
+    });
+
+    expect((await page(both.off.token)).callPhone).toBe(PHONE);
+    expect((await page(silent.off.token)).callPhone).toBeNull();
+    expect((await page(counter.off.token)).callPhone).toBeNull();
+    // A crafted call at a counter restaurant is a dead end, and stamps nothing.
+    expect(await call(counter.off.token, counter.gift)).toMatchObject({
+      kind: 'error',
+      status: 404
+    });
+    expect(await stampsOf(counter.off.id)).toEqual(UNSTAMPED);
+  });
+
+  test('gives an online-only link with one answer the page, stamping nothing on a GET', async ({
+    db: _db
+  }) => {
+    // Two answers now: the ticket re-fetches after a call, and a redirect would
+    // send the guest to the ordering site mid-call.
+    const { off } = await offerFor({ orderingPhone: PHONE });
+
+    expect(await page(off.token)).toMatchObject({
+      callPhone: PHONE,
+      optionCount: 1,
+      canRedeemInStore: false,
+      items: [{ canOrderOnline: true }]
+    });
+    expect(await open(off.token, { method: 'HEAD' })).toMatchObject({ kind: 'data' });
+    expect(await stampsOf(off.id)).toEqual(UNSTAMPED);
+
+    // With nowhere to send an online order, the call door stands alone.
+    const phoneOnly = await offerFor({ orderingPhone: PHONE, orderingUrl: null });
+    expect(await page(phoneOnly.off.token)).toMatchObject({
+      callPhone: PHONE,
+      items: [{ canOrderOnline: false }]
+    });
+  });
+
+  test('stamps the call as a click and the pick in one write, and the first call wins', async ({
+    db: _db
+  }) => {
+    const { off, gift } = await offerFor({ redemption: 'both', orderingPhone: PHONE });
+
+    expect(await call(off.token, gift)).toMatchObject({
+      kind: 'data',
+      data: { called: true, item: gift }
+    });
+    const first = await stampsOf(off.id);
+    expect(first).toMatchObject({
+      clickedAt: expect.any(Date),
+      calledAt: expect.any(Date),
+      chosenItemId: gift,
+      redeemedAt: null
+    });
+    // One statement: a call is the click, so the two instants are the same.
+    expect(first.calledAt).toEqual(first.clickedAt);
+
+    expect(await call(off.token, gift)).toMatchObject({ kind: 'data' });
+    expect(await stampsOf(off.id)).toEqual(first);
+    // A later online tap keeps the first click, which was the call.
+    expect(await online(off.token, gift)).toMatchObject({ kind: 'redirect' });
+    expect(await stampsOf(off.id)).toEqual(first);
+  });
+
+  test('makes its gift the pick: the page shows it alone, and the other gift is refused', async ({
+    db: _db
+  }) => {
+    const { off } = await offerFor({ orderingPhone: PHONE }, TWO);
+    const [starter, dessert] = off.items;
+
+    await call(off.token, dessert.id);
+
+    expect((await page(off.token)).items.map((gift) => gift.description)).toEqual([
+      'A free dessert'
+    ]);
+    expect(await call(off.token, starter.id)).toMatchObject({
+      kind: 'fail',
+      status: 409,
+      data: { item: starter.id, refused: 'chosen' }
+    });
+    expect((await stampsOf(off.id)).chosenItemId).toBe(dessert.id);
+  });
+
+  test('scopes a posted gift to the token’s own offer', async ({ db: _db }) => {
+    const mine = await offerFor({ redemption: 'both', orderingPhone: PHONE });
+    const theirs = await offerFor({ redemption: 'both', orderingPhone: PHONE });
+
+    expect(await call(mine.off.token, theirs.gift)).toMatchObject({ kind: 'error', status: 404 });
+    expect(await stampsOf(mine.off.id)).toEqual(UNSTAMPED);
+    expect(await stampsOf(theirs.off.id)).toEqual(UNSTAMPED);
+  });
+
+  test('is a tel: link, stamped by a hidden enhanced form the same tap submits', async ({
+    db: _db
+  }) => {
+    // Only the anchor's own href reaches the dialer; the stamp rides beside it.
+    const ticket = readFileSync('src/lib/components/guest/gift-ticket.svelte', 'utf8');
+    expect(ticket).toMatch(/href="tel:\{callPhone\}"/);
+    const form = ticket
+      .match(/<form\b(?:[^>{]|\{[^}]*\})*>/g)
+      ?.find((tag) => tag.includes('action="?/call"'));
+    expect(form).toMatch(/method="post"/);
+    expect(form).toMatch(/use:enhance/);
   });
 });
 

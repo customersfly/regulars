@@ -19,8 +19,9 @@
     </p>
     <ul>
       <li>
-        <strong>Online:</strong> one gift goes straight to its ordering destination. Multiple gifts open
-        a choice page.
+        <strong>Online:</strong> one gift goes straight to its ordering destination. Multiple gifts, or
+        a phone number for orders, open a page: the online door and, with a number, a Call to order door
+        that dials it.
       </li>
       <li>
         <strong>In store:</strong> the guest confirms redemption in front of staff. The screen shows a
@@ -28,8 +29,8 @@
         The gift cannot be redeemed again.
       </li>
       <li>
-        <strong>Both:</strong> the guest can use both actions on their chosen gift, but cannot switch
-        gifts.
+        <strong>Both:</strong> the guest can use every door on their chosen gift (online, call where a
+        number is set, in store), but cannot switch gifts.
       </li>
     </ul>
     <p>
@@ -61,10 +62,11 @@
 
   <Topic id="what-we-measure">
     <p>
-      A link click records an online redirect, not a completed order. An in-store redemption records
-      the guest’s tap, not staff approval: the guest could tap at home despite the confirmation.
-      Each action is counted once per offer. Neither proves a sale, and the dashboard reports no
-      revenue.
+      A link click records an online redirect, not a completed order. A Call to order tap records
+      that the dialer was opened, not that anyone answered; it counts as a click, and the results
+      page says how many clicks were calls. An in-store redemption records the guest’s tap, not
+      staff approval: the guest could tap at home despite the confirmation. Each action is counted
+      once per offer. None proves a sale, and the dashboard reports no revenue.
     </p>
     <p>
       Hosted-page buttons require a submit, so merely opening the page does not count. Direct online

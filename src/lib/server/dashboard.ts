@@ -90,6 +90,7 @@ async function countedStats(rest: StatsRestaurant): Promise<DashboardStats> {
       .select({
         issued: count(),
         clicked: count(offer.clickedAt),
+        called: count(offer.calledAt),
         redeemed: count(offer.redeemedAt),
         used: countUsed(rest.redemption)
       })
@@ -192,7 +193,14 @@ async function dashboardHistory(
 // ---------------------------------------------------------------------------
 // Recent activity
 
-const DOOR_TITLES = { click: 'Offer link tapped', redemption: 'Gift shown in store' } as const;
+const DOOR_TITLES = {
+  click: 'Offer link tapped',
+  call: 'Called to order',
+  redemption: 'Gift shown in store'
+} as const;
+
+/** A click that was the call door's tap: the two stamps are written together. */
+const wasCall = sql<boolean>`${offer.calledAt} = ${offer.clickedAt}`;
 
 type Dated = { at: Date; item: ActivityItem };
 
@@ -214,7 +222,13 @@ export async function recentActivity(restaurantId: string): Promise<ActivityItem
 
   const stamped = (stamp: typeof offer.clickedAt | typeof offer.redeemedAt) =>
     db
-      .select({ id: offer.id, at: stamp, name: customer.name, gift: offerItem.description })
+      .select({
+        id: offer.id,
+        at: stamp,
+        name: customer.name,
+        gift: offerItem.description,
+        called: wasCall
+      })
       .from(offer)
       .innerJoin(customer, eq(customer.id, offer.customerId))
       .leftJoin(offerItem, eq(offerItem.id, offer.chosenItemId))
@@ -269,12 +283,14 @@ export async function recentActivity(restaurantId: string): Promise<ActivityItem
     items.push(dated(row.at, item, now));
   }
 
-  for (const [kind, rows] of [
+  for (const [door, rows] of [
     ['click', clicks],
     ['redemption', redemptions]
   ] as const) {
     for (const row of rows) {
       if (!row.at) continue;
+      // One tap, one row: a call is a click with a phone icon, never both.
+      const kind = door === 'click' && row.called ? 'call' : door;
       const detail = row.gift ? `${row.gift} · ${row.name}` : row.name;
       items.push(
         dated(row.at, { id: `${kind}-${row.id}`, kind, title: DOOR_TITLES[kind], detail }, now)
@@ -492,6 +508,7 @@ export async function demoActivity(
         .select({
           joinedAt: customer.createdAt,
           clickedAt: offer.clickedAt,
+          called: wasCall,
           redeemedAt: offer.redeemedAt,
           gift: offerItem.description
         })
@@ -510,7 +527,7 @@ export async function demoActivity(
     dated(own.joinedAt, { id: 'you-signup', kind: 'signup', title: 'New VIP signup', detail }, now)
   ];
   for (const [kind, at] of [
-    ['click', own.clickedAt],
+    [own.called ? 'call' : 'click', own.clickedAt],
     ['redemption', own.redeemedAt]
   ] as const) {
     if (!at) continue;
