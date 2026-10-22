@@ -1,4 +1,5 @@
 import { error, redirect, type RequestEvent } from '@sveltejs/kit';
+import { getRequestEvent } from '$app/server';
 import { and, asc, eq } from 'drizzle-orm';
 import { isAdmin, type SessionUser } from './auth';
 import { db } from './db';
@@ -8,6 +9,13 @@ import { restaurant, restaurantMember, type Restaurant } from './db/schema';
  * Who may reach a route. `authorize` runs in the hook for every request, keyed
  * on the route the request matched, so loads, actions and endpoints are all
  * guarded alike and read the restaurant from `locals` instead of the URL.
+ *
+ * The hook leaves remote calls alone: the page a call names comes from a
+ * header the client sets. So a remote function authorizes itself through
+ * `ownerRestaurant`, `adminRestaurant` or `requireAdmin`, which read the
+ * request through `getRequestEvent()` and re-read the page's restaurant by
+ * membership, exactly as `authorize` reads a URL's. See docs/decisions.md,
+ * "A remote function authorizes itself".
  */
 
 type Guarded = Pick<RequestEvent, 'locals' | 'url' | 'params' | 'request'> & {
@@ -18,20 +26,31 @@ type Guarded = Pick<RequestEvent, 'locals' | 'url' | 'params' | 'request'> & {
 const within = (routeId: string, area: string) =>
   routeId === area || routeId.startsWith(`${area}/`);
 
+/** Who an area admits, and what a signed-in account without the role is told. */
+interface Role {
+  allowed: (user: SessionUser) => boolean;
+  refusal: string;
+}
+
+const ADMIN: Role = { allowed: isAdmin, refusal: 'This area is for CustomersFly administrators.' };
+
+const OWNER: Role = {
+  allowed: (user) => isAdmin(user) || user.role === 'owner',
+  refusal: 'This area is for restaurant owners.'
+};
+
+const NOT_FOUND = 'That restaurant was not found.';
+
 export async function authorize(event: Guarded): Promise<void> {
   // The matched route, never `url.pathname`: routing decodes the path, so a
   // percent-encoded `/%61dmin` reaches /admin routes while its raw path does not.
   const routeId = event.route.id ?? '';
 
   if (within(routeId, '/admin')) {
-    signedIn(event, isAdmin, 'This area is for CustomersFly administrators.');
+    signedIn(event, ADMIN);
     if (event.params.id) setRestaurant(event, await restaurantById(event.params.id));
   } else if (within(routeId, '/dashboard')) {
-    const user = signedIn(
-      event,
-      (u) => isAdmin(u) || u.role === 'owner',
-      'This area is for restaurant owners.'
-    );
+    const user = signedIn(event, OWNER);
     if (event.params.slug) setRestaurant(event, await memberRestaurant(user, event.params.slug));
   }
 }
@@ -46,7 +65,7 @@ export async function authorize(event: Guarded): Promise<void> {
 function setRestaurant(event: Guarded, found: Restaurant | undefined) {
   if (found) event.locals.restaurant = found;
   else if (event.request.method !== 'GET' && event.request.method !== 'HEAD') {
-    error(404, 'That restaurant was not found.');
+    error(404, NOT_FOUND);
   }
 }
 
@@ -58,22 +77,52 @@ export function restaurantOf(event: Pick<RequestEvent, 'locals' | 'params'>): Re
   // Read the param a load depends on: SvelteKit tracks params, not locals, and
   // would otherwise reuse this data when another restaurant opens on the same route.
   void (event.params.id ?? event.params.slug);
-  if (!event.locals.restaurant) error(404, 'That restaurant was not found.');
+  if (!event.locals.restaurant) error(404, NOT_FOUND);
   return event.locals.restaurant;
+}
+
+/**
+ * For a remote form on a `/dashboard/[slug]` page: that restaurant, if the
+ * signed-in account is a member (an admin reaches every one), else the 404
+ * the page gives. The slug is the page's param, which the call carries.
+ */
+export async function ownerRestaurant(): Promise<Restaurant> {
+  const event = getRequestEvent();
+  const user = signedIn(event, OWNER);
+  return found(await memberRestaurant(user, event.params.slug ?? ''));
+}
+
+/** For a remote form on an `/admin/restaurants/[id]` page: that restaurant, to an admin. */
+export async function adminRestaurant(): Promise<Restaurant> {
+  const event = getRequestEvent();
+  signedIn(event, ADMIN);
+  return found(await restaurantById(event.params.id ?? ''));
+}
+
+/**
+ * For a remote query, which has no page to send a signed-out caller back to
+ * (`event.url` is out of reach there): the admin, or a 401.
+ */
+export function requireAdmin(): SessionUser {
+  const { user } = getRequestEvent().locals;
+  if (!user) error(401, 'Please sign in again.');
+  if (!ADMIN.allowed(user)) error(403, ADMIN.refusal);
+  return user;
+}
+
+function found(row: Restaurant | undefined): Restaurant {
+  if (!row) error(404, NOT_FOUND);
+  return row;
 }
 
 /**
  * The signed-in account if `allowed` accepts it. Signed out goes to log in; a
  * signed-in account without the role gets a 403, since a login redirect would loop.
  */
-function signedIn(
-  event: Guarded,
-  allowed: (user: SessionUser) => boolean,
-  refusal: string
-): SessionUser {
+function signedIn(event: Pick<RequestEvent, 'locals' | 'url'>, role: Role): SessionUser {
   const { user } = event.locals;
   if (!user) redirect(302, loginUrlFor(event.url));
-  if (!allowed(user)) error(403, refusal);
+  if (!role.allowed(user)) error(403, role.refusal);
   return user;
 }
 
