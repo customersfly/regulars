@@ -21,6 +21,9 @@ export function formOf(fields: Fields = {}): FormData {
 /** The address every event comes from unless a spec says otherwise. */
 export const CLIENT_IP = '203.0.113.9';
 
+/** The host every event is served from unless a spec says otherwise. */
+const ORIGIN = 'https://test.local';
+
 interface RouteRequest {
   user?: unknown;
   params?: Record<string, string>;
@@ -48,20 +51,32 @@ export async function routeEvent(routeId: string, request: RouteRequest = {}) {
   const params = request.params ?? {};
   const path =
     request.path ?? routeId.replace(/\[(\w+)\]/g, (_, name: string) => params[name] ?? name);
-  const url = `https://test.local${path}`;
   const method = request.method ?? (request.fields || request.body ? 'POST' : 'GET');
   const body = request.fields ? formOf(request.fields) : request.body;
-  const event = {
+  const event = eventAt(`${ORIGIN}${path}`, { method, body, headers: request.headers }, routeId, {
+    ...request,
+    params
+  });
+  await authorize(event);
+  return event;
+}
+
+/** What every event has, for a request to `url` from `request.ip` as `request.user`. */
+function eventAt<Id extends string | null>(
+  url: string,
+  init: RequestInit,
+  routeId: Id,
+  request: Pick<RouteRequest, 'user' | 'params' | 'cookies' | 'ip'>
+) {
+  return {
     url: new URL(url),
-    request: new Request(url, { method, body, headers: request.headers }),
-    params,
+    request: new Request(url, init),
+    params: request.params ?? {},
     route: { id: routeId },
     locals: { user: request.user } as App.Locals,
     cookies: cookieJar(request.cookies),
     getClientAddress: () => request.ip ?? CLIENT_IP
   };
-  await authorize(event);
-  return event;
 }
 
 /** A cookie jar holding `cookies`, by name; `set` and `delete` change it. */
@@ -82,6 +97,8 @@ interface RemoteRequest extends Pick<
 > {
   /** The page the call came from, which a form's `event.url` names and a login redirect returns to. */
   path?: string;
+  /** The host that page is served from, for a rule that reads it (a production or preview origin). */
+  origin?: string;
 }
 
 /**
@@ -107,15 +124,9 @@ export function remote<Input, Output>(
   request?: RemoteRequest
 ): Promise<Settled>;
 export function remote(fn: unknown, input: unknown, request: RemoteRequest = {}) {
-  const url = `https://test.local${request.path ?? '/'}`;
+  const url = `${request.origin ?? ORIGIN}${request.path ?? '/'}`;
   const event = {
-    url: new URL(url),
-    request: new Request(url, { method: 'POST', headers: request.headers }),
-    params: request.params ?? {},
-    route: { id: null },
-    locals: { user: request.user } as App.Locals,
-    cookies: cookieJar(request.cookies),
-    getClientAddress: () => request.ip ?? CLIENT_IP,
+    ...eventAt(url, { method: 'POST', headers: request.headers }, null, request),
     isRemoteRequest: true
   } as unknown as RequestEvent;
   // The `$app/server` double makes every remote function a plain async function.
@@ -152,7 +163,10 @@ export async function settle(fn: () => unknown): Promise<Settled> {
       return {
         kind: 'invalid',
         issues: e.issues.map(({ path, message }) => ({
-          path: (path ?? []).map((segment) => String(segment)),
+          // A schema's issue names each segment as `{ key }`; `invalid()`'s as the key itself.
+          path: (path ?? []).map((segment) =>
+            typeof segment === 'object' ? String(segment.key) : String(segment)
+          ),
           message
         }))
       };

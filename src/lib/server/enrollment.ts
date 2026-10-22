@@ -23,6 +23,7 @@ import { canEmail, canSms, isPaused, sendsEmail, sendsSms } from './sending';
 import { toE164 } from '#lib/phone.js';
 import { isSmsConfigured } from './sms/twilio';
 import { EMAIL_RE } from './validation';
+import { SIGNUP_MESSAGES } from '#lib/input-shapes.js';
 import { resubscribeUrl } from '#lib/guest-links.js';
 
 /**
@@ -84,38 +85,23 @@ export function parseSignup(form: {
   const email = form.email.trim().toLowerCase();
   const phone = form.phone.trim();
 
-  if (!name) return { problem: { field: 'name', message: 'Please enter your name.' } };
+  if (!name) return { problem: { field: 'name', message: SIGNUP_MESSAGES.name } };
   if (!EMAIL_RE.test(email)) {
-    return { problem: { field: 'email', message: 'Please enter a valid email address.' } };
+    return { problem: { field: 'email', message: SIGNUP_MESSAGES.email } };
   }
-  if (!phone) return { problem: { field: 'phone', message: 'Please enter your phone number.' } };
+  if (!phone) return { problem: { field: 'phone', message: SIGNUP_MESSAGES.phone } };
   // The parser is US-first.
   const e164 = toE164(phone);
-  if (!e164) {
-    return {
-      problem: {
-        field: 'phone',
-        message:
-          'Please enter a valid phone number. Include the country code if you’re outside the US.'
-      }
-    };
-  }
+  if (!e164) return { problem: { field: 'phone', message: SIGNUP_MESSAGES.phoneInvalid } };
 
   const birthdayMonth = form.birthdayMonth ? Number(form.birthdayMonth) : null;
   const birthdayDay = form.birthdayDay ? Number(form.birthdayDay) : null;
   if (!validBirthday(birthdayMonth, birthdayDay)) {
-    return {
-      problem: {
-        field: 'birthday',
-        message: 'Please pick a valid birthday month and day, or leave both empty.'
-      }
-    };
+    return { problem: { field: 'birthday', message: SIGNUP_MESSAGES.birthday } };
   }
   // One tick is consent on both channels; the welcome's `channels` decides what goes out.
   if (!form.consent) {
-    return {
-      problem: { field: 'consent', message: 'Please tick the box so we can send you your gift.' }
-    };
+    return { problem: { field: 'consent', message: SIGNUP_MESSAGES.consent } };
   }
 
   return {

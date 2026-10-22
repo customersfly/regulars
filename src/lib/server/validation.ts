@@ -1,8 +1,15 @@
 import { SLUG_MAX_LENGTH } from '#lib/slugify.js';
-import { EMAIL_RE, PROMO_CODE_RE, SLUG_MIN_LENGTH, SLUG_RE } from '#lib/input-shapes.js';
+import {
+  EMAIL_RE,
+  PROMO_CODE_RE,
+  SIGNUP_MESSAGES,
+  SLUG_MIN_LENGTH,
+  SLUG_RE,
+  isHttpUrl
+} from '#lib/input-shapes.js';
 import { toE164 } from '#lib/phone.js';
 
-export { EMAIL_RE };
+export { EMAIL_RE, isHttpUrl };
 
 // Shared input validation, applied from several routes.
 
@@ -30,13 +37,7 @@ export function parseOrderingPhone(raw: string): { phone: string | null; message
   const typed = raw.trim();
   if (!typed) return { phone: null, message: null };
   const phone = toE164(typed);
-  if (!phone) {
-    return {
-      phone: null,
-      message:
-        'Please enter a valid phone number. Include the country code if you’re outside the US.'
-    };
-  }
+  if (!phone) return { phone: null, message: SIGNUP_MESSAGES.phoneInvalid };
   return { phone, message: null };
 }
 
@@ -54,16 +55,6 @@ export function parsePromoCode(raw: string): { code: string | null; message: str
     };
   }
   return { code, message: null };
-}
-
-/** An absolute http(s) URL, the only thing /go can redirect a guest to. */
-export function isHttpUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:';
-  } catch {
-    return false;
-  }
 }
 
 /**

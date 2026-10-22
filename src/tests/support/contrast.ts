@@ -3,7 +3,7 @@
  * specs rather than eyeballed: oklch to linear sRGB (clamped to the gamut) to
  * relative luminance.
  */
-export function luminance(value: string): number {
+function luminance(value: string): number {
   const [L, C, h] = value
     .replace(/oklch\(|\)/g, '')
     .trim()
@@ -30,7 +30,7 @@ export function contrast(x: string, y: string): number {
  * Relative luminance of a `#rrggbb` colour: the email palette, which mail
  * clients need in hex, so its transcriptions are measured as written.
  */
-export function hexLuminance(hex: string): number {
+function hexLuminance(hex: string): number {
   const [r, g, b] = [1, 3, 5]
     .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
     .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));

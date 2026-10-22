@@ -102,7 +102,7 @@
     resent = false;
     return async ({ result, update }) => {
       if (result.type === 'failure') code = '';
-      await update();
+      await update({ navigate: false });
       // A good code leaves for the dashboard; the button stays busy until it is gone.
       if (result.type !== 'redirect') submitting = false;
       await tick();

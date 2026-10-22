@@ -76,7 +76,7 @@ const notSent = notSentInRun(campaignRun.id);
  * between the run and the send, or a text that waited on the day's budget). A
  * referrer reachable on no channel is not selected, so they spend no slot.
  */
-export async function dueRewards(now: Date, open: OpenChannels, page = SEQUENCE_PAGE) {
+async function dueRewards(now: Date, open: OpenChannels, page = SEQUENCE_PAGE) {
   const lookback = new Date(now.getTime() - REWARD_LOOKBACK_DAYS * DAY_MS);
   return (
     db

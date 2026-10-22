@@ -1,6 +1,5 @@
 <script lang="ts">
   import { enhance, type SubmitFunction } from '$app/forms';
-  import { refreshAll } from '$app/navigation';
   import { countdown, isLive, remainingMs, type LiveAnchor } from '#lib/redeem-window.js';
   import { formatPhone } from '#lib/format.js';
   import { zonedDateFormat } from '#lib/wall-clock.js';
@@ -225,12 +224,12 @@
   // only from a gesture, so it cannot wait for the server (a pick refused from
   // a stale tab arrives with the dialer already open, which is accepted). The
   // page stays behind the dialer; on success the re-fetch shows the pick
-  // alone, and a refusal has filled `form` before the re-fetch shuts the door.
+  // alone, and a refusal re-fetches too (`update()` skips that on failure by
+  // default), so the ticket fills `form` and shuts the door.
   const trackCall: SubmitFunction = () => {
     if (callPhone) window.location.href = `tel:${callPhone}`;
-    return async ({ result, update }) => {
-      await update();
-      if (result.type === 'failure') await refreshAll();
+    return async ({ update }) => {
+      await update({ refreshAll: true });
     };
   };
 
@@ -247,10 +246,9 @@
         const age = result.data?.redeemedAgoMs;
         onRedeemed(gift.id, typeof age === 'number' ? age : 0);
       }
-      await update();
-      // `update()` re-fetches only on success; after a refusal the ticket must
-      // stop offering a door that is shut.
-      if (result.type === 'failure') await refreshAll();
+      // `update()` re-fetches only on success by default; after a refusal the
+      // ticket must stop offering a door that is shut.
+      await update({ refreshAll: true });
     };
   };
 </script>

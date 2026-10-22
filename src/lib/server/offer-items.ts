@@ -59,14 +59,6 @@ export function offerItemsJson() {
   return itemsJson(sql`${offerItem} i where i."offer_id" = ${offer.id}`);
 }
 
-/**
- * `offerItemsJson`'s value as snapshots. Both drivers already parse json
- * columns, so this only turns an absent value into no gifts.
- */
-export function parseItems(raw: OfferItemSnapshot[] | null): OfferItemSnapshot[] {
-  return raw ?? [];
-}
-
 /** This offer's gifts, in the order the guest was given them. */
 export async function listOfferItems(offerId: string): Promise<OfferItemSnapshot[]> {
   return db

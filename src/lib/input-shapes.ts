@@ -18,3 +18,27 @@ export const SLUG_MIN_LENGTH = 2;
  * is tight on purpose: the code is spent out of the SMS septet budget.
  */
 export const PROMO_CODE_RE = /^[A-Z0-9-]{2,16}$/;
+
+/** An absolute http(s) URL, the only thing /go can redirect a guest to. */
+export function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The guest signup's refusals, in the words the server sends and the page
+ * shows before sending. `phoneInvalid` is also the ordering phone's.
+ */
+export const SIGNUP_MESSAGES = {
+  name: 'Please enter your name.',
+  email: 'Please enter a valid email address.',
+  phone: 'Please enter your phone number.',
+  phoneInvalid:
+    'Please enter a valid phone number. Include the country code if you’re outside the US.',
+  birthday: 'Please pick a valid birthday month and day, or leave both empty.',
+  consent: 'Please tick the box so we can send you your gift.'
+} as const;

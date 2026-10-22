@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { flushSync, tick } from 'svelte';
   import { enhance } from '$app/forms';
   import Seo from '#lib/components/seo.svelte';
   import DemoStepper from '#lib/components/demo/demo-stepper.svelte';
@@ -9,7 +9,7 @@
   import Stamp from '#lib/components/guest/stamp.svelte';
   import { offerPath } from '#lib/guest-links.js';
   // The server's own shape: it stays the authority, this only saves a round trip.
-  import { EMAIL_RE } from '#lib/input-shapes.js';
+  import { EMAIL_RE, SIGNUP_MESSAGES } from '#lib/input-shapes.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { Checkbox } from '#lib/components/ui/checkbox/index.js';
@@ -80,15 +80,13 @@
   function check(formData: FormData): Partial<Record<SignupField, string>> {
     const text = (name: string) => String(formData.get(name) ?? '').trim();
     const errors: Partial<Record<SignupField, string>> = {};
-    if (!text('name')) errors.name = 'Please enter your name.';
-    if (!EMAIL_RE.test(text('email'))) errors.email = 'Please enter a valid email address.';
-    if (!text('phone')) errors.phone = 'Please enter your phone number.';
+    if (!text('name')) errors.name = SIGNUP_MESSAGES.name;
+    if (!EMAIL_RE.test(text('email'))) errors.email = SIGNUP_MESSAGES.email;
+    if (!text('phone')) errors.phone = SIGNUP_MESSAGES.phone;
     if (Boolean(text('birthdayMonth')) !== Boolean(text('birthdayDay'))) {
-      errors.birthday = 'Please pick a valid birthday month and day, or leave both empty.';
+      errors.birthday = SIGNUP_MESSAGES.birthday;
     }
-    if (formData.get('consent') !== 'on') {
-      errors.consent = 'Please tick the box so we can send you your gift.';
-    }
+    if (formData.get('consent') !== 'on') errors.consent = SIGNUP_MESSAGES.consent;
     return errors;
   }
 
@@ -319,9 +317,8 @@
           if (found.length) {
             cancel();
             // One problem: its field takes focus. Several: the summary does.
-            void tick().then(() =>
-              (found.length > 1 ? summary : document.getElementById(controlId(found[0])))?.focus()
-            );
+            flushSync();
+            (found.length > 1 ? summary : document.getElementById(controlId(found[0])))?.focus();
             return;
           }
           submitting = true;

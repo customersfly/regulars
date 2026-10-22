@@ -4,13 +4,12 @@ import {
   countLeg,
   deliver,
   noSends,
-  Pacer,
-  SEQUENCE_GAP_MS,
   type Channel,
   type Leg,
   type LegOutcome,
   type SendCounts
 } from './delivery';
+import { Pacer, SEQUENCE_GAP_MS } from './pacer';
 import { isEmailConfigured } from './email/resend';
 import type { OpenChannels } from './sending';
 import { isSmsConfigured } from './sms/twilio';

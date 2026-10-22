@@ -55,7 +55,7 @@ async function sweepStale(now: Date): Promise<number> {
 }
 
 /** Moves due schedules to `sending`. One statement, so a concurrent tick matches nothing. */
-export async function promoteScheduled(now: Date): Promise<number> {
+async function promoteScheduled(now: Date): Promise<number> {
   const promoted = await db
     .update(campaign)
     .set({ status: 'sending' })
@@ -71,7 +71,7 @@ export async function promoteScheduled(now: Date): Promise<number> {
 }
 
 /** Broadcasts with work outstanding, longest-waiting first, with their live run if they have one. */
-export async function campaignsNeedingDrain(limit: number) {
+async function campaignsNeedingDrain(limit: number) {
   return (
     db
       .select({

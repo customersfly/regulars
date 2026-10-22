@@ -11,7 +11,7 @@ import {
   type MessageKind
 } from './delivery';
 import { isEmailConfigured } from './email/resend';
-import { giftsToShow, offerItemsJson, parseItems, type OfferItemSnapshot } from './offer-items';
+import { giftsToShow, offerItemsJson, type OfferItemSnapshot } from './offer-items';
 import { paged, type PageRequest, type Paged } from './admin-lists';
 import { compose, messageTypeOf, type Message } from './messages';
 import { firstActiveOfferText } from './automations';
@@ -358,7 +358,7 @@ export async function retryMessage(
   // the guest can no longer take.
   const rendered = {
     ...row,
-    offerItems: giftsToShow(parseItems(row.offerItems), row.offerChosenItemId)
+    offerItems: giftsToShow(row.offerItems, row.offerChosenItemId)
   };
   const composed = compose(messageFor(rendered), row.sender, row, origin);
   const ledger = retryLedger(row.id, and(...claimGuards(row, restaurantId)));

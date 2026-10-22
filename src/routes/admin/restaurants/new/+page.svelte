@@ -24,7 +24,13 @@
   import { toE164 } from '#lib/phone.js';
   import { modeOf, redeemsOnline } from '#lib/redemption.js';
   import { SLUG_MAX_LENGTH } from '#lib/slugify.js';
-  import { EMAIL_RE, PROMO_CODE_RE, SLUG_MIN_LENGTH, SLUG_RE } from '#lib/input-shapes.js';
+  import {
+    EMAIL_RE,
+    PROMO_CODE_RE,
+    SLUG_MIN_LENGTH,
+    SLUG_RE,
+    isHttpUrl
+  } from '#lib/input-shapes.js';
   import type { ActionData, PageData } from './$types';
 
   /**
@@ -99,15 +105,6 @@
   // Only the shape: the reserved slugs and a taken one come back from the server.
   const LOGO_MAX_BYTES = 2 * 1024 * 1024;
 
-  function isHttpUrl(value: string): boolean {
-    try {
-      const url = new URL(value);
-      return url.protocol === 'http:' || url.protocol === 'https:';
-    } catch {
-      return false;
-    }
-  }
-
   // The slug the server last refused, and why: shown by the field until it changes.
   let rejected = $derived(
     form && 'rejectedSlug' in form && form.rejectedSlug
@@ -172,11 +169,13 @@
     return out;
   }
 
+  // Every step's problems, whether or not it has been tried yet.
+  let found = $derived(steps.map((_, i) => problemsOf(i)));
   // Live once a step has been tried: a fixed field's message goes as it is fixed.
-  let problems = $derived(steps.map((_, i) => (checked[i] ? problemsOf(i) : [])));
+  let problems = $derived(found.map((list, i) => (checked[i] ? list : [])));
   let errors: RestaurantFieldErrors = $derived(Object.fromEntries(problems.flat()));
   // Whether a step has what the server insists on, for the pills' check marks.
-  let done = $derived(steps.map((_, i) => problemsOf(i).length === 0));
+  let done = $derived(found.map((list) => list.length === 0));
 
   /**
    * Shows a step's messages. Two or more: focus the summary, which lists them.
@@ -187,9 +186,9 @@
       checked[index] = true;
       step = index;
     });
-    const found = problems[index];
-    if (found.length > 1) summary?.focus();
-    else if (found[0]) document.getElementById(found[0][0])?.focus();
+    const shown = problems[index];
+    if (shown.length > 1) summary?.focus();
+    else if (shown[0]) document.getElementById(shown[0][0])?.focus();
   }
 
   function goTo(index: number) {
@@ -198,7 +197,7 @@
   }
 
   function next() {
-    if (problemsOf(step).length) return refuse(step);
+    if (found[step].length) return refuse(step);
     reached = Math.max(reached, step + 1);
     goTo(step + 1);
   }
@@ -296,10 +295,10 @@
         novalidate
         use:enhance={({ cancel }) => {
           // Every step is checked before anything is sent; the first failing one opens.
-          const failing = steps.findIndex((_, i) => problemsOf(i).length > 0);
+          const failing = found.findIndex((list) => list.length > 0);
           if (failing >= 0) {
             cancel();
-            steps.forEach((_, i) => (checked[i] = checked[i] || problemsOf(i).length > 0));
+            found.forEach((list, i) => (checked[i] = checked[i] || list.length > 0));
             refuse(failing);
             return;
           }
@@ -330,7 +329,7 @@
                   timezones={data.timezones}
                   placesEnabled={data.placesEnabled}
                   logoAccept={data.logoAccept}
-                  onlogo={(file) => (logoFile = file)}
+                  bind:logoFile
                 />
               {/each}
             </Field.FieldGroup>

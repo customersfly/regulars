@@ -5,8 +5,7 @@ import { LEAD_NOTIFY_EMAIL } from '$app/env/private';
  * comma-separated. Empty is a valid, silent configuration.
  */
 export function platformNotifyRecipients(): string[] {
-  return (LEAD_NOTIFY_EMAIL ?? '')
-    .split(',')
+  return LEAD_NOTIFY_EMAIL.split(',')
     .map((address) => address.trim())
     .filter(Boolean);
 }

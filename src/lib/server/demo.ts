@@ -6,7 +6,7 @@ import { platformNotifyRecipients } from './email/recipients';
 import { sendEmail } from './email/resend';
 import { leadNotificationEmail } from './email/templates/lead-notification';
 import { toE164 } from '#lib/phone.js';
-import { offerItemsJson, parseItems } from './offer-items';
+import { offerItemsJson } from './offer-items';
 import { ensureAutomations, writeSeedOffers } from './automations';
 import { logError } from './log';
 import { CONTACT_EMAIL } from '#lib/constants.js';
@@ -103,7 +103,7 @@ export async function demoVisitor(restaurantId: string, token: string | undefine
     .innerJoin(customer, eq(offer.customerId, customer.id))
     .where(and(eq(offer.token, token), eq(offer.restaurantId, restaurantId)))
     .limit(1);
-  return row ? { ...row, items: parseItems(row.items) } : null;
+  return row ?? null;
 }
 
 /** What every walkthrough page starts from: the demo restaurant, and the visitor's own offer if their cookie names one. */

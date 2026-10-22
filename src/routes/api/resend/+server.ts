@@ -25,22 +25,6 @@ interface ResendEvent {
 /** How far out of step Svix's clock may be; its own libraries use five minutes. */
 const TOLERANCE_SECONDS = 300;
 
-// An ArrayBuffer rather than a view: a bare Uint8Array is typed as
-// ArrayBufferLike, which does not satisfy WebCrypto's BufferSource.
-function base64ToBuffer(value: string): ArrayBuffer {
-  const binary = atob(value);
-  const buffer = new ArrayBuffer(binary.length);
-  const bytes = new Uint8Array(buffer);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return buffer;
-}
-
-function bytesToBase64(buffer: ArrayBuffer): string {
-  let binary = '';
-  for (const byte of new Uint8Array(buffer)) binary += String.fromCharCode(byte);
-  return btoa(binary);
-}
-
 /**
  * Whether this request really came from Resend, which signs with Svix: one
  * HMAC and a timestamp, hand-written rather than the `svix` package. `body` is
@@ -48,11 +32,10 @@ function bytesToBase64(buffer: ArrayBuffer): string {
  * throws: malformed input from an unauthenticated caller is `false`, not a 500.
  */
 async function signedByResend(request: Request, body: string): Promise<boolean> {
-  const secret = RESEND_WEBHOOK_SECRET;
   const id = request.headers.get('svix-id');
   const timestamp = request.headers.get('svix-timestamp');
   const signatures = request.headers.get('svix-signature');
-  if (!secret || !id || !timestamp || !signatures) return false;
+  if (!RESEND_WEBHOOK_SECRET || !id || !timestamp || !signatures) return false;
 
   // Replay protection: without it the signature stays valid forever.
   const sent = Number(timestamp);
@@ -62,16 +45,17 @@ async function signedByResend(request: Request, body: string): Promise<boolean> 
 
   try {
     // The secret is `whsec_` followed by the base64 key; only the key is HMAC material.
-    const raw = secret.startsWith('whsec_') ? secret.slice('whsec_'.length) : secret;
+    const raw = RESEND_WEBHOOK_SECRET.replace(/^whsec_/, '');
     const key = await crypto.subtle.importKey(
       'raw',
-      base64ToBuffer(raw),
+      Uint8Array.from(atob(raw), (c) => c.charCodeAt(0)),
       { name: 'HMAC', hash: 'SHA-256' },
       false,
       ['sign']
     );
     const signed = new TextEncoder().encode(`${id}.${timestamp}.${body}`).buffer;
-    const expected = bytesToBase64(await crypto.subtle.sign('HMAC', key, signed));
+    const signature = await crypto.subtle.sign('HMAC', key, signed);
+    const expected = btoa(String.fromCharCode(...new Uint8Array(signature)));
 
     // A space-delimited list of `v1,<signature>`; more than one appears while a
     // secret is being rotated, and any match is valid.

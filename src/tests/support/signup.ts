@@ -13,14 +13,13 @@ export const SIGNUP_PHONE = '+12125550123';
 /**
  * The signup page's action, posted as a guest would from `CLIENT_IP` with the
  * consent box ticked, and settled. The guest's details are fixed per spec; a
- * call may override any field, and `request.ip` the address it comes from.
+ * call may override any field.
  */
 export function signUpAs(guest: { name: string; email: string; phone: string }) {
-  return async (slug: string, over: Record<string, string> = {}, request: { ip?: string } = {}) => {
+  return async (slug: string, over: Record<string, string> = {}) => {
     const event = await routeEvent('/[slug]/vip', {
       params: { slug },
-      fields: { ...guest, consent: 'on', ...over },
-      ip: request.ip
+      fields: { ...guest, consent: 'on', ...over }
     });
     return settle(() => actions.default(event as unknown as SignupEvent));
   };

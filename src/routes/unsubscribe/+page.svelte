@@ -5,12 +5,4 @@
   let { data, form }: { data: PageData; form: ActionData } = $props();
 </script>
 
-<EmailPreference
-  direction="unsubscribe"
-  subscribed={data.subscribed}
-  done={form?.done ?? false}
-  restaurantName={data.restaurantName}
-  restaurantSlug={data.restaurantSlug}
-  logoKey={data.logoKey}
-  accent={data.accent}
-/>
+<EmailPreference direction="unsubscribe" {...data} done={form?.done ?? false} />

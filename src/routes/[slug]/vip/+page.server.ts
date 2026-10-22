@@ -116,12 +116,7 @@ export const actions: Actions = {
     const { status, token, emailSent, smsSent } = outcome;
     // Only a new demo signup is handed its token, and keeps it for the walkthrough.
     if (token) {
-      event.cookies.set(DEMO_OFFER_COOKIE, token, {
-        path: '/',
-        httpOnly: true,
-        sameSite: 'lax',
-        maxAge: DEMO_COOKIE_MAX_AGE
-      });
+      event.cookies.set(DEMO_OFFER_COOKIE, token, { maxAge: DEMO_COOKIE_MAX_AGE });
       return { status, token, emailSent, smsSent };
     }
     return { status, emailSent, smsSent };
