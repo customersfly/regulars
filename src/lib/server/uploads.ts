@@ -79,11 +79,17 @@ export interface Upload {
   body: ArrayBuffer | Blob;
 }
 
-/** Stores `upload`; throws when no bucket is bound. */
+/**
+ * Stores `upload`; throws when no bucket is bound. A Blob goes in as its bytes:
+ * a remote form's file is Kit's `LazyFile` behind a Proxy, which passes
+ * `instanceof File` but which workerd's `R2Bucket.put` refuses as not a Blob.
+ * Dev's platform proxy serializes it, so only a deployment shows the failure.
+ */
 export async function putUpload(upload: Upload): Promise<void> {
   const bucket = uploadsBucket();
   if (!bucket) throw new Error('Uploads are not configured.');
-  await bucket.put(upload.key, upload.body, { httpMetadata: { contentType: upload.contentType } });
+  const body = upload.body instanceof Blob ? await upload.body.arrayBuffer() : upload.body;
+  await bucket.put(upload.key, body, { httpMetadata: { contentType: upload.contentType } });
 }
 
 /**

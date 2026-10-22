@@ -173,6 +173,22 @@ describe('replaceUpload', () => {
     expect(await replaceUpload(upload, point, 'old.pdf')).toBe('point');
     expect(bucket.calls).toEqual(['put:new.pdf', 'delete:new.pdf']);
   });
+
+  it('hands the bucket bytes, never the File: workerd refuses the proxied one a remote form decodes', async () => {
+    const bucket = bindUploads();
+    const put = bucket.put;
+    const received: unknown[] = [];
+    bucket.put = async (key, value, opts) => {
+      received.push(value);
+      return put(key, value, opts);
+    };
+    const logo = new File([new Uint8Array([137, 80, 78, 71])], 'logo.png', { type: 'image/png' });
+
+    const stored = { key: 'logo.png', contentType: 'image/png', body: logo };
+    expect(await replaceUpload(stored, async () => undefined, null)).toBeNull();
+    expect(received[0]).toBeInstanceOf(ArrayBuffer);
+    expect([...bucket.store.get('logo.png')!.bytes]).toEqual([137, 80, 78, 71]);
+  });
 });
 
 describe('removeUpload', () => {
