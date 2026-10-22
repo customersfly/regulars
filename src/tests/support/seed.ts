@@ -226,7 +226,8 @@ type ItemOver = Insert<typeof offerItem> & { templateId?: string };
  * the campaign's set by default, else the attached template, else a fresh
  * library one. `description`, `promoCode` and `orderingUrl` on `over` land on
  * the first gift. Stamping `clickedAt` or `redeemedAt` also records a pick,
- * because in production the door that stamps writes its pick in the same statement.
+ * because in production the door that stamps writes its pick in the same
+ * statement (a `calledAt` always comes with a `clickedAt`, as the call door writes it).
  */
 export async function makeOffer(
   where: {

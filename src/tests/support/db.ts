@@ -117,10 +117,10 @@ export async function rewind<T extends PgTable & { id: PgColumn }>(
   );
 }
 
-/** What the doors write on an offer: the click, the redemption and the gift picked. */
+/** What the doors write on an offer: the click, the call, the redemption and the gift picked. */
 export async function stampsOf(offerId: string) {
-  const { clickedAt, redeemedAt, chosenItemId } = await findRow(schema.offer, offerId);
-  return { clickedAt, redeemedAt, chosenItemId };
+  const { clickedAt, calledAt, redeemedAt, chosenItemId } = await findRow(schema.offer, offerId);
+  return { clickedAt, calledAt, redeemedAt, chosenItemId };
 }
 
 const RESET_SCRIPT = Symbol.for('customersfly.tests.reset');

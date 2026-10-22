@@ -11,6 +11,7 @@
   import * as Empty from '$lib/components/ui/empty';
   import * as Table from '$lib/components/ui/table';
   import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
+  import PhoneIcon from '@lucide/svelte/icons/phone';
   import StoreIcon from '@lucide/svelte/icons/store';
   import { zonedDateFormat } from '$lib/wall-clock';
   import type { OfferFilter } from '$lib/server/admin-lists';
@@ -183,16 +184,26 @@
   </Card.Root>
 {/if}
 
-<!-- What became of the link: each door says its own date, or it has not been used. -->
+<!-- What became of the link: each door says its own date, or it has not been used. A call
+     is also the first click when it came first, so that one tap is said once. -->
 {#snippet link(row: (typeof data.offers.rows)[number])}
   {#if row.clickedAt || row.redeemedAt}
     <span class="flex flex-col gap-1">
-      {#if row.clickedAt}
+      {#if row.clickedAt && !row.calledFirst}
         <span class="flex items-center gap-1.5 whitespace-nowrap">
           <MousePointerClickIcon class="size-3.5" aria-hidden="true" />
           <span class="font-semibold">Clicked</span>
           <span class="text-caption text-muted-foreground">
             {dateFormat.format(row.clickedAt)}
+          </span>
+        </span>
+      {/if}
+      {#if row.calledAt}
+        <span class="flex items-center gap-1.5 whitespace-nowrap">
+          <PhoneIcon class="size-3.5" aria-hidden="true" />
+          <span class="font-semibold">Called to order</span>
+          <span class="text-caption text-muted-foreground">
+            {dateFormat.format(row.calledAt)}
           </span>
         </span>
       {/if}

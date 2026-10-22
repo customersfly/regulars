@@ -42,6 +42,10 @@
           the listing’s homepage or a gift-specific page.
         </li>
         <li>
+          <strong>Phone for orders:</strong> optional, for a restaurant that takes orders by phone. It
+          adds a Call to order door; the owner can add or clear it later in Settings.
+        </li>
+        <li>
           <strong>Reply-to and postal address:</strong> use the restaurant’s own details. A missing reply-to
           loses replies; a missing address uses CustomersFly’s email-footer address.
         </li>

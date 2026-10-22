@@ -2,6 +2,7 @@
   import { enhance } from '$app/forms';
   import { invalidateAll } from '$app/navigation';
   import { countdown, isLive, remainingMs, type LiveAnchor } from '$lib/redeem-window';
+  import { formatPhone } from '$lib/format';
   import { zonedDateFormat } from '$lib/wall-clock';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
@@ -13,6 +14,7 @@
   import CheckIcon from '@lucide/svelte/icons/check';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CopyIcon from '@lucide/svelte/icons/copy';
+  import PhoneIcon from '@lucide/svelte/icons/phone';
   import StoreIcon from '@lucide/svelte/icons/store';
   import type { SubmitFunction } from '@sveltejs/kit';
 
@@ -22,7 +24,9 @@
   // stock the whole of which is its Choose button; a spent one is white stock,
   // stamped. Choosing (`choice`) is page state and writes nothing; the pick is
   // the first door tapped. Every door is a POST: a GET that stamped a click
-  // would count a scanner as a guest.
+  // would count a scanner as a guest. The call door's enhanced submit dials
+  // from inside the tap (the only place a browser launches tel: from); without
+  // scripts its stamp still lands, and the printed number is the link.
   interface Gift {
     id: string;
     description: string;
@@ -35,6 +39,7 @@
   let {
     gift,
     canRedeemInStore,
+    callPhone,
     timezone,
     anchor,
     now,
@@ -52,6 +57,8 @@
     gift: Gift;
     /** Whether this restaurant has a counter at all. */
     canRedeemInStore: boolean;
+    /** The number the call door dials (E.164), or null for no call door. The same on every gift. */
+    callPhone: string | null;
     /** The restaurant's zone, for the stamp's date. */
     timezone: string;
     /** This gift's redemption mapped onto the device clock, once it has one. */
@@ -118,24 +125,51 @@
     return at ? day.format(at) : null;
   });
 
-  // The first door is filled in the paper's cream; a second door beside it is
-  // the outline. Both still write the pick.
-  let twoDoors = $derived(gift.canOrderOnline && canRedeemInStore);
+  // The first door is filled in the paper's cream; any door after it is the
+  // outline. Every door writes the pick.
+  type Door = 'online' | 'call' | 'store';
+  let doors = $derived(
+    (
+      [
+        gift.canOrderOnline ? 'online' : null,
+        callPhone ? 'call' : null,
+        canRedeemInStore ? 'store' : null
+      ] satisfies (Door | null)[]
+    ).filter((door): door is Door => door !== null)
+  );
+  const variantOf = (door: Door) =>
+    doors[0] === door ? ('guest-inverse' as const) : ('guest-inverse-outline' as const);
   let code = $derived(gift.promoCode);
 
-  // How to use it, said once, on the ticket in hand. A gift with no code never
-  // mentions one.
-  let usage = $derived(
-    twoDoors
-      ? code
-        ? 'Order online with the code at checkout, or show this to staff on your next visit.'
-        : 'Order online, or show this to staff on your next visit.'
-      : gift.canOrderOnline
-        ? code
-          ? 'Order online with the code at checkout.'
-          : 'Order online to use it.'
-        : 'Show this to staff on your next visit. They’ll apply your gift.'
-  );
+  // How to use it, said once, on the ticket in hand, in the order the doors are
+  // drawn. A gift with no code never mentions one.
+  let usage = $derived.by(() => {
+    const set = doors.join('+');
+    switch (set) {
+      case 'online+call+store':
+        return code
+          ? 'Order online or by phone with the code, or show this to staff on your next visit.'
+          : 'Order online or by phone, or show this to staff on your next visit.';
+      case 'online+call':
+        return code
+          ? 'Order online with the code at checkout, or call and give the code.'
+          : 'Order online or by phone to use it.';
+      case 'online+store':
+        return code
+          ? 'Order online with the code at checkout, or show this to staff on your next visit.'
+          : 'Order online, or show this to staff on your next visit.';
+      case 'online':
+        return code ? 'Order online with the code at checkout.' : 'Order online to use it.';
+      case 'call+store':
+        return code
+          ? 'Call to order with the code, or show this to staff on your next visit.'
+          : 'Call to order, or show this to staff on your next visit.';
+      case 'call':
+        return code ? 'Call to order and give the code.' : 'Call to order to use it.';
+      default:
+        return 'Show this to staff on your next visit. They’ll apply your gift.';
+    }
+  });
 
   /** Puts the code on the clipboard; false where the browser refuses. */
   async function writeCode(): Promise<boolean> {
@@ -187,6 +221,19 @@
       void lock?.release().catch(() => {});
     };
   });
+
+  // The call door. The dial is here, inside the tap: a browser launches tel:
+  // only from a gesture, so it cannot wait for the server (a pick refused from
+  // a stale tab arrives with the dialer already open, which is accepted). The
+  // page stays behind the dialer; on success the re-fetch shows the pick
+  // alone, and a refusal has filled `form` before the re-fetch shuts the door.
+  const trackCall: SubmitFunction = () => {
+    if (callPhone) window.location.href = `tel:${callPhone}`;
+    return async ({ result, update }) => {
+      await update();
+      if (result.type === 'failure') await invalidateAll();
+    };
+  };
 
   const track: SubmitFunction = () => {
     submitting = true;
@@ -418,7 +465,7 @@
                 <p class="text-caption text-pretty" aria-hidden="true">
                   Couldn’t copy. Your code is {code}.
                 </p>
-              {:else if gift.canOrderOnline}
+              {:else if gift.canOrderOnline || callPhone}
                 <p class="text-caption text-pretty">Tap the code to copy it before you order.</p>
               {/if}
             </div>
@@ -437,10 +484,39 @@
                    The code is also copied on the way out, best effort; the native POST goes ahead regardless. -->
               <form method="post" action="?/online" onsubmit={() => void writeCode()}>
                 <input type="hidden" name="item" value={gift.id} />
-                <Button type="submit" size="guest" variant="guest-inverse" class="w-full">
+                <Button type="submit" size="guest" variant={variantOf('online')} class="w-full">
                   <ArrowUpRightIcon data-icon="inline-start" />
                   Order online
                 </Button>
+              </form>
+            {/if}
+
+            {#if callPhone}
+              <!-- A native form like the online door, so a tap before hydration still stamps
+                   and picks; `trackCall` dials from inside the tap. The printed number is a
+                   tel: link that submits the same form, so a tap on it is stamped too; without
+                   scripts its href dials on its own. -->
+              <form
+                method="post"
+                action="?/call"
+                use:enhance={trackCall}
+                class="flex flex-col gap-1.5"
+              >
+                <input type="hidden" name="item" value={gift.id} />
+                <Button type="submit" size="guest" variant={variantOf('call')} class="w-full">
+                  <PhoneIcon data-icon="inline-start" />
+                  Call to order
+                </Button>
+                <a
+                  href="tel:{callPhone}"
+                  class="self-center text-caption underline underline-offset-4"
+                  onclick={(event) => {
+                    event.preventDefault();
+                    event.currentTarget.closest('form')?.requestSubmit();
+                  }}
+                >
+                  {formatPhone(callPhone)}
+                </a>
               </form>
             {/if}
 
@@ -448,12 +524,7 @@
               <AlertDialog.Root bind:open={confirmOpen}>
                 <AlertDialog.Trigger>
                   {#snippet child({ props })}
-                    <Button
-                      {...props}
-                      size="guest"
-                      variant={twoDoors ? 'guest-inverse-outline' : 'guest-inverse'}
-                      class="w-full"
-                    >
+                    <Button {...props} size="guest" variant={variantOf('store')} class="w-full">
                       <StoreIcon data-icon="inline-start" />
                       Redeem in store
                     </Button>

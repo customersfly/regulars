@@ -12,12 +12,14 @@ import { redeemsInStore, redeemsOnline } from '$lib/redemption';
 
 /**
  * An offer's doors, behind its tracked `/go/{token}` link: what opening it
- * shows, and the two ways a guest spends it. Online picks the gift and stamps
- * the click on the way to the ordering site; in store is the guest's own tap in
+ * shows, and the ways a guest spends it. Online picks the gift and stamps the
+ * click on the way to the ordering site; a call is the same click, stamped
+ * beside the tel: tap the phone handles; in store is the guest's own tap in
  * front of staff. Each is one conditional UPDATE that writes the pick with the
  * engagement, since neon-http has no transactions. The token is the whole
  * credential. See docs/decisions.md, "In-store redemption is the guest's own
- * tap" and "A welcome offers several gifts".
+ * tap", "The call door dials from inside its tap" and "A welcome offers several
+ * gifts".
  */
 
 const REDEEM_REFUSED = 'This gift has already been redeemed.';
@@ -31,7 +33,9 @@ const DOOR = {
   chosenItemId: offer.chosenItemId,
   redemption: restaurant.redemption,
   // The fallback for a gift with no link of its own.
-  restaurantOrderingUrl: restaurant.orderingUrl
+  restaurantOrderingUrl: restaurant.orderingUrl,
+  // E.164, or null: the call door, which follows the online door's mode.
+  orderingPhone: restaurant.orderingPhone
 };
 
 /** The offer behind a door POST. An offer with no gifts (no issuer makes one) is an unknown token. */
@@ -81,6 +85,9 @@ type Page = NonNullable<Awaited<ReturnType<typeof findPage>>>;
 const destinationOf = (item: { orderingUrl: string | null }, row: Door) =>
   item.orderingUrl ?? row.restaurantOrderingUrl;
 
+/** The number the call door dials, or null where there is no call door: no phone, or no online door. */
+const callPhoneOf = (row: Door) => (redeemsOnline(row.redemption) ? row.orderingPhone : null);
+
 /**
  * What the refer-a-friend button needs, or null when this guest should not see
  * one: the restaurant is paused or the demo, the programme is off, they joined
@@ -110,6 +117,8 @@ function viewOf(row: Page) {
     timezone: row.timezone,
     isDemo: row.isDemo,
     canRedeemInStore: redeemsInStore(row.redemption),
+    /** The call door's number (E.164, formatted on the page), on every gift; null for no door. */
+    callPhone: callPhoneOf(row),
     /** Whether to offer a review; /review/{token} resolves the URL, which stays out of the payload. */
     hasReview: Boolean(row.googleReviewUrl),
     /** The guest's own referral link and what it earns, shown once the gift is spent. */
@@ -139,15 +148,18 @@ export type Opened = Gone | Redirect | { kind: 'page'; view: OfferView };
 
 /**
  * What opening the link does. An online-only restaurant with one answer (one
- * gift, or a pick already made) stamps the click and redirects; every other
- * case is the page, with a door per mode. A prefetch (a mail client or a link
- * scanner, never the guest) is redirected without a stamp.
+ * gift, or a pick already made, and no phone to call) stamps the click and
+ * redirects; every other case is the page, with a door per mode. A phone is a
+ * second answer, so it always gets the page: the call door re-fetches the page
+ * after its tap, and a load that redirected would send the guest to the
+ * ordering site mid-call. A prefetch (a mail client or a link scanner, never
+ * the guest) is redirected without a stamp.
  */
 export async function openOffer(token: string, opts: { prefetch: boolean }): Promise<Opened> {
   const row = await findPage(token);
   if (!row) return { kind: 'gone' };
 
-  if (!redeemsInStore(row.redemption)) {
+  if (!redeemsInStore(row.redemption) && !callPhoneOf(row)) {
     const chosen = chosenOf(row.items, row.chosenItemId);
     if (chosen) {
       const destination = destinationOf(chosen, row);
@@ -186,6 +198,26 @@ export async function useOnline(token: string, itemId: string): Promise<Gone | R
     return { kind: 'refused', item: item.id, reason: 'chosen', message: CHOICE_REFUSED };
   }
   return { kind: 'redirect', to: destination };
+}
+
+/**
+ * The call door on one gift: the stamp beside the tel: tap, which the phone
+ * handles itself. A call is a click with a `calledAt` of its own, so it picks
+ * the gift and counts as a use exactly as the online door does. Needs no
+ * destination: the number is the restaurant's.
+ */
+export async function useByPhone(
+  token: string,
+  itemId: string
+): Promise<Gone | { kind: 'called'; item: string } | Refusal> {
+  const row = await findDoor(token);
+  const item = row?.items.find((i) => i.id === itemId);
+  if (!row || !item || !callPhoneOf(row)) return { kind: 'gone' };
+
+  if (!(await stampClick(row.id, item.id, { called: true }))) {
+    return { kind: 'refused', item: item.id, reason: 'chosen', message: CHOICE_REFUSED };
+  }
+  return { kind: 'called', item: item.id };
 }
 
 /**
@@ -249,15 +281,24 @@ const pickAllows = (itemId: string) =>
   or(isNull(offer.chosenItemId), eq(offer.chosenItemId, itemId));
 
 /**
- * The online door's write: the pick, and the offer's first click with it. A
- * database failure counts as accepted: our bookkeeping failing is not a reason
- * to stop the guest ordering.
+ * The online door's write: the pick, and the offer's first click with it; the
+ * call door's too, which adds its first call in the same statement. A database
+ * failure counts as accepted: our bookkeeping failing is not a reason to stop
+ * the guest ordering.
  */
-async function stampClick(offerId: string, itemId: string): Promise<boolean> {
+async function stampClick(
+  offerId: string,
+  itemId: string,
+  opts: { called: boolean } = { called: false }
+): Promise<boolean> {
   try {
     const updated = await db
       .update(offer)
-      .set({ chosenItemId: itemId, clickedAt: sql`coalesce(${offer.clickedAt}, now())` })
+      .set({
+        chosenItemId: itemId,
+        clickedAt: sql`coalesce(${offer.clickedAt}, now())`,
+        ...(opts.called ? { calledAt: sql`coalesce(${offer.calledAt}, now())` } : {})
+      })
       .where(and(eq(offer.id, offerId), pickAllows(itemId), itemBelongsTo(itemId)))
       .returning({ id: offer.id });
     return updated.length > 0;

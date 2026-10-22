@@ -3,6 +3,7 @@
   import type { ActivityItem } from '$lib/dashboard/activity';
   import GiftIcon from '@lucide/svelte/icons/gift';
   import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
+  import PhoneIcon from '@lucide/svelte/icons/phone';
   import StarIcon from '@lucide/svelte/icons/star';
   import UserIcon from '@lucide/svelte/icons/user';
 
@@ -12,6 +13,7 @@
   const ICONS = {
     signup: UserIcon,
     click: MousePointerClickIcon,
+    call: PhoneIcon,
     redemption: GiftIcon,
     review: StarIcon
   };

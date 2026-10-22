@@ -262,6 +262,8 @@ async function seed(): Promise<void> {
       timezone: 'America/New_York',
       // A .test host, so a clicked link in dev fails loudly.
       orderingUrl: 'https://order.bellavista.test',
+      // A 555 number, so the call door is drawn in dev and dials nobody.
+      orderingPhone: '+16175550142',
       // Both doors, so the in-store tiles and the offer page's chooser are exercised.
       redemption: 'both',
       // Set so `hasPlaceId` is true, as for a restaurant whose reviews are tracked.

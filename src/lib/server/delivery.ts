@@ -3,7 +3,7 @@ import { db } from './db';
 import { customer, message } from './db/schema';
 import { sendEmail, type EmailMessage } from './email/resend';
 import { consumeRateLimit, refundRateLimit } from './rate-limit';
-import { toE164 } from './sms/phone';
+import { toE164 } from '$lib/phone';
 import { SMS_ERROR_OPTED_OUT, sendSms, type SmsMessage } from './sms/twilio';
 import { logError } from './log';
 import { Pacer, RUN_GAP_MS, SEQUENCE_GAP_MS } from './pacer';

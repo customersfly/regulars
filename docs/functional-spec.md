@@ -41,6 +41,8 @@ birthdays use the first active gift in their automation, and one-time offer drop
 Each gift snapshots its description, optional promo code and ordering URL. Without its own URL,
 the online door uses the restaurant's current ordering URL. Every link a guest is sent on to (a
 gift's own link, the ordering site and the Google review link) must be a full http(s) address.
+A restaurant may also carry a phone number for orders (E.164, optional, owner-edited beside the
+ordering URL): in a mode with an online door it adds a "Call to order" door to every gift.
 
 Codes are 2-16 letters, digits or dashes, uppercased on save and honoured by the restaurant's POS.
 Offers never expire. Retiring a gift stops new issuance without withdrawing issued gifts or their
@@ -49,15 +51,18 @@ are independently first-write-only; each action writes its timestamp and the pic
 
 The admin sets redemption mode, including on later settings saves:
 
-| Mode     | `/go/{token}` behavior                                                                                               |
-| -------- | -------------------------------------------------------------------------------------------------------------------- |
-| Online   | With one gift or an existing pick, stamps the first click and redirects with 302. Otherwise shows a choice of gifts. |
-| In store | Shows gifts with a redemption button.                                                                                |
-| Both     | Shows available online and in-store buttons.                                                                         |
+| Mode     | `/go/{token}` behavior                                                                                                                                                    |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Online   | With one gift or an existing pick and no phone, stamps the first click and redirects with 302. Otherwise shows the page: a choice of gifts, or the online and call doors. |
+| In store | Shows gifts with a redemption button. A phone number adds nothing here.                                                                                                   |
+| Both     | Shows available online, call and in-store buttons.                                                                                                                        |
 
 Hosted-page doors are POSTs. Expanding a gift to see its code does not select it. Online submits
 redirect to the ordering site, copying the gift's code to the clipboard on the way (the code also
-copies on tap); in-store submits ask the guest to confirm they are in front of staff, then show a
+copies on tap); the call door is a form whose tap opens the phone's dialer and
+posts its stamp (without scripts the stamp lands and the printed number is the link): a call sets `called_at` and counts as the first click, so it selects the gift and
+is a use wherever a click is (the dashboard and the admin offer list show how many clicks were
+calls); the welcome email still offers the link alone; in-store submits ask the guest to confirm they are in front of staff, then show a
 ten-minute staff screen with the gift, its code and a countdown, kept awake where the browser
 allows, followed by a dated "Enjoyed" stamp. Once the countdown
 has run out, a restaurant with a Google review URL also offers a review link through
@@ -184,7 +189,8 @@ switcher. Results show all-time signups and **welcome-offer** clicks, in-store r
 rate, each labelled "all time"; the count tiles are tabs choosing the series of one chart. The chooser and
 admin restaurant cards count clicks across all offers. Available tiles follow the redemption mode.
 
-- Click-through rate = clicked welcome offers / issued welcome offers.
+- Click-through rate = clicked welcome offers / issued welcome offers. A call counts as a click;
+  the clicks tile says how many were calls.
 - Redemption rate = redeemed welcome offers / issued welcome offers.
 - Offer use rate = welcome offers clicked or redeemed, counted once / issued welcome offers.
 
@@ -213,7 +219,8 @@ ID and configured key, due when no reading is newer than 20 hours. The first suc
 is the baseline. Missing readings carry the previous level; a range with no opening baseline is
 not charted. Review-link clicks and order revenue are not reported.
 
-Settings edits the ordering URL, reply-to, logo and guest-page ink (one of eight colours). Owners
+Settings edits the ordering URL, the phone for orders, reply-to, logo and guest-page ink (one of
+eight colours). Owners
 see redemption mode read-only. Signup QR PNGs and uploaded table-card PDFs are downloadable;
 active partner codes and their downloads are read-only on Campaigns.
 

@@ -45,8 +45,10 @@ export interface DashboardStats {
   signups: number;
   /** Welcome offers sent — the rate denominators, ≈ signups. */
   issued: number;
-  /** Offers whose tracked ordering link was clicked at least once. */
+  /** Offers whose tracked ordering link was clicked at least once; a call counts. */
   clicked: number;
+  /** Of those, offers whose guest tapped Call to order. */
+  called: number;
   /** Offers the guest redeemed in store, in front of staff. */
   redeemed: number;
   /**

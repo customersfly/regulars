@@ -75,6 +75,8 @@
         seriesLabel: string;
         emptyTitle: string;
         emptyDescription: string;
+        /** A line under the figure, where the tile has more to say ("3 by phone"). */
+        sub?: string;
       }
     ) => {
       const series = bucketSum(points, buckets);
@@ -105,7 +107,9 @@
               seriesLabel: 'Clicks',
               emptyTitle: 'No link clicks yet',
               emptyDescription:
-                'Clicks appear here as soon as a VIP uses the ordering link in their welcome message.'
+                'Clicks appear here as soon as a VIP uses the ordering link in their welcome message.',
+              // A call is a click; the split says how many picked up the phone.
+              sub: stats.called > 0 ? `${formatCount(stats.called)} by phone` : undefined
             })
           ]
         : []),
@@ -240,6 +244,7 @@
           frame="all time"
           delta={flow.delta}
           {range}
+          sub={flow.sub}
           spark={flow.spark}
           color={flow.color}
           lit={flow.key === 'signups'}

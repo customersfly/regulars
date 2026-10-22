@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { listOr } from '$lib/format';
   import { reviewPath } from '$lib/guest-links';
   import { page } from '$app/state';
   import { REDEEM_WINDOW_MS, isLive, type LiveAnchor } from '$lib/redeem-window';
@@ -72,11 +73,15 @@
   }
 
   /** Which doors the set has, for the one sentence that explains the choice. */
-  let doors = $derived.by(() => {
-    const online = gifts.some((g) => g.canOrderOnline);
-    if (online && data.canRedeemInStore) return 'online or in store';
-    return online ? 'online' : 'in store';
-  });
+  let doors = $derived(
+    listOr(
+      [
+        gifts.some((g) => g.canOrderOnline) ? 'online' : null,
+        data.callPhone ? 'by phone' : null,
+        data.canRedeemInStore ? 'in store' : null
+      ].filter((door) => door !== null)
+    )
+  );
 
   /** A single gift picked from several says so; one that was always alone does not. */
   let picked = $derived(!choosing && data.optionCount > 1);
@@ -137,6 +142,7 @@
       <GiftTicket
         gift={{ ...gift, redeemedAt: choosing ? null : data.redeemedAt }}
         canRedeemInStore={data.canRedeemInStore}
+        callPhone={data.callPhone}
         timezone={data.timezone}
         anchor={live?.id === gift.id ? live.anchor : null}
         {now}

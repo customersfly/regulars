@@ -44,7 +44,7 @@ describe('/dashboard/[slug]/settings', () => {
   test('hands the page the owner’s own fields, a missing reply address as an empty string', async ({
     owner
   }) => {
-    const rest = await ownedBy(owner, { contactEmail: null });
+    const rest = await ownedBy(owner, { contactEmail: null, orderingPhone: '+16175550142' });
     const event = await routeEvent('/dashboard/[slug]/settings', {
       user: owner,
       params: { slug: rest.slug }
@@ -54,6 +54,8 @@ describe('/dashboard/[slug]/settings', () => {
 
     expect(data).toMatchObject({
       orderingUrl: rest.orderingUrl,
+      // As a person reads it; the save parses it back.
+      orderingPhone: '(617) 555-0142',
       // The field is bound to it; `null` would render the string "null".
       contactEmail: '',
       // `.env.test`'s EMAIL_FROM, read from the environment rather than hardcoded in the page.
@@ -84,6 +86,28 @@ describe('/dashboard/[slug]/settings', () => {
     } else {
       expect(outcome).toMatchObject({ kind: 'fail', status: 400 });
       expect((await rowOf(rest)).orderingUrl).toBe(rest.orderingUrl);
+    }
+  });
+
+  // Optional in every mode, so clearing is a save; a number that will not dial is refused.
+  test.for([
+    ['stores the phone for orders as E.164', '(617) 555-0142', '+16175550142', 'saved'],
+    ['refuses a number that will not dial, keeping the stored one', '555-0142', null, 'refused'],
+    ['lets the owner clear the number, and says so', '  ', null, 'saved']
+  ] as const)('%s', async ([, orderingPhone, stored, result], { owner }) => {
+    const rest = await ownedBy(owner, { orderingPhone: '+16175550100' });
+
+    const outcome = await post(owner, 'saveOrderingPhone', rest, { fields: { orderingPhone } });
+
+    if (result === 'saved') {
+      expect(outcome).toMatchObject({
+        kind: 'data',
+        data: { phoneSaved: true, cleared: stored === null }
+      });
+      expect((await rowOf(rest)).orderingPhone).toBe(stored);
+    } else {
+      expect(outcome).toMatchObject({ kind: 'fail', status: 400 });
+      expect((await rowOf(rest)).orderingPhone).toBe('+16175550100');
     }
   });
 
