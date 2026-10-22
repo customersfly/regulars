@@ -35,6 +35,14 @@ export function usedWhere(mode: Redemption): SQL {
 export const firstUsedAt = sql<Date | null>`least(${offer.clickedAt}, ${offer.redeemedAt})`;
 
 /**
+ * The call door's tap was the offer's first click: the door writes both
+ * stamps in one statement, so they are equal. The one rule that tells a click
+ * row from a call wherever both are shown; a call after an online click keeps
+ * its own, later stamp.
+ */
+export const callWasFirstClick = sql<boolean>`(${offer.calledAt} is not null and ${offer.calledAt} = ${offer.clickedAt})`;
+
+/**
  * How many offers count as used, as an aggregate. Counts `offer.id`, so a LEFT
  * JOIN that found no offer counts nothing.
  */

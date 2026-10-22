@@ -59,8 +59,8 @@ The admin sets redemption mode, including on later settings saves:
 
 Hosted-page doors are POSTs. Expanding a gift to see its code does not select it. Online submits
 redirect to the ordering site, copying the gift's code to the clipboard on the way (the code also
-copies on tap); the call door is a `tel:` link that opens the phone's dialer, and the same tap
-posts its stamp: a call sets `called_at` and counts as the first click, so it selects the gift and
+copies on tap); the call door is a form whose tap opens the phone's dialer and
+posts its stamp (without scripts the stamp lands and the printed number is the link): a call sets `called_at` and counts as the first click, so it selects the gift and
 is a use wherever a click is (the dashboard and the admin offer list show how many clicks were
 calls); the welcome email still offers the link alone; in-store submits ask the guest to confirm they are in front of staff, then show a
 ten-minute staff screen with the gift, its code and a countdown, kept awake where the browser

@@ -623,17 +623,19 @@ describe('the call door', () => {
     expect(await stampsOf(theirs.off.id)).toEqual(UNSTAMPED);
   });
 
-  test('is a tel: link, stamped by a hidden enhanced form the same tap submits', async ({
+  test('is a native form like the online door, enhanced to dial from inside the tap', async ({
     db: _db
   }) => {
-    // Only the anchor's own href reaches the dialer; the stamp rides beside it.
+    // A tap before hydration still stamps and picks; the printed number is a
+    // plain tel: link for a page without scripts.
     const ticket = readFileSync('src/lib/components/guest/gift-ticket.svelte', 'utf8');
-    expect(ticket).toMatch(/href="tel:\{callPhone\}"/);
     const form = ticket
       .match(/<form\b(?:[^>{]|\{[^}]*\})*>/g)
       ?.find((tag) => tag.includes('action="?/call"'));
     expect(form).toMatch(/method="post"/);
-    expect(form).toMatch(/use:enhance/);
+    expect(form).toMatch(/use:enhance=\{trackCall\}/);
+    expect(ticket).toMatch(/window\.location\.href = `tel:\$\{callPhone\}`/);
+    expect(ticket).toMatch(/href="tel:\{callPhone\}"/);
   });
 });
 

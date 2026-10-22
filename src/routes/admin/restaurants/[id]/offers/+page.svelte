@@ -189,7 +189,7 @@
 {#snippet link(row: (typeof data.offers.rows)[number])}
   {#if row.clickedAt || row.redeemedAt}
     <span class="flex flex-col gap-1">
-      {#if row.clickedAt && row.clickedAt.getTime() !== row.calledAt?.getTime()}
+      {#if row.clickedAt && !row.calledFirst}
         <span class="flex items-center gap-1.5 whitespace-nowrap">
           <MousePointerClickIcon class="size-3.5" aria-hidden="true" />
           <span class="font-semibold">Clicked</span>

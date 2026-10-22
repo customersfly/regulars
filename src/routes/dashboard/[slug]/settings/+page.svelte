@@ -22,7 +22,6 @@
   import CornerUpLeftIcon from '@lucide/svelte/icons/corner-up-left';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import ImageUpIcon from '@lucide/svelte/icons/image-up';
-  import PhoneIcon from '@lucide/svelte/icons/phone';
   import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
   import type { ActionData, PageData } from './$types';
 
@@ -226,12 +225,7 @@
                 Phone for orders <span class="font-normal text-muted-foreground">(optional)</span>
               </Field.FieldLabel>
               {#if data.orderingPhone}
-                <span
-                  class="flex items-center gap-1 text-caption font-medium text-muted-foreground"
-                >
-                  <PhoneIcon class="size-4" aria-hidden="true" />
-                  Call to order is on
-                </span>
+                <Badge variant="muted">Call to order is on</Badge>
               {/if}
             </div>
             <Input

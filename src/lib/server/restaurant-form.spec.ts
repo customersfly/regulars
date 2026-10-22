@@ -61,7 +61,8 @@ describe('parseRestaurantForm', () => {
   });
 
   it('refuses a phone for orders that will not dial, whatever the mode', () => {
-    const message = 'Please enter a valid phone number for orders, with the area code.';
+    const message =
+      'Please enter a valid phone number. Include the country code if you’re outside the US.';
     expect(parse({ orderingPhone: '555-0142' }).message).toBe(message);
     expect(
       parse({ redemption: 'in-store', orderingUrl: '', orderingPhone: '555-0142' }).message

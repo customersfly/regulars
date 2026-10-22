@@ -5,8 +5,7 @@ import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
 import { LOGO_ACCEPT_ATTR, readLogoUpload, removeUpload, replaceUpload } from '$lib/server/uploads';
 import { restaurantOf } from '$lib/server/access';
-import { EMAIL_RE, isHttpUrl, formText } from '$lib/server/validation';
-import { toE164 } from '$lib/server/sms/phone';
+import { EMAIL_RE, isHttpUrl, formText, parseOrderingPhone } from '$lib/server/validation';
 import { formatPhone } from '$lib/format';
 import { redeemsOnline } from '$lib/redemption';
 import { DEFAULT_GUEST_ACCENT, GUEST_ACCENTS, parseGuestAccent } from '$lib/guest-accent';
@@ -100,20 +99,13 @@ export const actions: Actions = {
    */
   saveOrderingPhone: async (event) => {
     const rest = restaurantOf(event);
-    const typed = formText(await event.request.formData(), 'orderingPhone');
-    const orderingPhone = toE164(typed);
+    const phone = parseOrderingPhone(formText(await event.request.formData(), 'orderingPhone'));
+    if (phone.message) return fail(400, { phoneMessage: phone.message });
 
-    if (typed && !orderingPhone) {
-      return fail(400, {
-        phoneMessage:
-          'Please enter a valid phone number. Include the country code if you’re outside the US.'
-      });
-    }
-
-    if (!(await saveField(rest.id, { orderingPhone }, 'ordering phone'))) {
+    if (!(await saveField(rest.id, { orderingPhone: phone.phone }, 'ordering phone'))) {
       return fail(500, { phoneMessage: "Couldn't save that number just now." });
     }
-    return { phoneSaved: true as const, cleared: orderingPhone === null };
+    return { phoneSaved: true as const, cleared: phone.phone === null };
   },
 
   /**

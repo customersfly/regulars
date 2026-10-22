@@ -2,6 +2,7 @@ import { and, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql } from
 import { csvDate, csvLocalDateTime } from './csv';
 import { db } from './db';
 import { campaign, customer, offer, offerItem, partner } from './db/schema';
+import { callWasFirstClick } from './use-rule';
 
 /**
  * One restaurant's guests and offers, for the admin lists and their CSVs.
@@ -226,6 +227,8 @@ export async function listOffers(
         issuedAt: offer.issuedAt,
         clickedAt: offer.clickedAt,
         calledAt: offer.calledAt,
+        // The page says one tap once: the click row is left out when it was the call.
+        calledFirst: callWasFirstClick,
         redeemedAt: offer.redeemedAt,
         customerId: offer.customerId,
         name: customer.name,

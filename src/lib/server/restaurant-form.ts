@@ -3,11 +3,11 @@ import {
   EMAIL_RE,
   isHttpUrl,
   isValidTimeZone,
+  parseOrderingPhone,
   parsePromoCode,
   slugProblem,
   formText
 } from './validation';
-import { toE164 } from './sms/phone';
 import { readLogoUpload, type LogoUpload } from './uploads';
 
 /**
@@ -69,8 +69,7 @@ export function parseRestaurantForm(formData: FormData): ParsedRestaurantForm {
   const promo = parsePromoCode(formText(formData, 'welcomePromoCode'));
   const redemption = parseRedemption(formText(formData, 'redemption'));
   const orderingUrl = formText(formData, 'orderingUrl');
-  const typedPhone = formText(formData, 'orderingPhone');
-  const orderingPhone = toE164(typedPhone);
+  const phone = parseOrderingPhone(formText(formData, 'orderingPhone'));
   const timezone = formText(formData, 'timezone');
   const contactEmail = formText(formData, 'contactEmail').toLowerCase();
   const listing = listingFields(formData);
@@ -89,10 +88,8 @@ export function parseRestaurantForm(formData: FormData): ParsedRestaurantForm {
   } else if (orderingUrl && !isHttpUrl(orderingUrl)) {
     // Refused in every mode: a later switch to online must not inherit a broken link.
     message = 'The ordering site link must be a full http(s) address.';
-  } else if (typedPhone && !orderingPhone) {
-    // Optional in every mode; a number that will not dial is refused rather than stored.
-    message = 'Please enter a valid phone number for orders, with the area code.';
-  } else if (!isValidTimeZone(timezone)) message = MESSAGES.timezone;
+  } else if (phone.message) message = phone.message;
+  else if (!isValidTimeZone(timezone)) message = MESSAGES.timezone;
   else if (contactEmail && !EMAIL_RE.test(contactEmail)) {
     message = 'Please enter a valid reply-to address.';
   } else if (badReviewUrl(listing.googleReviewUrl)) message = MESSAGES.reviewUrl;
@@ -109,7 +106,7 @@ export function parseRestaurantForm(formData: FormData): ParsedRestaurantForm {
       // The fallback only ever reaches a refused form, which writes nothing.
       redemption: redemption ?? 'online',
       orderingUrl: orderingUrl || null,
-      orderingPhone,
+      orderingPhone: phone.phone,
       timezone,
       contactEmail: contactEmail || null,
       ...listing

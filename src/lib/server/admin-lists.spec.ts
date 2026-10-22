@@ -347,18 +347,31 @@ describe('offerCsvRows', () => {
 });
 
 describe('a call in the offer list', () => {
-  test('is carried on the row and printed beside the click it also is', async ({ db: _db }) => {
+  test('is carried on the row, says when it was the first click, and is printed beside it', async ({
+    db: _db
+  }) => {
     const { rest, welcome, cust } = await makeWelcomedGuest();
+    const later = await makeCustomer(rest.id);
     const at = new Date('2026-08-16T03:30:00Z');
     await makeOffer(
       { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
       { clickedAt: at, calledAt: at }
     );
+    // An online tap first, the call a day on: two stamps, two rows on the page.
+    await makeOffer(
+      { restaurantId: rest.id, customerId: later.id, campaignId: welcome.id },
+      { clickedAt: at, calledAt: new Date('2026-08-17T03:30:00Z') }
+    );
 
-    const [listed] = (await listOffers(rest.id, FIRST_PAGE, 'clicked')).rows;
-    expect(listed.calledAt).toEqual(at);
+    const { rows } = await listOffers(rest.id, FIRST_PAGE, 'clicked');
+    expect(rows.find((r) => r.email === cust.email)).toMatchObject({
+      calledAt: at,
+      calledFirst: true
+    });
+    expect(rows.find((r) => r.email === later.email)).toMatchObject({ calledFirst: false });
 
-    const [header, row] = await offerCsvRows(rest.id, 'UTC');
+    const [header, ...csv] = await offerCsvRows(rest.id, 'UTC');
+    const row = csv.find((r) => r.includes(cust.email))!;
     expect(row[header.indexOf('Clicked')]).toBe('2026-08-16 03:30:00');
     expect(row[header.indexOf('Called')]).toBe('2026-08-16 03:30:00');
   });

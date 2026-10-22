@@ -87,7 +87,7 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
   `logoUrl(origin, restaurant)` on the request origin.
 - **Offers:** retire, never delete. The guest's first use writes `chosen_item_id` and the door's
   stamp in one conditional update. Doors are POSTs; the online door is a native form because its
-  redirect leaves the origin; the call door is a `tel:` link whose tap submits a hidden form, and
+  redirect leaves the origin; the call door is a form that dials from inside its tap, and
   a call is also a click. Anchor server-provided `redeemedAgoMs` through `$lib/redeem-window`.
 - **Signup:** `enrollment.ts` owns matching, resubmission, attribution (a friend's link beats a
   partner code, written on insert only) and the welcome. The demo's differences are

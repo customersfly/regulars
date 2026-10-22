@@ -420,6 +420,23 @@ describe('recentActivity', () => {
     expect(items[0].detail).toContain('Eve');
   });
 
+  test('reports a call that came after an online click as its own row, at its own time', async ({
+    db: _db
+  }) => {
+    const rest = await makeRestaurant({ orderingPhone: '+16175550142' });
+    const { campaign } = await makeWelcome(rest.id);
+    const guest = await makeCustomer(rest.id, { name: 'Fay', createdAt: ago(2 * HOUR) });
+    await makeOffer(
+      { restaurantId: rest.id, customerId: guest.id, campaignId: campaign.id },
+      { clickedAt: ago(HOUR), calledAt: ago(10 * MINUTE) }
+    );
+
+    const items = await recentActivity(rest.id);
+
+    expect(items.map((i) => i.kind)).toEqual(['call', 'click', 'signup']);
+    expect(items[0].age).toBe('10 minutes ago');
+  });
+
   test('reports a tap and an in-store redemption with the gift chosen', async ({ db: _db }) => {
     const rest = await makeRestaurant({ redemption: 'both' });
     const { campaign } = await makeWelcome(rest.id);

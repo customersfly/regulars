@@ -23,10 +23,10 @@
   // carries its code and doors on the stub; a gift still on offer is white
   // stock the whole of which is its Choose button; a spent one is white stock,
   // stamped. Choosing (`choice`) is page state and writes nothing; the pick is
-  // the first door tapped. Every door's stamp is a POST: a GET that stamped a
-  // click would count a scanner as a guest. The call door is the one door that
-  // is a link, since only the anchor's own tel: href reaches the dialer; its
-  // stamp is a hidden form submitted by the same tap.
+  // the first door tapped. Every door is a POST: a GET that stamped a click
+  // would count a scanner as a guest. The call door's enhanced submit dials
+  // from inside the tap (the only place a browser launches tel: from); without
+  // scripts its stamp still lands, and the printed number is the link.
   interface Gift {
     id: string;
     description: string;
@@ -86,7 +86,6 @@
   } = $props();
 
   let ticket = $state<HTMLElement>();
-  let callForm = $state<HTMLFormElement>();
   let confirmOpen = $state(false);
   let submitting = $state(false);
   let copied = $state(false);
@@ -223,10 +222,13 @@
     };
   });
 
-  // The stamp beside a tel: tap, which does not leave the page. On success
-  // the re-fetch shows the pick alone; a refusal has filled `form`, and the
-  // re-fetch stops the ticket offering a door that is shut.
+  // The call door. The dial is here, inside the tap: a browser launches tel:
+  // only from a gesture, so it cannot wait for the server (a pick refused from
+  // a stale tab arrives with the dialer already open, which is accepted). The
+  // page stays behind the dialer; on success the re-fetch shows the pick
+  // alone, and a refusal has filled `form` before the re-fetch shuts the door.
   const trackCall: SubmitFunction = () => {
+    if (callPhone) window.location.href = `tel:${callPhone}`;
     return async ({ result, update }) => {
       await update();
       if (result.type === 'failure') await invalidateAll();
@@ -490,30 +492,27 @@
             {/if}
 
             {#if callPhone}
-              <!-- A link, not a form: only the anchor's own tel: href reaches the dialer. The
-                   same tap submits the hidden form that stamps the call; the page stays. -->
-              <div class="flex flex-col gap-1.5">
-                <Button
-                  href="tel:{callPhone}"
-                  size="guest"
-                  variant={variantOf('call')}
-                  class="w-full"
-                  onclick={() => callForm?.requestSubmit()}
-                >
+              <!-- A native form like the online door, so a tap before hydration still stamps
+                   and picks; `trackCall` dials from inside the tap. The printed number is a
+                   plain tel: link, the door for a page without scripts and for a desktop. -->
+              <form
+                method="post"
+                action="?/call"
+                use:enhance={trackCall}
+                class="flex flex-col gap-1.5"
+              >
+                <input type="hidden" name="item" value={gift.id} />
+                <Button type="submit" size="guest" variant={variantOf('call')} class="w-full">
                   <PhoneIcon data-icon="inline-start" />
                   Call to order
                 </Button>
-                <p class="text-center text-caption">{formatPhone(callPhone)}</p>
-                <form
-                  method="post"
-                  action="?/call"
-                  use:enhance={trackCall}
-                  bind:this={callForm}
-                  class="hidden"
+                <a
+                  href="tel:{callPhone}"
+                  class="self-center text-caption underline underline-offset-4"
                 >
-                  <input type="hidden" name="item" value={gift.id} />
-                </form>
-              </div>
+                  {formatPhone(callPhone)}
+                </a>
+              </form>
             {/if}
 
             {#if canRedeemInStore}

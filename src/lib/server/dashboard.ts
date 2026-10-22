@@ -18,7 +18,7 @@ import { customer, offer, offerItem, partner, restaurant, reviewCountEntry } fro
 import { automationRow } from './automations';
 import { signupSources } from './partners';
 import { formatAge, todayInZone } from './time';
-import { countUsed, useRate } from './use-rule';
+import { callWasFirstClick, countUsed, useRate } from './use-rule';
 import { HISTORY_DAYS, addDays, parseDay, type DayPoint } from '$lib/dashboard/series';
 import type { DashboardHistory, DashboardStats } from '$lib/dashboard/stats';
 import { ACTIVITY_LIMIT, type ActivityItem } from '$lib/dashboard/activity';
@@ -199,9 +199,6 @@ const DOOR_TITLES = {
   redemption: 'Gift shown in store'
 } as const;
 
-/** A click that was the call door's tap: the two stamps are written together. */
-const wasCall = sql<boolean>`${offer.calledAt} = ${offer.clickedAt}`;
-
 type Dated = { at: Date; item: ActivityItem };
 
 function dated(at: Date, item: Omit<ActivityItem, 'age'>, now: number): Dated {
@@ -214,29 +211,26 @@ const newestFirst = (items: Dated[]) =>
 
 /**
  * The last six real events of one restaurant, whatever the range: signups,
- * first taps, in-store redemptions and review counts that moved. The newest six
- * of the newest six of each kind is the newest six overall.
+ * first taps, calls, in-store redemptions and review counts that moved. The
+ * newest six of the newest six of each kind is the newest six overall.
  */
 export async function recentActivity(restaurantId: string): Promise<ActivityItem[]> {
   const referrer = alias(customer, 'referrer');
 
-  const stamped = (stamp: typeof offer.clickedAt | typeof offer.redeemedAt) =>
+  const stamped = (
+    stamp: typeof offer.clickedAt | typeof offer.calledAt | typeof offer.redeemedAt,
+    only?: SQL
+  ) =>
     db
-      .select({
-        id: offer.id,
-        at: stamp,
-        name: customer.name,
-        gift: offerItem.description,
-        called: wasCall
-      })
+      .select({ id: offer.id, at: stamp, name: customer.name, gift: offerItem.description })
       .from(offer)
       .innerJoin(customer, eq(customer.id, offer.customerId))
       .leftJoin(offerItem, eq(offerItem.id, offer.chosenItemId))
-      .where(and(eq(offer.restaurantId, restaurantId), isNotNull(stamp)))
+      .where(and(eq(offer.restaurantId, restaurantId), isNotNull(stamp), only))
       .orderBy(desc(stamp))
       .limit(ACTIVITY_LIMIT);
 
-  const [signups, clicks, redemptions, readings] = await Promise.all([
+  const [signups, clicks, calls, redemptions, readings] = await Promise.all([
     db
       .select({
         id: customer.id,
@@ -251,7 +245,9 @@ export async function recentActivity(restaurantId: string): Promise<ActivityItem
       .where(eq(customer.restaurantId, restaurantId))
       .orderBy(desc(customer.createdAt))
       .limit(ACTIVITY_LIMIT),
-    stamped(offer.clickedAt),
+    // One tap, one row: a call that was the first click is the call's row alone.
+    stamped(offer.clickedAt, sql`not ${callWasFirstClick}`),
+    stamped(offer.calledAt),
     stamped(offer.redeemedAt),
     // One extra: a reading is news only against the one before it.
     db
@@ -283,14 +279,13 @@ export async function recentActivity(restaurantId: string): Promise<ActivityItem
     items.push(dated(row.at, item, now));
   }
 
-  for (const [door, rows] of [
+  for (const [kind, rows] of [
     ['click', clicks],
+    ['call', calls],
     ['redemption', redemptions]
   ] as const) {
     for (const row of rows) {
       if (!row.at) continue;
-      // One tap, one row: a call is a click with a phone icon, never both.
-      const kind = door === 'click' && row.called ? 'call' : door;
       const detail = row.gift ? `${row.gift} · ${row.name}` : row.name;
       items.push(
         dated(row.at, { id: `${kind}-${row.id}`, kind, title: DOOR_TITLES[kind], detail }, now)
@@ -508,7 +503,8 @@ export async function demoActivity(
         .select({
           joinedAt: customer.createdAt,
           clickedAt: offer.clickedAt,
-          called: wasCall,
+          calledAt: offer.calledAt,
+          calledFirst: callWasFirstClick,
           redeemedAt: offer.redeemedAt,
           gift: offerItem.description
         })
@@ -527,7 +523,9 @@ export async function demoActivity(
     dated(own.joinedAt, { id: 'you-signup', kind: 'signup', title: 'New VIP signup', detail }, now)
   ];
   for (const [kind, at] of [
-    [own.called ? 'call' : 'click', own.clickedAt],
+    // One tap, one row: a call that was the first click is the call's row alone.
+    ['click', own.calledFirst ? null : own.clickedAt],
+    ['call', own.calledAt],
     ['redemption', own.redeemedAt]
   ] as const) {
     if (!at) continue;
