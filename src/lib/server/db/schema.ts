@@ -39,8 +39,8 @@ export const restaurant = pgTable(
     // Where the online door lands unless the offer carries its own link. Required on the form
     // whenever `redemption` includes online; /go answers 404 for an online-only restaurant without it.
     orderingUrl: text('ordering_url'),
-    // E.164. Set, it adds a "Call to order" door (a tel: link) beside the online door; null means
-    // none. Owner-edited like `orderingUrl`; it follows the online door's mode.
+    // E.164. Set, it adds a "Call to order" door (a `?/call` form whose tap dials) beside the
+    // online door; null means none. Owner-edited like `orderingUrl`; it follows the online door's mode.
     orderingPhone: text('ordering_phone'),
     // Admin-set; owners see it read-only, since it changes what every link already in an inbox does.
     redemption: text('redemption').$type<Redemption>().notNull().default('online'),
@@ -325,7 +325,7 @@ export const offer = pgTable(
     runId: text('run_id'),
     // First tap of the online door, first click wins. Written with `chosenItemId` in one statement.
     clickedAt: ts('clicked_at'),
-    // First tap of the call door (the tel: link), first wins. A call is also a click: the same
+    // First tap of the call door (its `?/call` form), first wins. A call is also a click: the same
     // statement writes `clickedAt` and `chosenItemId`, so the use rule needs no new case.
     calledAt: ts('called_at'),
     // The guest's "Redeem in store" tap, written once by a conditional UPDATE that also records

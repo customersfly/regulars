@@ -18,7 +18,7 @@ import { isEmailConfigured } from './email/resend';
 import { compose, type Message, type Sender } from './messages';
 import { ensureOfferItems, issueOrAdopt, listOfferItems } from './offer-items';
 import { owedColumns, owedOn, sendsEmail, sendsSms, type OpenChannels } from './sending';
-import { toE164 } from './sms/phone';
+import { toE164 } from '$lib/phone';
 import { isSmsConfigured } from './sms/twilio';
 import { logError } from './log';
 

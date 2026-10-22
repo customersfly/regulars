@@ -22,8 +22,8 @@ import { actions, load } from './+page.server';
 // online-only restaurant with one answer, a page with POST doors otherwise. A
 // GET never stamps, since scanners fetch links; each door writes the pick with
 // its stamp in one conditional update. See docs/decisions.md, "In-store
-// redemption is the guest's own tap", "The call door is a link" and "A welcome
-// offers several gifts".
+// redemption is the guest's own tap", "The call door dials from inside its tap"
+// and "A welcome offers several gifts".
 
 type LoadEvent = Parameters<typeof load>[0];
 type ActionEvent = Parameters<(typeof actions)['online']>[0];
@@ -627,7 +627,7 @@ describe('the call door', () => {
     db: _db
   }) => {
     // A tap before hydration still stamps and picks; the printed number is a
-    // plain tel: link for a page without scripts.
+    // tel: link that submits the same form, and dials on its own without scripts.
     const ticket = readFileSync('src/lib/components/guest/gift-ticket.svelte', 'utf8');
     const form = ticket
       .match(/<form\b(?:[^>{]|\{[^}]*\})*>/g)
@@ -635,7 +635,11 @@ describe('the call door', () => {
     expect(form).toMatch(/method="post"/);
     expect(form).toMatch(/use:enhance=\{trackCall\}/);
     expect(ticket).toMatch(/window\.location\.href = `tel:\$\{callPhone\}`/);
-    expect(ticket).toMatch(/href="tel:\{callPhone\}"/);
+    // The printed number dials through the same form, so its tap is stamped too.
+    const number = ticket.match(
+      /href="tel:\{callPhone\}"[\s\S]*?\{formatPhone\(callPhone\)\}/
+    )?.[0];
+    expect(number).toMatch(/requestSubmit\(\)/);
   });
 });
 

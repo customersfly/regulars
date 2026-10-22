@@ -1,5 +1,6 @@
-// US phone normalization for SMS, dependency-free: libphonenumber would put
-// ~150KB of metadata into every worker isolate.
+// US phone normalization, dependency-free: libphonenumber would put ~150KB of
+// metadata into every worker isolate. Shared, not `server/`: the admin create
+// form repeats the rule in the browser so a bad number lands beside its field.
 
 // North American numbering plan: area code and exchange both start 2–9.
 const NANP = /^[2-9]\d{2}[2-9]\d{6}$/;

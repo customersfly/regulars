@@ -149,8 +149,8 @@ counts. The guest's first use writes the pick and the stamp in one conditional u
 **The call door dials from inside its tap.** A browser launches `tel:` only from a user gesture,
 and a 302 to `tel:` is not reliably followed, so the door is a native `?/call` form like the
 online door whose enhanced submit sets `location` to the number before the POST goes: a tap before
-hydration still stamps and picks, and the printed number under it is a plain `tel:` link for a
-page without scripts. The dial cannot wait for the server, so a pick refused from a stale tab
+hydration still stamps and picks, and the printed number under it is a `tel:` link that submits
+the same form, dialling on its own only for a page without scripts. The dial cannot wait for the server, so a pick refused from a stale tab
 arrives with the dialer already open; the guest orders with the code staff hear, which is
 accepted. A call writes `clicked_at` and `called_at` together: it is a
 click-through with a phone, so the use rule, the stages and the reward need no new case, and

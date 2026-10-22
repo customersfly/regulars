@@ -18,7 +18,8 @@ import { redeemsInStore, redeemsOnline } from '$lib/redemption';
  * front of staff. Each is one conditional UPDATE that writes the pick with the
  * engagement, since neon-http has no transactions. The token is the whole
  * credential. See docs/decisions.md, "In-store redemption is the guest's own
- * tap", "The call door is a link" and "A welcome offers several gifts".
+ * tap", "The call door dials from inside its tap" and "A welcome offers several
+ * gifts".
  */
 
 const REDEEM_REFUSED = 'This gift has already been redeemed.';

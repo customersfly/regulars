@@ -494,7 +494,8 @@
             {#if callPhone}
               <!-- A native form like the online door, so a tap before hydration still stamps
                    and picks; `trackCall` dials from inside the tap. The printed number is a
-                   plain tel: link, the door for a page without scripts and for a desktop. -->
+                   tel: link that submits the same form, so a tap on it is stamped too; without
+                   scripts its href dials on its own. -->
               <form
                 method="post"
                 action="?/call"
@@ -509,6 +510,10 @@
                 <a
                   href="tel:{callPhone}"
                   class="self-center text-caption underline underline-offset-4"
+                  onclick={(event) => {
+                    event.preventDefault();
+                    event.currentTarget.closest('form')?.requestSubmit();
+                  }}
                 >
                   {formatPhone(callPhone)}
                 </a>

@@ -5,7 +5,7 @@ import { customer, demoLead, offer, rateLimit, restaurant, type Restaurant } fro
 import { platformNotifyRecipients } from './email/recipients';
 import { sendEmail } from './email/resend';
 import { leadNotificationEmail } from './email/templates/lead-notification';
-import { toE164 } from './sms/phone';
+import { toE164 } from '$lib/phone';
 import { offerItemsJson, parseItems } from './offer-items';
 import { ensureAutomations, writeSeedOffers } from './automations';
 import { logError } from './log';

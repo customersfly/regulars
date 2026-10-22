@@ -4,7 +4,7 @@ import { platformNotifyRecipients } from '$lib/server/email/recipients';
 import { sendEmail } from '$lib/server/email/resend';
 import { contactMessageEmail } from '$lib/server/email/templates/contact-message';
 import { consumeRateLimit } from '$lib/server/rate-limit';
-import { toE164 } from '$lib/server/sms/phone';
+import { toE164 } from '$lib/phone';
 import { EMAIL_RE, formText } from '$lib/server/validation';
 import type { Actions } from './$types';
 

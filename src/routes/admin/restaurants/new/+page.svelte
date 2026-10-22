@@ -21,6 +21,7 @@
   import CheckIcon from '@lucide/svelte/icons/check';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import { signupPath } from '$lib/guest-links';
+  import { toE164 } from '$lib/phone';
   import { modeOf, redeemsOnline } from '$lib/redemption';
   import { SLUG_MAX_LENGTH } from '$lib/slugify';
   import { EMAIL_RE, PROMO_CODE_RE, SLUG_MIN_LENGTH, SLUG_RE } from '$lib/input-shapes';
@@ -140,6 +141,10 @@
         out.push(['orderingUrl', 'Enter the ordering site’s address.']);
       } else if (ordering && !isHttpUrl(ordering)) {
         out.push(['orderingUrl', 'Enter the full address, with https:// at the start.']);
+      }
+      const phone = values.orderingPhone.trim();
+      if (phone && !toE164(phone)) {
+        out.push(['orderingPhone', 'Enter a phone number with its area code, or leave it empty.']);
       }
       if (!values.offerDescription.trim()) {
         out.push(['offerDescription', 'Describe the welcome offer.']);

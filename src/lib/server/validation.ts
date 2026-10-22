@@ -1,6 +1,6 @@
 import { SLUG_MAX_LENGTH } from '$lib/slugify';
 import { EMAIL_RE, PROMO_CODE_RE, SLUG_MIN_LENGTH, SLUG_RE } from '$lib/input-shapes';
-import { toE164 } from './sms/phone';
+import { toE164 } from '$lib/phone';
 
 export { EMAIL_RE };
 
