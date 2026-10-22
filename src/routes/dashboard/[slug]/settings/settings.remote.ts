@@ -14,7 +14,6 @@ import { logError } from '#lib/server/log.js';
 // The owner's own settings. Each form re-checks the membership the page's slug
 // names: the hook leaves remote calls alone.
 
-/** A text field, trimmed; a missing one is empty. */
 /** The columns this page writes: the owner's own, never a provisioning fact. */
 type OwnerColumns = Partial<
   Pick<

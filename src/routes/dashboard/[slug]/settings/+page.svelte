@@ -4,6 +4,7 @@
   import { monogramLetter } from '#lib/monogram.js';
   import { DEFAULT_GUEST_ACCENT, GUEST_PAPER } from '#lib/guest-accent.js';
   import type { Attachment } from 'svelte/attachments';
+  import { firstIssue } from '#lib/remote-forms.js';
   import Seo from '#lib/components/seo.svelte';
   import BrandMark from '#lib/components/guest/brand-mark.svelte';
   import SettingsSection from '#lib/components/dashboard/settings-section.svelte';
@@ -76,10 +77,6 @@
   // The email's own fill for the saved ink; the swatch's measured fill for one not saved yet.
   let emailFill = $derived(unsavedInk ? { fill: accent.fill, onFill: accent.onFill } : data.email);
 
-  /** A card's refusal, its field's or the form's own: a card says one thing at a time. */
-  const refusal = (form: { fields: { allIssues(): { message: string }[] | undefined } }) =>
-    form.fields.allIssues()?.[0]?.message;
-
   // A refusal takes focus where it appears, so it is read out and the owner is taken to it.
   const focusOnShow: Attachment<HTMLElement> = (element) => element.focus();
 </script>
@@ -122,7 +119,7 @@
     <Card.Root class={['gap-0', inStoreOnly && 'hidden']}>
       <Card.Content class="flex flex-col gap-4">
         {@render outcome(
-          refusal(forms.ordering),
+          firstIssue(forms.ordering),
           forms.ordering.result ? 'Ordering site updated.' : null
         )}
 
@@ -180,7 +177,7 @@
 
         <!-- Its own form, so saving the site never clears the number, or the reverse. -->
         <form {...forms.phone} class="flex flex-col gap-4 border-t border-muted pt-6">
-          {@render outcome(refusal(forms.phone), phoneSaved)}
+          {@render outcome(firstIssue(forms.phone), phoneSaved)}
           <Field.Field>
             <div class="flex items-center justify-between gap-3">
               <Field.FieldLabel for="orderingPhone">
@@ -228,7 +225,7 @@
     <div class="flex flex-col gap-4">
       <Card.Root class="gap-0">
         <Card.Content class="flex flex-col gap-4">
-          {@render outcome(refusal(forms.contact), contactSaved)}
+          {@render outcome(firstIssue(forms.contact), contactSaved)}
 
           <div class="flex flex-col gap-2 rounded-xl bg-muted px-4 py-3.5 text-sm">
             <p class="flex flex-wrap items-baseline gap-x-2">
@@ -307,7 +304,7 @@
         <Card.Content class="flex flex-col gap-6">
           <form {...forms.accent} class="flex flex-col gap-4">
             {@render outcome(
-              refusal(forms.accent),
+              firstIssue(forms.accent),
               forms.accent.result ? 'Saved. Your guest pages and emails use it from now on.' : null
             )}
             <fieldset class="flex flex-col gap-3">
@@ -369,7 +366,7 @@
             class="flex flex-col gap-4 border-t border-muted pt-6"
           >
             {@render outcome(
-              refusal(forms.logo),
+              firstIssue(forms.logo),
               forms.logo.result
                 ? 'removed' in forms.logo.result
                   ? 'Logo removed.'

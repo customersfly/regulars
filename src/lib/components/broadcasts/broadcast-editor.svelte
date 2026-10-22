@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { RemoteForm, RemoteFormField, RemoteFormInput } from '$app/server';
+  import type { RemoteForm, RemoteFormInput } from '$app/server';
+  import { named } from '#lib/remote-forms.js';
   import { untrack } from 'svelte';
   import { toast } from 'svelte-sonner';
   import { broadcastPerMinute } from '#lib/constants.js';
@@ -248,9 +249,6 @@
       onanswer(form);
     };
   }
-
-  /** A control bound to `values` takes its field's name, not its value; every refusal here is the form's. */
-  const named = (field: RemoteFormField<string>) => ({ name: field.as('text').name });
 
   // The save form's fields. They name its controls; what is typed lives in `values`.
   let draft = $derived(forms.save.fields);

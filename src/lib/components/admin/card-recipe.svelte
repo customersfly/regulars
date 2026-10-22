@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { RemoteForm } from '$app/server';
-  import { succeeded } from '#lib/remote-forms.js';
+  import { firstIssue, succeeded } from '#lib/remote-forms.js';
   import { toast } from 'svelte-sonner';
   import CopyButton from '#lib/components/copy-button.svelte';
   import * as Alert from '#lib/components/ui/alert/index.js';
@@ -87,7 +87,7 @@
       stepsOpen = null;
       toast.success(done);
     } else if (form.fields.allIssues()) {
-      toast.error(form.fields.allIssues()?.[0]?.message ?? 'That did not work.');
+      toast.error(firstIssue(form) ?? 'That did not work.');
     }
   }
 </script>

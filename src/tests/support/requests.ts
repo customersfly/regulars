@@ -6,7 +6,7 @@ import {
   type Cookies,
   type RequestEvent
 } from '@sveltejs/kit';
-import type { RemoteForm, RemoteFormInput, RemoteQueryFunction } from '$app/server';
+import type { RemoteCommand, RemoteForm, RemoteFormInput, RemoteQueryFunction } from '$app/server';
 import { withEvent } from './app-server';
 
 type Fields = Record<string, string | File>;
@@ -119,7 +119,7 @@ export function remote<Input extends RemoteFormInput | void, Output>(
   request?: RemoteRequest
 ): Promise<Settled>;
 export function remote<Input, Output>(
-  fn: RemoteQueryFunction<Input, Output>,
+  fn: RemoteQueryFunction<Input, Output> | RemoteCommand<Input, Output>,
   input: Input,
   request?: RemoteRequest
 ): Promise<Settled>;

@@ -6,12 +6,12 @@ import { error, invalid, type RequestEvent } from '@sveltejs/kit';
  * `remote.ts`: SvelteKit treats any file with a `remote` segment as a remote
  * module and refuses its exports.
  *
- * `form` and `query` return plain async functions of their input, validated
- * with the Standard Schema exactly as Kit validates it. A form's schema
- * failure throws `invalid(...issues)` (Kit records it on the form instead;
- * `settle` reads both as `kind: 'invalid'`) and its handler gets the same
- * `issue` proxy Kit builds. A query answers a bad argument with a 400 and
- * cannot read `url`, `params` or `route`, as in Kit.
+ * `form`, `query` and `command` return plain async functions of their input,
+ * validated with the Standard Schema exactly as Kit validates it. A form's
+ * schema failure throws `invalid(...issues)` (Kit records it on the form
+ * instead; `settle` reads both as `kind: 'invalid'`) and its handler gets the
+ * same `issue` proxy Kit builds. A query or command answers a bad argument
+ * with a 400; a query cannot read `url`, `params` or `route`, as in Kit.
  *
  * Not emulated: FormData parsing (specs pass the object Kit would build, so an
  * empty file input is simply left out, and a `.for(key)` instance's key is
@@ -54,7 +54,10 @@ interface Schema {
 type Handler = (...args: unknown[]) => unknown;
 
 /** Kit's remote transform writes `__.id` and `__.name` on every export of a remote module. */
-function remoteFunction<F extends (...args: never[]) => unknown>(type: 'form' | 'query', fn: F) {
+function remoteFunction<F extends (...args: never[]) => unknown>(
+  type: 'form' | 'query' | 'command',
+  fn: F
+) {
   return Object.assign(fn, { __: { type, id: '', name: '' } });
 }
 
@@ -78,9 +81,9 @@ export function form(schemaOrFn: unknown, maybeFn?: Handler) {
   });
 }
 
-export function query(schemaOrFn: unknown, maybeFn?: Handler) {
+function withArgument(type: 'query' | 'command', schemaOrFn: unknown, maybeFn?: Handler) {
   const { fn, schema, takesInput } = overload(schemaOrFn, maybeFn);
-  return remoteFunction('query', async (arg?: unknown) => {
+  return remoteFunction(type, async (arg?: unknown) => {
     let value = arg;
     if (!takesInput && arg !== undefined) error(400, 'Bad Request');
     if (schema) {
@@ -88,9 +91,16 @@ export function query(schemaOrFn: unknown, maybeFn?: Handler) {
       if (validated.issues) error(400, 'Bad Request');
       value = validated.value;
     }
-    return hidingPage(() => (takesInput ? fn(value) : fn()));
+    const run = () => (takesInput ? fn(value) : fn());
+    return type === 'query' ? hidingPage(run) : run();
   });
 }
+
+export const query = (schemaOrFn: unknown, maybeFn?: Handler) =>
+  withArgument('query', schemaOrFn, maybeFn);
+
+export const command = (schemaOrFn: unknown, maybeFn?: Handler) =>
+  withArgument('command', schemaOrFn, maybeFn);
 
 /** Inside a query Kit hides what would make its answer depend on the page that asked. */
 function hidingPage<T>(fn: () => T): T {

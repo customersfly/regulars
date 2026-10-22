@@ -33,18 +33,19 @@
     }
   ];
 
-  const { fields } = sendMessage;
+  // An instance of the form, released when the page is left: the module's own
+  // would keep its receipt for the whole visit, and a second message with it.
+  const form = sendMessage.for('contact');
+  const { fields } = form;
 
   /** The fields the form can refuse, in the order it shows them. */
   const WRONG = ['name', 'email', 'restaurant', 'phone', 'message'] as const;
   type Wrong = (typeof WRONG)[number];
 
   // The receipt greets by first name; the form keeps whatever was typed.
-  let sent = $derived(
-    sendMessage.result?.sent ? (sendMessage.result.name.split(/\s+/)[0] ?? '') : null
-  );
+  let sent = $derived(form.result?.sent ? (form.result.name.split(/\s+/)[0] ?? '') : null);
   // A refusal about the whole message, shown above the button.
-  let refusal = $derived(formIssue(sendMessage));
+  let refusal = $derived(formIssue(form));
   // In form order, as the summary lists them: `[control id, message]`.
   let summary = $derived(
     WRONG.flatMap((field) => {
@@ -135,7 +136,7 @@
           <!-- `novalidate`: the server checks every field at once and says what
                is wrong with each, where the browser would stop at the first. -->
           <form
-            {...sendMessage.enhance(async ({ submit }) => {
+            {...form.enhance(async ({ submit }) => {
               const ok = await submit();
               await tick();
               // Focus follows the result: the receipt, the summary of several wrong
@@ -256,9 +257,9 @@
                   variant="cta"
                   size="cta-sm"
                   class="max-sm:w-full"
-                  pending={sendMessage.pending > 0}
+                  pending={form.pending > 0}
                 >
-                  {#if sendMessage.pending > 0}
+                  {#if form.pending > 0}
                     <Spinner />
                   {:else}
                     <SendIcon />

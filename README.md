@@ -160,5 +160,6 @@ Create a production build:
 npm run build
 ```
 
-Serve it locally with `npm run preview`. The Cloudflare adapter is already configured in
-`vite.config.ts`; deployment runs through GitHub Actions as described above.
+Serve it locally with `npm run preview`, which runs the built Worker under `wrangler dev` with the
+bindings in `wrangler.jsonc` (the server output imports `cloudflare:workers`, so Vite's own preview
+cannot run it). Deployment runs through GitHub Actions as described above.

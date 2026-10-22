@@ -1,5 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
+  import { navigating } from '$app/state';
   import Seo from '#lib/components/seo.svelte';
   import PitchControls from '#lib/components/pitch/pitch-controls.svelte';
   import { isCharcoal } from '#lib/components/pitch/deck.js';
@@ -53,7 +54,8 @@
         if (best === current) return;
         current = best;
         navigated = true;
-        goto(`#${deck[best].id}`, { shallow: true, replace: true });
+        // A shallow navigation would abort one already under way (a link just tapped).
+        if (!navigating.to) goto(`#${deck[best].id}`, { shallow: true, replace: true });
       },
       { threshold: [0.15, 0.35, 0.55, 0.75] }
     );

@@ -11,7 +11,6 @@ import { ownerInviteEmail } from '#lib/server/email/templates/owner-invite.js';
 import { EMAIL_RE, text } from '#lib/server/validation.js';
 import { logError } from '#lib/server/log.js';
 
-/** A trimmed text field, empty when absent. */
 export const togglePause = form(async () => {
   const rest = await adminRestaurant();
 

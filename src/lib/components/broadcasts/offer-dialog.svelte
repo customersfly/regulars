@@ -18,6 +18,8 @@
       orderingUrl: Field;
       name?: Field;
       allIssues(): RemoteFormIssue[] | undefined;
+      /** Replaces what the instance holds for every field, element or none. */
+      set(value: Record<string, string>): void;
     };
     enhance(
       callback: (form: {
@@ -85,19 +87,25 @@
   let lost = $state(false);
   let error = $derived(formIssue(form) ?? (lost ? 'That didn’t save. Try again.' : null));
 
-  /** Back to the offer as stored, which also drops a refusal. */
+  /**
+   * Back to the offer as stored, which also drops a refusal. The instance's
+   * own values go too: the element may already be gone (an add that filled the
+   * set), and the library's instance is shared with the composer.
+   */
   function clear() {
     lost = false;
     form.element?.reset();
+    form.fields.set({
+      ...(named ? { name: '' } : {}),
+      description: offer?.description ?? '',
+      promoCode: offer?.promoCode ?? '',
+      orderingUrl: offer?.orderingUrl ?? ''
+    });
   }
 </script>
 
-<Dialog.Root
-  bind:open
-  onOpenChange={(opened) => {
-    if (!opened) clear();
-  }}
->
+<!-- Cleared on the way in as well as out, so a dialog left open on another page opens clean. -->
+<Dialog.Root bind:open onOpenChange={clear}>
   <Dialog.Trigger>
     {#snippet child({ props })}
       {@render trigger(props)}

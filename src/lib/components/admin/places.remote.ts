@@ -1,9 +1,15 @@
 import { error } from '@sveltejs/kit';
-import { getRequestEvent, query } from '$app/server';
+import { command, getRequestEvent } from '$app/server';
 import * as v from 'valibot';
 import { requireAdmin } from '#lib/server/access.js';
 import * as places from '#lib/server/places.js';
 import { logError } from '#lib/server/log.js';
+
+/*
+ * Commands, not queries: Kit caches a query by its argument and refreshes every
+ * cached one after any form succeeds, which would replay each keystroke's
+ * lookup against Google, outside its billing session, and keep a failed one.
+ */
 
 /** A configured key, and one more call within the lookup budget. */
 async function admitted(limitMessage: string) {
@@ -14,7 +20,7 @@ async function admitted(limitMessage: string) {
 }
 
 /** The restaurants Google matches to what has been typed so far. */
-export const suggestPlaces = query(
+export const suggestPlaces = command(
   v.object({ input: v.string(), sessionToken: v.string() }),
   async ({ input, sessionToken }) => {
     requireAdmin();
@@ -33,7 +39,7 @@ export const suggestPlaces = query(
 );
 
 /** The details of the place picked, which close the billing session. */
-export const placeDetails = query(
+export const placeDetails = command(
   v.object({ placeId: v.string(), sessionToken: v.string() }),
   async ({ placeId, sessionToken }) => {
     requireAdmin();

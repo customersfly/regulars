@@ -1,7 +1,6 @@
 <script lang="ts">
   import { DIRECT_SOURCE } from '#lib/constants.js';
   import { countOf, formatCount } from '#lib/format.js';
-  import type { RemoteFormField } from '$app/server';
   import { toast } from 'svelte-sonner';
   import Seo from '#lib/components/seo.svelte';
   import CardRecipe from '#lib/components/admin/card-recipe.svelte';
@@ -22,7 +21,7 @@
   import PlusIcon from '@lucide/svelte/icons/plus';
   import SignpostIcon from '@lucide/svelte/icons/signpost';
   import { signupPath } from '#lib/guest-links.js';
-  import { formIssue, succeeded } from '#lib/remote-forms.js';
+  import { firstIssue, formIssue, named, succeeded } from '#lib/remote-forms.js';
   import { slugify } from '#lib/slugify.js';
   import { addPartner, removePdf, restorePartner, retirePartner, uploadPdf } from './qr.remote';
   import type { PageData } from './$types';
@@ -44,28 +43,28 @@
   // Local, not the form's issues: a reopened dialog starts clean.
   let addError = $state<string | null>(null);
 
+  /** Back to an empty dialog: the typed fields, the message and the form's own issues. */
+  function clearAdd() {
+    addError = null;
+    name = '';
+    typedKey = null;
+    forms.add.element?.reset();
+  }
+
   // The key follows the name until an admin types one themselves.
   let name = $state('');
   let typedKey = $state<string | null>(null);
   let key = $derived(typedKey ?? slugify(name));
 
-  /** A bound input takes the field's name and invalid state from `.as()`, not its value. */
-  function named(field: RemoteFormField<string>) {
-    const attributes = field.as('text');
-    return { name: attributes.name, 'aria-invalid': attributes['aria-invalid'] };
-  }
-
   const add: Parameters<typeof addPartner.enhance>[0] = async (form) => {
     // A refused key keeps the dialog open with its message.
     if (!(await succeeded(form))) {
-      addError = form.fields.allIssues()?.[0]?.message ?? null;
+      addError = firstIssue(form);
       return;
     }
-    addError = null;
+    clearAdd();
     addOpen = false;
     toast.success(`${form.result?.added ?? 'The partner'} has its own code now.`);
-    name = '';
-    typedKey = null;
   };
 
   const toggled: Parameters<typeof retirePartner.enhance>[0] = async (form) => {
@@ -220,7 +219,7 @@
   </Card.Root>
 </div>
 
-<Dialog.Root bind:open={addOpen} onOpenChange={() => (addError = null)}>
+<Dialog.Root bind:open={addOpen} onOpenChange={(opened) => !opened && clearAdd()}>
   <Dialog.Content>
     <Dialog.Header>
       <Dialog.Title>Add a partner code</Dialog.Title>

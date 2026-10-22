@@ -7,7 +7,7 @@ import { CLIENT_IP, remote } from '../../../tests/support/requests';
 import { test } from '../../../tests/support/test';
 import { placeDetails, suggestPlaces } from './places.remote';
 
-// The admin's place search: who may ask, when Google is asked, and what comes back.
+// The admin's place search (remote commands): who may ask, when Google is asked, and what comes back.
 
 interceptRequests();
 

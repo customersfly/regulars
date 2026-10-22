@@ -188,6 +188,13 @@ describe('the preview uploads fallback', () => {
     expect(FALLBACK.test(codeOf('src/lib/server/uploads.ts'))).toBe(true);
   });
 
+  it('is read, with every other binding, only in uploads.ts', () => {
+    // The adapter emulates `cloudflare:workers`; a second reader would be a second
+    // place to get the write order (store, point, delete) wrong.
+    const BINDINGS = /from 'cloudflare:workers'/;
+    expect(offendersOf(sources(), BINDINGS)).toEqual(['src/lib/server/uploads.ts']);
+  });
+
   it('is bound only on previews, and never in front of the preview bucket', () => {
     // The mistake this catches is a swapped entry that makes a preview write
     // into production's bucket: the binding named UPLOADS must stay the previews' own.
@@ -215,7 +222,8 @@ describe('the remote functions', () => {
   it('under a restaurant each authorize themselves, since the hook leaves remote calls alone', () => {
     // Per export, not per module: a sibling's guard must not cover a new function.
     const guards = /\b(ownerRestaurant|adminRestaurant|requireAdmin)\(/;
-    const exported = /^export const (\w+) = (?:form|query)\(/m;
+    const exported =
+      /^export const \w+ = (?:form|query|query\.batch|query\.live|command|prerender)\b/m;
     const unguarded = remoteModules()
       .filter(
         ({ file }) =>
@@ -232,6 +240,14 @@ describe('the remote functions', () => {
 
     expect(remoteModules().length).toBeGreaterThan(5);
     expect(unguarded).toEqual([]);
+  });
+
+  it('export nothing but remote functions, so the guard above sees every one', () => {
+    const other =
+      /^export (?!const \w+ = (?:form|query|query\.batch|query\.live|command|prerender)\b).*$/m;
+    expect(remoteModules().filter(({ code }) => other.test(code))).toEqual([]);
+    expect(other.test('export { x } from "./y";')).toBe(true);
+    expect(other.test('export const x = form(async () => {})')).toBe(false);
   });
 
   it('are the only files named with a remote segment, which Kit would read as a remote module', () => {
