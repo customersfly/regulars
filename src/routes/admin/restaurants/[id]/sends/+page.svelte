@@ -77,23 +77,36 @@
   <SectionHeading title="Failed sends" />
 {/if}
 
+<!-- One retry form per message, drawn once: a remote form attaches to one element, and
+     the row below is laid out twice (a card and a table row), each with a button naming it. -->
+{#each data.sends.rows.filter((row) => !row.blockedReason) as row (row.id)}
+  {@const retry = retrySend.for(row.id)}
+  <form
+    id="retry-{row.id}"
+    class="hidden"
+    {...retry.enhance(async (form) => {
+      if (await succeeded(form)) toast.success('Sent.');
+      else if (formIssue(form)) toast.error(formIssue(form) ?? '');
+    })}
+  ></form>
+{/each}
+
 <!-- The retry control, or why there is none, said in the button's place. -->
 {#snippet retryCell(row: FailedSendRow)}
   {#if row.blockedReason}
     <span class="text-caption text-muted-foreground">{BLOCKED_LABELS[row.blockedReason]}</span>
   {:else}
     {@const retry = retrySend.for(row.id)}
-    <form
-      {...retry.enhance(async (form) => {
-        if (await succeeded(form)) toast.success('Sent.');
-        else if (formIssue(retry)) toast.error(formIssue(retry) ?? '');
-      })}
+    <Button
+      type="submit"
+      form="retry-{row.id}"
+      variant="cta-outline"
+      size="cta-sm"
+      pending={retry.pending > 0}
     >
-      <Button type="submit" variant="cta-outline" size="cta-sm" pending={retry.pending > 0}>
-        {#if retry.pending > 0}<Spinner data-icon="inline-start" />{/if}
-        Retry<span class="sr-only">: {row.recipient}</span>
-      </Button>
-    </form>
+      {#if retry.pending > 0}<Spinner data-icon="inline-start" />{/if}
+      Retry<span class="sr-only">: {row.recipient}</span>
+    </Button>
   {/if}
 {/snippet}
 

@@ -1,11 +1,10 @@
 import { invalid } from '@sveltejs/kit';
 import { form } from '$app/server';
 import * as v from 'valibot';
+import { text, trimmed } from '#lib/server/validation.js';
 import { ownerRestaurant } from '#lib/server/access.js';
 import { offerFromForm } from '#lib/server/automations.js';
 import { createTemplate, deleteTemplate } from '#lib/server/broadcasts.js';
-
-const text = v.pipe(v.optional(v.string(), ''), v.trim());
 
 // Also posted by the composer's "New offer", which then attaches the returned id.
 export const addTemplate = form(
@@ -14,7 +13,7 @@ export const addTemplate = form(
     description: text,
     promoCode: text,
     // Left out, not emptied, by a form without a Link field.
-    orderingUrl: v.optional(v.pipe(v.string(), v.trim()))
+    orderingUrl: v.optional(trimmed)
   }),
   async ({ name, ...offer }) => {
     const rest = await ownerRestaurant();

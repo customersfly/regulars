@@ -213,7 +213,9 @@ describe('the remote functions', () => {
   const remoteModules = () => sources().filter(({ file }) => REMOTE.test(file));
 
   it('under a restaurant each authorize themselves, since the hook leaves remote calls alone', () => {
+    // Per export, not per module: a sibling's guard must not cover a new function.
     const guards = /\b(ownerRestaurant|adminRestaurant|requireAdmin)\(/;
+    const exported = /^export const (\w+) = (?:form|query)\(/m;
     const unguarded = remoteModules()
       .filter(
         ({ file }) =>
@@ -221,8 +223,12 @@ describe('the remote functions', () => {
           file.startsWith('src/routes/admin/') ||
           file.startsWith('src/lib/components/admin/')
       )
-      .filter(({ code }) => !guards.test(code))
-      .map(({ file }) => file);
+      .flatMap(({ file, code }) => {
+        const bodies = code.split(/^(?=export const )/m);
+        return bodies
+          .filter((body) => exported.test(body) && !guards.test(body))
+          .map((body) => `${file}: ${body.match(/export const (\w+)/)?.[1]}`);
+      });
 
     expect(remoteModules().length).toBeGreaterThan(5);
     expect(unguarded).toEqual([]);

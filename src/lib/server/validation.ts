@@ -8,6 +8,7 @@ import {
   isHttpUrl
 } from '#lib/input-shapes.js';
 import { toE164 } from '#lib/phone.js';
+import * as v from 'valibot';
 
 export { EMAIL_RE, isHttpUrl };
 
@@ -18,6 +19,12 @@ export function formText(form: FormData, key: string): string {
   const value = form.get(key);
   return typeof value === 'string' ? value.trim() : '';
 }
+
+/** A remote form's text field, trimmed; a control the form did not carry is present and empty. */
+export const trimmed = v.pipe(v.string(), v.trim());
+
+/** `trimmed`, with a missing field reading as '' (as `formText` reads one). */
+export const text = v.optional(trimmed, '');
 
 /** An offer template's own link, from a form. Empty means "the restaurant's ordering page". */
 export function parseOfferLink(raw: string): { url: string | null; message: string | null } {

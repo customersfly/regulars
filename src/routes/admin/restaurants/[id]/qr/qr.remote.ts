@@ -4,9 +4,7 @@ import * as v from 'valibot';
 import { adminRestaurant } from '#lib/server/access.js';
 import { createPartner, normalizePartnerKey, setPartnerRetired } from '#lib/server/partners.js';
 import { removeCard, restaurantCard, uploadCard } from '#lib/server/uploads.js';
-import { partnerKeyProblem } from '#lib/server/validation.js';
-
-const text = v.pipe(v.optional(v.string(), ''), v.trim());
+import { partnerKeyProblem, text } from '#lib/server/validation.js';
 
 export const uploadPdf = form(v.object({ pdf: v.optional(v.file()) }), async ({ pdf }, issue) => {
   const rest = await adminRestaurant();

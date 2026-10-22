@@ -6,7 +6,7 @@ import { db } from '#lib/server/db/index.js';
 import { restaurant } from '#lib/server/db/schema.js';
 import { readLogoUpload, removeUpload, replaceUpload, uploadsBucket } from '#lib/server/uploads.js';
 import { ownerRestaurant } from '#lib/server/access.js';
-import { EMAIL_RE, isHttpUrl, parseOrderingPhone } from '#lib/server/validation.js';
+import { EMAIL_RE, isHttpUrl, parseOrderingPhone, text } from '#lib/server/validation.js';
 import { redeemsOnline } from '#lib/redemption.js';
 import { DEFAULT_GUEST_ACCENT, parseGuestAccent } from '#lib/guest-accent.js';
 import { logError } from '#lib/server/log.js';
@@ -15,8 +15,6 @@ import { logError } from '#lib/server/log.js';
 // names: the hook leaves remote calls alone.
 
 /** A text field, trimmed; a missing one is empty. */
-const text = v.pipe(v.optional(v.string(), ''), v.trim());
-
 /** The columns this page writes: the owner's own, never a provisioning fact. */
 type OwnerColumns = Partial<
   Pick<
@@ -95,7 +93,8 @@ export const saveContactEmail = form(
     if (!(await saveField(rest.id, { contactEmail: address || null }, 'contact email'))) {
       invalid("Couldn't save that address just now.");
     }
-    return { cleared: address === '' };
+    // The address comes back with the result: the page's data is a refresh behind it.
+    return { address };
   }
 );
 

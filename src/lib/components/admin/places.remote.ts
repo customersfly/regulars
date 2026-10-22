@@ -5,15 +5,20 @@ import { requireAdmin } from '#lib/server/access.js';
 import * as places from '#lib/server/places.js';
 import { logError } from '#lib/server/log.js';
 
+/** A configured key, and one more call within the lookup budget. */
+async function admitted(limitMessage: string) {
+  if (!places.isPlacesConfigured()) error(503, 'Place search is not configured.');
+  if (!(await places.placesLookupAllowed(getRequestEvent().getClientAddress()))) {
+    error(429, limitMessage);
+  }
+}
+
 /** The restaurants Google matches to what has been typed so far. */
 export const suggestPlaces = query(
   v.object({ input: v.string(), sessionToken: v.string() }),
   async ({ input, sessionToken }) => {
     requireAdmin();
-    if (!places.isPlacesConfigured()) error(503, 'Place search is not configured.');
-    if (!(await places.placesLookupAllowed(getRequestEvent().getClientAddress()))) {
-      error(429, 'Too many searches. Please try again shortly.');
-    }
+    await admitted('Too many searches. Please try again shortly.');
 
     const typed = input.trim();
     if (typed.length < 2 || !sessionToken) return [];
@@ -32,10 +37,7 @@ export const placeDetails = query(
   v.object({ placeId: v.string(), sessionToken: v.string() }),
   async ({ placeId, sessionToken }) => {
     requireAdmin();
-    if (!places.isPlacesConfigured()) error(503, 'Place search is not configured.');
-    if (!(await places.placesLookupAllowed(getRequestEvent().getClientAddress()))) {
-      error(429, 'Too many lookups. Please try again shortly.');
-    }
+    await admitted('Too many lookups. Please try again shortly.');
     if (!placeId || !sessionToken) error(400, 'Missing place.');
 
     try {

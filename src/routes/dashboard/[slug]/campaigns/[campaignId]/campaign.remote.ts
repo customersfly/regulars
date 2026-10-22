@@ -17,15 +17,13 @@ import {
 } from '#lib/server/broadcasts.js';
 import { smsBodyBudget } from '#lib/server/sms/templates.js';
 import { parseDateTimeLocalInZone } from '#lib/server/time.js';
-import { EMAIL_RE } from '#lib/server/validation.js';
+import { EMAIL_RE, text } from '#lib/server/validation.js';
 
 /** The segment of a broadcast that does not exist yet (as in the page's load). */
 const NEW = 'new';
 
 const MAX_BODY = 4_000;
 const MAX_SUBJECT = 150;
-
-const text = v.pipe(v.optional(v.string(), ''), v.trim());
 
 /** The composer's campaign: the page's `[campaignId]`, which every writer scopes by restaurant. */
 const campaignId = () => getRequestEvent().params.campaignId ?? '';
@@ -43,7 +41,7 @@ const START_MESSAGES: Record<StartFailure, string> = {
 /** Why the composer's form cannot be saved, or null. */
 function problemWith(input: BroadcastInput, smsBudget: number): string | null {
   const email = sendsEmail(input.channels);
-  const text = sendsSms(input.channels);
+  const sms = sendsSms(input.channels);
   const smsUsed = septets(gsm7(input.smsBody));
   // Email fields are checked only when email is on: a text-only save still
   // carries them as hidden inputs, and a field off screen must not refuse it.
@@ -56,8 +54,8 @@ function problemWith(input: BroadcastInput, smsBudget: number): string | null {
   if (email && input.body.length > MAX_BODY) {
     return `The email must be ${MAX_BODY} characters or fewer.`;
   }
-  if (text && !input.smsBody) return 'Please write the text message.';
-  if (text && smsUsed > smsBudget) {
+  if (sms && !input.smsBody) return 'Please write the text message.';
+  if (sms && smsUsed > smsBudget) {
     return `The text message is ${smsUsed - smsBudget} characters too long. It has to fit one message, including your name, the offer link and code, and the STOP notice.`;
   }
   return null;

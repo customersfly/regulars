@@ -343,7 +343,8 @@
   {/if}
 </form>
 
-<Dialog.Root bind:open={inviteOpen}>
+<!-- Closing resets the form, so a refusal does not greet the next invite. -->
+<Dialog.Root bind:open={inviteOpen} onOpenChange={(open) => !open && forms.invite.element?.reset()}>
   <Dialog.Content>
     <Dialog.Header>
       <Dialog.Title>Invite an owner to {data.restaurant.name}</Dialog.Title>

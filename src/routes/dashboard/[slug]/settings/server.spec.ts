@@ -158,7 +158,7 @@ describe('/dashboard/[slug]/settings', () => {
     }
   });
 
-  // `cleared` is what lets the page say "replies now reach nobody" instead of "saved".
+  // The address comes back with the result: the page says "replies now go to" it, or "reach nobody".
   test.for([
     [
       'points guest replies at a new address, lower-cased',
@@ -171,7 +171,7 @@ describe('/dashboard/[slug]/settings', () => {
 
     const outcome = await post(owner, 'saveContactEmail', rest, { input: { contactEmail } });
 
-    expect(outcome).toMatchObject({ kind: 'data', data: { cleared: stored === null } });
+    expect(outcome).toMatchObject({ kind: 'data', data: { address: stored ?? '' } });
     expect((await rowOf(rest)).contactEmail).toBe(stored);
   });
 

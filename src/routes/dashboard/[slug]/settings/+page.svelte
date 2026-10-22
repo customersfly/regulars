@@ -59,9 +59,9 @@
   );
   let contactSaved = $derived(
     forms.contact.result
-      ? forms.contact.result.cleared
-        ? 'Reply address removed. Guests who reply now reach nobody.'
-        : `Replies now go to ${data.contactEmail}.`
+      ? forms.contact.result.address
+        ? `Replies now go to ${forms.contact.result.address}.`
+        : 'Reply address removed. Guests who reply now reach nobody.'
       : null
   );
 

@@ -8,12 +8,10 @@ import { db } from '#lib/server/db/index.js';
 import { restaurant, restaurantMember, user } from '#lib/server/db/schema.js';
 import { sendEmail } from '#lib/server/email/resend.js';
 import { ownerInviteEmail } from '#lib/server/email/templates/owner-invite.js';
-import { EMAIL_RE } from '#lib/server/validation.js';
+import { EMAIL_RE, text } from '#lib/server/validation.js';
 import { logError } from '#lib/server/log.js';
 
 /** A trimmed text field, empty when absent. */
-const text = v.pipe(v.optional(v.string(), ''), v.trim());
-
 export const togglePause = form(async () => {
   const rest = await adminRestaurant();
 

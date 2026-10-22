@@ -25,7 +25,7 @@ export const load: PageServerLoad = async (event) => {
     accent: parseGuestAccent(rest.accent),
     accents: GUEST_ACCENTS,
     /** The From address on every guest email. Not a secret. */
-    sendingAddress: EMAIL_FROM ?? '',
+    sendingAddress: EMAIL_FROM,
     logoAccept: LOGO_ACCEPT_ATTR,
     // The email preview's colours: the mail's own hex palette, which is light in every theme.
     email: {

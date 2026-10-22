@@ -7,7 +7,7 @@ import { sendEmail } from '#lib/server/email/resend.js';
 import { contactMessageEmail } from '#lib/server/email/templates/contact-message.js';
 import { consumeRateLimit } from '#lib/server/rate-limit.js';
 import { toE164 } from '#lib/phone.js';
-import { EMAIL_RE } from '#lib/server/validation.js';
+import { EMAIL_RE, text } from '#lib/server/validation.js';
 
 /**
  * The public contact form. It writes no rows, so a send Resend refuses is a
@@ -19,8 +19,6 @@ const NAME_MAX = 120;
 const FIELD_MAX = 160;
 
 const CONTACT_LOST = `That didn’t send. Please email ${CONTACT_EMAIL} directly. We’d hate to miss you.`;
-
-const text = v.pipe(v.optional(v.string(), ''), v.trim());
 
 // Every field is free text here: what is wrong with each is said below, all at once.
 const Contact = v.object({

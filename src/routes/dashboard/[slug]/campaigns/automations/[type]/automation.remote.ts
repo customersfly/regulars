@@ -1,6 +1,7 @@
 import { error, invalid } from '@sveltejs/kit';
 import { form, getRequestEvent } from '$app/server';
 import * as v from 'valibot';
+import { text, trimmed } from '#lib/server/validation.js';
 import { ownerRestaurant } from '#lib/server/access.js';
 import {
   AUTOMATION_POLICY,
@@ -32,13 +33,11 @@ function automationType(): AutomationType {
 
 const notSetUp = (type: AutomationType) => `This restaurant has no ${type} offer set up yet.`;
 
-const text = v.pipe(v.optional(v.string(), ''), v.trim());
-
 const offer = {
   description: text,
   promoCode: text,
   // Left out, not emptied, by an in-store restaurant's form, which has no Link field.
-  orderingUrl: v.optional(v.pipe(v.string(), v.trim()))
+  orderingUrl: v.optional(trimmed)
 };
 
 /**
