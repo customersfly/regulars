@@ -14,6 +14,7 @@
     | 'address'
     | 'redemption'
     | 'orderingUrl'
+    | 'orderingPhone'
     | 'offerDescription'
     | 'welcomePromoCode'
     | 'logo'
@@ -50,6 +51,7 @@
     offerDescription?: string;
     welcomePromoCode?: string;
     orderingUrl?: string;
+    orderingPhone?: string;
     contactEmail?: string;
   }
 
@@ -273,7 +275,8 @@
           >Redeem in store</strong
         > in front of staff; no ordering site needed.
       {:else}
-        The link opens a page with both doors: order online, or redeem in store in front of staff.
+        The link opens a page with a door per way to use it: order online, call (with a phone number
+        below), or redeem in store in front of staff.
       {/if}
       {#if settings}
         A change reaches every link already sent.
@@ -283,14 +286,14 @@
 
   {#if settings}
     <div class="rounded-xl bg-background p-4 text-sm">
-      <p class="font-bold">Welcome offers, ordering site, reply-to address and logo</p>
+      <p class="font-bold">Welcome offers, ordering site and phone, reply-to address and logo</p>
       <p class="mt-1 text-caption leading-relaxed text-muted-foreground">
         Set here when the restaurant was created, and the owner’s from then on. Edit them where the
         owner does.
       </p>
       <div class="mt-2.5 flex flex-wrap gap-2">
         {@render ownerLink('/campaigns/automations/welcome', 'Welcome offers')}
-        {@render ownerLink('/settings', 'Ordering site, reply-to and logo')}
+        {@render ownerLink('/settings', 'Ordering site, phone, reply-to and logo')}
       </div>
     </div>
   {:else}
@@ -314,6 +317,28 @@
           Nothing links here until the mode above has an online door.
         {:else}
           Where the online door sends guests: the general ordering page, not one item’s page.
+        {/if}
+      </Field.FieldDescription>
+    </Field.Field>
+
+    <Field.Field>
+      <Field.FieldLabel for="orderingPhone">Phone for orders {@render optional()}</Field.FieldLabel>
+      <Input
+        id="orderingPhone"
+        name="orderingPhone"
+        type="tel"
+        inputmode="tel"
+        autocomplete="off"
+        bind:value={values.orderingPhone}
+        aria-invalid={errors.orderingPhone ? true : undefined}
+        class="sm:max-w-xs"
+      />
+      {@render problem('orderingPhone')}
+      <Field.FieldDescription>
+        {#if !online}
+          Nothing dials it until the mode above has an online door.
+        {:else}
+          Adds a Call to order door beside Order online, with the taps counted as clicks.
         {/if}
       </Field.FieldDescription>
     </Field.Field>

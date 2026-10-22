@@ -55,6 +55,20 @@ describe('parseRestaurantForm', () => {
     );
   });
 
+  it('stores the phone for orders as E.164, and none when it is left empty', () => {
+    expect(parse().parsed.orderingPhone).toBeNull();
+    expect(parse({ orderingPhone: '(617) 555-0142' }).parsed.orderingPhone).toBe('+16175550142');
+  });
+
+  it('refuses a phone for orders that will not dial, whatever the mode', () => {
+    const message =
+      'Please enter a valid phone number. Include the country code if you’re outside the US.';
+    expect(parse({ orderingPhone: '555-0142' }).message).toBe(message);
+    expect(
+      parse({ redemption: 'in-store', orderingUrl: '', orderingPhone: '555-0142' }).message
+    ).toBe(message);
+  });
+
   it('insists on a redemption mode it knows', () => {
     expect(parse({ redemption: '' }).message).toBe('Please choose how guests redeem their offer.');
     expect(parse({ redemption: 'counter' }).message).toBe(
@@ -131,6 +145,7 @@ describe('parseRestaurantSettings', () => {
         ...SETTINGS,
         slug: 'smuggled',
         orderingUrl: 'https://evil.test',
+        orderingPhone: '+16175550199',
         contactEmail: 'x@evil.test',
         offerDescription: 'Hijacked',
         welcomePromoCode: 'HIJACK'

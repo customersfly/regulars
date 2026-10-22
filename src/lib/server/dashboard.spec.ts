@@ -55,6 +55,7 @@ describe('dashboardStats: the headline figures', () => {
     expect(stats).toMatchObject({
       signups: 0,
       clicked: 0,
+      called: 0,
       issued: 0,
       rate: null,
       reviews: null,
@@ -98,6 +99,24 @@ describe('dashboardStats: the headline figures', () => {
     const stats = await dashboardStats(rest);
     expect(stats).toMatchObject({ issued: 2, clicked: 1, rate: 0.5 });
     expect(total(stats.history.clicks)).toBe(1);
+  });
+
+  test('counts a call inside the clicks, so the tile can say how many were calls', async ({
+    db: _db
+  }) => {
+    const { rest, welcome, cust } = await makeWelcomedGuest();
+    const other = await makeCustomer(rest.id);
+    const at = new Date();
+    await makeOffer(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
+      { clickedAt: at, calledAt: at }
+    );
+    await makeOffer(
+      { restaurantId: rest.id, customerId: other.id, campaignId: welcome.id },
+      { clickedAt: at }
+    );
+
+    expect(await dashboardStats(rest)).toMatchObject({ issued: 2, clicked: 2, called: 1, used: 2 });
   });
 
   test('counts an in-store restaurant’s uses by its redemptions alone, and says its listing is connected', async ({
@@ -378,6 +397,43 @@ describe('recentActivity', () => {
     expect(items[1].detail).toMatch(/Ben.*Main Street Barber/);
     expect(items[2].detail).toContain('Ada');
     expect(new Set(items.map((i) => i.detail)).size).toBe(3);
+    expect(items[0].age).toBe('10 minutes ago');
+  });
+
+  test('reports a call as one row of its own, never as a click as well', async ({ db: _db }) => {
+    const rest = await makeRestaurant({ orderingPhone: '+16175550142' });
+    const { campaign } = await makeWelcome(rest.id);
+    const guest = await makeCustomer(rest.id, { name: 'Eve', createdAt: ago(HOUR) });
+    const at = ago(10 * MINUTE);
+    await makeOffer(
+      { restaurantId: rest.id, customerId: guest.id, campaignId: campaign.id },
+      { description: 'A free starter', clickedAt: at, calledAt: at }
+    );
+
+    const items = await recentActivity(rest.id);
+
+    expect(items.map((i) => [i.kind, i.title])).toEqual([
+      ['call', 'Called to order'],
+      ['signup', 'New VIP signup']
+    ]);
+    expect(items[0].detail).toContain('A free starter');
+    expect(items[0].detail).toContain('Eve');
+  });
+
+  test('reports a call that came after an online click as its own row, at its own time', async ({
+    db: _db
+  }) => {
+    const rest = await makeRestaurant({ orderingPhone: '+16175550142' });
+    const { campaign } = await makeWelcome(rest.id);
+    const guest = await makeCustomer(rest.id, { name: 'Fay', createdAt: ago(2 * HOUR) });
+    await makeOffer(
+      { restaurantId: rest.id, customerId: guest.id, campaignId: campaign.id },
+      { clickedAt: ago(HOUR), calledAt: ago(10 * MINUTE) }
+    );
+
+    const items = await recentActivity(rest.id);
+
+    expect(items.map((i) => i.kind)).toEqual(['call', 'click', 'signup']);
     expect(items[0].age).toBe('10 minutes ago');
   });
 

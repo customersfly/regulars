@@ -1,5 +1,11 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { openOffer, redeemInStore, useOnline, type Refusal } from '$lib/server/offer-doors';
+import {
+  openOffer,
+  redeemInStore,
+  useByPhone,
+  useOnline,
+  type Refusal
+} from '$lib/server/offer-doors';
 import { formText } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -8,7 +14,8 @@ import type { Actions, PageServerLoad } from './$types';
  * stay this URL: the SMS templates are sized to it and it is already in inboxes.
  * What each door does is `offer-doors.ts`; this route is its HTTP. The doors are
  * POSTs so a scanner's GET cannot stamp or pick, and a redirect is a 302, never
- * a 301, since the destination is editable.
+ * a 301, since the destination is editable. The call door is a form too: the
+ * page dials from inside the tap, and the stamp lands with or without scripts.
  */
 
 const GONE = 'This gift link doesn’t work';
@@ -47,6 +54,14 @@ export const actions: Actions = {
     if (used.kind === 'gone') error(404, GONE);
     if (used.kind === 'refused') return refused(used);
     redirect(302, used.to);
+  },
+
+  /** The call door's stamp; the page has already dialled from inside the tap. */
+  call: async ({ params, request }) => {
+    const called = await useByPhone(params.token, await itemOf(request));
+    if (called.kind === 'gone') error(404, GONE);
+    if (called.kind === 'refused') return refused(called);
+    return { called: true as const, item: called.item };
   },
 
   /** The in-store door. The token comes from the URL, never the body. */

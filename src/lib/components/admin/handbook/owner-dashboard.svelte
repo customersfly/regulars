@@ -89,6 +89,10 @@
         <strong>Ordering site:</strong> the fallback destination when a gift has no link of its own. Optional
         for in-store-only restaurants.
       </li>
+      <li>
+        <strong>Phone for orders:</strong> optional. Set, it adds a Call to order door beside Order online
+        on every offer link; cleared, the door goes. In-store-only restaurants have no use for it.
+      </li>
       <li><strong>Reply-to:</strong> where guest email replies arrive.</li>
       <li>
         <strong>Your look:</strong> the ink (one of eight guest-page colours on cream paper, used by guest

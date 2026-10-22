@@ -20,7 +20,7 @@ import { findPartner, type Partner } from './partners';
 import { consumeRateLimit } from './rate-limit';
 import { findReferrer, type Referrer } from './referrals';
 import { canEmail, canSms, isPaused, sendsEmail, sendsSms } from './sending';
-import { toE164 } from './sms/phone';
+import { toE164 } from '$lib/phone';
 import { isSmsConfigured } from './sms/twilio';
 import { EMAIL_RE } from './validation';
 import { resubscribeUrl } from '$lib/guest-links';

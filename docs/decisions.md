@@ -146,6 +146,18 @@ server's age so a skewed phone clock cannot change it. A real signup never shows
 **A welcome offers several gifts on one offer.** Separate offer rows would multiply reminders and
 counts. The guest's first use writes the pick and the stamp in one conditional update.
 
+**The call door dials from inside its tap.** A browser launches `tel:` only from a user gesture,
+and a 302 to `tel:` is not reliably followed, so the door is a native `?/call` form like the
+online door whose enhanced submit sets `location` to the number before the POST goes: a tap before
+hydration still stamps and picks, and the printed number under it is a `tel:` link that submits
+the same form, dialling on its own only for a page without scripts. The dial cannot wait for the server, so a pick refused from a stale tab
+arrives with the dialer already open; the guest orders with the code staff hear, which is
+accepted. A call writes `clicked_at` and `called_at` together: it is a
+click-through with a phone, so the use rule, the stages and the reward need no new case, and
+`called_at` only shows the split. An online-only restaurant with a phone always gets the page,
+since the ticket re-fetches after the tap and a load that redirected would send the guest to the
+ordering site mid-call. The demo has no phone: a made-up number dials someone.
+
 **The chart palette is a measured ramp per mode.** Light leads with charcoal and continues in
 amber at ink weight; dark leads with the lamp. The lamp is 1.5:1 on a light card, so it never
 draws a series there. Recompute contrast before changing `--chart-*`.

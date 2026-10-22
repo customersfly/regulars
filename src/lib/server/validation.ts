@@ -1,5 +1,6 @@
 import { SLUG_MAX_LENGTH } from '$lib/slugify';
 import { EMAIL_RE, PROMO_CODE_RE, SLUG_MIN_LENGTH, SLUG_RE } from '$lib/input-shapes';
+import { toE164 } from '$lib/phone';
 
 export { EMAIL_RE };
 
@@ -19,6 +20,24 @@ export function parseOfferLink(raw: string): { url: string | null; message: stri
     return { url: null, message: 'The offer link must be a full http(s) address.' };
   }
   return { url, message: null };
+}
+
+/**
+ * The restaurant's phone for orders, from a form. Empty means no call door
+ * (`{ phone: null }`); a number that will not dial is refused rather than stored.
+ */
+export function parseOrderingPhone(raw: string): { phone: string | null; message: string | null } {
+  const typed = raw.trim();
+  if (!typed) return { phone: null, message: null };
+  const phone = toE164(typed);
+  if (!phone) {
+    return {
+      phone: null,
+      message:
+        'Please enter a valid phone number. Include the country code if you’re outside the US.'
+    };
+  }
+  return { phone, message: null };
 }
 
 /**
