@@ -37,7 +37,8 @@ export const addPartner = form(v.object({ name: text, key: text }), async (field
   return { added: created.name };
 });
 
-const partnerKey = v.object({ key: text });
+/** A partner row: `.for(partner.key)` posts the key as `id`. */
+const partnerRow = v.object({ id: text });
 
 async function retire(restaurantId: string, key: string, retired: boolean) {
   const found = await setPartnerRetired(restaurantId, key, retired);
@@ -46,12 +47,12 @@ async function retire(restaurantId: string, key: string, retired: boolean) {
 }
 
 /** Retired, never deleted: the code in the window still credits the partner. */
-export const retirePartner = form(partnerKey, async ({ key }) => {
+export const retirePartner = form(partnerRow, async ({ id }) => {
   const rest = await adminRestaurant();
-  return retire(rest.id, key, true);
+  return retire(rest.id, id, true);
 });
 
-export const restorePartner = form(partnerKey, async ({ key }) => {
+export const restorePartner = form(partnerRow, async ({ id }) => {
   const rest = await adminRestaurant();
-  return retire(rest.id, key, false);
+  return retire(rest.id, id, false);
 });

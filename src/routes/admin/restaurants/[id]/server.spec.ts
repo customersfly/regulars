@@ -207,7 +207,7 @@ describe('retrying a failed send', () => {
   test('refuses a message this restaurant does not have, as a whole', async ({ admin }) => {
     const rest = await makeRestaurant();
 
-    const outcome = await remote(retrySend, { messageId: crypto.randomUUID() }, as(admin, rest.id));
+    const outcome = await remote(retrySend, { id: crypto.randomUUID() }, as(admin, rest.id));
 
     expect(outcome).toEqual({
       kind: 'invalid',
@@ -223,7 +223,7 @@ describe('the forms on these pages', () => {
     ['pausing', (request) => remote(togglePause, undefined, request)],
     ['inviting', (request) => remote(inviteOwner, { name: 'Dana', email: 'd@o.test' }, request)],
     ['removing', (request) => remote(removeOwner, { userId: crypto.randomUUID() }, request)],
-    ['retrying', (request) => remote(retrySend, { messageId: crypto.randomUUID() }, request)]
+    ['retrying', (request) => remote(retrySend, { id: crypto.randomUUID() }, request)]
   ];
 
   test.for(FORMS)('send a signed-out admin to log in before %s', async ([, call], { db: _db }) => {

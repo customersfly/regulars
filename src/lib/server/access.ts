@@ -105,7 +105,7 @@ export async function adminRestaurant(): Promise<Restaurant> {
  */
 export function requireAdmin(): SessionUser {
   const { user } = getRequestEvent().locals;
-  if (!user) error(401, 'Please sign in again.');
+  if (!user) error(401, 'Your session has expired. Reload the page and sign in again.');
   if (!ADMIN.allowed(user)) error(403, ADMIN.refusal);
   return user;
 }

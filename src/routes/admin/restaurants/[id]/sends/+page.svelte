@@ -89,7 +89,6 @@
         else if (formIssue(retry)) toast.error(formIssue(retry) ?? '');
       })}
     >
-      <input {...retry.fields.messageId.as('hidden', row.id)} />
       <Button type="submit" variant="cta-outline" size="cta-sm" pending={retry.pending > 0}>
         {#if retry.pending > 0}<Spinner data-icon="inline-start" />{/if}
         Retry<span class="sr-only">: {row.recipient}</span>

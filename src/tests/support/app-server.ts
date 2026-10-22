@@ -14,8 +14,9 @@ import { error, invalid, type RequestEvent } from '@sveltejs/kit';
  * cannot read `url`, `params` or `route`, as in Kit.
  *
  * Not emulated: FormData parsing (specs pass the object Kit would build, so an
- * empty file input is simply left out), `fields`, `result`, `pending`,
- * `enhance`, `for()`, refreshes and caching.
+ * empty file input is simply left out, and a `.for(key)` instance's key is
+ * posted by the spec as `id`), `fields`, `result`, `pending`, `enhance`,
+ * refreshes and caching.
  *
  * `getRequestEvent()` is the event `withEvent` is running, or `undefined`
  * outside one: Better Auth's cookie plugin asks outside any request in the

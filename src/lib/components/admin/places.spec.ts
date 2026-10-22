@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { describe, expect } from 'vitest';
 import { setEnv } from '../../../tests/support/env';
-import { interceptRequests, server } from '../../../tests/support/msw';
+import { interceptRequests, PLACES_DETAILS_URL, server } from '../../../tests/support/msw';
 import { exhaustRateLimit } from '../../../tests/support/rate-limit';
 import { CLIENT_IP, remote } from '../../../tests/support/requests';
 import { test } from '../../../tests/support/test';
@@ -81,6 +81,52 @@ describe('the Places queries', () => {
       ]
     });
     expect(asked).toEqual([expect.objectContaining({ input: 'Fior', sessionToken: 'session-1' })]);
+  });
+
+  test('map a picked place to the facts the form fills in, closing the session', async ({
+    db: _db,
+    admin
+  }) => {
+    setEnv({ GOOGLE_PLACES_API_KEY: 'test-places-key' });
+    const asked: string[] = [];
+    server.use(
+      http.get(PLACES_DETAILS_URL, ({ request, params }) => {
+        asked.push(`${params.placeId}?${new URL(request.url).searchParams}`);
+        return HttpResponse.json({
+          id: 'p1',
+          displayName: { text: "Fior d'Italia" },
+          formattedAddress: '2237 Mason St, San Francisco, CA',
+          timeZone: { id: 'America/Los_Angeles' },
+          websiteUri: 'https://fior.example',
+          rating: 4.4,
+          userRatingCount: 1203
+        });
+      })
+    );
+
+    const outcome = await remote(
+      placeDetails,
+      { placeId: 'p1', sessionToken: 's1' },
+      { user: admin }
+    );
+
+    expect(outcome).toEqual({
+      kind: 'data',
+      status: 200,
+      data: {
+        placeId: 'p1',
+        name: "Fior d'Italia",
+        address: '2237 Mason St, San Francisco, CA',
+        timeZone: 'America/Los_Angeles',
+        reviewUrl: 'https://search.google.com/local/writereview?placeid=p1',
+        websiteUri: 'https://fior.example',
+        rating: 4.4,
+        userRatingCount: 1203
+      }
+    });
+    expect(asked).toEqual(['p1?sessionToken=s1']);
+    expect(await remote(placeDetails, { placeId: '', sessionToken: 's1' }, { user: admin })) //
+      .toMatchObject({ kind: 'error', status: 400 });
   });
 
   test('stop at the lookup budget, before Google is asked', async ({ db: _db, admin }) => {

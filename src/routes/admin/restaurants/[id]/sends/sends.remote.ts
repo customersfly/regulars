@@ -26,11 +26,12 @@ const RETRY_MESSAGES: Record<RetryFailure, string> = {
   'send-failed': 'It failed again. The error on the row has been updated.'
 };
 
-// The message id comes from the form, and retryMessage re-scopes it to this
-// restaurant inside its own WHERE, so an id from elsewhere matches nothing.
-export const retrySend = form(v.object({ messageId: v.string() }), async ({ messageId }) => {
+// Per row: `retrySend.for(message.id)` posts the id itself, and retryMessage
+// re-scopes it to this restaurant inside its own WHERE, so an id from
+// elsewhere matches nothing.
+export const retrySend = form(v.object({ id: v.string() }), async ({ id }) => {
   const rest = await adminRestaurant();
-  const result = await retryMessage(rest.id, messageId, getRequestEvent().url.origin);
+  const result = await retryMessage(rest.id, id, getRequestEvent().url.origin);
   if (!result.ok) invalid(RETRY_MESSAGES[result.reason]);
   return { retried: true as const };
 });

@@ -193,7 +193,6 @@
                   </Button>
                   <!-- Retired, not deleted, and reversible, so no confirmation. -->
                   <form {...toggle.enhance(toggled)}>
-                    <input {...toggle.fields.key.as('hidden', partner.key)} />
                     <Button type="submit" variant="ghost" size="cta-sm" class="font-bold">
                       {partner.retired ? 'Restore' : 'Retire'}<span class="sr-only"
                         >: {partner.name}</span

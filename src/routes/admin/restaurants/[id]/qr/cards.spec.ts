@@ -197,10 +197,10 @@ describe('partner codes', () => {
     await makePartner(theirs.id, { key: 'gym' });
     await makePartner(mine.id, { key: 'barber', name: 'Main Street Barber' });
 
-    const foreign = await onQr(admin, 'retirePartner', mine.id, { fields: { key: 'gym' } });
-    const retired = await onQr(admin, 'retirePartner', mine.id, { fields: { key: 'barber' } });
+    const foreign = await onQr(admin, 'retirePartner', mine.id, { fields: { id: 'gym' } });
+    const retired = await onQr(admin, 'retirePartner', mine.id, { fields: { id: 'barber' } });
     const whileRetired = (await findPartner(mine.id, 'barber'))?.retiredAt;
-    const restored = await onQr(admin, 'restorePartner', mine.id, { fields: { key: 'barber' } });
+    const restored = await onQr(admin, 'restorePartner', mine.id, { fields: { id: 'barber' } });
 
     expect(foreign).toMatchObject({ kind: 'invalid', issues: [{ path: [] }] });
     expect((await findPartner(theirs.id, 'gym'))?.retiredAt).toBeNull();
