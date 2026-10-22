@@ -1,5 +1,5 @@
 import { describe, expect } from 'vitest';
-import { campaign, type Restaurant } from '$lib/server/db/schema';
+import { campaign, type Restaurant } from '#lib/server/db/schema.js';
 import { findRow } from '../../../../../tests/support/db';
 import { routeEvent, settle } from '../../../../../tests/support/requests';
 import { PREVIEW_ORIGIN } from '../../../../../tests/support/sms-fixtures';

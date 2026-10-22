@@ -1,6 +1,6 @@
 // Shared SMS building blocks: the one place that counts septets, for the send
 // and for the composer's live budget in the browser alike. Framework-free;
-// this module must never import from `$lib/server`.
+// this module must never import from `#lib/server`.
 
 // GSM 03.38 basic set, minus the escape byte. A single character outside this
 // and the extension set switches the whole message to UCS-2 (70 chars a segment).

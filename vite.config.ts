@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { configDefaults, defineConfig } from 'vitest/config';
 import tailwindcss from '@tailwindcss/vite';
 import { sveltekit } from '@sveltejs/kit/vite';
@@ -6,11 +7,11 @@ import { sveltekit } from '@sveltejs/kit/vite';
 // Node resolves this import itself there, and extensionless specifiers fail.
 import { TEST_FILE_GLOB } from './src/tests/files.ts';
 
+const testing = Boolean(process.env.VITEST);
+
 // The adapter imports wrangler, about 0.6s on every vitest start, and a test
 // run never builds. Vitest sets VITEST before it loads this file.
-const adapter = process.env.VITEST
-  ? undefined
-  : (await import('@sveltejs/adapter-cloudflare')).default();
+const adapter = testing ? undefined : (await import('@sveltejs/adapter-cloudflare')).default();
 
 export default defineConfig({
   plugins: [
@@ -19,19 +20,27 @@ export default defineConfig({
       compilerOptions: {
         // Force runes mode for the project, except for libraries. Can be removed in svelte 6.
         runes: ({ filename }) =>
-          filename.split(/[/\\]/).includes('node_modules') ? undefined : true
+          filename.split(/[/\\]/).includes('node_modules') ? undefined : true,
+        // `await` in components, which remote functions build on.
+        experimental: { async: true }
       },
-
-      adapter,
-
-      typescript: {
-        // The plain-Node files too: the seed writes its rows straight against the schema.
-        config: (config) => {
-          config.include.push('../drizzle.config.ts', '../scripts/**/*.ts');
-        }
-      }
+      // Writes on the signed-in surfaces are remote forms; see docs/decisions.md,
+      // "Writes are remote forms, reads are loads".
+      experimental: { remoteFunctions: true },
+      adapter
     })
   ],
+  resolve: {
+    // The adapter emulates `cloudflare:workers` for dev and preview and is not
+    // loaded under vitest, where the suite binds its own buckets (tests/support).
+    alias: testing
+      ? {
+          'cloudflare:workers': fileURLToPath(
+            new URL('./src/tests/support/cloudflare-workers.ts', import.meta.url)
+          )
+        }
+      : {}
+  },
   test: {
     environment: 'node',
     include: [TEST_FILE_GLOB],

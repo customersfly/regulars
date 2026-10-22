@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { reveal } from '$lib/actions/reveal';
+  import { reveal } from '#lib/actions/reveal.js';
   import MailIcon from '@lucide/svelte/icons/mail';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-  import { Badge } from '$lib/components/ui/badge';
+  import { Badge } from '#lib/components/ui/badge/index.js';
   import Bullet from './bullet.svelte';
   import FakeQr from './fake-qr.svelte';
-  import { countOf } from '$lib/format';
-  import { segments, septets } from '$lib/sms';
-  import { sampleWelcomeSms } from '$lib/components/landing/welcome-text.svelte';
+  import { countOf } from '#lib/format.js';
+  import { segments, septets } from '#lib/sms.js';
+  import { sampleWelcomeSms } from '#lib/components/landing/welcome-text.svelte';
   import SlideShell from './slide-shell.svelte';
   import { GENERIC } from './prospects';
   import type { SlideProps } from './slides';

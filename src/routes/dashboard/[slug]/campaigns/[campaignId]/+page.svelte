@@ -1,9 +1,9 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import Seo from '$lib/components/seo.svelte';
-  import BroadcastEditor from '$lib/components/broadcasts/broadcast-editor.svelte';
-  import BroadcastStatus from '$lib/components/broadcasts/broadcast-status.svelte';
-  import * as Alert from '$lib/components/ui/alert';
+  import Seo from '#lib/components/seo.svelte';
+  import BroadcastEditor from '#lib/components/broadcasts/broadcast-editor.svelte';
+  import BroadcastStatus from '#lib/components/broadcasts/broadcast-status.svelte';
+  import * as Alert from '#lib/components/ui/alert/index.js';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
   import type { ActionData, PageData } from './$types';

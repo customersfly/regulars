@@ -4,12 +4,12 @@ import { db } from './db';
 import { customer, offer, partner } from './db/schema';
 import { historyStart, localDay } from './dashboard';
 import { REFERRAL_SOURCE, REFERRAL_SOURCE_ID } from './referrals';
-import type { DayPoint } from '$lib/dashboard/series';
-import type { SourceStats } from '$lib/dashboard/stats';
-import type { Redemption } from '$lib/redemption';
+import type { DayPoint } from '#lib/dashboard/series.js';
+import type { SourceStats } from '#lib/dashboard/stats.js';
+import type { Redemption } from '#lib/redemption.js';
 import { countUsed, welcomeOfferJoin } from './use-rule';
-import { signupUrl } from '$lib/guest-links';
-import { DIRECT_SOURCE } from '$lib/constants';
+import { signupUrl } from '#lib/guest-links.js';
+import { DIRECT_SOURCE } from '#lib/constants.js';
 
 // Partner codes: a key on the one signup URL. A partner is a source
 // (`customer.partner_id`, written once at signup), not a campaign. A key is only

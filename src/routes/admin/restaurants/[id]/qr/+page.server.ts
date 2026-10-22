@@ -1,6 +1,6 @@
 import { fail } from '@sveltejs/kit';
-import { restaurantOf } from '$lib/server/access';
-import { findAutomation } from '$lib/server/automations';
+import { restaurantOf } from '#lib/server/access.js';
+import { findAutomation } from '#lib/server/automations.js';
 import {
   countsFor,
   createPartner,
@@ -9,12 +9,12 @@ import {
   partnerSignupUrl,
   setPartnerRetired,
   sourceCounts
-} from '$lib/server/partners';
-import { REFERRAL_SOURCE_ID } from '$lib/server/referrals';
-import { cardPrompt, qrSvg } from '$lib/server/qr';
-import { CARD_ACCEPT_ATTR, removeCard, restaurantCard, uploadCard } from '$lib/server/uploads';
-import { formText, partnerKeyProblem } from '$lib/server/validation';
-import { signupUrl } from '$lib/guest-links';
+} from '#lib/server/partners.js';
+import { REFERRAL_SOURCE_ID } from '#lib/server/referrals.js';
+import { cardPrompt, qrSvg } from '#lib/server/qr.js';
+import { CARD_ACCEPT_ATTR, removeCard, restaurantCard, uploadCard } from '#lib/server/uploads.js';
+import { formText, partnerKeyProblem } from '#lib/server/validation.js';
+import { signupUrl } from '#lib/guest-links.js';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -70,12 +70,12 @@ async function retire(event: RequestEvent, retired: boolean) {
 export const actions: Actions = {
   uploadPdf: async (event) => {
     const rest = restaurantOf(event);
-    return uploadCard(event, rest.qrPdfKey, restaurantCard(rest.id));
+    return uploadCard(event.request, rest.qrPdfKey, restaurantCard(rest.id));
   },
 
   removePdf: async (event) => {
     const rest = restaurantOf(event);
-    return removeCard(event, rest.qrPdfKey, restaurantCard(rest.id));
+    return removeCard(rest.qrPdfKey, restaurantCard(rest.id));
   },
 
   /** The key is printed on the code, so there is deliberately no rename action. */

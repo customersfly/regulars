@@ -1,10 +1,10 @@
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import { and, eq, isNull } from 'drizzle-orm';
-import { env } from '$env/dynamic/private';
-import { db } from '$lib/server/db';
-import { customer, message } from '$lib/server/db/schema';
-import { secretMatches } from '$lib/server/secrets';
-import { UNSUBSCRIBE_PATH } from '$lib/guest-links';
+import { RESEND_WEBHOOK_SECRET } from '$app/env/private';
+import { db } from '#lib/server/db/index.js';
+import { customer, message } from '#lib/server/db/schema.js';
+import { secretMatches } from '#lib/server/secrets.js';
+import { UNSUBSCRIBE_PATH } from '#lib/guest-links.js';
 import type { RequestHandler } from './$types';
 
 // Resend delivery events, folded back onto the ledger row that sent them. Resend
@@ -48,7 +48,7 @@ function bytesToBase64(buffer: ArrayBuffer): string {
  * throws: malformed input from an unauthenticated caller is `false`, not a 500.
  */
 async function signedByResend(request: Request, body: string): Promise<boolean> {
-  const secret = env.RESEND_WEBHOOK_SECRET;
+  const secret = RESEND_WEBHOOK_SECRET;
   const id = request.headers.get('svix-id');
   const timestamp = request.headers.get('svix-timestamp');
   const signatures = request.headers.get('svix-signature');
@@ -123,14 +123,14 @@ export const POST: RequestHandler = async ({ request }) => {
   const providerId = event.data?.email_id;
   // Operational mail is outside the ledger, so this is ordinary; it must answer
   // 200 or Svix retries for hours.
-  if (!providerId) return json({ ok: true });
+  if (!providerId) return Response.json({ ok: true });
 
   const [row] = await db
     .select({ id: message.id, customerId: message.customerId })
     .from(message)
     .where(eq(message.providerId, providerId))
     .limit(1);
-  if (!row) return json({ ok: true });
+  if (!row) return Response.json({ ok: true });
 
   switch (event.type) {
     case 'email.delivered':
@@ -173,5 +173,5 @@ export const POST: RequestHandler = async ({ request }) => {
       break;
   }
 
-  return json({ ok: true });
+  return Response.json({ ok: true });
 };

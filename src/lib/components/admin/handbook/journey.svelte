@@ -10,8 +10,8 @@
   import UserRoundPlusIcon from '@lucide/svelte/icons/user-round-plus';
   import UsersIcon from '@lucide/svelte/icons/users';
   import type { Component } from 'svelte';
-  import { sampleWelcomeSms } from '$lib/components/landing/welcome-text.svelte';
-  import FakeQr from '$lib/components/pitch/fake-qr.svelte';
+  import { sampleWelcomeSms } from '#lib/components/landing/welcome-text.svelte';
+  import FakeQr from '#lib/components/pitch/fake-qr.svelte';
   import {
     BIRTHDAY,
     DOORS,

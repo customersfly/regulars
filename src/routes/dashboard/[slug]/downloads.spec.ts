@@ -1,8 +1,9 @@
 import { describe, expect } from 'vitest';
-import { setPartnerRetired } from '$lib/server/partners';
-import { qrPng, qrSvg } from '$lib/server/qr';
+import { setPartnerRetired } from '#lib/server/partners.js';
+import { qrPng, qrSvg } from '#lib/server/qr.js';
 import { ORIGIN } from '../../../tests/support/clock';
-import { fakeBucket, PDF_TEXT, uploadsPlatform, type FakeBucket } from '../../../tests/support/r2';
+import { fakeBucket, PDF_TEXT, type FakeBucket } from '../../../tests/support/r2';
+import { bindBuckets } from '../../../tests/support/cloudflare-workers';
 import { routeEvent, settle, type Settled } from '../../../tests/support/requests';
 import { makeMember, makePartner, makeRestaurant, makeUser } from '../../../tests/support/seed';
 import { test } from '../../../tests/support/test';
@@ -15,7 +16,7 @@ import { GET as partnerCard } from './qr/partners/[key]/pdf/+server';
  * The owner's printable downloads. An endpoint runs no parent load, so the
  * `restaurantOf` in each handler is its only guard for a GET: the hook lets a
  * GET through to the handler's own 404. The files themselves are `signupQrFile`
- * and `cardPdfFile` in `$lib/server/qr`.
+ * and `cardPdfFile` in `#lib/server/qr`.
  */
 
 type Handler = (event: never) => Response | Promise<Response>;
@@ -41,12 +42,8 @@ async function download(user: unknown, which: Download, asked: Asked): Promise<S
   const { route, GET } = DOWNLOADS[which];
   const params = { slug: asked.slug, ...(asked.key ? { key: asked.key } : {}) };
   const path = route.replace(/\[(\w+)\]/g, (_, name: 'slug' | 'key') => params[name] ?? name);
-  const event = await routeEvent(route, {
-    user,
-    params,
-    path: `${path}${asked.query ?? ''}`,
-    platform: uploadsPlatform(asked.bucket ?? fakeBucket(), { UPLOADS_FALLBACK: asked.fallback })
-  });
+  bindBuckets({ UPLOADS: asked.bucket ?? fakeBucket(), UPLOADS_FALLBACK: asked.fallback });
+  const event = await routeEvent(route, { user, params, path: `${path}${asked.query ?? ''}` });
   return settle(() => GET(event as never));
 }
 

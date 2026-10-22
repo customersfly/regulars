@@ -1,11 +1,11 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { GUEST_PAPER, guestAccent } from '$lib/guest-accent';
-  import Logo from '$lib/assets/logo.svelte';
+  import { GUEST_PAPER, guestAccent } from '#lib/guest-accent.js';
+  import Logo from '#lib/assets/logo.svelte';
 
   // The shell every guest-facing page renders inside; these routes are
   // BARE_ROUTES, so this is all the chrome there is. `accent` is the
-  // restaurant's ink (`$lib/guest-accent`); omitted, it is the house amber.
+  // restaurant's ink (`#lib/guest-accent`); omitted, it is the house amber.
   let {
     stepper,
     accent = null,

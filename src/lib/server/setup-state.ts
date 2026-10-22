@@ -1,4 +1,4 @@
-import { redeemsOnline, type Redemption } from '$lib/redemption';
+import { redeemsOnline, type Redemption } from '#lib/redemption.js';
 
 /**
  * What is still missing from a restaurant's setup. No `pausedAt` check (a state

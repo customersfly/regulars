@@ -1,11 +1,11 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import Seo from '$lib/components/seo.svelte';
-  import AlwaysOn from '$lib/components/broadcasts/always-on.svelte';
-  import BroadcastList from '$lib/components/broadcasts/broadcast-list.svelte';
-  import OfferLibrary from '$lib/components/broadcasts/offer-library.svelte';
-  import PartnerCodes from '$lib/components/broadcasts/partner-codes.svelte';
-  import * as Alert from '$lib/components/ui/alert';
+  import Seo from '#lib/components/seo.svelte';
+  import AlwaysOn from '#lib/components/broadcasts/always-on.svelte';
+  import BroadcastList from '#lib/components/broadcasts/broadcast-list.svelte';
+  import OfferLibrary from '#lib/components/broadcasts/offer-library.svelte';
+  import PartnerCodes from '#lib/components/broadcasts/partner-codes.svelte';
+  import * as Alert from '#lib/components/ui/alert/index.js';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import type { ActionData, PageData } from './$types';
 

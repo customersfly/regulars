@@ -1,8 +1,8 @@
 import { and, eq } from 'drizzle-orm';
 import { describe, expect } from 'vitest';
-import { campaign, type Restaurant } from '$lib/server/db/schema';
-import { dashboardStats } from '$lib/server/dashboard';
-import { findAutomation, type AutomationType } from '$lib/server/automations';
+import { campaign, type Restaurant } from '#lib/server/db/schema.js';
+import { dashboardStats } from '#lib/server/dashboard.js';
+import { findAutomation, type AutomationType } from '#lib/server/automations.js';
 import { ago, DAY } from '../../../../../../tests/support/clock';
 import { testDb } from '../../../../../../tests/support/db';
 import { routeEvent, settle } from '../../../../../../tests/support/requests';

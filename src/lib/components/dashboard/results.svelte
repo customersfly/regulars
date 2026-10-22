@@ -1,9 +1,9 @@
 <script lang="ts">
   import { Tabs as TabsPrimitive } from 'bits-ui';
-  import { formatCount, formatPercent } from '$lib/format';
-  import { Badge } from '$lib/components/ui/badge';
-  import * as Card from '$lib/components/ui/card';
-  import * as Table from '$lib/components/ui/table';
+  import { formatCount, formatPercent } from '#lib/format.js';
+  import { Badge } from '#lib/components/ui/badge/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import * as Table from '#lib/components/ui/table/index.js';
   import ActivityCard from './activity-card.svelte';
   import Segmented from './segmented.svelte';
   import StatTile from './stat-tile.svelte';
@@ -19,12 +19,12 @@
     RANGES,
     type Bucket,
     type RangeKey
-  } from '$lib/dashboard/series';
-  import { reviewChartState } from '$lib/dashboard/review-chart';
-  import { zonedDateFormat } from '$lib/wall-clock';
-  import { USE_WORDING, redeemsInStore, redeemsOnline } from '$lib/redemption';
-  import type { ActivityItem } from '$lib/dashboard/activity';
-  import type { DashboardStats } from '$lib/dashboard/stats';
+  } from '#lib/dashboard/series.js';
+  import { reviewChartState } from '#lib/dashboard/review-chart.js';
+  import { zonedDateFormat } from '#lib/wall-clock.js';
+  import { USE_WORDING, redeemsInStore, redeemsOnline } from '#lib/redemption.js';
+  import type { ActivityItem } from '#lib/dashboard/activity.js';
+  import type { DashboardStats } from '#lib/dashboard/stats.js';
 
   /**
    * The results block of the owner dashboard and the demo. Each headline number

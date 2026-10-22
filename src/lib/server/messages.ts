@@ -1,6 +1,6 @@
-import { offerUrl, referralUrl, reviewUrl, unsubscribeUrl } from '$lib/guest-links';
-import { smsOfferText, type OfferLike } from '$lib/offer-text';
-import type { Redemption } from '$lib/redemption';
+import { offerUrl, referralUrl, reviewUrl, unsubscribeUrl } from '#lib/guest-links.js';
+import { smsOfferText, type OfferLike } from '#lib/offer-text.js';
+import type { Redemption } from '#lib/redemption.js';
 import type { EmailMessage } from './email/resend';
 import {
   birthdayEmail,
@@ -65,7 +65,7 @@ export interface Sender {
   name: string;
   slug: string;
   logoKey: string | null;
-  /** A `$lib/guest-accent` key: the ink the email is printed in. Null is the house amber. */
+  /** A `#lib/guest-accent` key: the ink the email is printed in. Null is the house amber. */
   accent: string | null;
   contactEmail: string | null;
   address: string | null;

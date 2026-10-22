@@ -1,8 +1,8 @@
 /**
  * The shapes a form field must have, shared by the server's checks
- * (`$lib/server/validation`) and the pages that check before sending, so the
+ * (`#lib/server/validation`) and the pages that check before sending, so the
  * two cannot drift. Framework-free and shared with the browser: never import
- * `$lib/server` (guarded in `src/tests/meta.spec.ts`).
+ * `#lib/server` (guarded in `src/tests/meta.spec.ts`).
  */
 
 /** Deliberately permissive: anything stricter rejects addresses that deliver. */

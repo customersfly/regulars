@@ -1,4 +1,4 @@
-import { env } from '$env/dynamic/private';
+import { ORIGIN, BETTER_AUTH_SECRET } from '$app/env/private';
 import { betterAuth } from 'better-auth/minimal';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { admin } from 'better-auth/plugins/admin';
@@ -8,10 +8,10 @@ import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { APIError } from 'better-auth/api';
 import { getRequestEvent } from '$app/server';
 import { eq } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { user } from '$lib/server/db/schema';
-import { sendEmail } from '$lib/server/email/resend';
-import { signInOtpEmail } from '$lib/server/email/templates/sign-in-otp';
+import { db } from '#lib/server/db/index.js';
+import { user } from '#lib/server/db/schema.js';
+import { sendEmail } from '#lib/server/email/resend.js';
+import { signInOtpEmail } from '#lib/server/email/templates/sign-in-otp.js';
 import { logError } from './log';
 
 /** Shared by the plugin, the email and the login page's countdown. */
@@ -41,8 +41,8 @@ export const OTP_HTTP_PATHS = [
 ];
 
 export const auth = betterAuth({
-  baseURL: env.ORIGIN,
-  secret: env.BETTER_AUTH_SECRET,
+  baseURL: ORIGIN,
+  secret: BETTER_AUTH_SECRET,
   database: drizzleAdapter(db, { provider: 'pg' }),
   disabledPaths: OTP_HTTP_PATHS,
   plugins: [

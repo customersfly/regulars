@@ -1,5 +1,5 @@
-import { formatCount, formatPercent } from '$lib/format';
-import type { Delta, Range } from '$lib/dashboard/series';
+import { formatCount, formatPercent } from '#lib/format.js';
+import type { Delta, Range } from '#lib/dashboard/series.js';
 
 /** "up 54% on the 30 before", or null when there is nothing before to compare with. */
 function comparison(delta: Delta, range: Range): string | null {

@@ -5,11 +5,11 @@ import { customer, demoLead, offer, rateLimit, restaurant, type Restaurant } fro
 import { platformNotifyRecipients } from './email/recipients';
 import { sendEmail } from './email/resend';
 import { leadNotificationEmail } from './email/templates/lead-notification';
-import { toE164 } from '$lib/phone';
+import { toE164 } from '#lib/phone.js';
 import { offerItemsJson, parseItems } from './offer-items';
 import { ensureAutomations, writeSeedOffers } from './automations';
 import { logError } from './log';
-import { CONTACT_EMAIL } from '$lib/constants';
+import { CONTACT_EMAIL } from '#lib/constants.js';
 
 export const DEMO_SLUG = 'trattoria-sole';
 

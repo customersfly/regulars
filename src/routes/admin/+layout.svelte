@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { consoleSections } from '$lib/components/admin/console-sections';
-  import TabRail, { type RailTab } from '$lib/components/tab-rail.svelte';
+  import { consoleSections } from '#lib/components/admin/console-sections.js';
+  import TabRail, { type RailTab } from '#lib/components/tab-rail.svelte';
   import type { LayoutData } from './$types';
 
   // The console's opening: its name and its sections. The name is chrome, not

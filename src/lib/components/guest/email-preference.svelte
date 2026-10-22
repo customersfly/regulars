@@ -1,10 +1,10 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import { page } from '$app/state';
-  import Seo from '$lib/components/seo.svelte';
-  import { Button } from '$lib/components/ui/button';
-  import { Spinner } from '$lib/components/ui/spinner';
-  import { resubscribePath, signupPath } from '$lib/guest-links';
+  import Seo from '#lib/components/seo.svelte';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
+  import { resubscribePath, signupPath } from '#lib/guest-links.js';
   import GuestMasthead from './guest-masthead.svelte';
   import GuestPage from './guest-page.svelte';
 

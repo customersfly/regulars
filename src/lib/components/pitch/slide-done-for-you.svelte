@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { reveal } from '$lib/actions/reveal';
+  import { reveal } from '#lib/actions/reveal.js';
   import CheckIcon from '@lucide/svelte/icons/check';
   import MailIcon from '@lucide/svelte/icons/mail';
   import MessageSquareIcon from '@lucide/svelte/icons/message-square';
-  import { Badge } from '$lib/components/ui/badge';
+  import { Badge } from '#lib/components/ui/badge/index.js';
   import SlideShell from './slide-shell.svelte';
   import type { SlideProps } from './slides';
 

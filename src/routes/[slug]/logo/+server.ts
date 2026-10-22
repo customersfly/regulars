@@ -1,8 +1,8 @@
 import { error } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { restaurant } from '$lib/server/db/schema';
-import { getUpload, uploadResponse } from '$lib/server/uploads';
+import { db } from '#lib/server/db/index.js';
+import { restaurant } from '#lib/server/db/schema.js';
+import { getUpload, uploadResponse } from '#lib/server/uploads.js';
 import type { RequestHandler } from './$types';
 
 /**
@@ -45,7 +45,7 @@ async function currentKey(slug: string): Promise<string | null | undefined> {
   return row ? row.logoKey : undefined;
 }
 
-export const GET: RequestHandler = async ({ params, platform, request }) => {
+export const GET: RequestHandler = async ({ params, request }) => {
   let key = await currentKey(params.slug);
   if (key === undefined) error(404, 'Not found');
   if (!key) return pixel();
@@ -55,7 +55,7 @@ export const GET: RequestHandler = async ({ params, platform, request }) => {
   const options = inm
     ? { onlyIf: { etagDoesNotMatch: inm.replace(/^W\//, '').replaceAll('"', '') } }
     : undefined;
-  const read = (k: string) => getUpload(platform, k, options);
+  const read = (k: string) => getUpload(k, options);
 
   let object = await read(key);
 

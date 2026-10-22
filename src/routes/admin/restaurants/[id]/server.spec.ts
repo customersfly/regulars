@@ -1,7 +1,7 @@
 import { describe, expect } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { offerTemplate, restaurant, restaurantMember, user } from '$lib/server/db/schema';
-import { findAutomation } from '$lib/server/automations';
+import { offerTemplate, restaurant, restaurantMember, user } from '#lib/server/db/schema.js';
+import { findAutomation } from '#lib/server/automations.js';
 import { findRow, type TestDb } from '../../../../tests/support/db';
 import { routeEvent, settle } from '../../../../tests/support/requests';
 import {

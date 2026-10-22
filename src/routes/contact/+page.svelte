@@ -1,21 +1,20 @@
 <script lang="ts">
-  import { enhance } from '$app/forms';
+  import { enhance, type SubmitFunction } from '$app/forms';
   import { tick } from 'svelte';
-  import Seo from '$lib/components/seo.svelte';
-  import { CONTACT_EMAIL, CONTACT_MESSAGE_MAX } from '$lib/constants';
-  import { Button } from '$lib/components/ui/button';
-  import { Input } from '$lib/components/ui/input';
-  import { Textarea } from '$lib/components/ui/textarea';
-  import { Spinner } from '$lib/components/ui/spinner';
-  import * as Field from '$lib/components/ui/field';
-  import * as Alert from '$lib/components/ui/alert';
-  import { ErrorSummary } from '$lib/components/ui/error-summary';
+  import Seo from '#lib/components/seo.svelte';
+  import { CONTACT_EMAIL, CONTACT_MESSAGE_MAX } from '#lib/constants.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import { Input } from '#lib/components/ui/input/index.js';
+  import { Textarea } from '#lib/components/ui/textarea/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
+  import * as Field from '#lib/components/ui/field/index.js';
+  import * as Alert from '#lib/components/ui/alert/index.js';
+  import { ErrorSummary } from '#lib/components/ui/error-summary/index.js';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CheckIcon from '@lucide/svelte/icons/check';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import MailIcon from '@lucide/svelte/icons/mail';
   import SendIcon from '@lucide/svelte/icons/send';
-  import type { SubmitFunction } from '@sveltejs/kit';
   import type { ActionData } from './$types';
 
   let { form }: { form: ActionData } = $props();
@@ -58,7 +57,7 @@
     return async ({ result, update }) => {
       submitting = false;
       // The page loads nothing, so there is nothing to invalidate.
-      await update({ invalidateAll: false });
+      await update({ refreshAll: false });
       await tick();
       // Focus follows the result: the receipt, the summary of several wrong
       // fields, or the one field that is wrong. A refusal about the whole

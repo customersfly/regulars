@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect } from 'vitest';
-import type { OfferView } from '$lib/server/offer-doors';
-import { rewardRunKey } from '$lib/server/referral-rewards';
+import type { OfferView } from '#lib/server/offer-doors.js';
+import { rewardRunKey } from '#lib/server/referral-rewards.js';
 import { stampsOf } from '../../../tests/support/db';
 import { HOUR, ORIGIN } from '../../../tests/support/clock';
 import { routeEvent, settle } from '../../../tests/support/requests';

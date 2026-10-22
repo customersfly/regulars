@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Logo from '$lib/assets/logo.svelte';
+  import Logo from '#lib/assets/logo.svelte';
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 
   // Which of the two sign-in steps the reader is on. Only the caption changes

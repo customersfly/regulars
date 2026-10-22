@@ -1,15 +1,15 @@
 <script lang="ts">
-  import { countOf, formatCount } from '$lib/format';
-  import { signupPath } from '$lib/guest-links';
-  import BrandMark from '$lib/components/guest/brand-mark.svelte';
-  import { bandStatus, statusBadge } from '$lib/components/restaurant-band.svelte';
-  import Segmented from '$lib/components/dashboard/segmented.svelte';
-  import Sparkline from '$lib/components/dashboard/sparkline.svelte';
-  import Seo from '$lib/components/seo.svelte';
-  import { Badge } from '$lib/components/ui/badge';
-  import * as Card from '$lib/components/ui/card';
-  import * as Empty from '$lib/components/ui/empty';
-  import * as InputGroup from '$lib/components/ui/input-group';
+  import { countOf, formatCount } from '#lib/format.js';
+  import { signupPath } from '#lib/guest-links.js';
+  import BrandMark from '#lib/components/guest/brand-mark.svelte';
+  import { bandStatus, statusBadge } from '#lib/components/restaurant-band.svelte';
+  import Segmented from '#lib/components/dashboard/segmented.svelte';
+  import Sparkline from '#lib/components/dashboard/sparkline.svelte';
+  import Seo from '#lib/components/seo.svelte';
+  import { Badge } from '#lib/components/ui/badge/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import * as Empty from '#lib/components/ui/empty/index.js';
+  import * as InputGroup from '#lib/components/ui/input-group/index.js';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import SearchIcon from '@lucide/svelte/icons/search';
   import SearchXIcon from '@lucide/svelte/icons/search-x';

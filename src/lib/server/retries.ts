@@ -28,7 +28,7 @@ import {
   smsEligible,
   smsEligibleRow
 } from './sending';
-import { toE164 } from '$lib/phone';
+import { toE164 } from '#lib/phone.js';
 import { isSmsConfigured } from './sms/twilio';
 
 /**

@@ -1,16 +1,16 @@
 import { fail } from '@sveltejs/kit';
-import { restaurantOf } from '$lib/server/access';
-import { offerFromForm } from '$lib/server/automations';
+import { restaurantOf } from '#lib/server/access.js';
+import { offerFromForm } from '#lib/server/automations.js';
 import {
   countRecipients,
   createTemplate,
   deleteTemplate,
   listBroadcasts,
   listTemplates
-} from '$lib/server/broadcasts';
-import { automationCards } from '$lib/server/campaign-stats';
-import { countsFor, listPartners, sourceCounts } from '$lib/server/partners';
-import { formText } from '$lib/server/validation';
+} from '#lib/server/broadcasts.js';
+import { automationCards } from '#lib/server/campaign-stats.js';
+import { countsFor, listPartners, sourceCounts } from '#lib/server/partners.js';
+import { formText } from '#lib/server/validation.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load = (async ({ locals, params }) => {

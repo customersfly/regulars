@@ -1,9 +1,9 @@
 import { fail } from '@sveltejs/kit';
-import { restaurantOf } from '$lib/server/access';
-import { parsePage } from '$lib/server/admin-lists';
-import { listFailedSends, retryMessage, type RetryFailure } from '$lib/server/retries';
+import { restaurantOf } from '#lib/server/access.js';
+import { parsePage } from '#lib/server/admin-lists.js';
+import { listFailedSends, retryMessage, type RetryFailure } from '#lib/server/retries.js';
 import type { Actions, PageServerLoad } from './$types';
-import { formText } from '$lib/server/validation';
+import { formText } from '#lib/server/validation.js';
 
 export const load: PageServerLoad = async (event) => {
   const rest = restaurantOf(event);

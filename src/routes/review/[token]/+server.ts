@@ -1,7 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { offer, restaurant } from '$lib/server/db/schema';
+import { db } from '#lib/server/db/index.js';
+import { offer, restaurant } from '#lib/server/db/schema.js';
 import type { RequestHandler } from './$types';
 
 /**
@@ -21,5 +21,5 @@ export const GET: RequestHandler = async ({ params }) => {
   // No row and no review URL are the same answer: nowhere to send this person.
   if (!row?.url) error(404, 'This review link doesn’t work');
 
-  redirect(302, row.url);
+  redirect(302, row.url, { external: true });
 };

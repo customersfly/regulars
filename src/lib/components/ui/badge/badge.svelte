@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import { tv } from '$lib/utils.js';
+  import { tv } from '#lib/utils.js';
   import type { VariantProps } from 'tailwind-variants';
 
   // The one status chip. A chip is a block in the other surface's colour, so
@@ -35,7 +35,7 @@
 
 <script lang="ts">
   import type { HTMLAnchorAttributes } from 'svelte/elements';
-  import { cn, type WithElementRef } from '$lib/utils.js';
+  import { cn, type WithElementRef } from '#lib/utils.js';
 
   let {
     ref = $bindable(null),

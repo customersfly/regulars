@@ -32,7 +32,7 @@ import {
   type OpenChannels
 } from './sending';
 import { firstUsedAt } from './use-rule';
-import { DAY_MS, HOUR_MS } from '$lib/wall-clock';
+import { DAY_MS, HOUR_MS } from '#lib/wall-clock.js';
 
 /**
  * The follow-up stages of the message sequence, each described once: which

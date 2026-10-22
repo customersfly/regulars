@@ -56,7 +56,7 @@ and `.env.example` when affected.
   `meta.spec.ts` lists ("seamless", "unlock", "elevate", "Something went wrong"...). A button says
   what happens ("Send the message"), an error what to do next.
 - Section rails are `tab-rail.svelte` (the `rail` action and `rail-fade`).
-  `CONTACT_EMAIL` in `$lib/constants.ts` is the only email literal. The site shows the town, "Belmont, Massachusetts", never the street address (`COMPANY_ADDRESS` is for email footers).
+  `CONTACT_EMAIL` in `#lib/constants.ts` is the only email literal. The site shows the town, "Belmont, Massachusetts", never the street address (`COMPANY_ADDRESS` is for email footers).
 
 ## Deployments
 
@@ -73,9 +73,9 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
   `event.route.id`. Read the route's restaurant with `restaurantOf(event)`; never look it up from
   the URL or trust an id from a form.
 - **Shared modules** in `src/lib` (not `server/`) run in the browser and never import
-  `$lib/server`. Use their helpers for time zones, septet counts, greetings, SMS offer text,
+  `#lib/server`. Use their helpers for time zones, septet counts, greetings, SMS offer text,
   number formatting and guest links (`signupUrl`, `offerUrl`, `reviewUrl`, `referralUrl`,
-  `unsubscribeUrl` are spelled only in `$lib/guest-links`).
+  `unsubscribeUrl` are spelled only in `#lib/guest-links`).
 - **Sending:** every guest message is composed through `compose` in `messages.ts` and every send
   is a leg through `deliver` in `delivery.ts`, which alone writes `message` rows and calls the
   providers. Claim before the provider call; release only on a definite throttle; failed rows wait
@@ -88,7 +88,7 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
 - **Offers:** retire, never delete. The guest's first use writes `chosen_item_id` and the door's
   stamp in one conditional update. Doors are POSTs; the online door is a native form because its
   redirect leaves the origin; the call door is a form that dials from inside its tap, and
-  a call is also a click. Anchor server-provided `redeemedAgoMs` through `$lib/redeem-window`.
+  a call is also a click. Anchor server-provided `redeemedAgoMs` through `#lib/redeem-window`.
 - **Signup:** `enrollment.ts` owns matching, resubmission, attribution (a friend's link beats a
   partner code, written on insert only) and the welcome. The demo's differences are
   `signupPolicy`, never an `isDemo` branch.
@@ -97,7 +97,7 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
   for downloads, no raster library.
 - **Guest routes** (`/[slug]/vip`, `/go`, `/review`, `/r`, `/unsubscribe`, `/resubscribe`) stay
   chrome-free, errors included (`guest/guest-error.svelte`). `restaurant.accent` is a
-  `$lib/guest-accent` key, never a free colour.
+  `#lib/guest-accent` key, never a free colour.
 - **Dashboards:** owner and demo share `results.svelte`; "used" is `use-rule.ts` in SQL and
   `USE_WORDING` in words, parsed with `redeemsOnline` / `redeemsInStore`. Charts use the shadcn
   `chart` over layerchart; read decisions before changing `--chart-*`. `sparkline.svelte` is

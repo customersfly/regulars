@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import * as Command from '$lib/components/ui/command';
-  import * as Popover from '$lib/components/ui/popover';
-  import { Spinner } from '$lib/components/ui/spinner';
+  import * as Command from '#lib/components/ui/command/index.js';
+  import * as Popover from '#lib/components/ui/popover/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
   import SearchIcon from '@lucide/svelte/icons/search';
-  import type { PlaceDetails, PlaceSuggestion } from '$lib/server/places';
+  import type { PlaceDetails, PlaceSuggestion } from '#lib/server/places.js';
 
   let { label, onselect }: { label: string; onselect: (details: PlaceDetails) => void } = $props();
 

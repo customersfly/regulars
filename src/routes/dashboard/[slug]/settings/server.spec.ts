@@ -1,7 +1,7 @@
 import { describe, expect } from 'vitest';
-import { restaurant, type Restaurant } from '$lib/server/db/schema';
+import { restaurant, type Restaurant } from '#lib/server/db/schema.js';
 import { findRow } from '../../../../tests/support/db';
-import { fakeBucket, uploadsPlatform, type FakeBucket } from '../../../../tests/support/r2';
+import { bindUploads, fakeBucket, type FakeBucket } from '../../../../tests/support/r2';
 import { routeEvent, settle } from '../../../../tests/support/requests';
 import { makeMember, makeRestaurant } from '../../../../tests/support/seed';
 import { test } from '../../../../tests/support/test';
@@ -25,11 +25,11 @@ async function post(
   rest: Restaurant,
   opts: { fields?: Record<string, string | File>; bucket?: FakeBucket | null } = {}
 ) {
+  bindUploads(opts.bucket);
   const event = await routeEvent('/dashboard/[slug]/settings', {
     user: owner,
     params: { slug: rest.slug },
-    fields: opts.fields ?? {},
-    platform: opts.bucket === null ? undefined : uploadsPlatform(opts.bucket ?? fakeBucket())
+    fields: opts.fields ?? {}
   });
   return settle(() =>
     actions[action](event as unknown as Parameters<typeof actions.saveAccent>[0])

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { describedBy, getFieldContext } from '$lib/components/ui/field/field-context.svelte.js';
+  import { describedBy, getFieldContext } from '#lib/components/ui/field/field-context.svelte.js';
   import { Checkbox as CheckboxPrimitive } from 'bits-ui';
-  import { cn, type WithoutChildrenOrChild } from '$lib/utils.js';
+  import { cn, type WithoutChildrenOrChild } from '#lib/utils.js';
   import CheckIcon from '@lucide/svelte/icons/check';
   import MinusIcon from '@lucide/svelte/icons/minus';
 

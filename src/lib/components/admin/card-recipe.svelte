@@ -1,20 +1,19 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import type { SubmitFunction } from '@sveltejs/kit';
-  import { enhance } from '$app/forms';
+  import { enhance, type SubmitFunction } from '$app/forms';
   import { toast } from 'svelte-sonner';
-  import CopyButton from '$lib/components/copy-button.svelte';
-  import * as Alert from '$lib/components/ui/alert';
-  import * as AlertDialog from '$lib/components/ui/alert-dialog';
-  import { Button } from '$lib/components/ui/button';
-  import * as Card from '$lib/components/ui/card';
-  import { Spinner } from '$lib/components/ui/spinner';
+  import CopyButton from '#lib/components/copy-button.svelte';
+  import * as Alert from '#lib/components/ui/alert/index.js';
+  import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
   import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import DownloadIcon from '@lucide/svelte/icons/download';
   import FileTextIcon from '@lucide/svelte/icons/file-text';
   import UploadIcon from '@lucide/svelte/icons/upload';
-  import { zonedDateFormat } from '$lib/wall-clock';
+  import { zonedDateFormat } from '#lib/wall-clock.js';
 
   /**
    * A printable card and the recipe for making one, for the table card and

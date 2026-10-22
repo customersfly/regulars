@@ -1,6 +1,6 @@
 import { and, asc, eq, isNull, notInArray, sql, type SQLWrapper } from 'drizzle-orm';
 import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core';
-import { segments } from '$lib/sms';
+import { segments } from '#lib/sms.js';
 import { db } from './db';
 import { campaign, offerTemplate } from './db/schema';
 import { compose, type Message, type Recipient, type Sender } from './messages';

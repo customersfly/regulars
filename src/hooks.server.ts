@@ -1,8 +1,7 @@
-import type { Handle } from '@sveltejs/kit';
-import { sequence } from '@sveltejs/kit/hooks';
-import { building } from '$app/environment';
-import { authorize } from '$lib/server/access';
-import { auth } from '$lib/server/auth';
+import { sequence, type Handle } from '@sveltejs/kit/hooks';
+import { building } from '$app/env';
+import { authorize } from '#lib/server/access.js';
+import { auth } from '#lib/server/auth.js';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 
 const handleBetterAuth: Handle = async ({ event, resolve }) => {
@@ -15,9 +14,13 @@ const handleBetterAuth: Handle = async ({ event, resolve }) => {
 /**
  * Every /admin and /dashboard request, page, action or endpoint, passes here.
  * A 403 thrown in a hook renders `src/error.html`, not `+error.svelte`.
+ *
+ * A remote call is left to the function: the route it names comes from a
+ * header the client sets, so it authorizes itself (`ownerRestaurant`,
+ * `adminRestaurant` and `requireAdmin` in `access.ts`).
  */
 export const handleGuards: Handle = async ({ event, resolve }) => {
-  await authorize(event);
+  if (!event.isRemoteRequest) await authorize(event);
   return resolve(event);
 };
 

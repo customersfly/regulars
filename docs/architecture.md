@@ -6,7 +6,7 @@ non-obvious constraints hold is [decisions](decisions.md).
 ## Modules
 
 Server code lives in `src/lib/server`. Code the browser also runs lives in `src/lib` and never
-imports `$lib/server` (`meta.spec.ts` checks every module there).
+imports `#lib/server` (`meta.spec.ts` checks every module there).
 
 | Module                                         | Owns                                                                                     |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------- |

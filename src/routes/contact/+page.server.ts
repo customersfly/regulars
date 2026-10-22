@@ -1,11 +1,11 @@
 import { fail } from '@sveltejs/kit';
-import { CONTACT_EMAIL, CONTACT_MESSAGE_MAX } from '$lib/constants';
-import { platformNotifyRecipients } from '$lib/server/email/recipients';
-import { sendEmail } from '$lib/server/email/resend';
-import { contactMessageEmail } from '$lib/server/email/templates/contact-message';
-import { consumeRateLimit } from '$lib/server/rate-limit';
-import { toE164 } from '$lib/phone';
-import { EMAIL_RE, formText } from '$lib/server/validation';
+import { CONTACT_EMAIL, CONTACT_MESSAGE_MAX } from '#lib/constants.js';
+import { platformNotifyRecipients } from '#lib/server/email/recipients.js';
+import { sendEmail } from '#lib/server/email/resend.js';
+import { contactMessageEmail } from '#lib/server/email/templates/contact-message.js';
+import { consumeRateLimit } from '#lib/server/rate-limit.js';
+import { toE164 } from '#lib/phone.js';
+import { EMAIL_RE, formText } from '#lib/server/validation.js';
 import type { Actions } from './$types';
 
 /**

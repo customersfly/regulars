@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { countOf, formatCount } from '$lib/format';
-  import Seo from '$lib/components/seo.svelte';
-  import CardRecipe from '$lib/components/admin/card-recipe.svelte';
-  import QrCodePanel from '$lib/components/admin/qr-code-panel.svelte';
-  import SectionHeading from '$lib/components/admin/section-heading.svelte';
+  import { countOf, formatCount } from '#lib/format.js';
+  import Seo from '#lib/components/seo.svelte';
+  import CardRecipe from '#lib/components/admin/card-recipe.svelte';
+  import QrCodePanel from '#lib/components/admin/qr-code-panel.svelte';
+  import SectionHeading from '#lib/components/admin/section-heading.svelte';
   import type { PageData } from './$types';
 
   // A sub-page of QR & print: no back link and no restaurant name of its own.

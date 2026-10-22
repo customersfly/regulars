@@ -1,6 +1,6 @@
 import { eq, sql } from 'drizzle-orm';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { SITE_URL } from '$lib/constants';
+import { SITE_URL } from '#lib/constants.js';
 import { HOUR, MINUTE } from '../../tests/support/clock';
 import { testDb } from '../../tests/support/db';
 import { setEnv } from '../../tests/support/env';

@@ -47,12 +47,12 @@ export function smsMock() {
 
 /** The mocked email module, typed so specs can assert on and re-program it. */
 export async function emailSpy() {
-  const mod = await import('$lib/server/email/resend');
+  const mod = await import('#lib/server/email/resend.js');
   return vi.mocked(mod);
 }
 
 export async function smsSpy() {
-  const mod = await import('$lib/server/sms/twilio');
+  const mod = await import('#lib/server/sms/twilio.js');
   return vi.mocked(mod);
 }
 

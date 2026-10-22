@@ -1,6 +1,6 @@
 import { error, json } from '@sveltejs/kit';
-import { isPlacesConfigured, placeDetails, placesLookupAllowed } from '$lib/server/places';
-import { logError } from '$lib/server/log';
+import { isPlacesConfigured, placeDetails, placesLookupAllowed } from '#lib/server/places.js';
+import { logError } from '#lib/server/log.js';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ request, getClientAddress }) => {

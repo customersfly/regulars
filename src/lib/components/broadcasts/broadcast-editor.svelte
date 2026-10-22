@@ -1,30 +1,29 @@
 <script lang="ts">
-  import { enhance } from '$app/forms';
+  import { enhance, type SubmitFunction } from '$app/forms';
   import { untrack } from 'svelte';
   import { toast } from 'svelte-sonner';
-  import { broadcastPerMinute } from '$lib/constants';
-  import { countOf, formatCount, listAnd } from '$lib/format';
-  import { redeemsInStore, type Redemption } from '$lib/redemption';
-  import { brandLead, gsm7, septets, sendsEmail, sendsSms, smsTail } from '$lib/sms';
-  import { hostOf } from '$lib/utils';
-  import { dateTimeLocalInZone, zonedDateFormat } from '$lib/wall-clock';
-  import { Button } from '$lib/components/ui/button';
-  import { Input } from '$lib/components/ui/input';
-  import { Spinner } from '$lib/components/ui/spinner';
-  import { Textarea } from '$lib/components/ui/textarea';
-  import * as AlertDialog from '$lib/components/ui/alert-dialog';
-  import * as Card from '$lib/components/ui/card';
-  import * as Field from '$lib/components/ui/field';
-  import * as NativeSelect from '$lib/components/ui/native-select';
+  import { broadcastPerMinute } from '#lib/constants.js';
+  import { countOf, formatCount, listAnd } from '#lib/format.js';
+  import { redeemsInStore, type Redemption } from '#lib/redemption.js';
+  import { brandLead, gsm7, septets, sendsEmail, sendsSms, smsTail } from '#lib/sms.js';
+  import { hostOf } from '#lib/utils.js';
+  import { dateTimeLocalInZone, zonedDateFormat } from '#lib/wall-clock.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import { Input } from '#lib/components/ui/input/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
+  import { Textarea } from '#lib/components/ui/textarea/index.js';
+  import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import * as Field from '#lib/components/ui/field/index.js';
+  import * as NativeSelect from '#lib/components/ui/native-select/index.js';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import PlusIcon from '@lucide/svelte/icons/plus';
-  import Segmented from '$lib/components/dashboard/segmented.svelte';
-  import EmailPreview from '$lib/components/messages/email-preview.svelte';
-  import SmsPreview from '$lib/components/messages/sms-preview.svelte';
+  import Segmented from '#lib/components/dashboard/segmented.svelte';
+  import EmailPreview from '#lib/components/messages/email-preview.svelte';
+  import SmsPreview from '#lib/components/messages/sms-preview.svelte';
   import OfferDialog from './offer-dialog.svelte';
-  import type { SubmitFunction } from '@sveltejs/kit';
-  import type { BroadcastSummary, LibraryOffer } from '$lib/server/broadcasts';
+  import type { BroadcastSummary, LibraryOffer } from '#lib/server/broadcasts.js';
 
   /**
    * The composer while a campaign can still change (draft, scheduled): the

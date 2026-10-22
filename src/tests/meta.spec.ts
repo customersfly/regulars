@@ -1,9 +1,9 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CONTACT_EMAIL } from '$lib/constants';
-import { SLUG_RE } from '$lib/input-shapes';
-import { isReservedSlug } from '$lib/server/validation';
+import { CONTACT_EMAIL } from '#lib/constants.js';
+import { SLUG_RE } from '#lib/input-shapes.js';
+import { isReservedSlug } from '#lib/server/validation.js';
 
 import { TEST_FILE } from './files';
 
@@ -91,15 +91,15 @@ describe('the database driver', () => {
 });
 
 describe('the shared modules', () => {
-  it('never import from $lib/server, by alias or by relative path', () => {
+  it('never import from #lib/server, by alias or by relative path', () => {
     // Every module under src/lib outside server/ may reach the browser. A
-    // `$lib/server` import pulls the database driver into the client bundle,
+    // `#lib/server` import pulls the database driver into the client bundle,
     // and SvelteKit only fails the build once the next component consumer is added.
     const IMPORT = /\b(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g;
     const reachesServer = (file: string, specifier: string) => {
       const target = specifier.startsWith('.')
         ? posix.join(posix.dirname(file), specifier)
-        : specifier.replace(/^\$lib\//, 'src/lib/');
+        : specifier.replace(/^\#lib\//, 'src/lib/');
       return target === 'src/lib/server' || target.startsWith('src/lib/server/');
     };
     const shared = sources('src/lib').filter(
@@ -114,7 +114,7 @@ describe('the shared modules', () => {
     expect(offenders).toEqual([]);
     // The guard passes by finding nothing, so prove it can still find something.
     expect(shared.length).toBeGreaterThan(30);
-    expect(reachesServer('src/lib/dashboard/stats.ts', '$lib/server/db')).toBe(true);
+    expect(reachesServer('src/lib/dashboard/stats.ts', '#lib/server/db/index.js')).toBe(true);
     expect(reachesServer('src/lib/components/admin/x.ts', '../../server/stages')).toBe(true);
     expect(reachesServer('src/lib/components/admin/x.ts', '../journey')).toBe(false);
   });
@@ -170,7 +170,11 @@ describe('the preview uploads fallback', () => {
 
   it('is named nowhere but the type and the one module that reads it', () => {
     // Every read goes through `getUpload`; every write names `UPLOADS` directly.
-    const allowed = new Set(['src/app.d.ts', 'src/lib/server/uploads.ts']);
+    const allowed = new Set([
+      'src/app.d.ts',
+      'src/lib/server/uploads.ts',
+      'src/tests/support/cloudflare-workers.ts'
+    ]);
     const FALLBACK = /UPLOADS_FALLBACK/;
 
     expect(
@@ -356,12 +360,12 @@ describe('the shared module registry', () => {
     // spelling in a string literal here would be the guard's first offender.
     for (const call of [
       'vi' + '.resetModules()',
-      'vi' + ".mock('$lib/server/email/resend', () => ({}))",
+      'vi' + ".mock('#lib/server/email/resend.js', () => ({}))",
       'vi' + ".mock('./twilio', () => ({}))",
-      'vi' + ".doMock('$lib/server/sms/twilio', () => ({}))",
-      'vi' + ".unmock('$lib/server/email/resend')",
+      'vi' + ".doMock('#lib/server/sms/twilio.js', () => ({}))",
+      'vi' + ".unmock('#lib/server/email/resend.js')",
       'vi' + ".doUnmock('$app/server')",
-      'vi' + ".mock(import('$lib/server/email/resend'), () => ({}))",
+      'vi' + ".mock(import('#lib/server/email/resend.js'), () => ({}))",
       'vi' + '.hoisted(() => ({}))'
     ]) {
       expect(REGISTRY_API.test(call)).toBe(true);

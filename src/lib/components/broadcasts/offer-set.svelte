@@ -1,21 +1,20 @@
 <script lang="ts">
-  import { enhance } from '$app/forms';
+  import { enhance, type SubmitFunction } from '$app/forms';
   import { toast } from 'svelte-sonner';
-  import { hostOf } from '$lib/utils';
-  import { redeemsInStore, redeemsOnline, type Redemption } from '$lib/redemption';
-  import { Button } from '$lib/components/ui/button';
-  import { Spinner } from '$lib/components/ui/spinner';
-  import * as AlertDialog from '$lib/components/ui/alert-dialog';
-  import * as Card from '$lib/components/ui/card';
-  import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+  import { hostOf } from '#lib/utils.js';
+  import { redeemsInStore, redeemsOnline, type Redemption } from '#lib/redemption.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
+  import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
   import ArchiveIcon from '@lucide/svelte/icons/archive';
   import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
   import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
   import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
   import UndoIcon from '@lucide/svelte/icons/undo-2';
   import OfferDialog from './offer-dialog.svelte';
-  import type { SubmitFunction } from '@sveltejs/kit';
-  import type { AutomationTemplate } from '$lib/server/automations';
+  import type { AutomationTemplate } from '#lib/server/automations.js';
 
   /**
    * The offers one automation sends, in the order a guest is shown them.

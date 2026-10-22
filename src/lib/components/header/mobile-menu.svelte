@@ -1,8 +1,8 @@
 <script lang="ts">
   import { Dialog as DialogPrimitive } from 'bits-ui';
-  import Segmented from '$lib/components/dashboard/segmented.svelte';
-  import * as Item from '$lib/components/ui/item';
-  import { Button, buttonVariants } from '$lib/components/ui/button';
+  import Segmented from '#lib/components/dashboard/segmented.svelte';
+  import * as Item from '#lib/components/ui/item/index.js';
+  import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
   import { userPrefersMode } from 'mode-watcher';
   import { page } from '$app/state';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
@@ -10,7 +10,7 @@
   import LogOutIcon from '@lucide/svelte/icons/log-out';
   import XIcon from '@lucide/svelte/icons/x';
   import Wordmark from './wordmark.svelte';
-  import { LANDING_SECTIONS } from '$lib/components/landing/sections';
+  import { LANDING_SECTIONS } from '#lib/components/landing/sections.js';
   import AccountAvatar from './account-avatar.svelte';
   import { THEMES, accountLinks, appSections, type Theme } from './menus';
 

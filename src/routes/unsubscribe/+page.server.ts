@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { unsubscribe, subscriptionFor } from '$lib/server/email-subscription';
+import { unsubscribe, subscriptionFor } from '#lib/server/email-subscription.js';
 import type { Actions, PageServerLoad } from './$types';
 
 // Email only: texts are stopped by replying STOP, which Twilio enforces. What

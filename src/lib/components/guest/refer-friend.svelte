@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { Button } from '$lib/components/ui/button';
-  import { referralUrl } from '$lib/guest-links';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import { referralUrl } from '#lib/guest-links.js';
   import CheckIcon from '@lucide/svelte/icons/check';
   import ShareIcon from '@lucide/svelte/icons/share-2';
 

@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { enhance } from '$app/forms';
-  import { invalidateAll } from '$app/navigation';
-  import { countdown, isLive, remainingMs, type LiveAnchor } from '$lib/redeem-window';
-  import { formatPhone } from '$lib/format';
-  import { zonedDateFormat } from '$lib/wall-clock';
-  import { Button } from '$lib/components/ui/button';
-  import { Spinner } from '$lib/components/ui/spinner';
-  import * as Alert from '$lib/components/ui/alert';
-  import * as AlertDialog from '$lib/components/ui/alert-dialog';
+  import { enhance, type SubmitFunction } from '$app/forms';
+  import { refreshAll } from '$app/navigation';
+  import { countdown, isLive, remainingMs, type LiveAnchor } from '#lib/redeem-window.js';
+  import { formatPhone } from '#lib/format.js';
+  import { zonedDateFormat } from '#lib/wall-clock.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
+  import * as Alert from '#lib/components/ui/alert/index.js';
+  import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import Ticket from './ticket.svelte';
   import Stamp from './stamp.svelte';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
@@ -16,7 +16,6 @@
   import CopyIcon from '@lucide/svelte/icons/copy';
   import PhoneIcon from '@lucide/svelte/icons/phone';
   import StoreIcon from '@lucide/svelte/icons/store';
-  import type { SubmitFunction } from '@sveltejs/kit';
 
   // One gift on a guest's offer, printed as a ticket (`ticket.svelte`). The
   // gift in hand is filled with the restaurant's ink (the page's lamp) and
@@ -231,7 +230,7 @@
     if (callPhone) window.location.href = `tel:${callPhone}`;
     return async ({ result, update }) => {
       await update();
-      if (result.type === 'failure') await invalidateAll();
+      if (result.type === 'failure') await refreshAll();
     };
   };
 
@@ -251,7 +250,7 @@
       await update();
       // `update()` re-fetches only on success; after a refusal the ticket must
       // stop offering a door that is shut.
-      if (result.type === 'failure') await invalidateAll();
+      if (result.type === 'failure') await refreshAll();
     };
   };
 </script>
