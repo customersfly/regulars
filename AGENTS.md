@@ -74,12 +74,12 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
   hook, keyed on `event.route.id`, and reads the route's restaurant with `restaurantOf(event)`.
   The hook skips remote calls, so a remote function authorizes itself on its first line:
   `ownerRestaurant()` under `/dashboard/[slug]`, `adminRestaurant()` under
-  `/admin/restaurants/[id]`, `requireAdmin()` for a query. Never look a restaurant up from the
+  `/admin/restaurants/[id]`, `requireAdmin()` for a command. Never look a restaurant up from the
   URL or trust an id from a form.
 - **Remote functions:** reads stay in `load`. The writes on the owner and admin surfaces and the
   contact form are remote `form`s in a `*.remote.ts` beside the page, one per former action; the
-  Places lookups are remote `query`s; there are no `command`s. A valibot schema declares the
-  field shapes, the existing validators keep the rules and messages, and a refusal is
+  Places lookups are remote `command`s, never `query`s (see the decision). A valibot schema
+  declares the field shapes, the existing validators keep the rules and messages, and a refusal is
   `invalid(...)`: on its field through `issue`, or as a plain string `formIssue` reads. A form on
   a restaurant page is keyed with `.for(restaurant.id)`. Guest routes, the login page and the two
   provisioning forms (`restaurant-fields.svelte`) keep form actions. No other file may carry a

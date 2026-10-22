@@ -8,6 +8,7 @@ import {
   cancelBroadcast,
   deleteBroadcast,
   listTemplates,
+  NEW,
   saveBroadcast,
   sendTestBroadcast,
   SENDS_PER_DAY,
@@ -18,9 +19,6 @@ import {
 import { smsBodyBudget } from '#lib/server/sms/templates.js';
 import { parseDateTimeLocalInZone } from '#lib/server/time.js';
 import { EMAIL_RE, text } from '#lib/server/validation.js';
-
-/** The segment of a broadcast that does not exist yet (as in the page's load). */
-const NEW = 'new';
 
 const MAX_BODY = 4_000;
 const MAX_SUBJECT = 150;

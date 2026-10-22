@@ -26,8 +26,10 @@ export const inviteOwner = form(v.object({ name: text, email: text }), async (da
   const email = data.email.toLowerCase();
   const { name } = data;
 
-  if (!EMAIL_RE.test(email)) invalid(issue.email('Please enter a valid email address.'));
-  if (!name) invalid(issue.name("Please enter the owner's name."));
+  const issues = [];
+  if (!name) issues.push(issue.name("Please enter the owner's name."));
+  if (!EMAIL_RE.test(email)) issues.push(issue.email('Please enter a valid email address.'));
+  if (issues.length > 0) invalid(...issues);
 
   // An address that already owns somewhere gains a restaurant rather than being refused.
   const [existing] = await db

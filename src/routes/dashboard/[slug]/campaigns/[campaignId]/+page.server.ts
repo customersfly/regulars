@@ -5,13 +5,11 @@ import {
   emptyBroadcast,
   getBroadcast,
   listTemplates,
+  NEW,
   previewBroadcast
 } from '#lib/server/broadcasts.js';
 import { smsBodyBudget } from '#lib/server/sms/templates.js';
 import type { PageServerLoad } from './$types';
-
-/** The segment of a broadcast that does not exist yet; its first save redirects to the real id. */
-const NEW = 'new';
 
 /**
  * The septets a text has left. Its offer link and promo code come out of the

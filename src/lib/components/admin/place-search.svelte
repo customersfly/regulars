@@ -59,6 +59,8 @@
     open = false;
     query = '';
     suggestions = [];
+    // A lookup still waiting its 250 ms would be billed and then dropped.
+    clearTimeout(timer);
     ++latest;
     loading = true;
     try {

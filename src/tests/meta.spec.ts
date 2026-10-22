@@ -219,18 +219,15 @@ describe('the remote functions', () => {
   const REMOTE = /(^|[/.])remote\.[^/]+$/;
   const remoteModules = () => sources().filter(({ file }) => REMOTE.test(file));
 
-  it('under a restaurant each authorize themselves, since the hook leaves remote calls alone', () => {
+  it('each authorize themselves, since the hook leaves remote calls alone', () => {
+    // Deny by default: a module anywhere is guarded unless named here as public.
+    const PUBLIC = ['src/routes/contact/contact.remote.ts'];
     // Per export, not per module: a sibling's guard must not cover a new function.
     const guards = /\b(ownerRestaurant|adminRestaurant|requireAdmin)\(/;
     const exported =
       /^export const \w+ = (?:form|query|query\.batch|query\.live|command|prerender)\b/m;
     const unguarded = remoteModules()
-      .filter(
-        ({ file }) =>
-          file.startsWith('src/routes/dashboard/') ||
-          file.startsWith('src/routes/admin/') ||
-          file.startsWith('src/lib/components/admin/')
-      )
+      .filter(({ file }) => !PUBLIC.includes(file))
       .flatMap(({ file, code }) => {
         const bodies = code.split(/^(?=export const )/m);
         return bodies
@@ -239,6 +236,7 @@ describe('the remote functions', () => {
       });
 
     expect(remoteModules().length).toBeGreaterThan(5);
+    expect(remoteModules().map(({ file }) => file)).toEqual(expect.arrayContaining(PUBLIC));
     expect(unguarded).toEqual([]);
   });
 

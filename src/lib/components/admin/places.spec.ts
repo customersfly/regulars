@@ -33,7 +33,7 @@ function googleSuggests(predictions: { placeId: string; main?: string; secondary
   return asked;
 }
 
-describe('the Places queries', () => {
+describe('the Places commands', () => {
   test('answer an admin alone: 401 signed out, 403 for an owner', async ({ db: _db, owner }) => {
     setEnv({ GOOGLE_PLACES_API_KEY: 'test-places-key' });
 

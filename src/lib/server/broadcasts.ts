@@ -30,6 +30,9 @@ const MAX_RECIPIENTS_PER_RUN = 20_000;
 /** Broadcasts a restaurant may start in a day. Applies to admins too. */
 export const SENDS_PER_DAY = 10;
 
+/** The `[campaignId]` of a broadcast that does not exist yet; its first save redirects to the real id. */
+export const NEW = 'new';
+
 export type BroadcastStatus = 'draft' | 'scheduled' | 'sending' | 'sent' | 'cancelled';
 
 export interface BroadcastInput {

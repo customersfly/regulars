@@ -121,6 +121,10 @@ export async function automationRow(
   return row;
 }
 
+/** What the owner's page and its forms say when `findAutomation` finds nothing. */
+export const notSetUp = (type: AutomationType) =>
+  `This restaurant has no ${type} offer set up yet.`;
+
 /**
  * A restaurant's automation of one type, if it can issue. One whose every offer
  * is retired reads as absent: the signup page says "not set up yet" rather than

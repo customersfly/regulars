@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { refreshAll } from '$app/navigation';
   import { countOf, formatPhone } from '#lib/format.js';
   import { toast } from 'svelte-sonner';
   import Pager from '#lib/components/admin/pager.svelte';
@@ -86,7 +87,12 @@
     class="hidden"
     {...retry.enhance(async (form) => {
       if (await succeeded(form)) toast.success('Sent.');
-      else if (formIssue(form)) toast.error(formIssue(form) ?? '');
+      else if (formIssue(form)) {
+        // A refusal describes the row as it is now (failed again, retried by
+        // someone else, newly blocked), which only a success would redraw.
+        toast.error(formIssue(form) ?? '');
+        await refreshAll();
+      }
     })}
   ></form>
 {/each}

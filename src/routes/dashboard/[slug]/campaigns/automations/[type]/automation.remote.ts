@@ -8,6 +8,7 @@ import {
   AUTOMATION_TYPES,
   addOffer as addToSet,
   moveOffer as moveInSet,
+  notSetUp,
   offerFromForm,
   restoreOffer as restoreToSet,
   retireOffer as retireFromSet,
@@ -30,8 +31,6 @@ function automationType(): AutomationType {
   if (!found) error(404, 'There is no automation of that kind.');
   return found;
 }
-
-const notSetUp = (type: AutomationType) => `This restaurant has no ${type} offer set up yet.`;
 
 const offer = {
   description: text,

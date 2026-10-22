@@ -11,6 +11,7 @@ import {
   automationTemplates,
   findAutomation,
   hasRoom,
+  notSetUp,
   previewMessage,
   SAMPLE_GUEST,
   type AutomationCampaign,
@@ -34,8 +35,6 @@ function typeOf(params: { type: string }): AutomationType {
   if (!found) error(404, 'There is no automation of that kind.');
   return found;
 }
-
-const notSetUp = (type: AutomationType) => `This restaurant has no ${type} offer set up yet.`;
 
 /** "1 guest is", "3 guests are". */
 const guests = (n: number, one: string, many: string) =>

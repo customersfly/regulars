@@ -58,15 +58,18 @@ stays in `load`: remote functions are still experimental, the hook's `authorize`
 every page read, and a form's success already re-runs the loads. Guest pages, the login page and
 the two provisioning forms keep form actions: the guest doors are token-authenticated and redirect
 off the origin, the login page returns to `?redirect=`, and the provisioning forms share one
-stepped field component whose validation is its own. There are no `command`s: nothing here needs a
-write that is not a form.
+stepped field component whose validation is its own. The Places lookups behind the admin's place
+search are `command`s, not `query`s: Kit caches a query by its argument and refreshes every cached
+one after a form succeeds, which would replay each keystroke against Google outside its billing
+session.
 
 **A remote function authorizes itself.** The hook skips remote calls on purpose: the route one
 names comes from a header the client sets, which is no basis for authorization, and a redirect
 thrown in the hook reaches an enhanced form as a silent success. The page's `slug` or `id` param
 (the same trust as a URL) is re-read by membership through `ownerRestaurant` / `adminRestaurant`;
-a form sends a signed-out caller to log in, a query answers 401 since it cannot read `event.url`.
-`meta.spec.ts` checks every `*.remote.ts` under the restaurant routes calls one.
+a form sends a signed-out caller to log in, a command answers 401, having no page to send the
+caller back to. `meta.spec.ts` checks every export of every `*.remote.ts` calls one, except in the
+public modules it names (the contact form).
 
 ## Sending
 

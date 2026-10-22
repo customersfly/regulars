@@ -77,7 +77,7 @@ by membership, exactly as `authorize` reads a URL's.
 Page data comes from `load`. Writes on the owner and admin surfaces, and the contact form, are
 SvelteKit remote `form`s in a `*.remote.ts` beside the page, one per former action, each
 validated by a valibot schema that declares the field shapes while the existing validators keep
-the rules and messages; the Places lookups behind the admin's place search are remote `query`s.
+the rules and messages; the Places lookups behind the admin's place search are remote `command`s.
 A refusal is `invalid(...)`, on the field it is about or on the form as a whole; a success
 returns a small result the page reads from `form.result`, and Kit re-runs the page's loads.
 Guest routes, the login page and the two provisioning forms keep form actions. Specs call remote

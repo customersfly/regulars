@@ -3,8 +3,8 @@ import { consumeRateLimit } from './rate-limit';
 
 /**
  * Google Places (New). The key stays on the server; the browser asks through
- * the remote queries beside `place-search.svelte`. With no key, provisioning degrades to typing the details
- * in by hand and review counts stop refreshing.
+ * the remote commands beside `place-search.svelte`. With no key, provisioning degrades to typing
+ * the details in by hand and review counts stop refreshing.
  */
 
 const AUTOCOMPLETE_URL = 'https://places.googleapis.com/v1/places:autocomplete';

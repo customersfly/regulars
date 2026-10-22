@@ -100,8 +100,8 @@ export async function adminRestaurant(): Promise<Restaurant> {
 }
 
 /**
- * For a remote query, which has no page to send a signed-out caller back to
- * (`event.url` is out of reach there): the admin, or a 401.
+ * For the Places commands, which have no page to send a signed-out caller
+ * back to: the admin, or a 401.
  */
 export function requireAdmin(): SessionUser {
   const { user } = getRequestEvent().locals;
