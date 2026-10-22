@@ -1,7 +1,7 @@
 import { describe, expect } from 'vitest';
 import { campaign, type Restaurant } from '#lib/server/db/schema.js';
 import { findRow } from '../../../../../tests/support/db';
-import { routeEvent, settle } from '../../../../../tests/support/requests';
+import { remote, routeEvent, settle } from '../../../../../tests/support/requests';
 import { PREVIEW_ORIGIN } from '../../../../../tests/support/sms-fixtures';
 import {
   makeBroadcast,
@@ -10,7 +10,8 @@ import {
   makeTemplate
 } from '../../../../../tests/support/seed';
 import { test } from '../../../../../tests/support/test';
-import { actions, load } from './+page.server';
+import { load } from './+page.server';
+import * as composer from './campaign.remote';
 
 // Saving, cancelling and deleting a broadcast are `broadcasts.ts`'s rules
 // (broadcasts.spec); this spec keeps what the composer itself decides.
@@ -18,39 +19,35 @@ import { actions, load } from './+page.server';
 const PRODUCTION = 'https://customersfly.com';
 
 /**
- * An event on the composer. The SMS budget is measured against the host the
+ * The composer's own page. The SMS budget is measured against the host the
  * offer link will carry, so the origin is production's unless a spec says otherwise.
  */
-async function eventFor(
-  user: unknown,
-  rest: Restaurant,
-  campaignId: string,
-  fields?: Record<string, string>,
-  origin = PRODUCTION
-) {
-  const event = await routeEvent('/dashboard/[slug]/campaigns/[campaignId]', {
-    user,
-    params: { slug: rest.slug, campaignId },
-    fields
-  });
-  return { ...event, url: new URL(event.url.pathname, origin) };
-}
+const pageUrl = (rest: Restaurant, campaignId: string, origin = PRODUCTION) =>
+  new URL(`/dashboard/${rest.slug}/campaigns/${campaignId}`, origin);
 
 async function pageOf(user: unknown, rest: Restaurant, campaignId: string) {
-  const event = await eventFor(user, rest, campaignId);
-  return settle(() => load(event as unknown as Parameters<typeof load>[0]));
+  const event = await routeEvent('/dashboard/[slug]/campaigns/[campaignId]', {
+    user,
+    params: { slug: rest.slug, campaignId }
+  });
+  const onProduction = { ...event, url: pageUrl(rest, campaignId) };
+  return settle(() => load(onProduction as unknown as Parameters<typeof load>[0]));
 }
 
-async function post(
+/** Submits one of the composer's forms from `campaignId`'s page as `user` (signed out without one). */
+function post(
   user: unknown,
-  action: keyof typeof actions,
+  form: keyof typeof composer,
   rest: Restaurant,
   campaignId: string,
-  fields: Record<string, string> = {},
-  origin?: string
+  input: Record<string, string> = {}
 ) {
-  const event = await eventFor(user, rest, campaignId, fields, origin);
-  return settle(() => actions[action](event as unknown as Parameters<typeof actions.save>[0]));
+  // One signature for five forms: each takes the object Kit would build from its fields.
+  return remote(composer[form] as typeof composer.save, input, {
+    user,
+    params: { slug: rest.slug, campaignId },
+    path: pageUrl(rest, campaignId).pathname
+  });
 }
 
 type Page = Awaited<ReturnType<typeof load>>;
@@ -130,7 +127,10 @@ describe('saving a draft', () => {
     const broadcast = await makeBroadcast(rest.id);
     const save = (over: Record<string, string>) =>
       post(admin, 'save', rest, broadcast.id, draft(over));
-    const refusal = (about: RegExp) => ({ kind: 'fail', status: 400, data: { message: about } });
+    const refusal = (about: RegExp) => ({
+      kind: 'invalid',
+      issues: [{ path: [], message: about }]
+    });
 
     expect(await save({ name: '' })).toMatchObject(refusal(/name/));
     expect(await save({ subject: '' })).toMatchObject(refusal(/subject/));
@@ -151,16 +151,15 @@ describe('saving a draft', () => {
     const rest = await makeRestaurant();
     const broadcast = await makeBroadcast(rest.id);
     const offer = await makeTemplate(rest.id, { promoCode: 'WINGS50' });
-    const save = (smsBody: string, templateId = '', origin?: string) =>
-      post(
-        admin,
-        'save',
-        rest,
-        broadcast.id,
-        draft({ channels: 'both', smsBody, templateId }),
+    // Saved from the page on `origin`, the host the offer link will carry.
+    const save = (smsBody: string, templateId = '', origin = PRODUCTION) =>
+      remote(composer.save, draft({ channels: 'both', smsBody, templateId }), {
+        user: admin,
+        params: { slug: rest.slug, campaignId: broadcast.id },
+        path: pageUrl(rest, broadcast.id).pathname,
         origin
-      );
-    const tooLong = { kind: 'fail', status: 400 };
+      });
+    const tooLong = { kind: 'invalid', issues: [{ message: /too long/ }] };
 
     expect(await save('x'.repeat(200))).toMatchObject(tooLong);
     // An offer's link and code come out of the same message.
@@ -200,9 +199,9 @@ describe('sending', () => {
     });
     const nobody = await post(admin, 'start', rest, broadcast.id, { scheduledFor: '' });
 
-    expect(unreadable).toMatchObject({ kind: 'fail', status: 400 });
+    expect(unreadable).toMatchObject({ kind: 'invalid', issues: [{ message: /send time/ }] });
     // `startBroadcast`'s reason, worded for the owner: the list is empty.
-    expect(nobody).toMatchObject({ kind: 'fail', status: 400, data: { message: /empty/ } });
+    expect(nobody).toMatchObject({ kind: 'invalid', issues: [{ message: /empty/ }] });
     expect((await findRow(campaign, broadcast.id)).status).toBe('draft');
   });
 
@@ -213,7 +212,7 @@ describe('sending', () => {
     const refused = await post(admin, 'test', rest, broadcast.id, { to: 'nope' });
     const tested = await post(admin, 'test', rest, broadcast.id, { to: 'Owner@Example.test' });
 
-    expect(refused).toMatchObject({ kind: 'fail', status: 400 });
+    expect(refused).toMatchObject({ kind: 'invalid', issues: [{ message: /valid address/ }] });
     expect(tested).toEqual({
       kind: 'data',
       status: 200,
@@ -221,4 +220,28 @@ describe('sending', () => {
     });
     expect(email.sendEmail.mock.calls.map((call) => call[0])).toEqual(['owner@example.test']);
   });
+});
+
+// The hook leaves remote calls alone, so each form checks the page's restaurant itself.
+describe('the composer’s forms', () => {
+  test.for(['save', 'start', 'cancel', 'remove', 'test'] as const)(
+    '%s sends a signed-out caller to log in, and 404s for an owner of another restaurant',
+    async (form, { owner }) => {
+      const rest = await makeRestaurant();
+      await makeCustomer(rest.id);
+      const broadcast = await makeBroadcast(rest.id);
+      // Every form's fields at once: each schema keeps only its own.
+      const input = { ...draft(), scheduledFor: '', to: 'owner@example.test' };
+
+      const signedOut = await post(undefined, form, rest, broadcast.id, input);
+      const stranger = await post(owner, form, rest, broadcast.id, input);
+
+      expect(signedOut).toMatchObject({
+        kind: 'redirect',
+        location: `/login?redirect=${encodeURIComponent(pageUrl(rest, broadcast.id).pathname)}`
+      });
+      expect(stranger).toMatchObject({ kind: 'error', status: 404 });
+      expect(await findRow(campaign, broadcast.id)).toEqual(broadcast);
+    }
+  );
 });

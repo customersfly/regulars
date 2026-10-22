@@ -18,7 +18,7 @@ receive offers, and use them online or in store. Owners see signups and offer ac
 
 ## Tech Stack
 
-- **[SvelteKit](https://svelte.dev)** (Svelte 5, runes) - framework and routing
+- **[SvelteKit 3](https://svelte.dev)** (Svelte 5, runes) - framework and routing
 - **[Tailwind CSS](https://tailwindcss.com)** (Tailwind v4) - styling
 - **[shadcn-svelte](https://www.shadcn-svelte.com)** - UI components
 - **[Better Auth](https://better-auth.com)** - authentication

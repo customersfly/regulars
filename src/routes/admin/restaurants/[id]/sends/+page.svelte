@@ -1,11 +1,11 @@
 <script lang="ts">
   import { countOf, formatPhone } from '#lib/format.js';
-  import { enhance, type SubmitFunction } from '$app/forms';
   import { toast } from 'svelte-sonner';
   import Pager from '#lib/components/admin/pager.svelte';
   import SectionHeading from '#lib/components/admin/section-heading.svelte';
   import Seo from '#lib/components/seo.svelte';
   import { zonedDateFormat } from '#lib/wall-clock.js';
+  import { formIssue, succeeded } from '#lib/remote-forms.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import * as Card from '#lib/components/ui/card/index.js';
   import * as Empty from '#lib/components/ui/empty/index.js';
@@ -15,13 +15,12 @@
   import MailIcon from '@lucide/svelte/icons/mail';
   import MessageSquareIcon from '@lucide/svelte/icons/message-square';
   import type { FailedSendRow, RetryFailure } from '#lib/server/retries.js';
+  import { retrySend } from './sends.remote';
   import type { PageData } from './$types';
 
   // The messages that never reached their guest. A row that cannot be retried
   // says why in the button's place.
   let { data }: { data: PageData } = $props();
-
-  let retrying = $state('');
 
   let dateFormat = $derived(
     zonedDateFormat(data.restaurant.timezone, {
@@ -62,18 +61,6 @@
   /** Where it was sent, as a person reads it. */
   const recipientOf = (row: FailedSendRow) =>
     row.channel === 'sms' ? formatPhone(row.recipient) : row.recipient;
-
-  function retry(id: string): SubmitFunction {
-    return () => {
-      retrying = id;
-      return async ({ result, update }) => {
-        retrying = '';
-        await update({ reset: false });
-        if (result.type === 'success') toast.success('Sent.');
-        else if (result.type === 'failure') toast.error(result.data?.message ?? 'Retry failed.');
-      };
-    };
-  }
 </script>
 
 <Seo title="Failed sends" description="Messages this restaurant could not deliver." noindex />
@@ -95,16 +82,16 @@
   {#if row.blockedReason}
     <span class="text-caption text-muted-foreground">{BLOCKED_LABELS[row.blockedReason]}</span>
   {:else}
-    <form method="post" action="?/retry" use:enhance={retry(row.id)}>
-      <input type="hidden" name="messageId" value={row.id} />
-      <Button
-        type="submit"
-        variant="cta-outline"
-        size="cta-sm"
-        pending={retrying === row.id}
-        disabled={retrying !== '' && retrying !== row.id}
-      >
-        {#if retrying === row.id}<Spinner data-icon="inline-start" />{/if}
+    {@const retry = retrySend.for(row.id)}
+    <form
+      {...retry.enhance(async (form) => {
+        if (await succeeded(form)) toast.success('Sent.');
+        else if (formIssue(retry)) toast.error(formIssue(retry) ?? '');
+      })}
+    >
+      <input {...retry.fields.messageId.as('hidden', row.id)} />
+      <Button type="submit" variant="cta-outline" size="cta-sm" pending={retry.pending > 0}>
+        {#if retry.pending > 0}<Spinner data-icon="inline-start" />{/if}
         Retry<span class="sr-only">: {row.recipient}</span>
       </Button>
     </form>

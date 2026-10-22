@@ -1,4 +1,5 @@
-import { error, fail } from '@sveltejs/kit';
+import { error, invalid } from '@sveltejs/kit';
+import type { RemoteFormInvalidField } from '$app/server';
 import { env } from 'cloudflare:workers';
 import { eq } from 'drizzle-orm';
 import { db } from './db';
@@ -233,23 +234,31 @@ export function partnerCard(id: string): SetCardKey {
   return (key) => db.update(partner).set(cardColumns(key)).where(eq(partner.id, id));
 }
 
-/** The `uploadPdf` action every card shares. */
-export async function uploadCard(request: Request, oldKey: string | null, setKey: SetCardKey) {
-  const upload = await readCardUpload((await request.formData()).get('pdf'));
-  if (upload.status === 'none') return fail(400, { pdfMessage: 'Choose a PDF file first.' });
-  if (upload.status === 'invalid') return fail(400, { pdfMessage: upload.message });
-  if (!uploadsBucket()) return fail(500, { pdfMessage: 'Uploads are not configured.' });
+/** What a card form's handler gets to refuse its `pdf` field with. */
+type CardIssue = RemoteFormInvalidField<{ pdf?: File }>;
+
+/** The `uploadPdf` remote form every card shares, given its validated `pdf`. */
+export async function uploadCard(
+  pdf: File | undefined,
+  issue: CardIssue,
+  oldKey: string | null,
+  setKey: SetCardKey
+) {
+  const upload = await readCardUpload(pdf ?? null);
+  if (upload.status === 'none') invalid(issue.pdf('Choose a PDF file first.'));
+  if (upload.status === 'invalid') invalid(issue.pdf(upload.message));
+  if (!uploadsBucket()) invalid('Uploads are not configured.');
 
   const failed = await replaceUpload(upload, () => setKey(upload.key), oldKey);
-  if (failed === 'store') return fail(500, { pdfMessage: "Couldn't upload that PDF." });
-  if (failed === 'point') return fail(500, { pdfMessage: "Couldn't save that PDF just now." });
-  return { pdfSaved: true as const };
+  if (failed === 'store') invalid("Couldn't upload that PDF.");
+  if (failed === 'point') invalid("Couldn't save that PDF just now.");
+  return { uploaded: true as const };
 }
 
-/** The `removePdf` action. A card already gone is the outcome asked for. */
+/** The `removePdf` remote form. A card already gone is the outcome asked for. */
 export async function removeCard(oldKey: string | null, setKey: SetCardKey) {
-  if (!oldKey) return { pdfRemoved: true as const };
+  if (!oldKey) return { removed: true as const };
   const removed = await removeUpload(oldKey, () => setKey(null));
-  if (!removed) return fail(500, { pdfMessage: "Couldn't remove the PDF just now." });
-  return { pdfRemoved: true as const };
+  if (!removed) invalid("Couldn't remove the PDF just now.");
+  return { removed: true as const };
 }

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { DIRECT_SOURCE } from '#lib/constants.js';
   import { countOf, formatCount } from '#lib/format.js';
-  import { enhance, type SubmitFunction } from '$app/forms';
+  import type { RemoteFormField } from '$app/server';
   import { toast } from 'svelte-sonner';
   import Seo from '#lib/components/seo.svelte';
   import CardRecipe from '#lib/components/admin/card-recipe.svelte';
@@ -22,7 +22,9 @@
   import PlusIcon from '@lucide/svelte/icons/plus';
   import SignpostIcon from '@lucide/svelte/icons/signpost';
   import { signupPath } from '#lib/guest-links.js';
+  import { formIssue, succeeded } from '#lib/remote-forms.js';
   import { slugify } from '#lib/slugify.js';
+  import { addPartner, removePdf, restorePartner, retirePartner, uploadPdf } from './qr.remote';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -31,43 +33,51 @@
   // The owner's endpoints, which admins reach too.
   let downloads = $derived(`/dashboard/${data.restaurant.slug}/qr`);
 
+  // Keyed to the restaurant, since Kit keeps a form's state for the whole visit.
+  let forms = $derived({
+    upload: uploadPdf.for(data.restaurant.id),
+    remove: removePdf.for(data.restaurant.id),
+    add: addPartner.for(data.restaurant.id)
+  });
+
   let addOpen = $state(false);
-  // Local, not `form`: the retire actions fail with a message too, and a reopened dialog starts clean.
+  // Local, not the form's issues: a reopened dialog starts clean.
   let addError = $state<string | null>(null);
-  let adding = $state(false);
 
   // The key follows the name until an admin types one themselves.
   let name = $state('');
   let typedKey = $state<string | null>(null);
   let key = $derived(typedKey ?? slugify(name));
 
-  const add: SubmitFunction = () => {
-    adding = true;
-    return async ({ result, update }) => {
-      adding = false;
-      await update({ reset: false });
-      // A refused key keeps the dialog open with its message.
-      addError = result.type === 'failure' ? (result.data?.partnerMessage ?? null) : null;
-      if (result.type === 'success') {
-        addOpen = false;
-        toast.success(`${result.data?.partnerAdded ?? 'The partner'} has its own code now.`);
-        name = '';
-        typedKey = null;
-      }
-    };
+  /** A bound input takes the field's name and invalid state from `.as()`, not its value. */
+  function named(field: RemoteFormField<string>) {
+    const attributes = field.as('text');
+    return { name: attributes.name, 'aria-invalid': attributes['aria-invalid'] };
+  }
+
+  const add: Parameters<typeof addPartner.enhance>[0] = async (form) => {
+    // A refused key keeps the dialog open with its message.
+    if (!(await succeeded(form))) {
+      addError = form.fields.allIssues()?.[0]?.message ?? null;
+      return;
+    }
+    addError = null;
+    addOpen = false;
+    toast.success(`${form.result?.added ?? 'The partner'} has its own code now.`);
+    name = '';
+    typedKey = null;
   };
 
-  const retire: SubmitFunction = () => {
-    return async ({ result, update }) => {
-      await update();
-      if (result.type === 'success' && result.data?.partnerRetired) {
-        toast.success(`${result.data.partnerRetired} is retired. Its code still credits it.`);
-      } else if (result.type === 'success' && result.data?.partnerRestored) {
-        toast.success(`${result.data.partnerRestored} is live again.`);
-      } else if (result.type === 'failure') {
-        toast.error(result.data?.partnerMessage ?? 'Couldn’t change that partner.');
-      }
-    };
+  const toggled: Parameters<typeof retirePartner.enhance>[0] = async (form) => {
+    if (!(await succeeded(form))) {
+      const issue = formIssue(form);
+      if (issue) toast.error(issue);
+    } else if (form.result) {
+      const { name, retired } = form.result;
+      toast.success(
+        retired ? `${name} is retired. Its code still credits it.` : `${name} is live again.`
+      );
+    }
   };
 </script>
 
@@ -105,6 +115,8 @@
     svgHref="{downloads}?format=svg"
     pdfHref="{downloads}/pdf"
     timezone={data.restaurant.timezone}
+    upload={forms.upload}
+    remove={forms.remove}
   >
     {#snippet description()}
       A 5.5&nbsp;×&nbsp;8.5&nbsp;in card for the table. Make it with any AI agent, then keep the PDF
@@ -140,6 +152,7 @@
       {#if data.partners.length}
         <ul class="flex flex-col gap-3">
           {#each data.partners as partner (partner.key)}
+            {@const toggle = (partner.retired ? restorePartner : retirePartner).for(partner.key)}
             <li class="flex flex-col gap-4 rounded-xl bg-background p-4 sm:flex-row sm:items-start">
               <div
                 class="mx-auto size-24 shrink-0 rounded-lg bg-white p-1.5 sm:mx-0 [&_svg]:size-full"
@@ -179,12 +192,8 @@
                     <ArrowRightIcon data-icon="inline-end" />
                   </Button>
                   <!-- Retired, not deleted, and reversible, so no confirmation. -->
-                  <form
-                    method="post"
-                    action={partner.retired ? '?/restorePartner' : '?/retirePartner'}
-                    use:enhance={retire}
-                  >
-                    <input type="hidden" name="key" value={partner.key} />
+                  <form {...toggle.enhance(toggled)}>
+                    <input {...toggle.fields.key.as('hidden', partner.key)} />
                     <Button type="submit" variant="ghost" size="cta-sm" class="font-bold">
                       {partner.retired ? 'Restore' : 'Retire'}<span class="sr-only"
                         >: {partner.name}</span
@@ -222,13 +231,13 @@
       </Dialog.Description>
     </Dialog.Header>
     <!-- Inside the portalled content, so the submit button belongs to this form. -->
-    <form method="post" action="?/addPartner" use:enhance={add}>
+    <form {...forms.add.enhance(add)}>
       <Field.FieldGroup>
         <Field.Field>
           <Field.FieldLabel for="partner-name">Partner business</Field.FieldLabel>
           <Input
             id="partner-name"
-            name="name"
+            {...named(forms.add.fields.name)}
             bind:value={name}
             placeholder="Main Street Barber"
             required
@@ -241,7 +250,7 @@
           <Field.FieldLabel for="partner-key">Code name</Field.FieldLabel>
           <Input
             id="partner-key"
-            name="key"
+            {...named(forms.add.fields.key)}
             bind:value={() => key, (typed) => (typedKey = typed)}
             placeholder="main-street-barber"
             required
@@ -258,8 +267,8 @@
             <Alert.Description>{addError}</Alert.Description>
           </Alert.Root>
         {/if}
-        <Button type="submit" variant="cta" size="cta-sm" pending={adding}>
-          {#if adding}<Spinner data-icon="inline-start" />{/if}
+        <Button type="submit" variant="cta" size="cta-sm" pending={forms.add.pending > 0}>
+          {#if forms.add.pending > 0}<Spinner data-icon="inline-start" />{/if}
           Create code
         </Button>
       </Field.FieldGroup>

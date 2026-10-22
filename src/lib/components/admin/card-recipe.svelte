@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { enhance, type SubmitFunction } from '$app/forms';
+  import type { RemoteForm } from '$app/server';
+  import { succeeded } from '#lib/remote-forms.js';
   import { toast } from 'svelte-sonner';
   import CopyButton from '#lib/components/copy-button.svelte';
   import * as Alert from '#lib/components/ui/alert/index.js';
@@ -17,9 +18,9 @@
 
   /**
    * A printable card and the recipe for making one, for the table card and
-   * every partner's window card. The page owns the `?/uploadPdf` and
-   * `?/removePdf` actions; this owns the steps, the stored-file row and says
-   * how the actions went.
+   * every partner's window card. The page hands over its `uploadPdf` and
+   * `removePdf` remote forms; this owns the steps, the stored-file row and says
+   * how the forms went.
    */
   let {
     title,
@@ -30,7 +31,9 @@
     pdfAccept,
     svgHref,
     pdfHref,
-    timezone
+    timezone,
+    upload,
+    remove
   }: {
     title: string;
     description: Snippet;
@@ -45,9 +48,12 @@
     /** The stored card, as a download. */
     pdfHref: string;
     timezone: string;
+    upload: Omit<RemoteForm<{ pdf?: File }, { uploaded: true }>, 'for'>;
+    remove: Omit<RemoteForm<void, { removed: true }>, 'for'>;
   } = $props();
 
-  let busy = $state<'upload' | 'remove' | null>(null);
+  let uploading = $derived(upload.pending > 0);
+  let removing = $derived(remove.pending > 0);
   let removeOpen = $state(false);
   let promptOpen = $state(false);
 
@@ -64,22 +70,25 @@
     zonedDateFormat(timezone, { month: 'short', day: 'numeric', year: 'numeric' })
   );
 
-  function track(which: 'upload' | 'remove'): SubmitFunction {
-    return () => {
-      busy = which;
-      removeOpen = false;
-      return async ({ result, update }) => {
-        busy = null;
-        await update();
-        if (result.type === 'success') {
-          fileName = null;
-          stepsOpen = null;
-          toast.success(which === 'upload' ? 'Card uploaded.' : 'Card removed.');
-        } else if (result.type === 'failure') {
-          toast.error(result.data?.pdfMessage ?? 'That did not work.');
-        }
-      };
-    };
+  /** Either form's enhance: says how it went, and a success forgets the staged file. */
+  async function settle(
+    form: {
+      element: HTMLFormElement;
+      submit(): Promise<boolean>;
+      readonly result: unknown;
+      fields: { allIssues(): { message: string }[] | undefined };
+    },
+    done: string
+  ) {
+    removeOpen = false;
+    if (await succeeded(form)) {
+      form.element.reset();
+      fileName = null;
+      stepsOpen = null;
+      toast.success(done);
+    } else if (form.fields.allIssues()) {
+      toast.error(form.fields.allIssues()?.[0]?.message ?? 'That did not work.');
+    }
   }
 </script>
 
@@ -134,10 +143,10 @@
             variant="ghost"
             size="cta-sm"
             class="font-bold"
-            disabled={busy !== null}
+            disabled={uploading || removing}
             onclick={() => (removeOpen = true)}
           >
-            {#if busy === 'remove'}<Spinner data-icon="inline-start" />{/if}
+            {#if removing}<Spinner data-icon="inline-start" />{/if}
             Remove
           </Button>
         </div>
@@ -233,20 +242,17 @@
             handOff
           )}
 
-          {#snippet upload()}
+          {#snippet uploadFile()}
             <form
-              method="post"
-              action="?/uploadPdf"
+              {...upload.enhance((form) => settle(form, 'Card uploaded.'))}
               enctype="multipart/form-data"
-              use:enhance={track('upload')}
               class="flex flex-wrap items-center gap-2"
             >
               <label for="pdf" class="sr-only">PDF file</label>
               <input
                 bind:this={fileInput}
                 id="pdf"
-                name="pdf"
-                type="file"
+                {...upload.fields.pdf.as('file')}
                 accept={pdfAccept}
                 class="sr-only"
                 onchange={(e) => (fileName = e.currentTarget.files?.[0]?.name ?? null)}
@@ -266,10 +272,10 @@
                   type="submit"
                   variant="cta-charcoal"
                   size="cta-sm"
-                  pending={busy === 'upload'}
-                  disabled={busy !== null && busy !== 'upload'}
+                  pending={uploading}
+                  disabled={removing}
                 >
-                  {#if busy === 'upload'}<Spinner data-icon="inline-start" />{/if}
+                  {#if uploading}<Spinner data-icon="inline-start" />{/if}
                   {pdf.uploaded ? 'Replace card' : 'Upload card'}
                 </Button>
               {:else}
@@ -284,7 +290,7 @@
             true,
             'Upload the finished PDF',
             'Stored here, so anyone can reprint it later.',
-            upload
+            uploadFile
           )}
         </ol>
       {/if}
@@ -304,7 +310,7 @@
     </AlertDialog.Header>
     <AlertDialog.Footer>
       <AlertDialog.Cancel>Keep it</AlertDialog.Cancel>
-      <form method="post" action="?/removePdf" use:enhance={track('remove')}>
+      <form {...remove.enhance((form) => settle(form, 'Card removed.'))}>
         <AlertDialog.Action type="submit" variant="destructive">Remove</AlertDialog.Action>
       </form>
     </AlertDialog.Footer>

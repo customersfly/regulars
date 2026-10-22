@@ -11,3 +11,15 @@ type WithIssues = {
 export function formIssue(form: WithIssues): string | null {
   return form.fields.allIssues()?.find((issue) => issue.path.length === 0)?.message ?? null;
 }
+
+/**
+ * Submits from an `enhance` callback and says whether the form answered: a
+ * redirect (a lapsed session sent to log in) also resolves `submit()` true,
+ * with no result, and must not read as a save.
+ */
+export async function succeeded(form: {
+  submit(): Promise<boolean>;
+  readonly result: unknown;
+}): Promise<boolean> {
+  return (await form.submit()) && form.result !== undefined;
+}

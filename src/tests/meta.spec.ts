@@ -102,8 +102,10 @@ describe('the shared modules', () => {
         : specifier.replace(/^\#lib\//, 'src/lib/');
       return target === 'src/lib/server' || target.startsWith('src/lib/server/');
     };
+    // A remote module is the exception: Kit swaps it for a fetch stub in the browser.
     const shared = sources('src/lib').filter(
-      ({ file }) => file.endsWith('.ts') && !file.startsWith('src/lib/server/')
+      ({ file }) =>
+        file.endsWith('.ts') && !file.endsWith('.remote.ts') && !file.startsWith('src/lib/server/')
     );
     const offenders = shared
       .filter(({ file, code }) =>
@@ -202,6 +204,34 @@ describe('the preview uploads fallback', () => {
       UPLOADS: 'customersfly-uploads-preview',
       UPLOADS_FALLBACK: 'customersfly-uploads'
     });
+  });
+});
+
+describe('the remote functions', () => {
+  // SvelteKit's own rule: any file with a `remote` segment is a remote module.
+  const REMOTE = /(^|[/.])remote\.[^/]+$/;
+  const remoteModules = () => sources().filter(({ file }) => REMOTE.test(file));
+
+  it('under a restaurant each authorize themselves, since the hook leaves remote calls alone', () => {
+    const guards = /\b(ownerRestaurant|adminRestaurant|requireAdmin)\(/;
+    const unguarded = remoteModules()
+      .filter(
+        ({ file }) =>
+          file.startsWith('src/routes/dashboard/') ||
+          file.startsWith('src/routes/admin/') ||
+          file.startsWith('src/lib/components/admin/')
+      )
+      .filter(({ code }) => !guards.test(code))
+      .map(({ file }) => file);
+
+    expect(remoteModules().length).toBeGreaterThan(5);
+    expect(unguarded).toEqual([]);
+  });
+
+  it('are the only files named with a remote segment, which Kit would read as a remote module', () => {
+    expect(remoteModules().filter(({ file }) => !file.endsWith('.remote.ts'))).toEqual([]);
+    expect(REMOTE.test('src/routes/x/settings.remote.spec.ts')).toBe(true);
+    expect(REMOTE.test('src/tests/support/remote.ts')).toBe(true);
   });
 });
 

@@ -2,8 +2,8 @@ import { GOOGLE_PLACES_API_KEY } from '$app/env/private';
 import { consumeRateLimit } from './rate-limit';
 
 /**
- * Google Places (New). The key stays on the server; the browser talks to
- * /admin/api/places/*. With no key, provisioning degrades to typing the details
+ * Google Places (New). The key stays on the server; the browser asks through
+ * the remote queries beside `place-search.svelte`. With no key, provisioning degrades to typing the details
  * in by hand and review counts stop refreshing.
  */
 
@@ -58,7 +58,7 @@ async function callPlaces(url: string, fieldMask: string, body?: unknown): Promi
   const response = await fetch(url, {
     method: body ? 'POST' : 'GET',
     headers: {
-      'X-Goog-Api-Key': GOOGLE_PLACES_API_KEY ?? '',
+      'X-Goog-Api-Key': GOOGLE_PLACES_API_KEY,
       'X-Goog-FieldMask': fieldMask,
       ...(body ? { 'Content-Type': 'application/json' } : {})
     },

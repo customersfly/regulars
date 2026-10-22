@@ -1,6 +1,36 @@
-<script lang="ts">
-  import { applyAction, enhance, type SubmitFunction } from '$app/forms';
-  import { invalidateAll } from '$app/navigation';
+<script lang="ts" module>
+  import type { RemoteForm, RemoteFormField, RemoteFormIssue } from '$app/server';
+
+  type Field = RemoteFormField<string>;
+
+  /**
+   * What the dialog needs of the form that writes an offer: the library's
+   * `addTemplate`, an automation's `addOffer`, or its `saveOffer.for(offer.id)`,
+   * which posts the offer's id itself.
+   */
+  export interface OfferForm<Result> {
+    readonly pending: number;
+    readonly result: Result | undefined;
+    readonly element: HTMLFormElement | null;
+    readonly fields: {
+      description: Field;
+      promoCode: Field;
+      orderingUrl: Field;
+      name?: Field;
+      allIssues(): RemoteFormIssue[] | undefined;
+    };
+    enhance(
+      callback: (form: {
+        submit(): Promise<boolean>;
+        readonly result: Result | undefined;
+      }) => Promise<void>
+    ): ReturnType<RemoteForm<void, Result>['enhance']>;
+  }
+</script>
+
+<script lang="ts" generics="Result">
+  import { tick } from 'svelte';
+  import { formIssue, succeeded } from '#lib/remote-forms.js';
   import { redeemsInStore, redeemsOnline, type Redemption } from '#lib/redemption.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
@@ -14,11 +44,11 @@
 
   /**
    * Adding or editing one offer: a library offer, or one in an automation's
-   * set. A refusal is shown in the dialog, which keeps what was typed; `form`
-   * is never applied, so a page-level alert behind it stays as it was.
+   * set. A refusal is shown in the dialog, which keeps what was typed, and
+   * closing it clears both.
    */
   let {
-    action,
+    form,
     title,
     description,
     redemption,
@@ -29,16 +59,15 @@
     trigger,
     onsaved
   }: {
-    action: string;
+    form: OfferForm<Result>;
     title: string;
     description: string;
     /** The restaurant's doors: whether an offer has its own link, and what the code is for. */
     redemption: Redemption;
-    /** Library offers carry an owner's label. */
+    /** Library offers carry an owner's label (`form` then has a `name` field). */
     named?: boolean;
     /** The offer being edited; absent when adding. */
     offer?: {
-      id: string;
       description: string;
       promoCode: string | null;
       orderingUrl: string | null;
@@ -46,41 +75,27 @@
     placeholder?: string;
     submitLabel: string;
     trigger: Snippet<[Record<string, unknown>]>;
-    /** After the page data has reloaded, with the action's answer. */
-    onsaved?: (data: Record<string, unknown> | undefined) => void;
+    /** After the page data has reloaded, with the form's answer. */
+    onsaved?: (result: Result | undefined) => void;
   } = $props();
 
   const id = $props.id();
   let open = $state(false);
-  let pending = $state(false);
-  let error = $state<string | null>(null);
+  // A failure that is not a refusal (the server erred, the connection dropped).
+  let lost = $state(false);
+  let error = $derived(formIssue(form) ?? (lost ? 'That didn’t save. Try again.' : null));
 
-  const submit: SubmitFunction = () => {
-    pending = true;
-    error = null;
-    return async ({ result }) => {
-      pending = false;
-      if (result.type === 'success') {
-        open = false;
-        // Reloaded before `onsaved`: a select bound to the new id needs its option first.
-        await invalidateAll();
-        onsaved?.(result.data);
-      } else if (result.type === 'failure') {
-        error = String(result.data?.message ?? 'That didn’t save. Try again.');
-      } else if (result.type === 'redirect') {
-        // A signed-out session is sent to log in.
-        await applyAction(result);
-      } else {
-        error = 'That didn’t save. Try again.';
-      }
-    };
-  };
+  /** Back to the offer as stored, which also drops a refusal. */
+  function clear() {
+    lost = false;
+    form.element?.reset();
+  }
 </script>
 
 <Dialog.Root
   bind:open
   onOpenChange={(opened) => {
-    if (opened) error = null;
+    if (!opened) clear();
   }}
 >
   <Dialog.Trigger>
@@ -94,10 +109,22 @@
       <Dialog.Title>{title}</Dialog.Title>
       <Dialog.Description>{description}</Dialog.Description>
     </Dialog.Header>
-    <form method="post" {action} use:enhance={submit}>
-      {#if offer}
-        <input type="hidden" name="templateId" value={offer.id} />
-      {/if}
+    <form
+      {...form.enhance(async (sent) => {
+        lost = false;
+        // Refused or failed, it stays open and says so.
+        const saved = await succeeded(sent).catch(() => {
+          lost = true;
+          return false;
+        });
+        if (!saved) return;
+        // The refreshed offer reaches the fields before the reset reads them back.
+        await tick();
+        clear();
+        open = false;
+        onsaved?.(form.result);
+      })}
+    >
       <Field.FieldGroup>
         {#if error}
           <Alert.Root variant="destructive">
@@ -105,10 +132,15 @@
             <Alert.Description>{error}</Alert.Description>
           </Alert.Root>
         {/if}
-        {#if named}
+        {#if named && form.fields.name}
           <Field.Field>
             <Field.FieldLabel for="{id}-name">Name</Field.FieldLabel>
-            <Input id="{id}-name" name="name" placeholder="e.g. Slow Tuesday" required />
+            <Input
+              id="{id}-name"
+              {...form.fields.name.as('text')}
+              placeholder="e.g. Slow Tuesday"
+              required
+            />
             <Field.FieldDescription>Your label, never shown to guests.</Field.FieldDescription>
           </Field.Field>
         {/if}
@@ -116,9 +148,8 @@
           <Field.FieldLabel for="{id}-description">What the guest is given</Field.FieldLabel>
           <Textarea
             id="{id}-description"
-            name="description"
+            {...form.fields.description.as('text', offer?.description ?? '')}
             rows={2}
-            value={offer?.description ?? ''}
             placeholder="e.g. {placeholder}"
             required
           />
@@ -133,8 +164,7 @@
           >
           <Input
             id="{id}-code"
-            name="promoCode"
-            value={offer?.promoCode ?? ''}
+            {...form.fields.promoCode.as('text', offer?.promoCode ?? '')}
             maxlength={16}
             class="w-48 font-mono tracking-[0.1em] uppercase"
           />
@@ -152,9 +182,7 @@
             >
             <Input
               id="{id}-link"
-              name="orderingUrl"
-              type="url"
-              value={offer?.orderingUrl ?? ''}
+              {...form.fields.orderingUrl.as('url', offer?.orderingUrl ?? '')}
               placeholder="e.g. https://order.yourrestaurant.com/tiramisu"
             />
             <Field.FieldDescription>
@@ -169,8 +197,8 @@
             <Button {...props} type="button" variant="cta-outline" size="cta-sm">Cancel</Button>
           {/snippet}
         </Dialog.Close>
-        <Button type="submit" variant="cta-charcoal" size="cta-sm" {pending}>
-          {#if pending}<Spinner data-icon="inline-start" />{/if}
+        <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={form.pending > 0}>
+          {#if form.pending > 0}<Spinner data-icon="inline-start" />{/if}
           {submitLabel}
         </Button>
       </Dialog.Footer>

@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { enhance, type SubmitFunction } from '$app/forms';
+  import type { RemoteForm } from '$app/server';
   import { toast } from 'svelte-sonner';
+  import { formIssue, succeeded } from '#lib/remote-forms.js';
+  import * as Field from '#lib/components/ui/field/index.js';
   import { Switch } from '#lib/components/ui/switch/index.js';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 
@@ -8,14 +10,15 @@
   // It submits no value: the server flips the stored column. On is the lamp:
   // the switches are this page's lit controls, and no tile on it is.
   let {
-    action,
+    form,
     on,
     label,
     hint,
     /** Who this switch would actually text, as a sentence from the server. */
     audience
   }: {
-    action: string;
+    /** The page's switch for this column; it posts no fields. */
+    form: Omit<RemoteForm<void, { texts: boolean }>, 'for'>;
     on: boolean;
     label: string;
     hint: string;
@@ -23,23 +26,10 @@
   } = $props();
 
   let open = $state(false);
-  let offForm = $state<HTMLFormElement | null>(null);
+  let element = $state<HTMLFormElement | null>(null);
   // A second tap before the row comes back would post the opposite action.
-  let busy = $state(false);
-
-  // `closes` dismisses the dialog itself: an `AlertDialog.Action` given
-  // `type="submit"` no longer closes on click.
-  function announce(message: string, closes = false): SubmitFunction {
-    return () => {
-      if (closes) open = false;
-      busy = true;
-      return async ({ result, update }) => {
-        await update({ reset: false });
-        busy = false;
-        if (result.type === 'success') toast.success(message);
-      };
-    };
-  }
+  let busy = $derived(form.pending > 0);
+  let refusal = $derived(formIssue(form));
 </script>
 
 <div class="flex items-center gap-4 py-3.5">
@@ -48,9 +38,19 @@
     <p class="mt-0.5 text-caption leading-snug text-muted-foreground" aria-live="polite">
       {busy ? 'Saving…' : hint}
     </p>
+    {#if refusal}
+      <Field.FieldError role="alert" class="mt-1.5">{refusal}</Field.FieldError>
+    {/if}
   </div>
 
-  <form bind:this={offForm} method="post" {action} use:enhance={announce(`${label} switched off.`)}>
+  <!-- One form, two ways in: the switch posts it to turn texts off, the dialog to turn them on. -->
+  <form
+    bind:this={element}
+    {...form.enhance(async (sent) => {
+      const now = on ? 'off' : 'on';
+      if (await succeeded(sent)) toast.success(`${label} switched ${now}.`);
+    })}
+  >
     <!-- Controlled with a function binding whose setter drops the write, so the
          thumb stays where the server put it until the row comes back. -->
     <Switch
@@ -60,7 +60,7 @@
       size="lg"
       onCheckedChange={() => {
         // Read from `on`, not the callback's argument: the binding refuses writes.
-        if (on) offForm?.requestSubmit();
+        if (on) element?.requestSubmit();
         else open = true;
       }}
     />
@@ -83,12 +83,18 @@
     </AlertDialog.Header>
     <AlertDialog.Footer>
       <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Cancel</AlertDialog.Cancel>
-      <!-- Its own form: `AlertDialog.Content` is portalled, so a button in here is in no wrapping form. -->
-      <form method="post" {action} use:enhance={announce(`${label} switched on.`, true)}>
-        <AlertDialog.Action type="submit" variant="cta" size="cta-sm">
-          Turn texts on
-        </AlertDialog.Action>
-      </form>
+      <!-- Posts the row's form: the content is portalled, so it sits in no form of its own,
+           and a form object attaches to one element only. -->
+      <AlertDialog.Action
+        variant="cta"
+        size="cta-sm"
+        onclick={() => {
+          open = false;
+          element?.requestSubmit();
+        }}
+      >
+        Turn texts on
+      </AlertDialog.Action>
     </AlertDialog.Footer>
   </AlertDialog.Content>
 </AlertDialog.Root>

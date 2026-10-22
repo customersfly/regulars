@@ -6,7 +6,7 @@ import { campaign, offerTemplate } from './db/schema';
 import { compose, type Message, type Recipient, type Sender } from './messages';
 import type { PlannedItem } from './offer-items';
 import { REFERRAL_DEFAULTS } from './referrals';
-import { formText, parseOfferLink, parsePromoCode } from './validation';
+import { parseOfferLink, parsePromoCode } from './validation';
 
 /**
  * The automations a restaurant permanently owns, one campaign row each, and the
@@ -158,17 +158,26 @@ export interface OfferValues {
   orderingUrl?: string | null;
 }
 
+/** An offer's fields as a form posts them, trimmed. */
+export interface OfferInput {
+  description: string;
+  promoCode: string;
+  /** Absent when the form never carried a Link field. */
+  orderingUrl?: string;
+}
+
 /**
  * An offer's fields from a posted form. No Link field at all means "leave it":
  * a restaurant without an online door is never shown one. Empty means "back to
  * the ordering site".
  */
-export function offerFromForm(formData: FormData): { values: OfferValues } | { message: string } {
-  const description = formText(formData, 'description');
-  const promo = parsePromoCode(formText(formData, 'promoCode'));
-  const link = formData.has('orderingUrl')
-    ? parseOfferLink(formText(formData, 'orderingUrl'))
-    : { url: undefined, message: null };
+export function offerFromForm(input: OfferInput): { values: OfferValues } | { message: string } {
+  const { description } = input;
+  const promo = parsePromoCode(input.promoCode);
+  const link =
+    input.orderingUrl === undefined
+      ? { url: undefined, message: null }
+      : parseOfferLink(input.orderingUrl);
   if (!description) return { message: 'Please describe the offer.' };
   if (promo.message) return { message: promo.message };
   if (link.message) return { message: link.message };

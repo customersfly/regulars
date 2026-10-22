@@ -27,7 +27,11 @@ export default defineConfig({
       // Writes on the signed-in surfaces are remote forms; see docs/decisions.md,
       // "Writes are remote forms, reads are loads".
       experimental: { remoteFunctions: true },
-      adapter
+      adapter,
+      // Its own generated files under vitest: Kit writes the suite's `.env.test`
+      // values into `generated/dev/env/config.js`, and a dev server sharing the
+      // directory reloads that file and runs on them until restarted.
+      outDir: testing ? '.svelte-kit/test' : undefined
     })
   ],
   resolve: {

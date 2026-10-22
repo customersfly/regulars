@@ -2,15 +2,17 @@ import { describe, expect } from 'vitest';
 import { restaurant, type Restaurant } from '#lib/server/db/schema.js';
 import { findRow } from '../../../../tests/support/db';
 import { bindUploads, fakeBucket, type FakeBucket } from '../../../../tests/support/r2';
-import { routeEvent, settle } from '../../../../tests/support/requests';
+import { remote, routeEvent } from '../../../../tests/support/requests';
 import { makeMember, makeRestaurant } from '../../../../tests/support/seed';
 import { test } from '../../../../tests/support/test';
-import { actions, load } from './+page.server';
+import { load } from './+page.server';
+import * as forms from './settings.remote';
 
 // The logo's replace order is store-new, point-row, delete-old; the bucket's
 // `watch` reads the row as each write found it.
 
 type Owner = { id: string };
+type Form = keyof typeof forms;
 
 /** A restaurant `owner` is a member of. */
 async function ownedBy(owner: Owner, over: Parameters<typeof makeRestaurant>[0] = {}) {
@@ -19,26 +21,44 @@ async function ownedBy(owner: Owner, over: Parameters<typeof makeRestaurant>[0] 
   return rest;
 }
 
-async function post(
-  owner: Owner,
-  action: keyof typeof actions,
+const pagePath = (rest: Restaurant) => `/dashboard/${rest.slug}/settings`;
+
+/** Submits `form` from `rest`'s settings page as `user` (signed out without one). */
+function post(
+  user: Owner | undefined,
+  form: Form,
   rest: Restaurant,
-  opts: { fields?: Record<string, string | File>; bucket?: FakeBucket | null } = {}
+  opts: { input?: Record<string, string | File>; bucket?: FakeBucket | null } = {}
 ) {
   bindUploads(opts.bucket);
-  const event = await routeEvent('/dashboard/[slug]/settings', {
-    user: owner,
+  // One signature for six forms: each takes the object Kit would build from its fields.
+  const fn = forms[form] as typeof forms.saveAccent;
+  return remote(fn, opts.input ?? {}, {
+    user,
     params: { slug: rest.slug },
-    fields: opts.fields ?? {}
+    path: pagePath(rest)
   });
-  return settle(() =>
-    actions[action](event as unknown as Parameters<typeof actions.saveAccent>[0])
-  );
 }
+
+/** The refusal of one field. */
+const refused = (field: string) => ({
+  kind: 'invalid',
+  issues: [expect.objectContaining({ path: [field] })]
+});
 
 const rowOf = (rest: Restaurant) => findRow(restaurant, rest.id);
 
 const pngFile = () => new File([new Uint8Array(16)], 'logo.png', { type: 'image/png' });
+
+/** A submission each form would accept from a member. */
+const ACCEPTED: [Form, Record<string, string | File>][] = [
+  ['saveOrderingUrl', { orderingUrl: 'https://order.new.test/menu' }],
+  ['saveOrderingPhone', { orderingPhone: '(617) 555-0142' }],
+  ['saveContactEmail', { contactEmail: 'new@bella.test' }],
+  ['saveAccent', { accent: 'navy' }],
+  ['saveLogo', { action: 'upload', logo: pngFile() }],
+  ['saveLogo', { action: 'remove' }]
+];
 
 describe('/dashboard/[slug]/settings', () => {
   test('hands the page the owner’s own fields, a missing reply address as an empty string', async ({
@@ -64,6 +84,36 @@ describe('/dashboard/[slug]/settings', () => {
     });
   });
 
+  // The hook leaves remote calls alone, so each form checks the page's restaurant itself.
+  test.for(ACCEPTED)(
+    '%s sends a signed-out caller to log in, changing nothing',
+    async ([form, input], { db }) => {
+      void db;
+      const rest = await makeRestaurant({ logoKey: 'old.png' });
+
+      const outcome = await post(undefined, form, rest, { input, bucket: fakeBucket() });
+
+      expect(outcome).toMatchObject({
+        kind: 'redirect',
+        location: `/login?redirect=${encodeURIComponent(pagePath(rest))}`
+      });
+      expect(await rowOf(rest)).toEqual(rest);
+    }
+  );
+
+  test.for(ACCEPTED)(
+    '%s refuses an owner of another restaurant with a 404, changing nothing',
+    async ([form, input], { owner }) => {
+      await ownedBy(owner);
+      const theirs = await makeRestaurant({ logoKey: 'old.png' });
+
+      const outcome = await post(owner, form, theirs, { input, bucket: fakeBucket() });
+
+      expect(outcome).toMatchObject({ kind: 'error', status: 404 });
+      expect(await rowOf(theirs)).toEqual(theirs);
+    }
+  );
+
   // Validation matches the admin form: required with an online door, absolute http(s) when given.
   test.for([
     ['saves a new ordering site', 'online', 'https://order.new.test/menu', 'saved'],
@@ -78,13 +128,13 @@ describe('/dashboard/[slug]/settings', () => {
   ] as const)('%s', async ([, redemption, orderingUrl, result], { owner }) => {
     const rest = await ownedBy(owner, { redemption });
 
-    const outcome = await post(owner, 'saveOrderingUrl', rest, { fields: { orderingUrl } });
+    const outcome = await post(owner, 'saveOrderingUrl', rest, { input: { orderingUrl } });
 
     if (result === 'saved') {
-      expect(outcome).toMatchObject({ kind: 'data', data: { orderingSaved: true } });
+      expect(outcome).toMatchObject({ kind: 'data', data: { saved: true } });
       expect((await rowOf(rest)).orderingUrl).toBe(orderingUrl || null);
     } else {
-      expect(outcome).toMatchObject({ kind: 'fail', status: 400 });
+      expect(outcome).toMatchObject(refused('orderingUrl'));
       expect((await rowOf(rest)).orderingUrl).toBe(rest.orderingUrl);
     }
   });
@@ -97,16 +147,13 @@ describe('/dashboard/[slug]/settings', () => {
   ] as const)('%s', async ([, orderingPhone, stored, result], { owner }) => {
     const rest = await ownedBy(owner, { orderingPhone: '+16175550100' });
 
-    const outcome = await post(owner, 'saveOrderingPhone', rest, { fields: { orderingPhone } });
+    const outcome = await post(owner, 'saveOrderingPhone', rest, { input: { orderingPhone } });
 
     if (result === 'saved') {
-      expect(outcome).toMatchObject({
-        kind: 'data',
-        data: { phoneSaved: true, cleared: stored === null }
-      });
+      expect(outcome).toMatchObject({ kind: 'data', data: { cleared: stored === null } });
       expect((await rowOf(rest)).orderingPhone).toBe(stored);
     } else {
-      expect(outcome).toMatchObject({ kind: 'fail', status: 400 });
+      expect(outcome).toMatchObject(refused('orderingPhone'));
       expect((await rowOf(rest)).orderingPhone).toBe('+16175550100');
     }
   });
@@ -122,12 +169,9 @@ describe('/dashboard/[slug]/settings', () => {
   ] as const)('%s', async ([, contactEmail, stored], { owner }) => {
     const rest = await ownedBy(owner, { contactEmail: 'old@bella.test' });
 
-    const outcome = await post(owner, 'saveContactEmail', rest, { fields: { contactEmail } });
+    const outcome = await post(owner, 'saveContactEmail', rest, { input: { contactEmail } });
 
-    expect(outcome).toMatchObject({
-      kind: 'data',
-      data: { contactSaved: true, cleared: stored === null }
-    });
+    expect(outcome).toMatchObject({ kind: 'data', data: { cleared: stored === null } });
     expect((await rowOf(rest)).contactEmail).toBe(stored);
   });
 
@@ -135,22 +179,22 @@ describe('/dashboard/[slug]/settings', () => {
     const rest = await ownedBy(owner, { contactEmail: 'old@bella.test' });
 
     const outcome = await post(owner, 'saveContactEmail', rest, {
-      fields: { contactEmail: 'not-an-address' }
+      input: { contactEmail: 'not-an-address' }
     });
 
-    expect(outcome).toMatchObject({ kind: 'fail', status: 400 });
+    expect(outcome).toMatchObject(refused('contactEmail'));
     expect((await rowOf(rest)).contactEmail).toBe('old@bella.test');
   });
 
   test('stores a known ink, and stores the house amber as no choice at all', async ({ owner }) => {
     const rest = await ownedBy(owner);
 
-    const navy = await post(owner, 'saveAccent', rest, { fields: { accent: 'navy' } });
+    const navy = await post(owner, 'saveAccent', rest, { input: { accent: 'navy' } });
     const storedNavy = (await rowOf(rest)).accent;
     // "Never chose" and "chose the default" are one state.
-    await post(owner, 'saveAccent', rest, { fields: { accent: 'amber' } });
+    await post(owner, 'saveAccent', rest, { input: { accent: 'amber' } });
 
-    expect(navy).toMatchObject({ kind: 'data', data: { accentSaved: true } });
+    expect(navy).toMatchObject({ kind: 'data', data: { saved: true } });
     expect(storedNavy).toBe('navy');
     expect((await rowOf(rest)).accent).toBeNull();
   });
@@ -160,9 +204,9 @@ describe('/dashboard/[slug]/settings', () => {
   }) => {
     const rest = await ownedBy(owner, { accent: 'forest' });
 
-    const outcome = await post(owner, 'saveAccent', rest, { fields: { accent: '#ff00ff' } });
+    const outcome = await post(owner, 'saveAccent', rest, { input: { accent: '#ff00ff' } });
 
-    expect(outcome).toMatchObject({ kind: 'fail', status: 400 });
+    expect(outcome).toMatchObject(refused('accent'));
     expect((await rowOf(rest)).accent).toBe('forest');
   });
 
@@ -175,7 +219,10 @@ describe('/dashboard/[slug]/settings', () => {
       watch: async (call) => seen.push([call, (await rowOf(rest)).logoKey])
     });
 
-    const outcome = await post(owner, 'uploadLogo', rest, { fields: { logo: pngFile() }, bucket });
+    const outcome = await post(owner, 'saveLogo', rest, {
+      input: { action: 'upload', logo: pngFile() },
+      bucket
+    });
 
     const key = (await rowOf(rest)).logoKey;
     expect(outcome).toMatchObject({ kind: 'data', data: { uploaded: true } });
@@ -187,27 +234,32 @@ describe('/dashboard/[slug]/settings', () => {
     expect(bucket.store.get(key!)?.contentType).toBe('image/png');
   });
 
+  // A field's problem sits on `logo`; a missing bucket is the form's as a whole.
   test.for([
     [
       'a logo that is not a raster image',
       new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' }),
       true,
-      400
+      ['logo']
     ],
-    ['an upload with no file', undefined, true, 400],
-    ['a logo while the bucket is not bound', pngFile(), false, 500]
+    ['an upload with no file', undefined, true, ['logo']],
+    ['a logo while the bucket is not bound', pngFile(), false, []]
   ] as const)(
     'refuses %s, leaving the logo as it was',
-    async ([, logo, bound, status], { owner }) => {
+    async ([, logo, bound, path], { owner }) => {
       const rest = await ownedBy(owner, { logoKey: 'old.png' });
       const bucket = bound ? fakeBucket() : null;
 
-      const outcome = await post(owner, 'uploadLogo', rest, {
-        fields: logo ? { logo } : {},
+      const outcome = await post(owner, 'saveLogo', rest, {
+        // An empty file input is left out of what Kit builds.
+        input: { action: 'upload', ...(logo ? { logo } : {}) },
         bucket
       });
 
-      expect(outcome).toMatchObject({ kind: 'fail', status });
+      expect(outcome).toMatchObject({
+        kind: 'invalid',
+        issues: [expect.objectContaining({ path })]
+      });
       // With no bucket bound there is nothing to write to; the row is the proof.
       if (bucket) expect(bucket.calls).toEqual([]);
       expect((await rowOf(rest)).logoKey).toBe('old.png');
@@ -221,7 +273,7 @@ describe('/dashboard/[slug]/settings', () => {
       watch: async (call) => seen.push([call, (await rowOf(rest)).logoKey])
     });
 
-    const outcome = await post(owner, 'removeLogo', rest, { bucket });
+    const outcome = await post(owner, 'saveLogo', rest, { input: { action: 'remove' }, bucket });
 
     expect(outcome).toMatchObject({ kind: 'data', data: { removed: true } });
     expect(seen).toEqual([['delete:old.png', null]]);

@@ -6,7 +6,8 @@ in-app handbook (`src/lib/components/admin/handbook/`) when operator steps, owne
 sending behavior change. Read the relevant decision before "fixing" something that looks wrong,
 and add one when you make a call a future reader would otherwise undo. Keep decisions short and
 limited to non-obvious reasons; remove them when those reasons no longer apply. Update this file
-and `.env.example` when affected.
+and `.env.example` when affected; a new variable is also declared in `src/env.ts`, the one list
+`$app/env/private` serves.
 
 ## Skills
 
@@ -69,13 +70,25 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
 
 [docs/architecture.md](docs/architecture.md) maps the modules; these are the rules that keep it true.
 
-- **Access:** every `/admin` and `/dashboard` request passes `authorize` in the hook, keyed on
-  `event.route.id`. Read the route's restaurant with `restaurantOf(event)`; never look it up from
-  the URL or trust an id from a form.
+- **Access:** every `/admin` and `/dashboard` page, action and endpoint passes `authorize` in the
+  hook, keyed on `event.route.id`, and reads the route's restaurant with `restaurantOf(event)`.
+  The hook skips remote calls, so a remote function authorizes itself on its first line:
+  `ownerRestaurant()` under `/dashboard/[slug]`, `adminRestaurant()` under
+  `/admin/restaurants/[id]`, `requireAdmin()` for a query. Never look a restaurant up from the
+  URL or trust an id from a form.
+- **Remote functions:** reads stay in `load`. The writes on the owner and admin surfaces and the
+  contact form are remote `form`s in a `*.remote.ts` beside the page, one per former action; the
+  Places lookups are remote `query`s; there are no `command`s. A valibot schema declares the
+  field shapes, the existing validators keep the rules and messages, and a refusal is
+  `invalid(...)`: on its field through `issue`, or as a plain string `formIssue` reads. A form on
+  a restaurant page is keyed with `.for(restaurant.id)`. Guest routes, the login page and the two
+  provisioning forms (`restaurant-fields.svelte`) keep form actions. No other file may carry a
+  `remote` segment in its name.
 - **Shared modules** in `src/lib` (not `server/`) run in the browser and never import
   `#lib/server`. Use their helpers for time zones, septet counts, greetings, SMS offer text,
   number formatting and guest links (`signupUrl`, `offerUrl`, `reviewUrl`, `referralUrl`,
-  `unsubscribeUrl` are spelled only in `#lib/guest-links`).
+  `unsubscribeUrl` are spelled only in `#lib/guest-links`). Imports use the `#lib` subpath alias
+  with the file extension (`#lib/x.js`, `#lib/components/ui/button/index.js`, `#lib/y.svelte`).
 - **Sending:** every guest message is composed through `compose` in `messages.ts` and every send
   is a leg through `deliver` in `delivery.ts`, which alone writes `message` rows and calls the
   providers. Claim before the provider call; release only on a definite throttle; failed rows wait
@@ -93,7 +106,8 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
   partner code, written on insert only) and the welcome. The demo's differences are
   `signupPolicy`, never an `isDemo` branch.
 - **Uploads:** read through `getUpload`; swap or clear with `replaceUpload` / `removeUpload`.
-  `UPLOADS_FALLBACK` is named only in `uploads.ts` and `app.d.ts`. `qrSvg` for screens, `qrPng`
+  The R2 bindings come from `cloudflare:workers`, read only in `uploads.ts`; `UPLOADS_FALLBACK`
+  is named only there, in `app.d.ts` and in the suite's stand-in. `qrSvg` for screens, `qrPng`
   for downloads, no raster library.
 - **Guest routes** (`/[slug]/vip`, `/go`, `/review`, `/r`, `/unsubscribe`, `/resubscribe`) stay
   chrome-free, errors included (`guest/guest-error.svelte`). `restaurant.accent` is a
@@ -120,6 +134,8 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
 - The suite runs with `isolate: false` (one module registry per worker): specs never call
   `vi.mock` / `doMock` / `unmock` / `doUnmock` / `resetModules` / `hoisted`. Every module swap is
   in `src/tests/support/setup.ts`; an adapter spec reaches the real module with `vi.importActual`.
+  `cloudflare:workers` is aliased to `src/tests/support/cloudflare-workers.ts`, empty before every
+  test: bind a bucket with `bindUploads` (`r2.ts`).
 - A database spec imports `test` from `src/tests/support/test` and destructures what it needs:
   `db` (emptied, providers reset), `email` / `sms` (the spies), `admin` / `owner`; the seed
   builders refuse a test that did not ask for `db`. Pure specs keep vitest's `it`. Use
@@ -128,7 +144,9 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
   contract (STOP notice, unsubscribe footer, escaping).
 - Build rows, scenes, requests and rate-limit states with the helpers in `src/tests/support/`
   before writing a per-spec one. Route specs build events with `routeEvent` (which authorizes
-  them exactly as the hook does) and read outcomes with `settle`. Test behaviour at the route,
+  them exactly as the hook does) and read outcomes with `settle`; a remote function runs through
+  `remote(fn, input, { user, params })` against the `$app/server` double in `app-server.ts` and
+  settles as `data`, `invalid`, `redirect` or `error`. Test behaviour at the route,
   action, job or rendered-message level rather than private helpers. A spec that reaches an
   outside API (Places, the provider adapters) intercepts it with `msw.ts`. Tests never sleep:
   the pacer's gap is instant, and `virtuallyPaced` moves a faked clock for deadline tests.
