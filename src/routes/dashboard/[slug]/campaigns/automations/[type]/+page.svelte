@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { toast } from 'svelte-sonner';
-  import { formIssue, succeeded } from '#lib/remote-forms.js';
+  import { fieldIssue, formIssue, succeeded } from '#lib/remote-forms.js';
   import { formatCount, formatPercent } from '#lib/format.js';
   import { USE_WORDING, redeemsInStore, redeemsOnline } from '#lib/redemption.js';
   import { sendsEmail, sendsSms } from '#lib/sms.js';
@@ -87,7 +87,7 @@
   let copy = $derived(COPY[data.type]);
   // The on and off switch's refusal. Every other form says its own beside it.
   let message = $derived(formIssue(forms.toggle));
-  let capMessage = $derived(forms.saveCap.fields.cap.issues()?.[0]?.message ?? null);
+  let capMessage = $derived(fieldIssue(forms.saveCap.fields.cap));
   let paused = $derived(data.restaurant.paused);
 
   let showClicks = $derived(redeemsOnline(data.redemption));

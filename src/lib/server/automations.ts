@@ -1,12 +1,14 @@
+import { error } from '@sveltejs/kit';
 import { and, asc, eq, isNull, notInArray, sql, type SQLWrapper } from 'drizzle-orm';
 import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import * as v from 'valibot';
 import { segments } from '#lib/sms.js';
 import { db } from './db';
 import { campaign, offerTemplate } from './db/schema';
 import { compose, type Message, type Recipient, type Sender } from './messages';
 import type { PlannedItem } from './offer-items';
 import { REFERRAL_DEFAULTS } from './referrals';
-import { parseOfferLink, parsePromoCode } from './validation';
+import { parseOfferLink, parsePromoCode, text, trimmed } from './validation';
 
 /**
  * The automations a restaurant permanently owns, one campaign row each, and the
@@ -17,6 +19,21 @@ import { parseOfferLink, parsePromoCode } from './validation';
 export const AUTOMATION_TYPES = ['welcome', 'birthday', 'referral'] as const;
 
 export type AutomationType = (typeof AUTOMATION_TYPES)[number];
+
+/** A page's `[type]`, validated rather than cast: it reaches a `campaign.type` comparison. */
+export function automationTypeOf(segment: string | undefined): AutomationType {
+  const found = AUTOMATION_TYPES.find((t) => t === segment);
+  if (!found) error(404, 'There is no automation of that kind.');
+  return found;
+}
+
+/** An offer's fields as a form posts them, for `offerFromForm`. */
+export const OFFER_FIELDS = {
+  description: text,
+  promoCode: text,
+  // Left out, not emptied, by a form without a Link field (an in-store restaurant's).
+  orderingUrl: v.optional(trimmed)
+};
 
 export interface AutomationPolicy {
   /** The campaign's name when it is created. */

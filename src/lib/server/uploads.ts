@@ -2,9 +2,13 @@ import { error, invalid } from '@sveltejs/kit';
 import type { RemoteFormInvalidField } from '$app/server';
 import { env } from 'cloudflare:workers';
 import { eq } from 'drizzle-orm';
+import * as v from 'valibot';
 import { db } from './db';
 import { partner, restaurant } from './db/schema';
 import { logError } from './log';
+
+/** A card form's one field, for `uploadCard`: the PDF, left out when none was chosen. */
+export const cardPdf = v.object({ pdf: v.optional(v.file()) });
 
 /**
  * Uploaded files in R2: restaurant logos and printable cards. The Worker's

@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import Seo from '#lib/components/seo.svelte';
   import { CONTACT_EMAIL, CONTACT_MESSAGE_MAX } from '#lib/constants.js';
-  import { formIssue } from '#lib/remote-forms.js';
+  import { fieldIssue, formIssue } from '#lib/remote-forms.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { Textarea } from '#lib/components/ui/textarea/index.js';
@@ -49,7 +49,7 @@
   // In form order, as the summary lists them: `[control id, message]`.
   let summary = $derived(
     WRONG.flatMap((field) => {
-      const message = fields[field].issues()?.[0]?.message;
+      const message = fieldIssue(fields[field]);
       return message ? [[`contact-${field}`, message] as const] : [];
     })
   );
@@ -137,7 +137,8 @@
                is wrong with each, where the browser would stop at the first. -->
           <form
             {...form.enhance(async ({ submit }) => {
-              const ok = await submit();
+              // `updates()` with nothing to update: the page loads nothing to refresh.
+              const ok = await submit().updates();
               await tick();
               // Focus follows the result: the receipt, the summary of several wrong
               // fields, or the one field that is wrong. A refusal about the whole

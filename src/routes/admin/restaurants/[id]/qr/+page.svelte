@@ -51,7 +51,8 @@
     forms.add.element?.reset();
   }
 
-  // The key follows the name until an admin types one themselves.
+  // The key follows the name until an admin types one; an emptied box follows
+  // it again (a form reset also writes the input's empty default here).
   let name = $state('');
   let typedKey = $state<string | null>(null);
   let key = $derived(typedKey ?? slugify(name));
@@ -249,7 +250,7 @@
           <Input
             id="partner-key"
             {...named(forms.add.fields.key)}
-            bind:value={() => key, (typed) => (typedKey = typed)}
+            bind:value={() => key, (typed) => (typedKey = typed || null)}
             placeholder="main-street-barber"
             required
           />

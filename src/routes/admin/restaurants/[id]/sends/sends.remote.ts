@@ -1,7 +1,7 @@
 import { invalid } from '@sveltejs/kit';
-import { form, getRequestEvent } from '$app/server';
+import { getRequestEvent } from '$app/server';
 import * as v from 'valibot';
-import { adminRestaurant } from '#lib/server/access.js';
+import { adminForm } from '#lib/server/access.js';
 import { retryMessage, type RetryFailure } from '#lib/server/retries.js';
 
 const RETRY_MESSAGES: Record<RetryFailure, string> = {
@@ -29,8 +29,7 @@ const RETRY_MESSAGES: Record<RetryFailure, string> = {
 // Per row: `retrySend.for(message.id)` posts the id itself, and retryMessage
 // re-scopes it to this restaurant inside its own WHERE, so an id from
 // elsewhere matches nothing.
-export const retrySend = form(v.object({ id: v.string() }), async ({ id }) => {
-  const rest = await adminRestaurant();
+export const retrySend = adminForm(v.object({ id: v.string() }), async (rest, { id }) => {
   const result = await retryMessage(rest.id, id, getRequestEvent().url.origin);
   if (!result.ok) invalid(RETRY_MESSAGES[result.reason]);
   return { retried: true as const };

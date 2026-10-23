@@ -219,33 +219,25 @@ describe('the remote functions', () => {
   const REMOTE = /(^|[/.])remote\.[^/]+$/;
   const remoteModules = () => sources().filter(({ file }) => REMOTE.test(file));
 
-  it('each authorize themselves, since the hook leaves remote calls alone', () => {
-    // Deny by default: a module anywhere is guarded unless named here as public.
+  it('export only guarded forms and commands, since the hook leaves remote calls alone', () => {
+    // Deny by default: every export is built with a guard from access.ts, which
+    // runs before the handler. Only a module named here may use Kit's bare `form`.
     const PUBLIC = ['src/routes/contact/contact.remote.ts'];
-    // Per export, not per module: a sibling's guard must not cover a new function.
-    const guards = /\b(ownerRestaurant|adminRestaurant|requireAdmin)\(/;
-    const exported =
-      /^export const \w+ = (?:form|query|query\.batch|query\.live|command|prerender)\b/m;
-    const unguarded = remoteModules()
-      .filter(({ file }) => !PUBLIC.includes(file))
-      .flatMap(({ file, code }) => {
-        const bodies = code.split(/^(?=export const )/m);
-        return bodies
-          .filter((body) => exported.test(body) && !guards.test(body))
-          .map((body) => `${file}: ${body.match(/export const (\w+)/)?.[1]}`);
-      });
+    const guarded = /^export const \w+ = (?:ownerForm|adminForm|adminCommand)\(/;
+    const bare = /^export const \w+ = form\(/;
+    const offenders = remoteModules().flatMap(({ file, code }) =>
+      code
+        .split('\n')
+        .filter((line) => line.startsWith('export'))
+        .filter((line) => !guarded.test(line) && !(PUBLIC.includes(file) && bare.test(line)))
+        .map((line) => `${file}: ${line}`)
+    );
 
     expect(remoteModules().length).toBeGreaterThan(5);
     expect(remoteModules().map(({ file }) => file)).toEqual(expect.arrayContaining(PUBLIC));
-    expect(unguarded).toEqual([]);
-  });
-
-  it('export nothing but remote functions, so the guard above sees every one', () => {
-    const other =
-      /^export (?!const \w+ = (?:form|query|query\.batch|query\.live|command|prerender)\b).*$/m;
-    expect(remoteModules().filter(({ code }) => other.test(code))).toEqual([]);
-    expect(other.test('export { x } from "./y";')).toBe(true);
-    expect(other.test('export const x = form(async () => {})')).toBe(false);
+    expect(offenders).toEqual([]);
+    expect(guarded.test('export const x = ownerForm(async (rest) => {')).toBe(true);
+    expect(guarded.test('export { x } from "./y";')).toBe(false);
   });
 
   it('are the only files named with a remote segment, which Kit would read as a remote module', () => {

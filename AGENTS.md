@@ -72,10 +72,11 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
 
 - **Access:** every `/admin` and `/dashboard` page, action and endpoint passes `authorize` in the
   hook, keyed on `event.route.id`, and reads the route's restaurant with `restaurantOf(event)`.
-  The hook skips remote calls, so a remote function authorizes itself on its first line:
-  `ownerRestaurant()` under `/dashboard/[slug]`, `adminRestaurant()` under
-  `/admin/restaurants/[id]`, `requireAdmin()` for a command. Never look a restaurant up from the
-  URL or trust an id from a form.
+  The hook skips remote calls, so a remote function is built with a guard from `access.ts` that
+  runs before its handler: `ownerForm` under `/dashboard/[slug]`, `adminForm` under
+  `/admin/restaurants/[id]`, `adminCommand` for a command; the handler gets the restaurant as its
+  first argument. Only the contact form uses Kit's bare `form` (`meta.spec.ts` lists it). Never
+  look a restaurant up from the URL or trust an id from a form.
 - **Remote functions:** reads stay in `load`. The writes on the owner and admin surfaces and the
   contact form are remote `form`s in a `*.remote.ts` beside the page, one per former action; the
   Places lookups are remote `command`s, never `query`s (see the decision). A valibot schema
@@ -85,7 +86,8 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
   provisioning forms (`restaurant-fields.svelte`) keep form actions. No other file may carry a
   `remote` segment in its name.
 - **Shared modules** in `src/lib` (not `server/`) run in the browser and never import
-  `#lib/server`. Use their helpers for time zones, septet counts, greetings, SMS offer text,
+  `#lib/server`; a `*.remote.ts` is the exception, since Kit swaps it for a stub in the browser.
+  Use their helpers for time zones, septet counts, greetings, SMS offer text,
   number formatting and guest links (`signupUrl`, `offerUrl`, `reviewUrl`, `referralUrl`,
   `unsubscribeUrl` are spelled only in `#lib/guest-links`). Imports use the `#lib` subpath alias
   with the file extension (`#lib/x.js`, `#lib/components/ui/button/index.js`, `#lib/y.svelte`).

@@ -6,22 +6,10 @@ import {
   getBroadcast,
   listTemplates,
   NEW,
-  previewBroadcast
+  previewBroadcast,
+  smsBudget
 } from '#lib/server/broadcasts.js';
-import { smsBodyBudget } from '#lib/server/sms/templates.js';
 import type { PageServerLoad } from './$types';
-
-/**
- * The septets a text has left. Its offer link and promo code come out of the
- * same 160, and the link's host is longer on a preview than in production.
- */
-const budget = (restaurantName: string, origin: string, offer?: { promoCode: string | null }) =>
-  smsBodyBudget({
-    restaurantName,
-    origin,
-    hasOffer: offer !== undefined,
-    promoCode: offer?.promoCode
-  });
 
 export const load = (async ({ locals, params, url }) => {
   const rest = restaurantOf({ locals, params });
@@ -47,9 +35,11 @@ export const load = (async ({ locals, params, url }) => {
     // Per template, so the counter follows the picker without a round trip. A
     // template missing from the map (just added) is priced at the longest code.
     smsBudget: {
-      withoutOffer: budget(rest.name, url.origin),
-      withOfferFloor: budget(rest.name, url.origin, { promoCode: 'X'.repeat(16) }),
-      byTemplate: Object.fromEntries(templates.map((t) => [t.id, budget(rest.name, url.origin, t)]))
+      withoutOffer: smsBudget(rest.name, url.origin),
+      withOfferFloor: smsBudget(rest.name, url.origin, { promoCode: 'X'.repeat(16) }),
+      byTemplate: Object.fromEntries(
+        templates.map((t) => [t.id, smsBudget(rest.name, url.origin, t)])
+      )
     }
   };
 }) satisfies PageServerLoad;

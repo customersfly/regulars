@@ -68,9 +68,10 @@ authenticate by token, cron by `CRON_SECRET`, `/api/resend` by its Svix signatur
 build events with `routeEvent`, which runs the same `authorize`.
 
 The hook leaves remote calls alone (the page a call names comes from a client header), so a
-remote function authorizes itself through `ownerRestaurant()`, `adminRestaurant()` or
-`requireAdmin()`, which read the page's param from `getRequestEvent()` and re-read the restaurant
-by membership, exactly as `authorize` reads a URL's.
+remote function is built with `ownerForm`, `adminForm` or `adminCommand` from `access.ts`, which
+run their guard before the handler: it reads the page's param from `getRequestEvent()` and
+re-reads the restaurant by membership, exactly as `authorize` reads a URL's, and hands the
+handler the restaurant.
 
 ## Reads and writes
 

@@ -1,8 +1,8 @@
 import { invalid, redirect } from '@sveltejs/kit';
-import { form, getRequestEvent } from '$app/server';
+import { getRequestEvent } from '$app/server';
 import * as v from 'valibot';
 import { gsm7, septets, sendsEmail, sendsSms } from '#lib/sms.js';
-import { ownerRestaurant } from '#lib/server/access.js';
+import { ownerForm } from '#lib/server/access.js';
 import {
   BROADCAST_CHANNELS,
   cancelBroadcast,
@@ -12,11 +12,11 @@ import {
   saveBroadcast,
   sendTestBroadcast,
   SENDS_PER_DAY,
+  smsBudget,
   startBroadcast,
   type BroadcastInput,
   type StartFailure
 } from '#lib/server/broadcasts.js';
-import { smsBodyBudget } from '#lib/server/sms/templates.js';
 import { parseDateTimeLocalInZone } from '#lib/server/time.js';
 import { EMAIL_RE, text } from '#lib/server/validation.js';
 
@@ -59,7 +59,7 @@ function problemWith(input: BroadcastInput, smsBudget: number): string | null {
   return null;
 }
 
-export const save = form(
+export const save = ownerForm(
   v.object({
     name: text,
     channels: text,
@@ -68,8 +68,7 @@ export const save = form(
     body: text,
     templateId: text
   }),
-  async (posted) => {
-    const rest = await ownerRestaurant();
+  async (rest, posted) => {
     const input: BroadcastInput = {
       ...posted,
       // Anything unrecognised reads as email: a typo must not start texting a list.
@@ -77,14 +76,11 @@ export const save = form(
       templateId: posted.templateId || null
     };
     const template = (await listTemplates(rest.id)).find((t) => t.id === input.templateId);
-    // The septets the text has left. Its offer link and promo code come out of the
-    // same 160, and the link's host is longer on a preview than in production.
-    const budget = smsBodyBudget({
-      restaurantName: rest.name,
-      origin: getRequestEvent().url.origin,
-      hasOffer: input.templateId !== null,
-      promoCode: input.templateId ? (template?.promoCode ?? null) : undefined
-    });
+    const budget = smsBudget(
+      rest.name,
+      getRequestEvent().url.origin,
+      input.templateId ? { promoCode: template?.promoCode ?? null } : undefined
+    );
     const problem = problemWith(input, budget);
     if (problem) invalid(problem);
 
@@ -96,33 +92,32 @@ export const save = form(
   }
 );
 
-export const start = form(v.object({ scheduledFor: text }), async ({ scheduledFor: when }) => {
-  const rest = await ownerRestaurant();
-  // A wall clock in the restaurant's zone; blank means "send now".
-  const scheduledFor = parseDateTimeLocalInZone(when, rest.timezone);
-  if (when && !scheduledFor) invalid('Please enter a valid send time.');
+export const start = ownerForm(
+  v.object({ scheduledFor: text }),
+  async (rest, { scheduledFor: when }) => {
+    // A wall clock in the restaurant's zone; blank means "send now".
+    const scheduledFor = parseDateTimeLocalInZone(when, rest.timezone);
+    if (when && !scheduledFor) invalid('Please enter a valid send time.');
 
-  const result = await startBroadcast(rest.id, campaignId(), scheduledFor);
-  if (!result.ok) invalid(START_MESSAGES[result.reason]);
-  return { started: true as const, scheduled: result.scheduled };
-});
+    const result = await startBroadcast(rest.id, campaignId(), scheduledFor);
+    if (!result.ok) invalid(START_MESSAGES[result.reason]);
+    return { started: true as const, scheduled: result.scheduled };
+  }
+);
 
-export const cancel = form(async () => {
-  const rest = await ownerRestaurant();
+export const cancel = ownerForm(async (rest) => {
   if (!(await cancelBroadcast(rest.id, campaignId()))) {
     invalid('That campaign could not be stopped.');
   }
   return { cancelled: true as const };
 });
 
-export const remove = form(async () => {
-  const rest = await ownerRestaurant();
+export const remove = ownerForm(async (rest) => {
   if (!(await deleteBroadcast(rest.id, campaignId()))) invalid('Only a draft can be deleted.');
   redirect(303, `/dashboard/${rest.slug}/campaigns`);
 });
 
-export const test = form(v.object({ to: text }), async (input) => {
-  const rest = await ownerRestaurant();
+export const test = ownerForm(v.object({ to: text }), async (rest, input) => {
   const to = input.to.toLowerCase();
   if (!EMAIL_RE.test(to)) invalid('Please enter a valid address to send the test to.');
   if (!(await sendTestBroadcast(rest.id, campaignId(), to, getRequestEvent().url.origin))) {

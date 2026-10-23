@@ -12,6 +12,7 @@ import {
 import { sendEmail } from './email/resend';
 import { compose } from './messages';
 import { isPaused, notSentInRun, owedOn, reachableOn, sendsEmail } from './sending';
+import { smsBodyBudget } from './sms/templates';
 import { consumeRateLimit, refundRateLimit } from './rate-limit';
 
 /**
@@ -32,6 +33,22 @@ export const SENDS_PER_DAY = 10;
 
 /** The `[campaignId]` of a broadcast that does not exist yet; its first save redirects to the real id. */
 export const NEW = 'new';
+
+/**
+ * The septets a text has left. Its offer link and promo code come out of the
+ * same 160, and the link's host is longer on a preview than in production.
+ */
+export const smsBudget = (
+  restaurantName: string,
+  origin: string,
+  offer?: { promoCode: string | null }
+) =>
+  smsBodyBudget({
+    restaurantName,
+    origin,
+    hasOffer: offer !== undefined,
+    promoCode: offer?.promoCode
+  });
 
 export type BroadcastStatus = 'draft' | 'scheduled' | 'sending' | 'sent' | 'cancelled';
 

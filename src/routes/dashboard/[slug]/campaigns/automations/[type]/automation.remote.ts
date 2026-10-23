@@ -1,14 +1,14 @@
-import { error, invalid } from '@sveltejs/kit';
-import { form, getRequestEvent } from '$app/server';
+import { invalid } from '@sveltejs/kit';
+import { getRequestEvent } from '$app/server';
 import * as v from 'valibot';
-import { text, trimmed } from '#lib/server/validation.js';
-import { ownerRestaurant } from '#lib/server/access.js';
+import { ownerForm } from '#lib/server/access.js';
 import {
   AUTOMATION_POLICY,
-  AUTOMATION_TYPES,
   addOffer as addToSet,
+  automationTypeOf,
   moveOffer as moveInSet,
   notSetUp,
+  OFFER_FIELDS,
   offerFromForm,
   restoreOffer as restoreToSet,
   retireOffer as retireFromSet,
@@ -22,22 +22,8 @@ import {
 import { rewardCapProblem, setRewardCap } from '#lib/server/referrals.js';
 import { stageFollows } from '#lib/server/stages.js';
 
-/**
- * The page's `[type]`, validated rather than cast, as the load validates it: it
- * reaches a `campaign.type` comparison.
- */
-function automationType(): AutomationType {
-  const found = AUTOMATION_TYPES.find((t) => t === getRequestEvent().params.type);
-  if (!found) error(404, 'There is no automation of that kind.');
-  return found;
-}
-
-const offer = {
-  description: text,
-  promoCode: text,
-  // Left out, not emptied, by an in-store restaurant's form, which has no Link field.
-  orderingUrl: v.optional(trimmed)
-};
+/** The page's `[type]`, validated as the load validates it. */
+const automationType = () => automationTypeOf(getRequestEvent().params.type);
 
 /**
  * A row's offer: `.for(offer.id)` posts it as `id`. Scoped by the restaurant's
@@ -74,16 +60,17 @@ async function textSwitch(restaurantId: string, type: AutomationType, column: Te
   );
 }
 
-export const saveOffer = form(v.object({ ...row, ...offer }), async ({ id, ...posted }) => {
-  const rest = await ownerRestaurant();
-  const type = automationType();
-  const parsed = offerFromForm(posted);
-  if ('message' in parsed) invalid(parsed.message);
-  return answered(await saveInSet(rest.id, type, id, parsed.values), type);
-});
+export const saveOffer = ownerForm(
+  v.object({ ...row, ...OFFER_FIELDS }),
+  async (rest, { id, ...posted }) => {
+    const type = automationType();
+    const parsed = offerFromForm(posted);
+    if ('message' in parsed) invalid(parsed.message);
+    return answered(await saveInSet(rest.id, type, id, parsed.values), type);
+  }
+);
 
-export const addOffer = form(v.object(offer), async (posted) => {
-  const rest = await ownerRestaurant();
+export const addOffer = ownerForm(v.object(OFFER_FIELDS), async (rest, posted) => {
   const type = automationType();
   const parsed = offerFromForm(posted);
   if ('message' in parsed) invalid(parsed.message);
@@ -91,29 +78,25 @@ export const addOffer = form(v.object(offer), async (posted) => {
 });
 
 // The direction is posted, not the position: a stale page can name a neighbour that moved.
-export const moveOffer = form(
+export const moveOffer = ownerForm(
   v.object({ ...row, direction: v.picklist(['up', 'down'], 'That is not a direction.') }),
-  async ({ id, direction }) => {
-    const rest = await ownerRestaurant();
+  async (rest, { id, direction }) => {
     const type = automationType();
     return answered(await moveInSet(rest.id, type, id, direction), type);
   }
 );
 
-export const retireOffer = form(v.object(row), async ({ id }) => {
-  const rest = await ownerRestaurant();
+export const retireOffer = ownerForm(v.object(row), async (rest, { id }) => {
   const type = automationType();
   return answered(await retireFromSet(rest.id, type, id), type);
 });
 
-export const restoreOffer = form(v.object(row), async ({ id }) => {
-  const rest = await ownerRestaurant();
+export const restoreOffer = ownerForm(v.object(row), async (rest, { id }) => {
   const type = automationType();
   return answered(await restoreToSet(rest.id, type, id), type);
 });
 
-export const toggle = form(async () => {
-  const rest = await ownerRestaurant();
+export const toggle = ownerForm(async (rest) => {
   const type = automationType();
   const result = await switchAutomation(rest.id, type);
   if (result.ok) return { active: result.active };
@@ -123,34 +106,33 @@ export const toggle = form(async () => {
 });
 
 // Referral only: no other campaign reads the column. An empty box posts nothing.
-export const saveCap = form(v.object({ cap: v.optional(v.number()) }), async ({ cap }, issue) => {
-  const rest = await ownerRestaurant();
-  if (automationType() !== 'referral') {
-    invalid(issue.cap('Only the referral programme has a reward limit.'));
+export const saveCap = ownerForm(
+  v.object({ cap: v.optional(v.number()) }),
+  async (rest, { cap }, issue) => {
+    if (automationType() !== 'referral') {
+      invalid(issue.cap('Only the referral programme has a reward limit.'));
+    }
+    const limit = cap ?? NaN;
+    const problem = rewardCapProblem(limit);
+    if (problem) invalid(issue.cap(problem));
+    if (!(await setRewardCap(rest.id, limit))) invalid(issue.cap(notSetUp('referral')));
+    return { capSaved: true as const };
   }
-  const limit = cap ?? NaN;
-  const problem = rewardCapProblem(limit);
-  if (problem) invalid(issue.cap(problem));
-  if (!(await setRewardCap(rest.id, limit))) invalid(issue.cap(notSetUp('referral')));
-  return { capSaved: true as const };
-});
+);
 
 // Three forms rather than one taking a column name: a posted column name is
 // a field somebody can post something else in.
-export const toggleText = form(async () => {
-  const rest = await ownerRestaurant();
+export const toggleText = ownerForm(async (rest) => {
   return textSwitch(rest.id, automationType(), 'channels');
 });
 
-export const toggleReminderText = form(async () => {
-  const rest = await ownerRestaurant();
+export const toggleReminderText = ownerForm(async (rest) => {
   const type = automationType();
   if (!stageFollows('reminder', type)) invalid(`The ${type} offer sends no reminder.`);
   return textSwitch(rest.id, type, 'reminderChannels');
 });
 
-export const toggleReviewText = form(async () => {
-  const rest = await ownerRestaurant();
+export const toggleReviewText = ownerForm(async (rest) => {
   const type = automationType();
   if (!stageFollows('review-request', type)) {
     invalid('Only the welcome offer sends review request texts.');

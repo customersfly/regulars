@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
-import { command, getRequestEvent } from '$app/server';
+import { getRequestEvent } from '$app/server';
 import * as v from 'valibot';
-import { requireAdmin } from '#lib/server/access.js';
+import { adminCommand } from '#lib/server/access.js';
 import * as places from '#lib/server/places.js';
 import { logError } from '#lib/server/log.js';
 
@@ -20,10 +20,9 @@ async function admitted(limitMessage: string) {
 }
 
 /** The restaurants Google matches to what has been typed so far. */
-export const suggestPlaces = command(
+export const suggestPlaces = adminCommand(
   v.object({ input: v.string(), sessionToken: v.string() }),
   async ({ input, sessionToken }) => {
-    requireAdmin();
     await admitted('Too many searches. Please try again shortly.');
 
     const typed = input.trim();
@@ -39,10 +38,9 @@ export const suggestPlaces = command(
 );
 
 /** The details of the place picked, which close the billing session. */
-export const placeDetails = command(
+export const placeDetails = adminCommand(
   v.object({ placeId: v.string(), sessionToken: v.string() }),
   async ({ placeId, sessionToken }) => {
-    requireAdmin();
     await admitted('Too many lookups. Please try again shortly.');
     if (!placeId || !sessionToken) error(400, 'Missing place.');
 

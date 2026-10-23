@@ -6,9 +6,9 @@ import { sendsSms } from '#lib/sms.js';
 import { restaurantOf } from '#lib/server/access.js';
 import {
   AUTOMATION_POLICY,
-  AUTOMATION_TYPES,
   automationRow,
   automationTemplates,
+  automationTypeOf,
   findAutomation,
   hasRoom,
   notSetUp,
@@ -28,13 +28,6 @@ import { smsEligible } from '#lib/server/sending.js';
 // Who a switch would text comes from the stage records the job selects by.
 import { countOwedTexts, stageFollows } from '#lib/server/stages.js';
 import type { PageServerLoad } from './$types';
-
-/** The type in the URL, validated rather than cast: it reaches a `campaign.type` comparison. */
-function typeOf(params: { type: string }): AutomationType {
-  const found = AUTOMATION_TYPES.find((t) => t === params.type);
-  if (!found) error(404, 'There is no automation of that kind.');
-  return found;
-}
 
 /** "1 guest is", "3 guests are". */
 const guests = (n: number, one: string, many: string) =>
@@ -197,7 +190,7 @@ function previewStages(
 
 export const load = (async ({ locals, params, url }) => {
   const rest = restaurantOf({ locals, params });
-  const type = typeOf(params);
+  const type = automationTypeOf(params.type);
   const found = await findAutomation(rest.id, type);
   if (!found) error(404, notSetUp(type));
 

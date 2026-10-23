@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { RemoteForm } from '$app/server';
-  import { firstIssue, succeeded } from '#lib/remote-forms.js';
+  import { firstIssue, succeeded, type EnhancedForm } from '#lib/remote-forms.js';
   import { toast } from 'svelte-sonner';
   import CopyButton from '#lib/components/copy-button.svelte';
   import * as Alert from '#lib/components/ui/alert/index.js';
@@ -71,23 +71,16 @@
   );
 
   /** Either form's enhance: says how it went, and a success forgets the staged file. */
-  async function settle(
-    form: {
-      element: HTMLFormElement;
-      submit(): Promise<boolean>;
-      readonly result: unknown;
-      fields: { allIssues(): { message: string }[] | undefined };
-    },
-    done: string
-  ) {
+  async function settle(form: EnhancedForm, done: string) {
     removeOpen = false;
     if (await succeeded(form)) {
       form.element.reset();
       fileName = null;
       stepsOpen = null;
       toast.success(done);
-    } else if (form.fields.allIssues()) {
-      toast.error(firstIssue(form) ?? 'That did not work.');
+    } else {
+      const message = firstIssue(form);
+      if (message) toast.error(message);
     }
   }
 </script>

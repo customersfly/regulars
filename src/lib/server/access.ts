@@ -1,6 +1,15 @@
 import { error, redirect, type RequestEvent } from '@sveltejs/kit';
-import { getRequestEvent } from '$app/server';
+import {
+  command,
+  form,
+  getRequestEvent,
+  type RemoteCommand,
+  type RemoteForm,
+  type RemoteFormInput,
+  type RemoteFormInvalidField
+} from '$app/server';
 import { and, asc, eq } from 'drizzle-orm';
+import type * as v from 'valibot';
 import { isAdmin, type SessionUser } from './auth';
 import { db } from './db';
 import { restaurant, restaurantMember, type Restaurant } from './db/schema';
@@ -11,11 +20,11 @@ import { restaurant, restaurantMember, type Restaurant } from './db/schema';
  * guarded alike and read the restaurant from `locals` instead of the URL.
  *
  * The hook leaves remote calls alone: the page a call names comes from a
- * header the client sets. So a remote function authorizes itself through
- * `ownerRestaurant`, `adminRestaurant` or `requireAdmin`, which read the
- * request through `getRequestEvent()` and re-read the page's restaurant by
- * membership, exactly as `authorize` reads a URL's. See docs/decisions.md,
- * "A remote function authorizes itself".
+ * header the client sets. So a remote function is built with `ownerForm`,
+ * `adminForm` or `adminCommand`, which run their guard before the handler:
+ * the guard reads the request through `getRequestEvent()` and re-reads the
+ * page's restaurant by membership, exactly as `authorize` reads a URL's. See
+ * docs/decisions.md, "A remote function authorizes itself".
  */
 
 type Guarded = Pick<RequestEvent, 'locals' | 'url' | 'params' | 'request'> & {
@@ -100,14 +109,63 @@ export async function adminRestaurant(): Promise<Restaurant> {
 }
 
 /**
- * For the Places commands, which have no page to send a signed-out caller
- * back to: the admin, or a 401.
+ * For a command, which has no page to send a signed-out caller back to: the
+ * admin, or a 401.
  */
-export function requireAdmin(): SessionUser {
+function requireAdmin(): SessionUser {
   const { user } = getRequestEvent().locals;
   if (!user) error(401, 'Your session has expired. Reload the page and sign in again.');
   if (!ADMIN.allowed(user)) error(403, ADMIN.refusal);
   return user;
+}
+
+type MaybePromise<T> = T | Promise<T>;
+
+/**
+ * Kit's `form` with a restaurant guard run before the handler, which gets the
+ * restaurant first: `ownerForm(async (rest) => ...)` or
+ * `ownerForm(schema, async (rest, data, issue) => ...)`. Kit still validates
+ * the posted fields with the schema before anything runs.
+ */
+interface GuardedForm {
+  <Output>(fn: (rest: Restaurant) => MaybePromise<Output>): RemoteForm<void, Output>;
+  <Schema extends v.GenericSchema<RemoteFormInput>, Output>(
+    schema: Schema,
+    fn: (
+      rest: Restaurant,
+      data: v.InferOutput<Schema>,
+      issue: RemoteFormInvalidField<v.InferInput<Schema>>
+    ) => MaybePromise<Output>
+  ): RemoteForm<v.InferInput<Schema>, Output>;
+}
+
+function guardedForm(guard: () => Promise<Restaurant>): GuardedForm {
+  return ((schemaOrFn: unknown, maybeFn?: unknown) => {
+    if (maybeFn === undefined) {
+      const fn = schemaOrFn as (rest: Restaurant) => unknown;
+      return form(async () => fn(await guard()));
+    }
+    const fn = maybeFn as (rest: Restaurant, data: unknown, issue: unknown) => unknown;
+    const handler = async (data: unknown, issue: unknown) => fn(await guard(), data, issue);
+    return form(schemaOrFn as never, handler as never);
+  }) as GuardedForm;
+}
+
+/** A remote form on a `/dashboard/[slug]` page: its handler gets `ownerRestaurant()`'s restaurant. */
+export const ownerForm: GuardedForm = guardedForm(ownerRestaurant);
+
+/** A remote form on an `/admin/restaurants/[id]` page: its handler gets `adminRestaurant()`'s restaurant. */
+export const adminForm: GuardedForm = guardedForm(adminRestaurant);
+
+/** A remote command for an admin alone: signed out is a 401, an owner a 403, before the handler. */
+export function adminCommand<Schema extends v.GenericSchema, Output>(
+  schema: Schema,
+  fn: (arg: v.InferOutput<Schema>) => MaybePromise<Output>
+): RemoteCommand<v.InferInput<Schema>, Output> {
+  return command(schema, async (arg) => {
+    requireAdmin();
+    return fn(arg);
+  });
 }
 
 function found(row: Restaurant | undefined): Restaurant {

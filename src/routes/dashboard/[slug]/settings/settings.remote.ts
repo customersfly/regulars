@@ -1,11 +1,10 @@
 import { invalid } from '@sveltejs/kit';
-import { form } from '$app/server';
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
 import { db } from '#lib/server/db/index.js';
 import { restaurant } from '#lib/server/db/schema.js';
 import { readLogoUpload, removeUpload, replaceUpload, uploadsBucket } from '#lib/server/uploads.js';
-import { ownerRestaurant } from '#lib/server/access.js';
+import { ownerForm } from '#lib/server/access.js';
 import { EMAIL_RE, isHttpUrl, parseOrderingPhone, text } from '#lib/server/validation.js';
 import { redeemsOnline } from '#lib/redemption.js';
 import { DEFAULT_GUEST_ACCENT, parseGuestAccent } from '#lib/guest-accent.js';
@@ -37,11 +36,9 @@ async function saveField(id: string, values: OwnerColumns, what: string): Promis
 }
 
 /** Validation matches the admin form: required when the mode has an online door, http(s) when present. */
-export const saveOrderingUrl = form(
+export const saveOrderingUrl = ownerForm(
   v.object({ orderingUrl: text }),
-  async ({ orderingUrl }, issue) => {
-    const rest = await ownerRestaurant();
-
+  async (rest, { orderingUrl }, issue) => {
     if (!orderingUrl && redeemsOnline(rest.redemption)) {
       invalid(issue.orderingUrl('Please enter the link to your online ordering site.'));
     }
@@ -61,10 +58,9 @@ export const saveOrderingUrl = form(
  * it takes the door off every link. Its own form, not a field of the
  * ordering-site form, so a save of one never clears the other.
  */
-export const saveOrderingPhone = form(
+export const saveOrderingPhone = ownerForm(
   v.object({ orderingPhone: text }),
-  async ({ orderingPhone }, issue) => {
-    const rest = await ownerRestaurant();
+  async (rest, { orderingPhone }, issue) => {
     const phone = parseOrderingPhone(orderingPhone);
     if (phone.message) invalid(issue.orderingPhone(phone.message));
 
@@ -79,10 +75,9 @@ export const saveOrderingPhone = form(
  * `Reply-To` on every guest email. Clearing is allowed on purpose: an empty
  * contact email is a state `setupGaps` and the templates already handle.
  */
-export const saveContactEmail = form(
+export const saveContactEmail = ownerForm(
   v.object({ contactEmail: text }),
-  async ({ contactEmail }, issue) => {
-    const rest = await ownerRestaurant();
+  async (rest, { contactEmail }, issue) => {
     const address = contactEmail.toLowerCase();
 
     if (address && !EMAIL_RE.test(address)) {
@@ -101,8 +96,7 @@ export const saveContactEmail = form(
  * Only a key `GUEST_ACCENTS` knows is stored, never a posted colour: every ink
  * there is measured for AA on the guest cream. The house amber stores null.
  */
-export const saveAccent = form(v.object({ accent: text }), async (data, issue) => {
-  const rest = await ownerRestaurant();
+export const saveAccent = ownerForm(v.object({ accent: text }), async (rest, data, issue) => {
   const accent = parseGuestAccent(data.accent);
   if (!accent) invalid(issue.accent('Please choose one of the inks shown.'));
 
@@ -119,10 +113,9 @@ export const saveAccent = form(v.object({ accent: text }), async (data, issue) =
  * never leaves the row naming a logo already gone. A logo already gone is the
  * outcome a removal asked for.
  */
-export const saveLogo = form(
+export const saveLogo = ownerForm(
   v.object({ action: v.picklist(['upload', 'remove']), logo: v.optional(v.file()) }),
-  async ({ action, logo }, issue) => {
-    const rest = await ownerRestaurant();
+  async (rest, { action, logo }, issue) => {
     const point = (logoKey: string | null) => writeColumns(rest.id, { logoKey });
 
     if (action === 'remove') {

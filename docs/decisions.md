@@ -65,11 +65,12 @@ session.
 
 **A remote function authorizes itself.** The hook skips remote calls on purpose: the route one
 names comes from a header the client sets, which is no basis for authorization, and a redirect
-thrown in the hook reaches an enhanced form as a silent success. The page's `slug` or `id` param
-(the same trust as a URL) is re-read by membership through `ownerRestaurant` / `adminRestaurant`;
-a form sends a signed-out caller to log in, a command answers 401, having no page to send the
-caller back to. `meta.spec.ts` checks every export of every `*.remote.ts` calls one, except in the
-public modules it names (the contact form).
+thrown in the hook reaches an enhanced form as a silent success. So a remote function is built
+with `ownerForm`, `adminForm` or `adminCommand`, which run the guard before the handler rather
+than trusting each handler to call it: the page's `slug` or `id` param (the same trust as a URL)
+is re-read by membership; a form sends a signed-out caller to log in, a command answers 401,
+having no page to send the caller back to. `meta.spec.ts` checks every export of every
+`*.remote.ts` is one of them, except in the public modules it names (the contact form).
 
 ## Sending
 
