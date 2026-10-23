@@ -3,7 +3,7 @@ import { listOr } from './format';
 /**
  * Naming a set of offers in one line of prose, shared by the signup page, the
  * email preheaders and the welcome text. Framework-free; must never import from
- * `$lib/server`.
+ * `#lib/server`.
  */
 
 export interface OfferLike {

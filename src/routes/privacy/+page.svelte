@@ -1,7 +1,7 @@
 <script lang="ts">
-  import Seo from '$lib/components/seo.svelte';
-  import Legal from '$lib/components/legal.svelte';
-  import { CONTACT_EMAIL, SITE_NAME } from '$lib/constants';
+  import Seo from '#lib/components/seo.svelte';
+  import Legal from '#lib/components/legal.svelte';
+  import { CONTACT_EMAIL, SITE_NAME } from '#lib/constants.js';
 
   // Kept in sync with the consent copy on the VIP signup form — a carrier
   // reviewer reads both and a contradiction between them is a rejection.

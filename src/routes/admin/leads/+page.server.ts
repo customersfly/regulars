@@ -1,7 +1,7 @@
 import { desc, sql } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { demoLead } from '$lib/server/db/schema';
-import { formatAge } from '$lib/server/time';
+import { db } from '#lib/server/db/index.js';
+import { demoLead } from '#lib/server/db/schema.js';
+import { formatAge } from '#lib/server/time.js';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async () => {

@@ -1,14 +1,14 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { APIError } from 'better-auth/api';
-import { logError } from '$lib/server/log';
+import { logError } from '#lib/server/log.js';
 import type { Actions, PageServerLoad } from './$types';
-import { landingPath, safeRedirect } from '$lib/server/access';
-import { apiErrorCode, auth, sendSignInCode, OTP_EXPIRY_SECONDS } from '$lib/server/auth';
-import { db } from '$lib/server/db';
-import { user } from '$lib/server/db/schema';
-import { consumeRateLimit } from '$lib/server/rate-limit';
-import { EMAIL_RE, formText } from '$lib/server/validation';
+import { landingPath, safeRedirect } from '#lib/server/access.js';
+import { apiErrorCode, auth, sendSignInCode, OTP_EXPIRY_SECONDS } from '#lib/server/auth.js';
+import { db } from '#lib/server/db/index.js';
+import { user } from '#lib/server/db/schema.js';
+import { consumeRateLimit } from '#lib/server/rate-limit.js';
+import { EMAIL_RE, formText } from '#lib/server/validation.js';
 
 // One message for every way a code can be wrong; distinguishing them would make
 // the form an account-existence oracle.
@@ -37,7 +37,7 @@ export const load: PageServerLoad = (event) => {
       safeRedirect(event.url.searchParams.get('redirect')) ?? landingPath(event.locals.user)
     );
   }
-  // Carried over rather than written into the page, which cannot import `$lib/server`.
+  // Carried over rather than written into the page, which cannot import `#lib/server`.
   return { codeExpirySeconds: OTP_EXPIRY_SECONDS };
 };
 

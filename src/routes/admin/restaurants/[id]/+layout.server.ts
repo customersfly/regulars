@@ -1,8 +1,8 @@
 import { asc } from 'drizzle-orm';
-import { restaurantOf } from '$lib/server/access';
-import { db } from '$lib/server/db';
-import { restaurant } from '$lib/server/db/schema';
-import { failedSendCounts } from '$lib/server/retries';
+import { restaurantOf } from '#lib/server/access.js';
+import { db } from '#lib/server/db/index.js';
+import { restaurant } from '#lib/server/db/schema.js';
+import { failedSendCounts } from '#lib/server/retries.js';
 import type { LayoutServerLoad } from './$types';
 
 /** The band above every restaurant page. `failedSends` rides the rail on every tab. */

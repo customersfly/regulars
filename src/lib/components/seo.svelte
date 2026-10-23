@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import { page } from '$app/state';
-  import { SITE_NAME, SITE_URL, TAGLINE } from '$lib/constants';
+  import { SITE_NAME, SITE_URL, TAGLINE } from '#lib/constants.js';
 
   interface Props {
     title?: string;

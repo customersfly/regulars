@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { Button } from '$lib/components/ui/button';
+  import { Button } from '#lib/components/ui/button/index.js';
   import DownloadIcon from '@lucide/svelte/icons/download';
   import GuestSearch from './guest-search.svelte';
 

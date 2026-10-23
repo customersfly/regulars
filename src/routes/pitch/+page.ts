@@ -1,4 +1,4 @@
-import { resolveProspect } from '$lib/components/pitch/prospects';
+import { resolveProspect } from '#lib/components/pitch/prospects.js';
 import type { PageLoad } from './$types';
 
 /**

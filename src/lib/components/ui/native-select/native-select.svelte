@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { describedBy, getFieldContext } from '$lib/components/ui/field/field-context.svelte.js';
-  import { cn, type WithElementRef } from '$lib/utils.js';
+  import { describedBy, getFieldContext } from '#lib/components/ui/field/field-context.svelte.js';
+  import { cn, type WithElementRef } from '#lib/utils.js';
   import type { HTMLSelectAttributes } from 'svelte/elements';
   import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 

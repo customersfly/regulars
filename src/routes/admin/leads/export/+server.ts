@@ -1,7 +1,7 @@
 import { desc } from 'drizzle-orm';
-import { csvDate, csvResponse } from '$lib/server/csv';
-import { db } from '$lib/server/db';
-import { demoLead } from '$lib/server/db/schema';
+import { csvDate, csvResponse } from '#lib/server/csv.js';
+import { db } from '#lib/server/db/index.js';
+import { demoLead } from '#lib/server/db/schema.js';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async () => {

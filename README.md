@@ -18,7 +18,7 @@ receive offers, and use them online or in store. Owners see signups and offer ac
 
 ## Tech Stack
 
-- **[SvelteKit](https://svelte.dev)** (Svelte 5, runes) - framework and routing
+- **[SvelteKit 3](https://svelte.dev)** (Svelte 5, runes) - framework and routing
 - **[Tailwind CSS](https://tailwindcss.com)** (Tailwind v4) - styling
 - **[shadcn-svelte](https://www.shadcn-svelte.com)** - UI components
 - **[Better Auth](https://better-auth.com)** - authentication
@@ -160,5 +160,6 @@ Create a production build:
 npm run build
 ```
 
-Serve it locally with `npm run preview`. The Cloudflare adapter is already configured in
-`vite.config.ts`; deployment runs through GitHub Actions as described above.
+Serve it locally with `npm run preview`, which runs the built Worker under `wrangler dev` with the
+bindings in `wrangler.jsonc` (the server output imports `cloudflare:workers`, so Vite's own preview
+cannot run it). Deployment runs through GitHub Actions as described above.

@@ -1,5 +1,5 @@
 import { describe, expect } from 'vitest';
-import { DIRECT_SOURCE } from '$lib/constants';
+import { DIRECT_SOURCE } from '#lib/constants.js';
 import {
   makeCustomer,
   makeOffer,

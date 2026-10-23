@@ -1,9 +1,9 @@
 import type { DayPoint } from './series';
-import type { Redemption } from '$lib/redemption';
+import type { Redemption } from '#lib/redemption.js';
 
 /**
  * What the results dashboard is drawn from. Declared here, not in
- * `$lib/server`, because the components cannot import from there.
+ * `#lib/server`, because the components cannot import from there.
  */
 
 /** The daily series behind the charts and the period deltas. */

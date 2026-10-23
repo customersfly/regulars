@@ -1,15 +1,22 @@
-import { error, fail } from '@sveltejs/kit';
+import { error, invalid } from '@sveltejs/kit';
+import type { RemoteFormInvalidField } from '$app/server';
+import { env } from 'cloudflare:workers';
 import { eq } from 'drizzle-orm';
+import * as v from 'valibot';
 import { db } from './db';
 import { partner, restaurant } from './db/schema';
 import { logError } from './log';
 
+/** A card form's one field, for `uploadCard`: the PDF, left out when none was chosen. */
+export const cardPdf = v.object({ pdf: v.optional(v.file()) });
+
 /**
- * Uploaded files in R2: restaurant logos and printable cards. Every read goes
- * through `getUpload`. A preview's database is a Neon branch of production,
- * so its rows name objects only production's bucket holds; a preview binds
- * that bucket read-through as `UPLOADS_FALLBACK`, which `meta.spec.ts` keeps
- * out of every other module. See docs/decisions.md, "A preview reads uploads through".
+ * Uploaded files in R2: restaurant logos and printable cards. The Worker's
+ * bindings are read here and nowhere else, and every read goes through
+ * `getUpload`. A preview's database is a Neon branch of production, so its
+ * rows name objects only production's bucket holds; a preview binds that
+ * bucket read-through as `UPLOADS_FALLBACK`, which `meta.spec.ts` keeps out of
+ * every other module. See docs/decisions.md, "A preview reads uploads through".
  */
 
 /**
@@ -38,19 +45,21 @@ export interface StoredUpload {
   httpMetadata?: { contentType?: string };
 }
 
+/** The bucket every write goes to, or undefined on a deployment (or test) that binds none. */
+export const uploadsBucket = (): UploadBucket | undefined => env.UPLOADS;
+
 /**
  * The object at `key`, or null when neither bucket holds it; a 500 when no
  * bucket is bound. A conditional read that fails its condition returns the
  * object without a `body`.
  */
 export async function getUpload(
-  platform: App.Platform | undefined,
   key: string,
   options?: UploadReadOptions
 ): Promise<StoredUpload | null> {
-  const env = platform?.env;
-  if (!env?.UPLOADS) error(500, 'Uploads are not configured.');
-  const object = await env.UPLOADS.get(key, options);
+  const bucket = uploadsBucket();
+  if (!bucket) error(500, 'Uploads are not configured.');
+  const object = await bucket.get(key, options);
   if (object) return object;
   return (await env.UPLOADS_FALLBACK?.get(key, options)) ?? null;
 }
@@ -74,13 +83,26 @@ export interface Upload {
   body: ArrayBuffer | Blob;
 }
 
-export async function putUpload(bucket: UploadBucket, upload: Upload): Promise<void> {
-  await bucket.put(upload.key, upload.body, { httpMetadata: { contentType: upload.contentType } });
+/**
+ * Stores `upload`; throws when no bucket is bound. A Blob goes in as its bytes:
+ * a remote form's file is Kit's `LazyFile` behind a Proxy, which passes
+ * `instanceof File` but which workerd's `R2Bucket.put` refuses as not a Blob.
+ * Dev's platform proxy serializes it, so only a deployment shows the failure.
+ */
+export async function putUpload(upload: Upload): Promise<void> {
+  const bucket = uploadsBucket();
+  if (!bucket) throw new Error('Uploads are not configured.');
+  const body = upload.body instanceof Blob ? await upload.body.arrayBuffer() : upload.body;
+  await bucket.put(upload.key, body, { httpMetadata: { contentType: upload.contentType } });
 }
 
-/** Best-effort removal of an object no row points at. Never throws: an orphan is cheaper than a failed save. */
-export async function deleteUpload(bucket: UploadBucket, key: string | null): Promise<void> {
-  if (!key) return;
+/**
+ * Best-effort removal of an object no row points at. Never throws: an orphan
+ * is cheaper than a failed save. An unbound bucket skips the delete.
+ */
+export async function deleteUpload(key: string | null): Promise<void> {
+  const bucket = uploadsBucket();
+  if (!key || !bucket) return;
   try {
     await bucket.delete(key);
   } catch (e) {
@@ -94,13 +116,12 @@ export async function deleteUpload(bucket: UploadBucket, key: string | null): Pr
  * row naming one that is gone. Resolves to the step that failed, or null.
  */
 export async function replaceUpload(
-  bucket: UploadBucket,
   upload: Upload,
   point: () => Promise<unknown>,
   oldKey: string | null
 ): Promise<'store' | 'point' | null> {
   try {
-    await putUpload(bucket, upload);
+    await putUpload(upload);
   } catch (e) {
     logError(`uploads: storing ${upload.key} failed`, e);
     return 'store';
@@ -109,10 +130,10 @@ export async function replaceUpload(
     await point();
   } catch (e) {
     logError(`uploads: pointing at ${upload.key} failed`, e);
-    await deleteUpload(bucket, upload.key);
+    await deleteUpload(upload.key);
     return 'point';
   }
-  await deleteUpload(bucket, oldKey);
+  await deleteUpload(oldKey);
   return null;
 }
 
@@ -120,18 +141,14 @@ export async function replaceUpload(
  * Clears the row's reference (`clear`), then deletes the object. False when
  * the row could not be cleared. An unbound bucket only skips the delete.
  */
-export async function removeUpload(
-  bucket: UploadBucket | undefined,
-  key: string,
-  clear: () => Promise<unknown>
-): Promise<boolean> {
+export async function removeUpload(key: string, clear: () => Promise<unknown>): Promise<boolean> {
   try {
     await clear();
   } catch (e) {
     logError(`uploads: unlinking ${key} failed`, e);
     return false;
   }
-  if (bucket) await deleteUpload(bucket, key);
+  await deleteUpload(key);
   return true;
 }
 
@@ -227,33 +244,31 @@ export function partnerCard(id: string): SetCardKey {
   return (key) => db.update(partner).set(cardColumns(key)).where(eq(partner.id, id));
 }
 
-/** The `uploadPdf` action every card shares. */
+/** What a card form's handler gets to refuse its `pdf` field with. */
+type CardIssue = RemoteFormInvalidField<{ pdf?: File }>;
+
+/** The `uploadPdf` remote form every card shares, given its validated `pdf`. */
 export async function uploadCard(
-  event: { request: Request; platform?: App.Platform },
+  pdf: File | undefined,
+  issue: CardIssue,
   oldKey: string | null,
   setKey: SetCardKey
 ) {
-  const upload = await readCardUpload((await event.request.formData()).get('pdf'));
-  if (upload.status === 'none') return fail(400, { pdfMessage: 'Choose a PDF file first.' });
-  if (upload.status === 'invalid') return fail(400, { pdfMessage: upload.message });
+  const upload = await readCardUpload(pdf ?? null);
+  if (upload.status === 'none') invalid(issue.pdf('Choose a PDF file first.'));
+  if (upload.status === 'invalid') invalid(issue.pdf(upload.message));
+  if (!uploadsBucket()) invalid('Uploads are not configured.');
 
-  const bucket = event.platform?.env.UPLOADS;
-  if (!bucket) return fail(500, { pdfMessage: 'Uploads are not configured.' });
-
-  const failed = await replaceUpload(bucket, upload, () => setKey(upload.key), oldKey);
-  if (failed === 'store') return fail(500, { pdfMessage: "Couldn't upload that PDF." });
-  if (failed === 'point') return fail(500, { pdfMessage: "Couldn't save that PDF just now." });
-  return { pdfSaved: true as const };
+  const failed = await replaceUpload(upload, () => setKey(upload.key), oldKey);
+  if (failed === 'store') invalid("Couldn't upload that PDF.");
+  if (failed === 'point') invalid("Couldn't save that PDF just now.");
+  return { uploaded: true as const };
 }
 
-/** The `removePdf` action. A card already gone is the outcome asked for. */
-export async function removeCard(
-  event: { platform?: App.Platform },
-  oldKey: string | null,
-  setKey: SetCardKey
-) {
-  if (!oldKey) return { pdfRemoved: true as const };
-  const removed = await removeUpload(event.platform?.env.UPLOADS, oldKey, () => setKey(null));
-  if (!removed) return fail(500, { pdfMessage: "Couldn't remove the PDF just now." });
-  return { pdfRemoved: true as const };
+/** The `removePdf` remote form. A card already gone is the outcome asked for. */
+export async function removeCard(oldKey: string | null, setKey: SetCardKey) {
+  if (!oldKey) return { removed: true as const };
+  const removed = await removeUpload(oldKey, () => setKey(null));
+  if (!removed) invalid("Couldn't remove the PDF just now.");
+  return { removed: true as const };
 }

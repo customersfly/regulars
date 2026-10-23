@@ -1,6 +1,6 @@
 <script lang="ts">
-  import * as Card from '$lib/components/ui/card';
-  import type { ActivityItem } from '$lib/dashboard/activity';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import type { ActivityItem } from '#lib/dashboard/activity.js';
   import GiftIcon from '@lucide/svelte/icons/gift';
   import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
   import PhoneIcon from '@lucide/svelte/icons/phone';

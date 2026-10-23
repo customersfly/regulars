@@ -1,5 +1,5 @@
 import { describe, expect } from 'vitest';
-import { customer, message } from '$lib/server/db/schema';
+import { customer, message } from '#lib/server/db/schema.js';
 import { findRow } from '../../../tests/support/db';
 import { setEnv, testEnv } from '../../../tests/support/env';
 import { routeEvent, settle } from '../../../tests/support/requests';

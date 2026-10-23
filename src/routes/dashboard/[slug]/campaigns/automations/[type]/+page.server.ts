@@ -1,58 +1,33 @@
-import { error, fail } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import { and, count, eq, gte, isNotNull, sql, type SQL } from 'drizzle-orm';
-import { countOf, formatCount } from '$lib/format';
-import { redeemsInStore } from '$lib/redemption';
-import { sendsSms } from '$lib/sms';
-import { restaurantOf } from '$lib/server/access';
+import { countOf, formatCount } from '#lib/format.js';
+import { redeemsInStore } from '#lib/redemption.js';
+import { sendsSms } from '#lib/sms.js';
+import { restaurantOf } from '#lib/server/access.js';
 import {
   AUTOMATION_POLICY,
-  AUTOMATION_TYPES,
-  addOffer,
   automationRow,
   automationTemplates,
+  automationTypeOf,
   findAutomation,
   hasRoom,
-  moveOffer,
-  offerFromForm,
+  notSetUp,
   previewMessage,
-  restoreOffer,
-  retireOffer,
-  saveOffer,
   SAMPLE_GUEST,
-  switchAutomation,
-  switchTexts,
   type AutomationCampaign,
-  type AutomationType,
-  type OfferSetFailure,
-  type TextSwitch
-} from '$lib/server/automations';
-import { automationStats, offerStats } from '$lib/server/campaign-stats';
-import { generateToken } from '$lib/server/codes';
-import { localToday } from '$lib/server/dashboard';
-import { db } from '$lib/server/db';
-import { customer, type Restaurant } from '$lib/server/db/schema';
-import type { Message } from '$lib/server/messages';
-import {
-  REFERRAL_DEFAULTS,
-  REWARD_CAP_MAX,
-  referralStats,
-  rewardCapProblem,
-  setRewardCap
-} from '$lib/server/referrals';
-import { smsEligible } from '$lib/server/sending';
+  type AutomationType
+} from '#lib/server/automations.js';
+import { automationStats, offerStats } from '#lib/server/campaign-stats.js';
+import { generateToken } from '#lib/server/codes.js';
+import { localToday } from '#lib/server/dashboard.js';
+import { db } from '#lib/server/db/index.js';
+import { customer, type Restaurant } from '#lib/server/db/schema.js';
+import type { Message } from '#lib/server/messages.js';
+import { REFERRAL_DEFAULTS, REWARD_CAP_MAX, referralStats } from '#lib/server/referrals.js';
+import { smsEligible } from '#lib/server/sending.js';
 // Who a switch would text comes from the stage records the job selects by.
-import { countOwedTexts, stageFollows } from '$lib/server/stages';
-import { formText } from '$lib/server/validation';
-import type { Actions, PageServerLoad, RequestEvent } from './$types';
-
-/** The type in the URL, validated rather than cast: it reaches a `campaign.type` comparison. */
-function typeOf(params: { type: string }): AutomationType {
-  const found = AUTOMATION_TYPES.find((t) => t === params.type);
-  if (!found) error(404, 'There is no automation of that kind.');
-  return found;
-}
-
-const notSetUp = (type: AutomationType) => `This restaurant has no ${type} offer set up yet.`;
+import { countOwedTexts, stageFollows } from '#lib/server/stages.js';
+import type { PageServerLoad } from './$types';
 
 /** "1 guest is", "3 guests are". */
 const guests = (n: number, one: string, many: string) =>
@@ -215,7 +190,7 @@ function previewStages(
 
 export const load = (async ({ locals, params, url }) => {
   const rest = restaurantOf({ locals, params });
-  const type = typeOf(params);
+  const type = automationTypeOf(params.type);
   const found = await findAutomation(rest.id, type);
   if (!found) error(404, notSetUp(type));
 
@@ -266,128 +241,3 @@ export const load = (async ({ locals, params, url }) => {
     today: localToday(rest.timezone)
   };
 }) satisfies PageServerLoad;
-
-const OFFER_SET_MESSAGES: Record<OfferSetFailure, (type: AutomationType) => string> = {
-  'no-campaign': notSetUp,
-  missing: () => 'That offer is no longer here. Reload the page.',
-  cap: (type) =>
-    AUTOMATION_POLICY[type].maxOffers === 1
-      ? 'This automation sends one offer.'
-      : `You can send up to ${AUTOMATION_POLICY[type].maxOffers} ${type} offers at once. Retire one to make room.`,
-  last: (type) =>
-    `The ${type} offer needs at least one offer to send. Add another before retiring this one.`
-};
-
-/** An offer-set writer's answer, as the action returns it. */
-function answered(
-  result: { ok: true } | { ok: false; reason: OfferSetFailure },
-  type: AutomationType
-) {
-  if (result.ok) return { ok: true as const };
-  const status = result.reason === 'no-campaign' || result.reason === 'missing' ? 404 : 400;
-  return fail(status, { message: OFFER_SET_MESSAGES[result.reason](type) });
-}
-
-/** The restaurant, the automation and the posted form every offer action reads. */
-async function posted(event: RequestEvent) {
-  const formData = await event.request.formData();
-  return {
-    rest: restaurantOf(event),
-    type: typeOf(event.params),
-    formData,
-    // Scoped by the restaurant's own automation in every writer, so another's id matches nothing.
-    templateId: formText(formData, 'templateId')
-  };
-}
-
-async function textSwitch(event: RequestEvent, column: TextSwitch) {
-  const rest = restaurantOf(event);
-  const type = typeOf(event.params);
-  const result = await switchTexts(rest.id, type, column);
-  if (result.ok) return { texts: result.texts };
-  if (result.reason === 'no-campaign') return fail(404, { message: notSetUp(type) });
-  return fail(409, {
-    message:
-      'This campaign is set to send by text only, so this switch cannot turn texts off. That would leave it with no way to reach anyone. Change its channels first.'
-  });
-}
-
-export const actions = {
-  saveOffer: async (event) => {
-    const { rest, type, formData, templateId } = await posted(event);
-    const parsed = offerFromForm(formData);
-    if ('message' in parsed) return fail(400, { message: parsed.message });
-    return answered(await saveOffer(rest.id, type, templateId, parsed.values), type);
-  },
-
-  addOffer: async (event) => {
-    const { rest, type, formData } = await posted(event);
-    const parsed = offerFromForm(formData);
-    if ('message' in parsed) return fail(400, { message: parsed.message });
-    return answered(await addOffer(rest.id, type, parsed.values), type);
-  },
-
-  // The direction is posted, not the position: a stale page can name a neighbour that moved.
-  moveOffer: async (event) => {
-    const { rest, type, formData, templateId } = await posted(event);
-    const direction = formText(formData, 'direction');
-    if (direction !== 'up' && direction !== 'down') {
-      return fail(400, { message: 'That is not a direction.' });
-    }
-    return answered(await moveOffer(rest.id, type, templateId, direction), type);
-  },
-
-  retireOffer: async (event) => {
-    const { rest, type, templateId } = await posted(event);
-    return answered(await retireOffer(rest.id, type, templateId), type);
-  },
-
-  restoreOffer: async (event) => {
-    const { rest, type, templateId } = await posted(event);
-    return answered(await restoreOffer(rest.id, type, templateId), type);
-  },
-
-  toggle: async ({ locals, params }) => {
-    const rest = restaurantOf({ locals, params });
-    const type = typeOf(params);
-    const result = await switchAutomation(rest.id, type);
-    if (result.ok) return { active: result.active };
-    return result.reason === 'always-on'
-      ? fail(400, { message: 'The welcome offer cannot be switched off.' })
-      : fail(404, { message: notSetUp(type) });
-  },
-
-  // Referral only: no other campaign reads the column.
-  saveCap: async ({ locals, params, request }) => {
-    const rest = restaurantOf({ locals, params });
-    if (typeOf(params) !== 'referral') {
-      return fail(400, { capMessage: 'Only the referral programme has a reward limit.' });
-    }
-    const cap = Number(formText(await request.formData(), 'cap') || NaN);
-    const problem = rewardCapProblem(cap);
-    if (problem) return fail(400, { capMessage: problem });
-    if (!(await setRewardCap(rest.id, cap))) {
-      return fail(404, { capMessage: notSetUp('referral') });
-    }
-    return { capSaved: true as const };
-  },
-
-  // Three actions rather than one taking a column name: a posted column name is
-  // a field somebody can post something else in.
-  toggleText: (event) => textSwitch(event, 'channels'),
-
-  toggleReminderText: async (event) => {
-    const type = typeOf(event.params);
-    if (!stageFollows('reminder', type)) {
-      return fail(400, { message: `The ${type} offer sends no reminder.` });
-    }
-    return textSwitch(event, 'reminderChannels');
-  },
-
-  toggleReviewText: async (event) => {
-    if (!stageFollows('review-request', typeOf(event.params))) {
-      return fail(400, { message: 'Only the welcome offer sends review request texts.' });
-    }
-    return textSwitch(event, 'reviewChannels');
-  }
-} satisfies Actions;

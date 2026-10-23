@@ -1,5 +1,5 @@
 import { onTestFinished, vi } from 'vitest';
-import { Pacer } from '$lib/server/pacer';
+import { Pacer } from '#lib/server/pacer.js';
 
 /**
  * The sequence's pacing, taking no real time but still moving the clock: each

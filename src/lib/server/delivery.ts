@@ -3,10 +3,10 @@ import { db } from './db';
 import { customer, message } from './db/schema';
 import { sendEmail, type EmailMessage } from './email/resend';
 import { consumeRateLimit, refundRateLimit } from './rate-limit';
-import { toE164 } from '$lib/phone';
+import { toE164 } from '#lib/phone.js';
 import { SMS_ERROR_OPTED_OUT, sendSms, type SmsMessage } from './sms/twilio';
 import { logError } from './log';
-import { Pacer, RUN_GAP_MS, SEQUENCE_GAP_MS } from './pacer';
+import type { Pacer } from './pacer';
 
 /**
  * One message to one guest on one channel: the SMS spend, the ledger claim,
@@ -386,9 +386,7 @@ export function heldBudget(budget: SmsBudget): SmsBudget {
 }
 
 // ---------------------------------------------------------------------------
-// The send itself. Pacing lives in ./pacer and is re-exported for its callers.
-
-export { Pacer, RUN_GAP_MS, SEQUENCE_GAP_MS };
+// The send itself. Pacing lives in ./pacer.
 
 interface LegCommon {
   ledger: Ledger;

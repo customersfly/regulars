@@ -1,26 +1,27 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import type { SubmitFunction } from '@sveltejs/kit';
-  import { enhance } from '$app/forms';
+  import { enhance, type SubmitFunction } from '$app/forms';
   import { toast } from 'svelte-sonner';
-  import { monogramLetter } from '$lib/monogram';
-  import Seo from '$lib/components/seo.svelte';
+  import { monogramLetter } from '#lib/monogram.js';
+  import { formIssue } from '#lib/remote-forms.js';
+  import Seo from '#lib/components/seo.svelte';
   import RestaurantFields, {
     type RestaurantSectionId
-  } from '$lib/components/admin/restaurant-fields.svelte';
-  import SetupGaps from '$lib/components/admin/setup-gaps.svelte';
-  import * as Alert from '$lib/components/ui/alert';
-  import * as AlertDialog from '$lib/components/ui/alert-dialog';
-  import * as Avatar from '$lib/components/ui/avatar';
-  import { Badge } from '$lib/components/ui/badge';
-  import { Button } from '$lib/components/ui/button';
-  import * as Card from '$lib/components/ui/card';
-  import * as Dialog from '$lib/components/ui/dialog';
-  import * as Field from '$lib/components/ui/field';
-  import { Input } from '$lib/components/ui/input';
-  import { Spinner } from '$lib/components/ui/spinner';
+  } from '#lib/components/admin/restaurant-fields.svelte';
+  import SetupGaps from '#lib/components/admin/setup-gaps.svelte';
+  import * as Alert from '#lib/components/ui/alert/index.js';
+  import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+  import * as Avatar from '#lib/components/ui/avatar/index.js';
+  import { Badge } from '#lib/components/ui/badge/index.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import * as Dialog from '#lib/components/ui/dialog/index.js';
+  import * as Field from '#lib/components/ui/field/index.js';
+  import { Input } from '#lib/components/ui/input/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import MailPlusIcon from '@lucide/svelte/icons/mail-plus';
+  import { inviteOwner, removeOwner, togglePause } from './restaurant.remote';
   import type { ActionData, PageData } from './$types';
 
   /**
@@ -90,9 +91,15 @@
     data.setupChecks.length - (data.setup.kind === 'gaps' ? data.setup.gaps.length : 0)
   );
 
+  // Keyed to the restaurant: Kit keeps a form's result and issues for the
+  // whole visit, and the switcher reuses this page.
+  let forms = $derived({
+    pause: togglePause.for(data.restaurant.id),
+    invite: inviteOwner.for(data.restaurant.id),
+    remove: removeOwner.for(data.restaurant.id)
+  });
+
   let saving = $state(false);
-  let pausing = $state(false);
-  let inviting = $state(false);
   let pauseOpen = $state(false);
   let inviteOpen = $state(false);
   // The owner whose removal is being confirmed; null closes the dialog.
@@ -102,7 +109,10 @@
 
   // An account made but its invite email not delivered: the one outcome the
   // admin still has to act on after the dialog closes.
-  let unsentInvite = $derived(form && 'invited' in form && !form.emailSent ? form.email : null);
+  let unsentInvite = $derived(
+    forms.invite.result && !forms.invite.result.emailSent ? forms.invite.result.email : null
+  );
+  let inviteIssue = $derived(formIssue(forms.invite));
 
   const save: SubmitFunction = () => {
     saving = true;
@@ -113,45 +123,11 @@
     };
   };
 
-  const togglePause: SubmitFunction = () => {
-    pausing = true;
+  // The confirmation closes as the submit lands.
+  async function submitPause({ submit }: { submit: () => Promise<boolean> }) {
     pauseOpen = false;
-    return async ({ update }) => {
-      pausing = false;
-      await update();
-    };
-  };
-
-  const invite: SubmitFunction = () => {
-    inviting = true;
-    return async ({ result, update }) => {
-      inviting = false;
-      // A refusal renders inside the dialog, so only a success closes it.
-      await update({ reset: result.type === 'success' });
-      if (result.type === 'success' && result.data) {
-        inviteOpen = false;
-        if (result.data.emailSent) {
-          toast.success(`${result.data.email} can now sign in with an emailed code.`);
-        }
-      }
-    };
-  };
-
-  const remove: SubmitFunction = () => {
-    removing = null;
-    return async ({ result, update }) => {
-      await update();
-      if (result.type === 'success') {
-        toast.success(
-          result.data?.email
-            ? `${result.data.email} no longer has access.`
-            : 'That owner was already removed.'
-        );
-      } else if (result.type === 'failure') {
-        toast.error(result.data?.removeMessage ?? 'Couldn’t remove that owner.');
-      }
-    };
-  };
+    await submit();
+  }
 </script>
 
 <Seo title={data.restaurant.name} description="Restaurant settings." noindex />
@@ -282,25 +258,31 @@
           really is the advertiser behind its emails.
         {/if}
       </p>
-      <div class="mt-4">
+      <!-- One form for both directions: a remote form attaches to one element, and the
+           dialog's confirm button names this one by id from inside the portalled content. -->
+      <form {...forms.pause.enhance(submitPause)} id="pause-form" class="mt-4">
         {#if paused}
-          <form method="post" action="?/togglePause" use:enhance={togglePause}>
-            <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={pausing}>
-              {#if pausing}<Spinner data-icon="inline-start" />{/if}
-              Resume sending
-            </Button>
-          </form>
+          <Button
+            type="submit"
+            variant="cta-charcoal"
+            size="cta-sm"
+            pending={forms.pause.pending > 0}
+          >
+            {#if forms.pause.pending > 0}<Spinner data-icon="inline-start" />{/if}
+            Resume sending
+          </Button>
         {:else}
           <Button
+            type="button"
             variant="cta-outline"
             size="cta-sm"
-            disabled={pausing}
+            disabled={forms.pause.pending > 0}
             onclick={() => (pauseOpen = true)}
           >
             Pause sending
           </Button>
         {/if}
-      </div>
+      </form>
     </Card.Root>
   </div>
 </div>
@@ -361,7 +343,8 @@
   {/if}
 </form>
 
-<Dialog.Root bind:open={inviteOpen}>
+<!-- Closing resets the form, so a refusal does not greet the next invite. -->
+<Dialog.Root bind:open={inviteOpen} onOpenChange={(open) => !open && forms.invite.element?.reset()}>
   <Dialog.Content>
     <Dialog.Header>
       <Dialog.Title>Invite an owner to {data.restaurant.name}</Dialog.Title>
@@ -372,24 +355,46 @@
       </Dialog.Description>
     </Dialog.Header>
     <!-- Inside the portalled content, so the submit button belongs to this form. -->
-    <form method="post" action="?/inviteOwner" use:enhance={invite}>
+    <form
+      {...forms.invite.enhance(async (invite) => {
+        // A refusal renders inside the dialog, so only a success closes it.
+        if (!(await invite.submit()) || !invite.result) return;
+        invite.element.reset();
+        inviteOpen = false;
+        if (invite.result.emailSent) {
+          toast.success(`${invite.result.email} can now sign in with an emailed code.`);
+        }
+      })}
+    >
       <Field.FieldGroup>
         <Field.Field>
           <Field.FieldLabel for="owner-name">Name</Field.FieldLabel>
-          <Input id="owner-name" name="name" autocomplete="off" required />
+          <Input
+            id="owner-name"
+            {...forms.invite.fields.name.as('text')}
+            autocomplete="off"
+            required
+          />
+          <Field.FieldError errors={forms.invite.fields.name.issues()} />
         </Field.Field>
         <Field.Field>
           <Field.FieldLabel for="owner-email">Email</Field.FieldLabel>
-          <Input id="owner-email" name="email" type="email" autocomplete="off" required />
+          <Input
+            id="owner-email"
+            {...forms.invite.fields.email.as('email')}
+            autocomplete="off"
+            required
+          />
+          <Field.FieldError errors={forms.invite.fields.email.issues()} />
         </Field.Field>
-        {#if form && 'inviteMessage' in form}
+        {#if inviteIssue}
           <Alert.Root variant="destructive">
             <CircleAlertIcon />
-            <Alert.Description>{form.inviteMessage}</Alert.Description>
+            <Alert.Description>{inviteIssue}</Alert.Description>
           </Alert.Root>
         {/if}
-        <Button type="submit" variant="cta" size="cta-sm" pending={inviting}>
-          {#if inviting}<Spinner data-icon="inline-start" />{/if}
+        <Button type="submit" variant="cta" size="cta-sm" pending={forms.invite.pending > 0}>
+          {#if forms.invite.pending > 0}<Spinner data-icon="inline-start" />{/if}
           Create account and send invite
         </Button>
       </Field.FieldGroup>
@@ -409,8 +414,23 @@
     </AlertDialog.Header>
     <AlertDialog.Footer>
       <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-      <form method="post" action="?/removeOwner" use:enhance={remove}>
-        <input type="hidden" name="userId" value={removing?.id ?? ''} />
+      <form
+        {...forms.remove.enhance(async (remove) => {
+          removing = null;
+          if (await remove.submit()) {
+            // No result after a redirect, which takes the page elsewhere.
+            if (!remove.result) return;
+            toast.success(
+              'email' in remove.result
+                ? `${remove.result.email} no longer has access.`
+                : 'That owner was already removed.'
+            );
+          } else {
+            toast.error(formIssue(remove) ?? 'Couldn’t remove that owner.');
+          }
+        })}
+      >
+        <input {...forms.remove.fields.userId.as('hidden', removing?.id ?? '')} />
         <AlertDialog.Action type="submit" variant="destructive">Remove owner</AlertDialog.Action>
       </form>
     </AlertDialog.Footer>
@@ -429,9 +449,7 @@
     </AlertDialog.Header>
     <AlertDialog.Footer>
       <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-      <form method="post" action="?/togglePause" use:enhance={togglePause}>
-        <AlertDialog.Action type="submit">Pause sending</AlertDialog.Action>
-      </form>
+      <AlertDialog.Action type="submit" form="pause-form">Pause sending</AlertDialog.Action>
     </AlertDialog.Footer>
   </AlertDialog.Content>
 </AlertDialog.Root>

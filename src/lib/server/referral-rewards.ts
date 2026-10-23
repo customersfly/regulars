@@ -19,7 +19,7 @@ import {
 import { SEQUENCE_PAGE } from './stages';
 import { qualifiedAt } from './use-rule';
 import { logError } from './log';
-import { DAY_MS } from '$lib/wall-clock';
+import { DAY_MS } from '#lib/wall-clock.js';
 
 /**
  * Referral rewards: when a friend uses their welcome gift, the guest who
@@ -76,7 +76,7 @@ const notSent = notSentInRun(campaignRun.id);
  * between the run and the send, or a text that waited on the day's budget). A
  * referrer reachable on no channel is not selected, so they spend no slot.
  */
-export async function dueRewards(now: Date, open: OpenChannels, page = SEQUENCE_PAGE) {
+async function dueRewards(now: Date, open: OpenChannels, page = SEQUENCE_PAGE) {
   const lookback = new Date(now.getTime() - REWARD_LOOKBACK_DAYS * DAY_MS);
   return (
     db

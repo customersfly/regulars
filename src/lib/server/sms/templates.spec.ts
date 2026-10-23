@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { SITE_URL } from '$lib/constants';
-import { offerUrl, referralUrl, reviewUrl } from '$lib/guest-links';
-import { clampBrand, gsm7, segments, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
+import { SITE_URL } from '#lib/constants.js';
+import { offerUrl, referralUrl, reviewUrl } from '#lib/guest-links.js';
+import { clampBrand, gsm7, segments, septets, SMS_LIMIT, STOP_NOTICE } from '#lib/sms.js';
 import { LONG_NAME, LONG_OFFER, PREVIEW_ORIGIN } from '../../../tests/support/sms-fixtures';
 import {
   birthdaySms,

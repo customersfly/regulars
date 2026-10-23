@@ -1,8 +1,8 @@
 <script lang="ts" generics="T extends string">
   import type { Component } from 'svelte';
   import { RadioGroup } from 'bits-ui';
-  import { toggleVariants } from '$lib/components/ui/toggle';
-  import { cn } from '$lib/utils';
+  import { toggleVariants } from '#lib/components/ui/toggle/index.js';
+  import { cn } from '#lib/utils.js';
 
   /**
    * The segmented control: a track with one charcoal item, never the lamp. One

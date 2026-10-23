@@ -1,6 +1,6 @@
 <script lang="ts">
-  import * as Avatar from '$lib/components/ui/avatar';
-  import { monogramLetter } from '$lib/monogram';
+  import * as Avatar from '#lib/components/ui/avatar/index.js';
+  import { monogramLetter } from '#lib/monogram.js';
 
   let {
     user,

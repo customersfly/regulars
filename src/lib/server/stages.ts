@@ -18,7 +18,7 @@ import { campaign, customer, message, offer, restaurant } from './db/schema';
 import { firstActiveOfferText } from './automations';
 import type { Channel, ScheduledKind } from './delivery';
 import type { Message } from './messages';
-import { giftsToShow, offerItemsJson, parseItems } from './offer-items';
+import { giftsToShow, offerItemsJson } from './offer-items';
 import { programmeRewardCap } from './referrals';
 import {
   configuredChannels,
@@ -32,7 +32,7 @@ import {
   type OpenChannels
 } from './sending';
 import { firstUsedAt } from './use-rule';
-import { DAY_MS, HOUR_MS } from '$lib/wall-clock';
+import { DAY_MS, HOUR_MS } from '#lib/wall-clock.js';
 
 /**
  * The follow-up stages of the message sequence, each described once: which
@@ -220,7 +220,7 @@ export async function dueFor(
 ) {
   const stage = STAGES[kind];
   const { from, to } = stage.window(now);
-  const rows = await withStageJoins(
+  return withStageJoins(
     db
       .select({
         offer,
@@ -246,7 +246,6 @@ export async function dueFor(
     )
     .orderBy(asc(stage.clock))
     .limit(page);
-  return rows.map((row) => ({ ...row, items: parseItems(row.items) }));
 }
 
 export type StageRow = Awaited<ReturnType<typeof dueFor>>[number];

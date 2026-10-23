@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { formatCount, formatPercent } from '$lib/format';
-  import { USE_WORDING, type Redemption } from '$lib/redemption';
-  import { sendsEmail, sendsSms } from '$lib/sms';
-  import { Badge, type BadgeVariant } from '$lib/components/ui/badge';
-  import * as Card from '$lib/components/ui/card';
+  import { formatCount, formatPercent } from '#lib/format.js';
+  import { USE_WORDING, type Redemption } from '#lib/redemption.js';
+  import { sendsEmail, sendsSms } from '#lib/sms.js';
+  import { Badge, type BadgeVariant } from '#lib/components/ui/badge/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
   import CakeIcon from '@lucide/svelte/icons/cake';
   import SparklesIcon from '@lucide/svelte/icons/sparkles';
   import UserPlusIcon from '@lucide/svelte/icons/user-plus';
-  import type { AutomationCard } from '$lib/server/campaign-stats';
+  import type { AutomationCard } from '#lib/server/campaign-stats.js';
 
   let {
     automations,

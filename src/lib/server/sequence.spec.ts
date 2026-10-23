@@ -22,7 +22,7 @@ import {
 } from '../../tests/support/seed';
 import { test } from '../../tests/support/test';
 import { campaignRun, offer } from './db/schema';
-import { SEQUENCE_GAP_MS as GAP } from './delivery';
+import { SEQUENCE_GAP_MS as GAP } from './pacer';
 import { runSequence } from './sequence';
 import { AGE_OUT_BAND_MS, countAgedOut, countOwedTexts, STAGES } from './stages';
 

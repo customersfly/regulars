@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { HANDBOOK_SECTIONS } from '$lib/components/admin/handbook/sections';
-  import { setHandbookActive } from '$lib/components/admin/handbook/step.svelte';
-  import SectionHeading from '$lib/components/admin/section-heading.svelte';
-  import TabRail from '$lib/components/tab-rail.svelte';
-  import Seo from '$lib/components/seo.svelte';
-  import { cn } from '$lib/utils';
+  import { HANDBOOK_SECTIONS } from '#lib/components/admin/handbook/sections.js';
+  import { setHandbookActive } from '#lib/components/admin/handbook/step.svelte';
+  import SectionHeading from '#lib/components/admin/section-heading.svelte';
+  import TabRail from '#lib/components/tab-rail.svelte';
+  import Seo from '#lib/components/seo.svelte';
+  import { cn } from '#lib/utils.js';
   import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 
   // The operator's manual. It has no load and must not gain one: the page most

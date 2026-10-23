@@ -6,7 +6,7 @@
  * (the monogram's fill) at 4.2:1 at the monogram's display size.
  *
  * Framework-free and shared with the browser, so it must not import
- * `$lib/server` (guarded in `src/tests/meta.spec.ts`).
+ * `#lib/server` (guarded in `src/tests/meta.spec.ts`).
  */
 
 export interface GuestAccent {

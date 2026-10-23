@@ -1,30 +1,51 @@
 <script lang="ts">
-  import { enhance } from '$app/forms';
+  import type { RemoteForm, RemoteFormInput } from '$app/server';
+  import { named } from '#lib/remote-forms.js';
   import { untrack } from 'svelte';
   import { toast } from 'svelte-sonner';
-  import { broadcastPerMinute } from '$lib/constants';
-  import { countOf, formatCount, listAnd } from '$lib/format';
-  import { redeemsInStore, type Redemption } from '$lib/redemption';
-  import { brandLead, gsm7, septets, sendsEmail, sendsSms, smsTail } from '$lib/sms';
-  import { hostOf } from '$lib/utils';
-  import { dateTimeLocalInZone, zonedDateFormat } from '$lib/wall-clock';
-  import { Button } from '$lib/components/ui/button';
-  import { Input } from '$lib/components/ui/input';
-  import { Spinner } from '$lib/components/ui/spinner';
-  import { Textarea } from '$lib/components/ui/textarea';
-  import * as AlertDialog from '$lib/components/ui/alert-dialog';
-  import * as Card from '$lib/components/ui/card';
-  import * as Field from '$lib/components/ui/field';
-  import * as NativeSelect from '$lib/components/ui/native-select';
+  import { broadcastPerMinute } from '#lib/constants.js';
+  import { countOf, formatCount, listAnd } from '#lib/format.js';
+  import { redeemsInStore, type Redemption } from '#lib/redemption.js';
+  import { brandLead, gsm7, septets, sendsEmail, sendsSms, smsTail } from '#lib/sms.js';
+  import { hostOf } from '#lib/utils.js';
+  import { dateTimeLocalInZone, zonedDateFormat } from '#lib/wall-clock.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import { Input } from '#lib/components/ui/input/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
+  import { Textarea } from '#lib/components/ui/textarea/index.js';
+  import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import * as Field from '#lib/components/ui/field/index.js';
+  import * as NativeSelect from '#lib/components/ui/native-select/index.js';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import PlusIcon from '@lucide/svelte/icons/plus';
-  import Segmented from '$lib/components/dashboard/segmented.svelte';
-  import EmailPreview from '$lib/components/messages/email-preview.svelte';
-  import SmsPreview from '$lib/components/messages/sms-preview.svelte';
-  import OfferDialog from './offer-dialog.svelte';
-  import type { SubmitFunction } from '@sveltejs/kit';
-  import type { BroadcastSummary, LibraryOffer } from '$lib/server/broadcasts';
+  import Segmented from '#lib/components/dashboard/segmented.svelte';
+  import EmailPreview from '#lib/components/messages/email-preview.svelte';
+  import SmsPreview from '#lib/components/messages/sms-preview.svelte';
+  import OfferDialog, { type OfferForm } from './offer-dialog.svelte';
+  import type { BroadcastSummary, LibraryOffer } from '#lib/server/broadcasts.js';
+
+  type Form<Input extends RemoteFormInput | void, Output> = Omit<RemoteForm<Input, Output>, 'for'>;
+
+  /** The composer's own forms, on the page's campaign. */
+  interface ComposerForms {
+    save: Form<
+      {
+        name?: string;
+        channels?: string;
+        smsBody?: string;
+        subject?: string;
+        body?: string;
+        templateId?: string;
+      },
+      { saved: true }
+    >;
+    start: Form<{ scheduledFor?: string }, { started: true; scheduled: boolean }>;
+    cancel: Form<void, { cancelled: true }>;
+    remove: Form<void, never>;
+    test: Form<{ to?: string }, { tested: true; to: string }>;
+  }
 
   /**
    * The composer while a campaign can still change (draft, scheduled): the
@@ -43,7 +64,9 @@
     smsBudget,
     restaurantName,
     redemption,
-    libraryAction,
+    forms,
+    library,
+    onanswer,
     campaignsPath
   }: {
     broadcast: BroadcastSummary;
@@ -58,8 +81,11 @@
     smsBudget: { withoutOffer: number; withOfferFloor: number; byTemplate: Record<string, number> };
     restaurantName: string;
     redemption: Redemption;
-    /** Where the "New offer" dialog posts: the offer library's own action. */
-    libraryAction: string;
+    forms: ComposerForms;
+    /** Where the "New offer" dialog posts: the offer library's own form. */
+    library: OfferForm<{ templateId: string }>;
+    /** After a form has answered, for the page's alert to say what came of it. */
+    onanswer: (form: keyof ComposerForms) => void;
     /** The campaigns list, for the record's "send again" door. */
     campaignsPath: string;
   } = $props();
@@ -211,26 +237,21 @@
   let perMinute = $derived(broadcastPerMinute(broadcast.channels));
   let minutesLeft = $derived(Math.max(1, Math.ceil((total - done) / perMinute)));
 
-  let saving = $state(false);
-  let starting = $state(false);
-  let stopping = $state(false);
-  let testing = $state(false);
-  let removing = $state(false);
   let sendOpen = $state(false);
   let stopOpen = $state(false);
   let removeOpen = $state(false);
 
-  /** Marks one form pending while it posts, and closes its dialog once it has answered. */
-  function posting(pending: (on: boolean) => void, close?: () => void): SubmitFunction {
-    return () => {
-      pending(true);
-      return async ({ update }) => {
-        await update({ reset: false });
-        pending(false);
-        close?.();
-      };
+  /** Posts one form without clearing it, closes its dialog once it has answered, and says so. */
+  function posting(form: keyof ComposerForms, close?: () => void) {
+    return async ({ submit }: { submit(): Promise<boolean> }) => {
+      await submit();
+      close?.();
+      onanswer(form);
     };
   }
+
+  // The save form's fields. They name its controls; what is typed lives in `values`.
+  let draft = $derived(forms.save.fields);
 </script>
 
 <!-- The mail header the preview and the confirmation share: labels left, values right. -->
@@ -277,22 +298,15 @@
         <AlertDialog.Cancel variant="cta-outline" size="cta-sm">
           {scheduled ? 'Keep it scheduled' : 'Keep sending'}
         </AlertDialog.Cancel>
-        <form
-          method="post"
-          action="?/cancel"
-          use:enhance={posting(
-            (on) => (stopping = on),
-            () => (stopOpen = false)
-          )}
-        >
+        <form {...forms.cancel.enhance(posting('cancel', () => (stopOpen = false)))}>
           <AlertDialog.Action
             type="submit"
             variant="destructive"
             size="cta-sm"
             class="font-bold"
-            disabled={stopping}
+            disabled={forms.cancel.pending > 0}
           >
-            {#if stopping}<Spinner data-icon="inline-start" />{/if}
+            {#if forms.cancel.pending > 0}<Spinner data-icon="inline-start" />{/if}
             Stop it
           </AlertDialog.Action>
         </form>
@@ -312,11 +326,11 @@
       </Card.Header>
 
       <Card.Content>
-        <form method="post" action="?/save" use:enhance={posting((on) => (saving = on))}>
+        <form {...forms.save.enhance(posting('save'))}>
           <Field.FieldGroup>
             <Field.Field>
               <Field.FieldLabel for="name">Name</Field.FieldLabel>
-              <Input id="name" name="name" bind:value={values.name} required />
+              <Input id="name" {...named(draft.name)} bind:value={values.name} required />
               <Field.FieldDescription class="text-caption leading-snug"
                 >Yours, for finding it later.</Field.FieldDescription
               >
@@ -326,7 +340,7 @@
               <Field.FieldLabel for="channels">Send by</Field.FieldLabel>
               <NativeSelect.Root
                 id="channels"
-                name="channels"
+                {...named(draft.channels)}
                 bind:value={values.channels}
                 class="w-full"
               >
@@ -343,12 +357,23 @@
             {#if email}
               <Field.Field>
                 <Field.FieldLabel for="subject">Subject</Field.FieldLabel>
-                <Input id="subject" name="subject" bind:value={values.subject} required />
+                <Input
+                  id="subject"
+                  {...named(draft.subject)}
+                  bind:value={values.subject}
+                  required
+                />
               </Field.Field>
 
               <Field.Field>
                 <Field.FieldLabel for="body">Email</Field.FieldLabel>
-                <Textarea id="body" name="body" rows={10} bind:value={values.body} required />
+                <Textarea
+                  id="body"
+                  {...named(draft.body)}
+                  rows={10}
+                  bind:value={values.body}
+                  required
+                />
                 <Field.FieldDescription class="text-caption leading-snug">
                   Guests see their first name above this. Don’t add a sign-off with an unsubscribe
                   link. One is added for you.
@@ -356,8 +381,8 @@
               </Field.Field>
             {:else}
               <!-- Carried, so switching back to email keeps what was written. -->
-              <input type="hidden" name="subject" value={values.subject} />
-              <input type="hidden" name="body" value={values.body} />
+              <input {...draft.subject.as('hidden', values.subject)} />
+              <input {...draft.body.as('hidden', values.body)} />
             {/if}
 
             {#if text}
@@ -365,7 +390,7 @@
                 <Field.FieldLabel for="smsBody">Text message</Field.FieldLabel>
                 <Textarea
                   id="smsBody"
-                  name="smsBody"
+                  {...named(draft.smsBody)}
                   rows={3}
                   bind:value={values.smsBody}
                   required
@@ -390,7 +415,7 @@
                 {/if}
               </Field.Field>
             {:else}
-              <input type="hidden" name="smsBody" value={values.smsBody} />
+              <input {...draft.smsBody.as('hidden', values.smsBody)} />
             {/if}
 
             <Field.Field>
@@ -398,14 +423,14 @@
               <div class="flex items-center justify-between gap-3">
                 <Field.FieldLabel for="templateId">Offer</Field.FieldLabel>
                 <OfferDialog
-                  action={libraryAction}
+                  form={library}
                   title="New offer"
                   description="Goes into your offer library too, so any one-time campaign can attach it."
                   {redemption}
                   named
                   submitLabel="Add offer"
                   onsaved={(result) => {
-                    values.templateId = String(result?.templateId ?? '');
+                    values.templateId = result?.templateId ?? '';
                     toast.success('Offer added and attached. Save to keep it.');
                   }}
                 >
@@ -425,7 +450,7 @@
               </div>
               <NativeSelect.Root
                 id="templateId"
-                name="templateId"
+                {...named(draft.templateId)}
                 bind:value={values.templateId}
                 class="w-full"
               >
@@ -443,8 +468,13 @@
 
             <!-- Wrapped: a vertical `Field` stretches every direct child. -->
             <div>
-              <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={saving}>
-                {#if saving}<Spinner data-icon="inline-start" />{/if}
+              <Button
+                type="submit"
+                variant="cta-charcoal"
+                size="cta-sm"
+                pending={forms.save.pending > 0}
+              >
+                {#if forms.save.pending > 0}<Spinner data-icon="inline-start" />{/if}
                 Save draft
               </Button>
             </div>
@@ -557,17 +587,15 @@
               {/if}
               <AlertDialog.Footer>
                 <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Cancel</AlertDialog.Cancel>
-                <form
-                  method="post"
-                  action="?/start"
-                  use:enhance={posting(
-                    (on) => (starting = on),
-                    () => (sendOpen = false)
-                  )}
-                >
-                  <input type="hidden" name="scheduledFor" value={postedTime} />
-                  <AlertDialog.Action type="submit" variant="cta" size="cta-sm" disabled={starting}>
-                    {#if starting}<Spinner data-icon="inline-start" />{/if}
+                <form {...forms.start.enhance(posting('start', () => (sendOpen = false)))}>
+                  <input {...forms.start.fields.scheduledFor.as('hidden', postedTime)} />
+                  <AlertDialog.Action
+                    type="submit"
+                    variant="cta"
+                    size="cta-sm"
+                    disabled={forms.start.pending > 0}
+                  >
+                    {#if forms.start.pending > 0}<Spinner data-icon="inline-start" />{/if}
                     {later ? 'Schedule it' : 'Send it'}
                   </AlertDialog.Action>
                 </form>
@@ -621,17 +649,25 @@
             </Card.Header>
             <Card.Content>
               <form
-                method="post"
-                action="?/test"
-                use:enhance={posting((on) => (testing = on))}
+                {...forms.test.enhance(posting('test'))}
                 class="flex flex-wrap items-end gap-2.5"
               >
                 <Field.Field class="min-w-48 flex-1">
                   <Field.FieldLabel for="to">Address</Field.FieldLabel>
-                  <Input id="to" name="to" type="email" autocomplete="email" required />
+                  <Input
+                    id="to"
+                    {...forms.test.fields.to.as('email')}
+                    autocomplete="email"
+                    required
+                  />
                 </Field.Field>
-                <Button type="submit" variant="cta-outline" size="cta-sm" pending={testing}>
-                  {#if testing}<Spinner data-icon="inline-start" />{/if}
+                <Button
+                  type="submit"
+                  variant="cta-outline"
+                  size="cta-sm"
+                  pending={forms.test.pending > 0}
+                >
+                  {#if forms.test.pending > 0}<Spinner data-icon="inline-start" />{/if}
                   Send test
                 </Button>
               </form>
@@ -662,22 +698,15 @@
             </AlertDialog.Header>
             <AlertDialog.Footer>
               <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Keep it</AlertDialog.Cancel>
-              <form
-                method="post"
-                action="?/remove"
-                use:enhance={posting(
-                  (on) => (removing = on),
-                  () => (removeOpen = false)
-                )}
-              >
+              <form {...forms.remove.enhance(posting('remove', () => (removeOpen = false)))}>
                 <AlertDialog.Action
                   type="submit"
                   variant="destructive"
                   size="cta-sm"
                   class="font-bold"
-                  disabled={removing}
+                  disabled={forms.remove.pending > 0}
                 >
-                  {#if removing}<Spinner data-icon="inline-start" />{/if}
+                  {#if forms.remove.pending > 0}<Spinner data-icon="inline-start" />{/if}
                   Delete it
                 </AlertDialog.Action>
               </form>

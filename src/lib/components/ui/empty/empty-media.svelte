@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import { tv } from '$lib/utils.js';
+  import { tv } from '#lib/utils.js';
   import type { VariantProps } from 'tailwind-variants';
 
   export const emptyMediaVariants = tv({
@@ -20,7 +20,7 @@
 </script>
 
 <script lang="ts">
-  import { cn, type WithElementRef } from '$lib/utils.js';
+  import { cn, type WithElementRef } from '#lib/utils.js';
   import type { HTMLAttributes } from 'svelte/elements';
 
   let {

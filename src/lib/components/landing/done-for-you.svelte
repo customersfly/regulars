@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Logo from '$lib/assets/logo.svelte';
+  import Logo from '#lib/assets/logo.svelte';
 
   // What we do, set as the lines of one printed service sheet.
   const included = [

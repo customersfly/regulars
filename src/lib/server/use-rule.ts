@@ -1,13 +1,13 @@
 import { and, eq, isNotNull, sql, type SQL } from 'drizzle-orm';
 import { customer, offer, restaurant } from './db/schema';
-import type { Redemption } from '$lib/redemption';
+import type { Redemption } from '#lib/redemption.js';
 
 /**
  * When a gift counts as used, in SQL: through a door the restaurant has. A
  * click for online, an in-store redemption for in store, either for both. The
  * dashboard's tiles, the campaign pages, the partner sources and the referral
  * reward all count by this rule, so none of them can disagree. The wording that
- * goes with it is `USE_WORDING` in `$lib/redemption`. See docs/decisions.md,
+ * goes with it is `USE_WORDING` in `#lib/redemption`. See docs/decisions.md,
  * "A referral reward follows the restaurant's doors".
  */
 

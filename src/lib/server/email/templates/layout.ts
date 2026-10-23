@@ -6,9 +6,9 @@
 // only a phone rule that narrows the padding, which degrades to nothing.
 // See docs/decisions.md, "Guest emails load the logo".
 
-import { COMPANY_ADDRESS, SITE_NAME, SITE_URL } from '$lib/constants';
-import { DEFAULT_GUEST_ACCENT, parseGuestAccent, type GuestAccentKey } from '$lib/guest-accent';
-import { monogramLetter } from '$lib/monogram';
+import { COMPANY_ADDRESS, SITE_NAME, SITE_URL } from '#lib/constants.js';
+import { DEFAULT_GUEST_ACCENT, parseGuestAccent, type GuestAccentKey } from '#lib/guest-accent.js';
+import { monogramLetter } from '#lib/monogram.js';
 import type { EmailMessage } from '../resend';
 
 /**
@@ -42,11 +42,11 @@ export interface EmailInk {
   onFill: string;
 }
 
-/** `$lib/guest-accent`'s cream, the text on all seven dark inks. */
+/** `#lib/guest-accent`'s cream, the text on all seven dark inks. */
 const CREAM = '#fefaf1';
 
 /**
- * Hex transcriptions of the inks in `$lib/guest-accent`, which are oklch and so
+ * Hex transcriptions of the inks in `#lib/guest-accent`, which are oklch and so
  * unreadable to mail clients. Converted from each `fill`/`onFill` (OKLab to
  * linear sRGB to gamma), not picked by eye, so a guest's mail matches the guest
  * pages exactly. Move these when an ink moves. The house amber is the one light
@@ -292,7 +292,7 @@ function emailShell(opts: {
   unsubscribeUrl?: string;
   /** The advertiser's postal address (CAN-SPAM). Omitted or blank, CustomersFly's own. */
   postalAddress?: string;
-  /** Absolute logo URL from `logoUrl()` in `$lib/server/uploads`. Omitted, the monogram shows. */
+  /** Absolute logo URL from `logoUrl()` in `#lib/server/uploads`. Omitted, the monogram shows. */
   logoUrl?: string;
   /** Why a guest is getting this, the footer's first line. Platform mail has none. */
   reason?: string;
@@ -403,7 +403,7 @@ export interface GuestLetterhead {
   postalAddress?: string;
   /** Absolute URL of the restaurant's logo, if it has one. */
   logoUrl?: string;
-  /** The restaurant's ink, a `$lib/guest-accent` key. Absent, the house amber. */
+  /** The restaurant's ink, a `#lib/guest-accent` key. Absent, the house amber. */
   accent?: string | null;
 }
 

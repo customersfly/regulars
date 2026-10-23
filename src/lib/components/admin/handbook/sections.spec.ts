@@ -1,8 +1,8 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { INVITE_HOURS, STAGES } from '$lib/server/stages';
-import { HOUR_MS } from '$lib/wall-clock';
+import { INVITE_HOURS, STAGES } from '#lib/server/stages.js';
+import { HOUR_MS } from '#lib/wall-clock.js';
 import { INVITE_HOURS as SHOWN_HOURS, WINDOWS } from './journey';
 import { HANDBOOK_SECTIONS } from './sections';
 import { HANDBOOK_TOPICS } from './topics';

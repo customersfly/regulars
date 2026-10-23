@@ -1,7 +1,7 @@
-import { dashboardStats, recentActivity } from '$lib/server/dashboard';
-import { restaurantOf } from '$lib/server/access';
-import { signupUrl } from '$lib/guest-links';
-import { qrSvg } from '$lib/server/qr';
+import { dashboardStats, recentActivity } from '#lib/server/dashboard.js';
+import { restaurantOf } from '#lib/server/access.js';
+import { signupUrl } from '#lib/guest-links.js';
+import { qrSvg } from '#lib/server/qr.js';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {

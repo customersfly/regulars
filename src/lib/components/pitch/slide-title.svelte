@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { reveal } from '$lib/actions/reveal';
-  import Logo from '$lib/assets/logo.svelte';
-  import { Badge } from '$lib/components/ui/badge';
+  import { reveal } from '#lib/actions/reveal.js';
+  import Logo from '#lib/assets/logo.svelte';
+  import { Badge } from '#lib/components/ui/badge/index.js';
   import SlideEyebrow from './slide-eyebrow.svelte';
   import type { SlideProps } from './slides';
 

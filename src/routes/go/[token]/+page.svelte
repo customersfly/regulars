@@ -1,16 +1,16 @@
 <script lang="ts">
-  import { listOr } from '$lib/format';
-  import { reviewPath } from '$lib/guest-links';
+  import { listOr } from '#lib/format.js';
+  import { reviewPath } from '#lib/guest-links.js';
   import { page } from '$app/state';
-  import { REDEEM_WINDOW_MS, isLive, type LiveAnchor } from '$lib/redeem-window';
-  import Seo from '$lib/components/seo.svelte';
-  import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
-  import GuestPage from '$lib/components/guest/guest-page.svelte';
-  import GuestMasthead from '$lib/components/guest/guest-masthead.svelte';
-  import GiftTicket from '$lib/components/guest/gift-ticket.svelte';
-  import ReferFriend from '$lib/components/guest/refer-friend.svelte';
-  import * as Alert from '$lib/components/ui/alert';
-  import { Button } from '$lib/components/ui/button';
+  import { REDEEM_WINDOW_MS, isLive, type LiveAnchor } from '#lib/redeem-window.js';
+  import Seo from '#lib/components/seo.svelte';
+  import DemoStepper from '#lib/components/demo/demo-stepper.svelte';
+  import GuestPage from '#lib/components/guest/guest-page.svelte';
+  import GuestMasthead from '#lib/components/guest/guest-masthead.svelte';
+  import GiftTicket from '#lib/components/guest/gift-ticket.svelte';
+  import ReferFriend from '#lib/components/guest/refer-friend.svelte';
+  import * as Alert from '#lib/components/ui/alert/index.js';
+  import { Button } from '#lib/components/ui/button/index.js';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import type { ActionData, PageData } from './$types';

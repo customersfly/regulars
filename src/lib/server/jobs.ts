@@ -1,7 +1,7 @@
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import { sql } from 'drizzle-orm';
-import { env } from '$env/dynamic/private';
-import { SITE_URL } from '$lib/constants';
+import { CRON_SECRET } from '$app/env/private';
+import { SITE_URL } from '#lib/constants.js';
 import { db } from './db';
 import { jobRun } from './db/schema';
 import { platformNotifyRecipients } from './email/recipients';
@@ -92,11 +92,11 @@ export async function runCronJob(
   { request, url }: { request: Request; url: URL },
   work: (origin: string) => Promise<object>
 ): Promise<Response> {
-  if (!env.CRON_SECRET) {
+  if (!CRON_SECRET) {
     // Unconfigured rather than unauthorized, so the cron logs say which it is.
     error(503, 'The scheduled sender is not configured.');
   }
-  if (!secretMatches(bearerToken(request), env.CRON_SECRET)) {
+  if (!secretMatches(bearerToken(request), CRON_SECRET)) {
     error(401, 'Not authorized.');
   }
   // Before anything is claimed: a claim without a working provider settles
@@ -115,7 +115,7 @@ export async function runCronJob(
 
   const summary = { ok: true as const, ms: Date.now() - started, ...result };
   console.log(`cron: ${JSON.stringify(summary)}`);
-  return json(summary);
+  return Response.json(summary);
 }
 
 export type JobStatus = 'ok' | 'stale' | 'never';

@@ -1,19 +1,19 @@
 <script lang="ts">
-  import { DIRECT_SOURCE } from '$lib/constants';
-  import { formatCount, formatPhone } from '$lib/format';
-  import IndexToolbar from '$lib/components/admin/index-toolbar.svelte';
-  import Pager from '$lib/components/admin/pager.svelte';
-  import SectionHeading from '$lib/components/admin/section-heading.svelte';
-  import Seo from '$lib/components/seo.svelte';
-  import { Badge } from '$lib/components/ui/badge';
-  import { Button } from '$lib/components/ui/button';
-  import * as Card from '$lib/components/ui/card';
-  import * as Empty from '$lib/components/ui/empty';
-  import * as Table from '$lib/components/ui/table';
+  import { DIRECT_SOURCE } from '#lib/constants.js';
+  import { formatCount, formatPhone } from '#lib/format.js';
+  import IndexToolbar from '#lib/components/admin/index-toolbar.svelte';
+  import Pager from '#lib/components/admin/pager.svelte';
+  import SectionHeading from '#lib/components/admin/section-heading.svelte';
+  import Seo from '#lib/components/seo.svelte';
+  import { Badge } from '#lib/components/ui/badge/index.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import * as Empty from '#lib/components/ui/empty/index.js';
+  import * as Table from '#lib/components/ui/table/index.js';
   import BanIcon from '@lucide/svelte/icons/ban';
   import CakeIcon from '@lucide/svelte/icons/cake';
   import UsersIcon from '@lucide/svelte/icons/users';
-  import { zonedDateFormat } from '$lib/wall-clock';
+  import { zonedDateFormat } from '#lib/wall-clock.js';
   import type { PageData } from './$types';
 
   // One restaurant's guests, with the consent state of each channel: a guest

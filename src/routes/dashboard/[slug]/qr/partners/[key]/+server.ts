@@ -1,6 +1,6 @@
-import { restaurantOf } from '$lib/server/access';
-import { requirePartner } from '$lib/server/partners';
-import { signupQrFile } from '$lib/server/qr';
+import { restaurantOf } from '#lib/server/access.js';
+import { requirePartner } from '#lib/server/partners.js';
+import { signupQrFile } from '#lib/server/qr.js';
 import type { RequestHandler } from './$types';
 
 /** One partner code's QR, pointed at its `?via=` URL. A retired code still downloads: it still credits. */

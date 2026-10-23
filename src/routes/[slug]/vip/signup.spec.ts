@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect } from 'vitest';
-import { customer, demoLead, offer, offerItem, offerTemplate } from '$lib/server/db/schema';
-import { setPartnerRetired } from '$lib/server/partners';
+import { customer, demoLead, offer, offerItem, offerTemplate } from '#lib/server/db/schema.js';
+import { setPartnerRetired } from '#lib/server/partners.js';
 import { findRow, messagesFor, type TestDb } from '../../../tests/support/db';
 import { testEnv } from '../../../tests/support/env';
 import { sentTo } from '../../../tests/support/providers';

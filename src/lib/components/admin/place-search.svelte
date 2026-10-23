@@ -1,10 +1,12 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import * as Command from '$lib/components/ui/command';
-  import * as Popover from '$lib/components/ui/popover';
-  import { Spinner } from '$lib/components/ui/spinner';
+  import { isHttpError } from '@sveltejs/kit';
+  import * as Command from '#lib/components/ui/command/index.js';
+  import * as Popover from '#lib/components/ui/popover/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
   import SearchIcon from '@lucide/svelte/icons/search';
-  import type { PlaceDetails, PlaceSuggestion } from '$lib/server/places';
+  import type { PlaceDetails, PlaceSuggestion } from '#lib/server/places.js';
+  import { placeDetails, suggestPlaces } from './places.remote';
 
   let { label, onselect }: { label: string; onselect: (details: PlaceDetails) => void } = $props();
 
@@ -16,63 +18,39 @@
 
   // One token spans "type, then pick", so Google bills it as a single session.
   let sessionToken = crypto.randomUUID();
-  let pending: AbortController | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  // The latest search; an answer to any earlier one is dropped.
+  let latest = 0;
 
-  onDestroy(() => {
-    clearTimeout(timer);
-    pending?.abort();
-  });
-
-  // A lapsed session redirects to the login page, which fetch follows and
-  // reports as 200, so only a JSON answer counts.
-  async function postJson<T>(url: string, body: unknown, signal?: AbortSignal): Promise<T> {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-      signal
-    });
-    if (!response.headers.get('content-type')?.includes('application/json')) {
-      throw new Error('Your session has expired. Reload the page and sign in again.');
-    }
-    const data = await response.json();
-    if (!response.ok) throw new Error(data?.message ?? 'Place search is unavailable.');
-    return data;
-  }
+  onDestroy(() => clearTimeout(timer));
 
   const messageOf = (e: unknown) =>
-    e instanceof Error ? e.message : 'Place search is unavailable.';
+    isHttpError(e) ? e.body.message : 'Place search is unavailable.';
 
-  // Debounced, and each keystroke aborts the last request, so a slow earlier
+  // Debounced, and only the latest search may answer, so a slow earlier
   // answer never replaces the suggestions for what is typed now.
   function search() {
     clearTimeout(timer);
-    pending?.abort();
+    const run = ++latest;
     const q = query.trim();
     if (q.length < 2) {
       suggestions = [];
       loading = false;
       return;
     }
-    const controller = new AbortController();
-    pending = controller;
     loading = true;
     timer = setTimeout(async () => {
       try {
-        const data = await postJson<{ suggestions: PlaceSuggestion[] }>(
-          '/admin/api/places/suggest',
-          { input: q, sessionToken },
-          controller.signal
-        );
-        suggestions = data.suggestions;
+        const found = await suggestPlaces({ input: q, sessionToken });
+        if (run !== latest) return;
+        suggestions = found;
         problem = null;
       } catch (e) {
-        if (controller.signal.aborted) return;
+        if (run !== latest) return;
         suggestions = [];
         problem = messageOf(e);
       } finally {
-        if (pending === controller) loading = false;
+        if (run === latest) loading = false;
       }
     }, 250);
   }
@@ -81,14 +59,12 @@
     open = false;
     query = '';
     suggestions = [];
+    // A lookup still waiting its 250 ms would be billed and then dropped.
+    clearTimeout(timer);
+    ++latest;
     loading = true;
     try {
-      onselect(
-        await postJson<PlaceDetails>('/admin/api/places/details', {
-          placeId: suggestion.placeId,
-          sessionToken
-        })
-      );
+      onselect(await placeDetails({ placeId: suggestion.placeId, sessionToken }));
       problem = null;
     } catch (e) {
       problem = messageOf(e);

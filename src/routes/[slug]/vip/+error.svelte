@@ -1,5 +1,5 @@
 <script lang="ts">
-  import GuestError from '$lib/components/guest/guest-error.svelte';
+  import GuestError from '#lib/components/guest/guest-error.svelte';
 </script>
 
 <GuestError

@@ -1,15 +1,15 @@
 <script lang="ts">
-  import Seo from '$lib/components/seo.svelte';
-  import Pass from '$lib/components/demo/pass.svelte';
-  import StepCard from '$lib/components/demo/step-card.svelte';
-  import { DEMO_STEPS, STEPS_DONE } from '$lib/components/demo/steps';
-  import { Button } from '$lib/components/ui/button';
+  import Seo from '#lib/components/seo.svelte';
+  import Pass from '#lib/components/demo/pass.svelte';
+  import StepCard from '#lib/components/demo/step-card.svelte';
+  import { DEMO_STEPS, STEPS_DONE } from '#lib/components/demo/steps.js';
+  import { Button } from '#lib/components/ui/button/index.js';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import ChartColumnIcon from '@lucide/svelte/icons/chart-column';
   import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
   import QrCodeIcon from '@lucide/svelte/icons/qr-code';
   import SmartphoneIcon from '@lucide/svelte/icons/smartphone';
-  import { offerPath, signupPath } from '$lib/guest-links';
+  import { offerPath, signupPath } from '#lib/guest-links.js';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();

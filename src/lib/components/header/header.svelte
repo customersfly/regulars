@@ -1,20 +1,20 @@
 <script lang="ts">
-  import * as NavigationMenu from '$lib/components/ui/navigation-menu';
-  import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-  import * as AlertDialog from '$lib/components/ui/alert-dialog';
-  import { Button, buttonVariants } from '$lib/components/ui/button';
+  import * as NavigationMenu from '#lib/components/ui/navigation-menu/index.js';
+  import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+  import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+  import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
   import { page } from '$app/state';
-  import { invalidateAll } from '$app/navigation';
+  import { refreshAll } from '$app/navigation';
   import { userPrefersMode } from 'mode-watcher';
-  import { authClient } from '$lib/auth-client';
+  import { authClient } from '#lib/auth-client.js';
   import { toast } from 'svelte-sonner';
   import SunIcon from '@lucide/svelte/icons/sun';
   import MoonIcon from '@lucide/svelte/icons/moon';
   import LogOutIcon from '@lucide/svelte/icons/log-out';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import Wordmark from './wordmark.svelte';
-  import { spyOn } from '$lib/actions/scroll-spy';
-  import { LANDING_SECTIONS } from '$lib/components/landing/sections';
+  import { spyOn } from '#lib/actions/scroll-spy.js';
+  import { LANDING_SECTIONS } from '#lib/components/landing/sections.js';
   import AccountAvatar from './account-avatar.svelte';
   import MobileMenu from './mobile-menu.svelte';
   import { THEMES, accountLinks } from './menus';
@@ -57,7 +57,7 @@
       toast.error('Failed to sign out. Please try again.');
       return;
     }
-    await invalidateAll();
+    await refreshAll();
   }
 </script>
 

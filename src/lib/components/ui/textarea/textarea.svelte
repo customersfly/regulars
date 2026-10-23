@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { describedBy, getFieldContext } from '$lib/components/ui/field/field-context.svelte.js';
-  import { cn, type WithElementRef, type WithoutChildren } from '$lib/utils.js';
+  import { describedBy, getFieldContext } from '#lib/components/ui/field/field-context.svelte.js';
+  import { cn, type WithElementRef, type WithoutChildren } from '#lib/utils.js';
   import type { HTMLTextareaAttributes } from 'svelte/elements';
 
   let {

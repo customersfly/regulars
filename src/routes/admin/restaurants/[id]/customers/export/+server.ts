@@ -1,6 +1,6 @@
-import { restaurantOf } from '$lib/server/access';
-import { csvResponse, refuseDemoExport } from '$lib/server/csv';
-import { customerCsvRows } from '$lib/server/admin-lists';
+import { restaurantOf } from '#lib/server/access.js';
+import { csvResponse, refuseDemoExport } from '#lib/server/csv.js';
+import { customerCsvRows } from '#lib/server/admin-lists.js';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ locals, params }) => {

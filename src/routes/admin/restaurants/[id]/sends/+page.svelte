@@ -1,28 +1,27 @@
 <script lang="ts">
-  import { countOf, formatPhone } from '$lib/format';
-  import type { SubmitFunction } from '@sveltejs/kit';
-  import { enhance } from '$app/forms';
+  import { refreshAll } from '$app/navigation';
+  import { countOf, formatPhone } from '#lib/format.js';
   import { toast } from 'svelte-sonner';
-  import Pager from '$lib/components/admin/pager.svelte';
-  import SectionHeading from '$lib/components/admin/section-heading.svelte';
-  import Seo from '$lib/components/seo.svelte';
-  import { zonedDateFormat } from '$lib/wall-clock';
-  import { Button } from '$lib/components/ui/button';
-  import * as Card from '$lib/components/ui/card';
-  import * as Empty from '$lib/components/ui/empty';
-  import { Spinner } from '$lib/components/ui/spinner';
-  import * as Table from '$lib/components/ui/table';
+  import Pager from '#lib/components/admin/pager.svelte';
+  import SectionHeading from '#lib/components/admin/section-heading.svelte';
+  import Seo from '#lib/components/seo.svelte';
+  import { zonedDateFormat } from '#lib/wall-clock.js';
+  import { formIssue, succeeded } from '#lib/remote-forms.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import * as Empty from '#lib/components/ui/empty/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
+  import * as Table from '#lib/components/ui/table/index.js';
   import MailCheckIcon from '@lucide/svelte/icons/mail-check';
   import MailIcon from '@lucide/svelte/icons/mail';
   import MessageSquareIcon from '@lucide/svelte/icons/message-square';
-  import type { FailedSendRow, RetryFailure } from '$lib/server/retries';
+  import type { FailedSendRow, RetryFailure } from '#lib/server/retries.js';
+  import { retrySend } from './sends.remote';
   import type { PageData } from './$types';
 
   // The messages that never reached their guest. A row that cannot be retried
   // says why in the button's place.
   let { data }: { data: PageData } = $props();
-
-  let retrying = $state('');
 
   let dateFormat = $derived(
     zonedDateFormat(data.restaurant.timezone, {
@@ -63,18 +62,6 @@
   /** Where it was sent, as a person reads it. */
   const recipientOf = (row: FailedSendRow) =>
     row.channel === 'sms' ? formatPhone(row.recipient) : row.recipient;
-
-  function retry(id: string): SubmitFunction {
-    return () => {
-      retrying = id;
-      return async ({ result, update }) => {
-        retrying = '';
-        await update({ reset: false });
-        if (result.type === 'success') toast.success('Sent.');
-        else if (result.type === 'failure') toast.error(result.data?.message ?? 'Retry failed.');
-      };
-    };
-  }
 </script>
 
 <Seo title="Failed sends" description="Messages this restaurant could not deliver." noindex />
@@ -91,24 +78,41 @@
   <SectionHeading title="Failed sends" />
 {/if}
 
+<!-- One retry form per message, drawn once: a remote form attaches to one element, and
+     the row below is laid out twice (a card and a table row), each with a button naming it. -->
+{#each data.sends.rows.filter((row) => !row.blockedReason) as row (row.id)}
+  {@const retry = retrySend.for(row.id)}
+  <form
+    id="retry-{row.id}"
+    class="hidden"
+    {...retry.enhance(async (form) => {
+      if (await succeeded(form)) toast.success('Sent.');
+      else if (formIssue(form)) {
+        // A refusal describes the row as it is now (failed again, retried by
+        // someone else, newly blocked), which only a success would redraw.
+        toast.error(formIssue(form) ?? '');
+        await refreshAll();
+      }
+    })}
+  ></form>
+{/each}
+
 <!-- The retry control, or why there is none, said in the button's place. -->
 {#snippet retryCell(row: FailedSendRow)}
   {#if row.blockedReason}
     <span class="text-caption text-muted-foreground">{BLOCKED_LABELS[row.blockedReason]}</span>
   {:else}
-    <form method="post" action="?/retry" use:enhance={retry(row.id)}>
-      <input type="hidden" name="messageId" value={row.id} />
-      <Button
-        type="submit"
-        variant="cta-outline"
-        size="cta-sm"
-        pending={retrying === row.id}
-        disabled={retrying !== '' && retrying !== row.id}
-      >
-        {#if retrying === row.id}<Spinner data-icon="inline-start" />{/if}
-        Retry<span class="sr-only">: {row.recipient}</span>
-      </Button>
-    </form>
+    {@const retry = retrySend.for(row.id)}
+    <Button
+      type="submit"
+      form="retry-{row.id}"
+      variant="cta-outline"
+      size="cta-sm"
+      pending={retry.pending > 0}
+    >
+      {#if retry.pending > 0}<Spinner data-icon="inline-start" />{/if}
+      Retry<span class="sr-only">: {row.recipient}</span>
+    </Button>
   {/if}
 {/snippet}
 

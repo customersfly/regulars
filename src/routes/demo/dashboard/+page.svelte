@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { signupPath } from '$lib/guest-links';
-  import Seo from '$lib/components/seo.svelte';
-  import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
-  import { STEPS_DONE } from '$lib/components/demo/steps';
-  import Results from '$lib/components/dashboard/results.svelte';
-  import Segmented from '$lib/components/dashboard/segmented.svelte';
-  import RestaurantBand, { type RailTab } from '$lib/components/restaurant-band.svelte';
-  import { Button } from '$lib/components/ui/button';
-  import { DEFAULT_RANGE, RANGES, type RangeKey } from '$lib/dashboard/series';
+  import { signupPath } from '#lib/guest-links.js';
+  import Seo from '#lib/components/seo.svelte';
+  import DemoStepper from '#lib/components/demo/demo-stepper.svelte';
+  import { STEPS_DONE } from '#lib/components/demo/steps.js';
+  import Results from '#lib/components/dashboard/results.svelte';
+  import Segmented from '#lib/components/dashboard/segmented.svelte';
+  import RestaurantBand, { type RailTab } from '#lib/components/restaurant-band.svelte';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import { DEFAULT_RANGE, RANGES, type RangeKey } from '#lib/dashboard/series.js';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import type { PageData } from './$types';
 

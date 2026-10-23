@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { formatCount } from '$lib/format';
-  import { Badge, type BadgeVariant } from '$lib/components/ui/badge';
-  import type { BroadcastSummary } from '$lib/server/broadcasts';
+  import { formatCount } from '#lib/format.js';
+  import { Badge, type BadgeVariant } from '#lib/components/ui/badge/index.js';
+  import type { BroadcastSummary } from '#lib/server/broadcasts.js';
 
   let {
     broadcast,

@@ -1,3 +1,5 @@
+import { bindBuckets, unbindBuckets } from './cloudflare-workers';
+
 /**
  * An in-memory stand-in for an R2 bucket, for the specs that exercise upload
  * flows end to end: what was stored, what was deleted, and in which order.
@@ -59,15 +61,14 @@ export const PDF_TEXT = '%PDF-1.7\nfake body';
 export const pdfFile = () => new File([PDF_TEXT], 'card.pdf', { type: 'application/pdf' });
 
 /**
- * The Worker bindings for a route that reads or writes uploads: `bucket` as
- * UPLOADS, plus any other binding a spec names, such as a preview's
- * UPLOADS_FALLBACK (only specs may spell that one; `meta.spec.ts` checks the
- * rest of the source). Cast once here: `App.Platform` also carries the
- * adapter's `ctx`, `context` and `caches`, which no upload route reads.
+ * Binds `bucket` (a fresh one by default) as the Worker's UPLOADS for the
+ * current test and returns it; `null` leaves no bucket bound. A spec that
+ * also binds a preview's fallback calls `bindBuckets` itself.
  */
-export function uploadsPlatform(
-  bucket: FakeBucket,
-  others: Record<string, FakeBucket | undefined> = {}
-): App.Platform {
-  return { env: { UPLOADS: bucket, ...others } } as unknown as App.Platform;
+export function bindUploads(bucket?: FakeBucket): FakeBucket;
+export function bindUploads(bucket: FakeBucket | null | undefined): FakeBucket | null;
+export function bindUploads(bucket: FakeBucket | null = fakeBucket()): FakeBucket | null {
+  if (bucket) bindBuckets({ UPLOADS: bucket });
+  else unbindBuckets();
+  return bucket;
 }

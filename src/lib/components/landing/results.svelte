@@ -1,5 +1,5 @@
 <script lang="ts">
-  import StatTile from '$lib/components/dashboard/stat-tile.svelte';
+  import StatTile from '#lib/components/dashboard/stat-tile.svelte';
 
   // The owner dashboard's own tiles, with a sample restaurant's figures. The
   // signups tile is the screen's one lit thing: it is the number the section is
