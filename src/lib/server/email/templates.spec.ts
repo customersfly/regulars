@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { COMPANY_ADDRESS, CONTACT_EMAIL } from '$lib/constants';
-import { unsubscribeUrl } from '$lib/guest-links';
-import { monogramLetter } from '$lib/monogram';
+import { COMPANY_ADDRESS, CONTACT_EMAIL } from '#lib/constants.js';
+import { unsubscribeUrl } from '#lib/guest-links.js';
+import { monogramLetter } from '#lib/monogram.js';
 import { ORIGIN } from '../../../tests/support/clock';
 import { hexContrast } from '../../../tests/support/contrast';
 import { PREVIEW_ORIGIN } from '../../../tests/support/sms-fixtures';

@@ -7,18 +7,17 @@ import {
   deliver,
   heldBudget,
   noSends,
-  Pacer,
-  RUN_GAP_MS,
   sendBudget,
   type Channel,
   type SendCounts,
   type SmsBudget
 } from './delivery';
+import { Pacer, RUN_GAP_MS } from './pacer';
 import { isEmailConfigured } from './email/resend';
 import { compose, type Message, type Sender } from './messages';
 import { ensureOfferItems, issueOrAdopt, listOfferItems } from './offer-items';
 import { owedColumns, owedOn, sendsEmail, sendsSms, type OpenChannels } from './sending';
-import { toE164 } from '$lib/phone';
+import { toE164 } from '#lib/phone.js';
 import { isSmsConfigured } from './sms/twilio';
 import { logError } from './log';
 

@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { formatCount, formatPercent } from '$lib/format';
-  import { rail } from '$lib/actions/rail';
-  import { Badge } from '$lib/components/ui/badge';
-  import * as Card from '$lib/components/ui/card';
-  import * as Table from '$lib/components/ui/table';
-  import type { OfferStat } from '$lib/server/campaign-stats';
+  import { formatCount, formatPercent } from '#lib/format.js';
+  import { rail } from '#lib/actions/rail.js';
+  import { Badge } from '#lib/components/ui/badge/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import * as Table from '#lib/components/ui/table/index.js';
+  import type { OfferStat } from '#lib/server/campaign-stats.js';
 
   // Which offer in a set guests pick. "Offered" counts the guests who had each
   // to choose, "Picked" the guests who took it, so Picked sums to the used figure.

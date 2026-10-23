@@ -1,23 +1,23 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { flushSync, tick } from 'svelte';
   import { enhance } from '$app/forms';
-  import Seo from '$lib/components/seo.svelte';
-  import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
-  import GuestPage from '$lib/components/guest/guest-page.svelte';
-  import GuestMasthead from '$lib/components/guest/guest-masthead.svelte';
-  import Ticket from '$lib/components/guest/ticket.svelte';
-  import Stamp from '$lib/components/guest/stamp.svelte';
-  import { offerPath } from '$lib/guest-links';
+  import Seo from '#lib/components/seo.svelte';
+  import DemoStepper from '#lib/components/demo/demo-stepper.svelte';
+  import GuestPage from '#lib/components/guest/guest-page.svelte';
+  import GuestMasthead from '#lib/components/guest/guest-masthead.svelte';
+  import Ticket from '#lib/components/guest/ticket.svelte';
+  import Stamp from '#lib/components/guest/stamp.svelte';
+  import { offerPath } from '#lib/guest-links.js';
   // The server's own shape: it stays the authority, this only saves a round trip.
-  import { EMAIL_RE } from '$lib/input-shapes';
-  import { Button } from '$lib/components/ui/button';
-  import { Input } from '$lib/components/ui/input';
-  import { Checkbox } from '$lib/components/ui/checkbox';
-  import { Spinner } from '$lib/components/ui/spinner';
-  import * as Field from '$lib/components/ui/field';
-  import * as NativeSelect from '$lib/components/ui/native-select';
-  import * as Alert from '$lib/components/ui/alert';
-  import { ErrorSummary } from '$lib/components/ui/error-summary';
+  import { EMAIL_RE, SIGNUP_MESSAGES } from '#lib/input-shapes.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import { Input } from '#lib/components/ui/input/index.js';
+  import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
+  import * as Field from '#lib/components/ui/field/index.js';
+  import * as NativeSelect from '#lib/components/ui/native-select/index.js';
+  import * as Alert from '#lib/components/ui/alert/index.js';
+  import { ErrorSummary } from '#lib/components/ui/error-summary/index.js';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import SendIcon from '@lucide/svelte/icons/send';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
@@ -80,15 +80,13 @@
   function check(formData: FormData): Partial<Record<SignupField, string>> {
     const text = (name: string) => String(formData.get(name) ?? '').trim();
     const errors: Partial<Record<SignupField, string>> = {};
-    if (!text('name')) errors.name = 'Please enter your name.';
-    if (!EMAIL_RE.test(text('email'))) errors.email = 'Please enter a valid email address.';
-    if (!text('phone')) errors.phone = 'Please enter your phone number.';
+    if (!text('name')) errors.name = SIGNUP_MESSAGES.name;
+    if (!EMAIL_RE.test(text('email'))) errors.email = SIGNUP_MESSAGES.email;
+    if (!text('phone')) errors.phone = SIGNUP_MESSAGES.phone;
     if (Boolean(text('birthdayMonth')) !== Boolean(text('birthdayDay'))) {
-      errors.birthday = 'Please pick a valid birthday month and day, or leave both empty.';
+      errors.birthday = SIGNUP_MESSAGES.birthday;
     }
-    if (formData.get('consent') !== 'on') {
-      errors.consent = 'Please tick the box so we can send you your gift.';
-    }
+    if (formData.get('consent') !== 'on') errors.consent = SIGNUP_MESSAGES.consent;
     return errors;
   }
 
@@ -319,9 +317,8 @@
           if (found.length) {
             cancel();
             // One problem: its field takes focus. Several: the summary does.
-            void tick().then(() =>
-              (found.length > 1 ? summary : document.getElementById(controlId(found[0])))?.focus()
-            );
+            flushSync();
+            (found.length > 1 ? summary : document.getElementById(controlId(found[0])))?.focus();
             return;
           }
           submitting = true;

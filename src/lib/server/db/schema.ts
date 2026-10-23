@@ -46,7 +46,7 @@ export const restaurant = pgTable(
     redemption: text('redemption').$type<Redemption>().notNull().default('online'),
     // Reply-To on guest-facing email; the sending address is send-only.
     contactEmail: text('contact_email'),
-    // Key into GUEST_ACCENTS (`$lib/guest-accent`), never a free colour. Null is the house amber.
+    // Key into GUEST_ACCENTS (`#lib/guest-accent`), never a free colour. Null is the house amber.
     accent: text('accent'),
     // Google Places (New) place id, used to refresh review counts.
     googlePlaceId: text('google_place_id'),
@@ -72,7 +72,7 @@ export const customer = pgTable(
     restaurantId: text('restaurant_id')
       .notNull()
       .references(() => restaurant.id, { onDelete: 'cascade' }),
-    // Full name as typed; greetings take the first word through `$lib/guest-name`.
+    // Full name as typed; greetings take the first word through `#lib/guest-name`.
     name: text('name').notNull(),
     // Always lowercased before insert/lookup.
     email: text('email').notNull(),

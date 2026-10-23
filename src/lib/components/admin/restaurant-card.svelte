@@ -1,16 +1,16 @@
 <script lang="ts">
-  import { countOf, formatCount } from '$lib/format';
-  import { signupPath } from '$lib/guest-links';
-  import { Badge } from '$lib/components/ui/badge';
-  import { Button } from '$lib/components/ui/button';
-  import * as Card from '$lib/components/ui/card';
-  import BrandMark from '$lib/components/guest/brand-mark.svelte';
-  import { bandStatus, statusBadge } from '$lib/components/restaurant-band.svelte';
-  import Sparkline from '$lib/components/dashboard/sparkline.svelte';
+  import { countOf, formatCount } from '#lib/format.js';
+  import { signupPath } from '#lib/guest-links.js';
+  import { Badge } from '#lib/components/ui/badge/index.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import BrandMark from '#lib/components/guest/brand-mark.svelte';
+  import { bandStatus, statusBadge } from '#lib/components/restaurant-band.svelte';
+  import Sparkline from '#lib/components/dashboard/sparkline.svelte';
   import CheckIcon from '@lucide/svelte/icons/check';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
-  import type { SetupState } from '$lib/server/setup-state';
+  import type { SetupState } from '#lib/server/setup-state.js';
 
   /** The week's signups below which the line is left out. */
   const SPARKLINE_FLOOR = 5;

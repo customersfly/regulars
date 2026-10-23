@@ -2,8 +2,8 @@ import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from './db';
 import { campaign, offer, offerItem, offerTemplate } from './db/schema';
 import { offersByDay } from './dashboard';
-import type { DayPoint } from '$lib/dashboard/series';
-import type { Redemption } from '$lib/redemption';
+import type { DayPoint } from '#lib/dashboard/series.js';
+import type { Redemption } from '#lib/redemption.js';
 import { AUTOMATION_TYPES, firstActiveOfferText, type AutomationType } from './automations';
 import { countUsed, useRate } from './use-rule';
 

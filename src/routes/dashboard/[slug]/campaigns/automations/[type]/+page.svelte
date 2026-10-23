@@ -1,33 +1,64 @@
 <script lang="ts">
-  import { enhance } from '$app/forms';
   import { tick } from 'svelte';
   import { toast } from 'svelte-sonner';
-  import { formatCount, formatPercent } from '$lib/format';
-  import { USE_WORDING, redeemsInStore, redeemsOnline } from '$lib/redemption';
-  import { sendsEmail, sendsSms } from '$lib/sms';
-  import { bucketSum, buildBuckets, rangeFor } from '$lib/dashboard/series';
-  import Seo from '$lib/components/seo.svelte';
-  import StatTile from '$lib/components/dashboard/stat-tile.svelte';
-  import TrendCard from '$lib/components/dashboard/trend-card.svelte';
-  import { SERIES } from '$lib/components/dashboard/series-colors';
-  import ChannelSwitch from '$lib/components/broadcasts/channel-switch.svelte';
-  import MessageStages from '$lib/components/broadcasts/message-stages.svelte';
-  import OfferResults from '$lib/components/broadcasts/offer-results.svelte';
-  import OfferSet from '$lib/components/broadcasts/offer-set.svelte';
-  import { Badge } from '$lib/components/ui/badge';
-  import { Button } from '$lib/components/ui/button';
-  import { Input } from '$lib/components/ui/input';
-  import { Spinner } from '$lib/components/ui/spinner';
-  import * as Alert from '$lib/components/ui/alert';
-  import * as AlertDialog from '$lib/components/ui/alert-dialog';
-  import * as Card from '$lib/components/ui/card';
-  import * as Field from '$lib/components/ui/field';
+  import { fieldIssue, formIssue, succeeded } from '#lib/remote-forms.js';
+  import { formatCount, formatPercent } from '#lib/format.js';
+  import { USE_WORDING, redeemsInStore, redeemsOnline } from '#lib/redemption.js';
+  import { sendsEmail, sendsSms } from '#lib/sms.js';
+  import { bucketSum, buildBuckets, rangeFor } from '#lib/dashboard/series.js';
+  import Seo from '#lib/components/seo.svelte';
+  import StatTile from '#lib/components/dashboard/stat-tile.svelte';
+  import TrendCard from '#lib/components/dashboard/trend-card.svelte';
+  import { SERIES } from '#lib/components/dashboard/series-colors.js';
+  import ChannelSwitch from '#lib/components/broadcasts/channel-switch.svelte';
+  import MessageStages from '#lib/components/broadcasts/message-stages.svelte';
+  import OfferResults from '#lib/components/broadcasts/offer-results.svelte';
+  import OfferSet from '#lib/components/broadcasts/offer-set.svelte';
+  import { Badge } from '#lib/components/ui/badge/index.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import { Input } from '#lib/components/ui/input/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
+  import * as Alert from '#lib/components/ui/alert/index.js';
+  import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import * as Field from '#lib/components/ui/field/index.js';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import PauseIcon from '@lucide/svelte/icons/circle-pause';
-  import type { SubmitFunction } from '@sveltejs/kit';
-  import type { ActionData, PageData } from './$types';
+  import {
+    addOffer,
+    moveOffer,
+    restoreOffer,
+    retireOffer,
+    saveCap,
+    saveOffer,
+    toggle,
+    toggleReminderText,
+    toggleReviewText,
+    toggleText
+  } from './automation.remote';
+  import type { PageData } from './$types';
 
-  let { data, form }: { data: PageData; form: ActionData } = $props();
+  let { data }: { data: PageData } = $props();
+
+  // Keyed to the automation: the switcher and the other automations reuse this page.
+  let forms = $derived.by(() => {
+    const key = `${data.restaurant.id}/${data.type}`;
+    return {
+      toggle: toggle.for(key),
+      saveCap: saveCap.for(key),
+      text: toggleText.for(key),
+      reminderText: toggleReminderText.for(key),
+      reviewText: toggleReviewText.for(key),
+      // The rest take the offer's own id.
+      offers: {
+        add: addOffer.for(key),
+        save: saveOffer,
+        move: moveOffer,
+        retire: retireOffer,
+        restore: restoreOffer
+      }
+    };
+  });
 
   /** How each automation introduces itself, in the guest's terms. */
   const COPY = {
@@ -54,8 +85,9 @@
   };
 
   let copy = $derived(COPY[data.type]);
-  let message = $derived(form && 'message' in form ? form.message : null);
-  let capMessage = $derived(form && 'capMessage' in form ? form.capMessage : null);
+  // The on and off switch's refusal. Every other form says its own beside it.
+  let message = $derived(formIssue(forms.toggle));
+  let capMessage = $derived(fieldIssue(forms.saveCap.fields.cap));
   let paused = $derived(data.restaurant.paused);
 
   let showClicks = $derived(redeemsOnline(data.redemption));
@@ -78,24 +110,21 @@
   // A refusal is announced where it lands: the form that asked is further down.
   let alert = $state<HTMLElement | null>(null);
   $effect(() => {
+    // Read the answer itself: a refusal repeated word for word is still news.
+    void forms.toggle.fields.allIssues();
     if (message) tick().then(() => alert?.focus());
   });
 
   let offOpen = $state(false);
-  let toggling = $state(false);
-  let savingCap = $state(false);
+  let toggling = $derived(forms.toggle.pending > 0);
+  let savingCap = $derived(forms.saveCap.pending > 0);
 
-  /** Posts a form, marks it pending and toasts on success. */
-  function announce(success: string, pending: (on: boolean) => void): SubmitFunction {
-    return () => {
-      pending(true);
-      return async ({ result, update }) => {
-        await update({ reset: false });
-        pending(false);
-        if (result.type !== 'success') return;
-        offOpen = false;
-        toast.success(success);
-      };
+  /** Posts a form without clearing it, and toasts on success. */
+  function announce(success: string) {
+    return async (form: Parameters<typeof succeeded>[0]) => {
+      if (!(await succeeded(form))) return;
+      offOpen = false;
+      toast.success(success);
     };
   }
 </script>
@@ -162,11 +191,7 @@
             <AlertDialog.Footer>
               <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Keep it on</AlertDialog.Cancel
               >
-              <form
-                method="post"
-                action="?/toggle"
-                use:enhance={announce(`${copy.title} turned off.`, (on) => (toggling = on))}
-              >
+              <form {...forms.toggle.enhance(announce(`${copy.title} turned off.`))}>
                 <AlertDialog.Action
                   type="submit"
                   variant="cta-charcoal"
@@ -181,11 +206,7 @@
           </AlertDialog.Content>
         </AlertDialog.Root>
       {:else}
-        <form
-          method="post"
-          action="?/toggle"
-          use:enhance={announce(`${copy.title} is on.`, (on) => (toggling = on))}
-        >
+        <form {...forms.toggle.enhance(announce(`${copy.title} is on.`))}>
           <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={toggling}>
             {#if toggling}<Spinner data-icon="inline-start" />{/if}
             Turn on
@@ -206,6 +227,7 @@
       placeholder={copy.placeholder}
       label={copy.title}
       title={data.referral ? 'The reward' : undefined}
+      forms={forms.offers}
     />
 
     <div class="flex flex-col gap-4">
@@ -243,7 +265,7 @@
             {/if}
           </div>
           <ChannelSwitch
-            action="?/toggleText"
+            form={forms.text}
             on={sendsSms(data.channels)}
             label="{copy.title} by text"
             hint={data.referral
@@ -253,7 +275,7 @@
           />
           {#if data.reminderChannels !== null && data.audience.reminder !== null}
             <ChannelSwitch
-              action="?/toggleReminderText"
+              form={forms.reminderText}
               on={sendsSms(data.reminderChannels)}
               label="Reminder texts"
               hint="A follow-up a few days later if the offer goes unused, by text as well as email."
@@ -262,7 +284,7 @@
           {/if}
           {#if data.reviewChannels !== null && data.audience.review !== null}
             <ChannelSwitch
-              action="?/toggleReviewText"
+              form={forms.reviewText}
               on={sendsSms(data.reviewChannels)}
               label="Review request texts"
               hint="Follows a day or two after a guest {wording.engagement}, by text as well as email."
@@ -283,24 +305,19 @@
           </Card.Header>
           <Card.Content>
             <form
-              method="post"
-              action="?/saveCap"
+              {...forms.saveCap.enhance(announce('Reward limit saved.'))}
               class="flex flex-wrap items-end gap-3"
-              use:enhance={announce('Reward limit saved.', (on) => (savingCap = on))}
             >
               <Field.Field class="w-36" data-invalid={capMessage ? true : undefined}>
                 <Field.FieldLabel for="reward-cap">Rewards per guest</Field.FieldLabel>
                 <Input
                   id="reward-cap"
-                  name="cap"
-                  type="number"
+                  {...forms.saveCap.fields.cap.as('number', data.referral.cap)}
                   inputmode="numeric"
                   min="1"
                   max={data.referral.capMax}
                   step="1"
                   required
-                  value={data.referral.cap}
-                  aria-invalid={capMessage ? true : undefined}
                   aria-describedby={capMessage ? 'reward-cap-error' : undefined}
                 />
               </Field.Field>

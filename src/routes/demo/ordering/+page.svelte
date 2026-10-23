@@ -1,9 +1,9 @@
 <script lang="ts">
-  import Seo from '$lib/components/seo.svelte';
-  import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
-  import GuestPage from '$lib/components/guest/guest-page.svelte';
-  import BrandMark from '$lib/components/guest/brand-mark.svelte';
-  import { Button } from '$lib/components/ui/button';
+  import Seo from '#lib/components/seo.svelte';
+  import DemoStepper from '#lib/components/demo/demo-stepper.svelte';
+  import GuestPage from '#lib/components/guest/guest-page.svelte';
+  import BrandMark from '#lib/components/guest/brand-mark.svelte';
+  import { Button } from '#lib/components/ui/button/index.js';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CheckIcon from '@lucide/svelte/icons/check';
   import type { PageData } from './$types';

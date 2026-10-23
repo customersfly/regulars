@@ -1,11 +1,11 @@
-import { STOP_NOTICE } from '$lib/sms';
+import { STOP_NOTICE } from '#lib/sms.js';
 
 /**
  * The guest journey the handbook draws: three doors into one signup, then
  * every text in the order it can arrive. Copy and timings live here, apart
  * from the markup, so `sections.spec.ts` can hold the timings equal to
  * `STAGES`. Framework-free and
- * never imports `$lib/server`: the figure renders in the browser.
+ * never imports `#lib/server`: the figure renders in the browser.
  */
 
 export const SAMPLE_RESTAURANT = 'Trattoria Sole';

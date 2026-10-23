@@ -12,9 +12,9 @@ import {
   restaurantMember,
   reviewCountEntry,
   user
-} from '$lib/server/db/schema';
-import { generateToken } from '$lib/server/codes';
-import { DEFAULT_PER_PAGE, type PageRequest } from '$lib/server/admin-lists';
+} from '#lib/server/db/schema.js';
+import { generateToken } from '#lib/server/codes.js';
+import { DEFAULT_PER_PAGE, type PageRequest } from '#lib/server/admin-lists.js';
 import { testDb } from './db';
 
 /**
@@ -73,23 +73,37 @@ export async function makeMember(userId: string, restaurantId: string) {
   return row;
 }
 
+/** A fresh guest's columns, unique to it, with email consent given now. */
+function guestDefaults(restaurantId: string) {
+  const i = uniq();
+  return {
+    restaurantId,
+    name: `Guest${i}`,
+    email: `guest${i}@example.test`,
+    // A real NANP number: `toE164` rejects a lazier fake.
+    phone: `+1212555${String(1000 + (i % 9000)).padStart(4, '0')}`,
+    emailConsentAt: new Date(),
+    unsubscribeToken: `unsub-${i}-${generateToken()}`
+  };
+}
+
 export async function makeCustomer(restaurantId: string, over: Insert<typeof customer> = {}) {
   const db = await testDb();
-  const i = uniq();
   const [row] = await db
     .insert(customer)
-    .values({
-      restaurantId,
-      name: `Guest${i}`,
-      email: `guest${i}@example.test`,
-      // A real NANP number: `toE164` rejects a lazier fake.
-      phone: `+1212555${String(1000 + (i % 9000)).padStart(4, '0')}`,
-      emailConsentAt: new Date(),
-      unsubscribeToken: `unsub-${i}-${generateToken()}`,
-      ...over
-    })
+    .values({ ...guestDefaults(restaurantId), ...over })
     .returning();
   return row;
+}
+
+/** A campaign's active templates, in the order its set lists them. */
+async function activeTemplates(campaignId: string) {
+  const db = await testDb();
+  return db
+    .select()
+    .from(offerTemplate)
+    .where(and(eq(offerTemplate.campaignId, campaignId), isNull(offerTemplate.retiredAt)))
+    .orderBy(asc(offerTemplate.position), asc(offerTemplate.createdAt));
 }
 
 /** A partner code: a key on the restaurant's signup URL. */
@@ -264,11 +278,7 @@ export async function makeOffer(
   const planned: ItemOver[] = items ?? (where.templateId ? [{ templateId: where.templateId }] : []);
   if (planned.length === 0) {
     // The campaign's own set, then its attached template, then a fresh one.
-    const owned = await db
-      .select({ id: offerTemplate.id })
-      .from(offerTemplate)
-      .where(and(eq(offerTemplate.campaignId, where.campaignId), isNull(offerTemplate.retiredAt)))
-      .orderBy(asc(offerTemplate.position), asc(offerTemplate.createdAt));
+    const owned = await activeTemplates(where.campaignId);
     if (owned.length > 0) {
       planned.push(...owned.map((t) => ({ templateId: t.id })));
     } else {
@@ -430,31 +440,18 @@ export async function makeCohort(
   const customers = await db
     .insert(customer)
     .values(
-      Array.from({ length: opts.n }, (_, k) => {
-        const i = uniq();
-        return {
-          restaurantId: where.restaurantId,
-          name: `Guest${i}`,
-          email: `guest${i}@example.test`,
-          phone: `+1212555${String(1000 + (i % 9000)).padStart(4, '0')}`,
-          emailConsentAt: new Date(),
-          unsubscribeToken: `unsub-${i}-${generateToken()}`,
-          // A millisecond apart, so "oldest first" is the insert order.
-          createdAt: new Date(Date.now() - (opts.n - k)),
-          ...opts.customer
-        };
-      })
+      Array.from({ length: opts.n }, (_, k) => ({
+        ...guestDefaults(where.restaurantId),
+        // A millisecond apart, so "oldest first" is the insert order.
+        createdAt: new Date(Date.now() - (opts.n - k)),
+        ...opts.customer
+      }))
     )
     .returning();
   customers.sort((a, b) => +a.createdAt - +b.createdAt);
   if (!where.campaignId || customers.length === 0) return { customers, offers: [] };
 
-  const [template] = await db
-    .select()
-    .from(offerTemplate)
-    .where(and(eq(offerTemplate.campaignId, where.campaignId), isNull(offerTemplate.retiredAt)))
-    .orderBy(asc(offerTemplate.position), asc(offerTemplate.createdAt))
-    .limit(1);
+  const [template] = await activeTemplates(where.campaignId);
   const gift = template ?? (await makeTemplate(where.restaurantId));
   const campaignId = where.campaignId;
   const offers = await db

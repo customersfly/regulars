@@ -1,6 +1,6 @@
 // Every link a guest is sent, spelled once. Shared with the browser: the offer
 // page's share button builds a referral link on the guest's own origin.
-// Framework-free; this module must never import from `$lib/server`.
+// Framework-free; this module must never import from `#lib/server`.
 
 /**
  * `/{slug}/vip`: a restaurant's signup page, which its QR code, its partners'

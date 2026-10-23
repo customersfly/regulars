@@ -1,13 +1,12 @@
 <script lang="ts">
-  import { enhance } from '$app/forms';
-  import { invalidateAll } from '$app/navigation';
-  import { countdown, isLive, remainingMs, type LiveAnchor } from '$lib/redeem-window';
-  import { formatPhone } from '$lib/format';
-  import { zonedDateFormat } from '$lib/wall-clock';
-  import { Button } from '$lib/components/ui/button';
-  import { Spinner } from '$lib/components/ui/spinner';
-  import * as Alert from '$lib/components/ui/alert';
-  import * as AlertDialog from '$lib/components/ui/alert-dialog';
+  import { enhance, type SubmitFunction } from '$app/forms';
+  import { countdown, isLive, remainingMs, type LiveAnchor } from '#lib/redeem-window.js';
+  import { formatPhone } from '#lib/format.js';
+  import { zonedDateFormat } from '#lib/wall-clock.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
+  import * as Alert from '#lib/components/ui/alert/index.js';
+  import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import Ticket from './ticket.svelte';
   import Stamp from './stamp.svelte';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
@@ -16,7 +15,6 @@
   import CopyIcon from '@lucide/svelte/icons/copy';
   import PhoneIcon from '@lucide/svelte/icons/phone';
   import StoreIcon from '@lucide/svelte/icons/store';
-  import type { SubmitFunction } from '@sveltejs/kit';
 
   // One gift on a guest's offer, printed as a ticket (`ticket.svelte`). The
   // gift in hand is filled with the restaurant's ink (the page's lamp) and
@@ -226,12 +224,12 @@
   // only from a gesture, so it cannot wait for the server (a pick refused from
   // a stale tab arrives with the dialer already open, which is accepted). The
   // page stays behind the dialer; on success the re-fetch shows the pick
-  // alone, and a refusal has filled `form` before the re-fetch shuts the door.
+  // alone, and a refusal re-fetches too (`update()` skips that on failure by
+  // default), so the ticket fills `form` and shuts the door.
   const trackCall: SubmitFunction = () => {
     if (callPhone) window.location.href = `tel:${callPhone}`;
-    return async ({ result, update }) => {
-      await update();
-      if (result.type === 'failure') await invalidateAll();
+    return async ({ update }) => {
+      await update({ refreshAll: true });
     };
   };
 
@@ -248,10 +246,9 @@
         const age = result.data?.redeemedAgoMs;
         onRedeemed(gift.id, typeof age === 'number' ? age : 0);
       }
-      await update();
-      // `update()` re-fetches only on success; after a refusal the ticket must
-      // stop offering a door that is shut.
-      if (result.type === 'failure') await invalidateAll();
+      // `update()` re-fetches only on success by default; after a refusal the
+      // ticket must stop offering a door that is shut.
+      await update({ refreshAll: true });
     };
   };
 </script>

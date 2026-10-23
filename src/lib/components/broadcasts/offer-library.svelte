@@ -1,22 +1,35 @@
 <script lang="ts">
-  import { enhance } from '$app/forms';
+  import type { RemoteForm } from '$app/server';
   import { toast } from 'svelte-sonner';
-  import { hostOf } from '$lib/utils';
-  import type { Redemption } from '$lib/redemption';
-  import { Button } from '$lib/components/ui/button';
-  import { Spinner } from '$lib/components/ui/spinner';
-  import * as AlertDialog from '$lib/components/ui/alert-dialog';
-  import * as Card from '$lib/components/ui/card';
+  import { formIssue, succeeded } from '#lib/remote-forms.js';
+  import { hostOf } from '#lib/utils.js';
+  import type { Redemption } from '#lib/redemption.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
+  import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import * as Field from '#lib/components/ui/field/index.js';
   import TicketIcon from '@lucide/svelte/icons/ticket';
   import TrashIcon from '@lucide/svelte/icons/trash';
-  import OfferDialog from './offer-dialog.svelte';
-  import type { LibraryOffer } from '$lib/server/broadcasts';
+  import OfferDialog, { type OfferForm } from './offer-dialog.svelte';
+  import type { LibraryOffer } from '#lib/server/broadcasts.js';
 
-  let { templates, redemption }: { templates: LibraryOffer[]; redemption: Redemption } = $props();
+  let {
+    templates,
+    redemption,
+    forms
+  }: {
+    templates: LibraryOffer[];
+    redemption: Redemption;
+    /** The page's library forms: adding an offer, and deleting one by its `id`. */
+    forms: {
+      add: OfferForm<{ templateId: string }>;
+      remove: Pick<RemoteForm<{ id: string }, { removed: true }>, 'for'>;
+    };
+  } = $props();
 
-  // Which offer's delete is being confirmed, and which is on its way, by id.
+  // Which offer's delete is being confirmed, by id.
   let confirming = $state<string | null>(null);
-  let removing = $state<string | null>(null);
 </script>
 
 <section class="flex flex-col gap-4">
@@ -29,7 +42,7 @@
     </div>
 
     <OfferDialog
-      action="?/addTemplate"
+      form={forms.add}
       title="New offer"
       description="Any one-time campaign can attach it, as many times as you like."
       {redemption}
@@ -46,6 +59,7 @@
   {#if templates.length}
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {#each templates as t (t.id)}
+        {@const remove = forms.remove.for(t.id)}
         <Card.Root>
           <Card.Header>
             <Card.Title level={3}>{t.name}</Card.Title>
@@ -65,6 +79,9 @@
             {/if}
             {#if t.orderingUrl}
               <span>Opens {hostOf(t.orderingUrl)}</span>
+            {/if}
+            {#if formIssue(remove)}
+              <Field.FieldError role="alert">{formIssue(remove)}</Field.FieldError>
             {/if}
           </Card.Content>
 
@@ -98,27 +115,20 @@
                 <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Keep it</AlertDialog.Cancel>
                 <!-- Content is portalled, so the submit needs a form of its own in here. -->
                 <form
-                  method="post"
-                  action="?/removeTemplate"
-                  use:enhance={() => {
-                    removing = t.id;
-                    return async ({ result, update }) => {
-                      await update();
-                      removing = null;
-                      confirming = null;
-                      if (result.type === 'success') toast.success(`“${t.name}” deleted.`);
-                    };
-                  }}
+                  {...remove.enhance(async (form) => {
+                    const removed = await succeeded(form);
+                    confirming = null;
+                    if (removed) toast.success(`“${t.name}” deleted.`);
+                  })}
                 >
-                  <input type="hidden" name="templateId" value={t.id} />
                   <AlertDialog.Action
                     type="submit"
                     variant="destructive"
                     size="cta-sm"
                     class="font-bold"
-                    disabled={removing === t.id}
+                    disabled={remove.pending > 0}
                   >
-                    {#if removing === t.id}<Spinner data-icon="inline-start" />{/if}
+                    {#if remove.pending > 0}<Spinner data-icon="inline-start" />{/if}
                     Delete it
                   </AlertDialog.Action>
                 </form>

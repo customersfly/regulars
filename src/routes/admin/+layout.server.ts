@@ -1,6 +1,6 @@
 import { count } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { demoLead } from '$lib/server/db/schema';
+import { db } from '#lib/server/db/index.js';
+import { demoLead } from '#lib/server/db/schema.js';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async () => {

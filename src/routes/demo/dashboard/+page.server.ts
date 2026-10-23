@@ -1,6 +1,6 @@
-import { DEMO_SLUG, demoVisit, purgeDemoData } from '$lib/server/demo';
-import { dashboardStats, demoActivity } from '$lib/server/dashboard';
-import { demoProgress } from '$lib/components/demo/steps';
+import { DEMO_SLUG, demoVisit, purgeDemoData } from '#lib/server/demo.js';
+import { dashboardStats, demoActivity } from '#lib/server/dashboard.js';
+import { demoProgress } from '#lib/components/demo/steps.js';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ cookies }) => {

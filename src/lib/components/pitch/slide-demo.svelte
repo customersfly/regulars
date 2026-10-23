@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { reveal } from '$lib/actions/reveal';
-  import { Button } from '$lib/components/ui/button';
+  import { reveal } from '#lib/actions/reveal.js';
+  import { Button } from '#lib/components/ui/button/index.js';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import UserIcon from '@lucide/svelte/icons/user';
   import ScanLineIcon from '@lucide/svelte/icons/scan-line';

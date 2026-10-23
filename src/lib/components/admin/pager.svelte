@@ -1,10 +1,10 @@
 <script lang="ts">
   import { page as current } from '$app/state';
-  import * as Pagination from '$lib/components/ui/pagination';
+  import * as Pagination from '#lib/components/ui/pagination/index.js';
   import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
-  import { formatCount } from '$lib/format';
-  import { cn } from '$lib/utils';
+  import { formatCount } from '#lib/format.js';
+  import { cn } from '#lib/utils.js';
 
   // Page state lives in the URL, so each step is a plain link that keeps the
   // search and filter, and an action on the page re-runs the same page's load.
@@ -32,7 +32,7 @@
   });
 
   function hrefFor(n: number): string {
-    const url = new URL(current.url);
+    const url = new URL(current.url.href);
     // Page one is the bare URL, so one view has one URL.
     if (n <= 1) url.searchParams.delete('page');
     else url.searchParams.set('page', String(n));

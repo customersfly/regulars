@@ -8,7 +8,7 @@ import * as schema from '../src/lib/server/db/schema.ts';
  * `DATABASE_URL` points at, deleting the previous run first. The guards in
  * `assertScratchDatabase` and `wipe()` are what keep it off real data.
  *
- * Plain Node, not Vite: `$lib/server/db` reads `$env/dynamic/private`, so this
+ * Plain Node, not Vite: `#lib/server/db` reads `$app/env/private`, so this
  * builds its own client and writes campaign and template rows directly. Values
  * are hashed from each day, never random, so reseeding gives identical charts.
  * Keep the file to erasable syntax: no enums, namespaces or parameter properties.

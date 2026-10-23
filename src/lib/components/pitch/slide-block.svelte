@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { reveal } from '$lib/actions/reveal';
-  import { Badge } from '$lib/components/ui/badge';
+  import { reveal } from '#lib/actions/reveal.js';
+  import { Badge } from '#lib/components/ui/badge/index.js';
   import SlideShell from './slide-shell.svelte';
   import BigStat from './big-stat.svelte';
   import type { SlideProps } from './slides';

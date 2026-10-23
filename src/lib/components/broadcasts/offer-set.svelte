@@ -1,21 +1,31 @@
 <script lang="ts">
-  import { enhance } from '$app/forms';
+  import type { RemoteForm, RemoteFormInput } from '$app/server';
   import { toast } from 'svelte-sonner';
-  import { hostOf } from '$lib/utils';
-  import { redeemsInStore, redeemsOnline, type Redemption } from '$lib/redemption';
-  import { Button } from '$lib/components/ui/button';
-  import { Spinner } from '$lib/components/ui/spinner';
-  import * as AlertDialog from '$lib/components/ui/alert-dialog';
-  import * as Card from '$lib/components/ui/card';
-  import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+  import { formIssue, succeeded } from '#lib/remote-forms.js';
+  import { hostOf } from '#lib/utils.js';
+  import { redeemsInStore, redeemsOnline, type Redemption } from '#lib/redemption.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
+  import * as Alert from '#lib/components/ui/alert/index.js';
+  import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+  import * as Field from '#lib/components/ui/field/index.js';
   import ArchiveIcon from '@lucide/svelte/icons/archive';
   import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
   import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
+  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
   import UndoIcon from '@lucide/svelte/icons/undo-2';
-  import OfferDialog from './offer-dialog.svelte';
-  import type { SubmitFunction } from '@sveltejs/kit';
-  import type { AutomationTemplate } from '$lib/server/automations';
+  import OfferDialog, { type OfferForm } from './offer-dialog.svelte';
+  import type { AutomationTemplate } from '#lib/server/automations.js';
+
+  type Done = { ok: true };
+  /** A form about one offer, which `.for(offer.id)` posts as its `id`. */
+  type RowForm<Input extends RemoteFormInput = { id: string }> = Pick<
+    RemoteForm<Input, Done>,
+    'for'
+  >;
 
   /**
    * The offers one automation sends, in the order a guest is shown them.
@@ -29,7 +39,8 @@
     redemption,
     placeholder,
     label,
-    title
+    title,
+    forms
   }: {
     offers: AutomationTemplate[];
     retired: AutomationTemplate[];
@@ -41,44 +52,51 @@
     label: string;
     /** The card's title, where the page calls its offer something else ("The reward"). */
     title?: string;
+    /** The page's offer-set forms: adding one, and those taking an offer's id. */
+    forms: {
+      add: OfferForm<Done>;
+      save: { for(id: string): OfferForm<Done> };
+      move: RowForm<{ id: string; direction: 'up' | 'down' }>;
+      retire: RowForm;
+      restore: RowForm;
+    };
   } = $props();
 
   let plural = $derived(maxOffers > 1);
   let online = $derived(redeemsOnline(redemption));
   // Which offer's retirement is being confirmed, by id.
   let retiring = $state<string | null>(null);
-  // Which offer has a form on its way (a move, a retirement, a restore), by id.
-  let busy = $state<string | null>(null);
-  // The move forms, by offer and direction, so the row's menu can submit them.
-  let moves: Record<string, HTMLFormElement | undefined> = $state({});
+  // The move buttons, by offer and direction, so the row's menu can press them.
+  let moves: Record<string, HTMLButtonElement | undefined> = $state({});
 
-  /** Posts a small form, marks its offer busy, toasts on success; a refusal lands in the page's alert. */
-  function toastOn(id: string, success: string, done?: () => void): SubmitFunction {
-    return () => {
-      busy = id;
-      return async ({ result, update }) => {
-        await update({ reset: false });
-        busy = null;
-        if (result.type !== 'success') return;
-        done?.();
-        toast.success(success);
-      };
+  /** Presses an offer's hidden move button, which posts its direction. */
+  function move(id: string, direction: 'up' | 'down') {
+    const button = moves[`${id}:${direction}`];
+    button?.form?.requestSubmit(button);
+  }
+
+  /** Posts a small form and toasts on success; a refusal is shown beside the offer. */
+  function toastOn(success: string, done?: () => void) {
+    return async (form: Parameters<typeof succeeded>[0]) => {
+      if (!(await succeeded(form))) return;
+      done?.();
+      toast.success(success);
     };
   }
 </script>
 
 <!-- The direction is posted, not the position, so a stale page cannot misplace an
-     offer. The forms have no button of their own: the row's menu submits them. -->
-{#snippet move(offer: AutomationTemplate, direction: 'up' | 'down')}
-  <form
-    method="post"
-    action="?/moveOffer"
-    class="hidden"
-    bind:this={moves[`${offer.id}:${direction}`]}
-    use:enhance={toastOn(offer.id, 'Order saved.')}
-  >
-    <input type="hidden" name="templateId" value={offer.id} />
-    <input type="hidden" name="direction" value={direction} />
+     offer. The form is hidden: the row's menu presses its buttons. -->
+{#snippet moveForm(offer: AutomationTemplate, form: ReturnType<typeof forms.move.for>)}
+  <form {...form.enhance(toastOn('Order saved.'))} class="hidden">
+    {#each ['up', 'down'] as const as direction (direction)}
+      <button
+        bind:this={moves[`${offer.id}:${direction}`]}
+        {...form.fields.direction.as('submit', direction)}
+      >
+        Move {direction}
+      </button>
+    {/each}
   </form>
 {/snippet}
 
@@ -100,6 +118,10 @@
   <Card.Content class="flex flex-col gap-4">
     <ol class="flex flex-col divide-y divide-muted">
       {#each offers as offer, index (offer.id)}
+        {@const moving = forms.move.for(offer.id)}
+        {@const retire = forms.retire.for(offer.id)}
+        <!-- While a change to this offer is posting, nothing in its menu can post another. -->
+        {@const busy = moving.pending > 0 || retire.pending > 0}
         <!-- Below `sm` the controls drop under the title, indented to it, so the
              title keeps the row's width instead of breaking word by word. -->
         <li
@@ -134,6 +156,9 @@
                 <span>Opens the in-store ticket</span>
               {/if}
             </p>
+            {#if formIssue(moving)}
+              <Field.FieldError role="alert" class="mt-1.5">{formIssue(moving)}</Field.FieldError>
+            {/if}
           </div>
 
           <!-- Edit stays in view; the rarer moves sit in one small menu. -->
@@ -141,7 +166,7 @@
             class={['flex shrink-0 items-center gap-1 max-sm:basis-full', plural && 'max-sm:ps-10']}
           >
             <OfferDialog
-              action="?/saveOffer"
+              form={forms.save.for(offer.id)}
               title="Edit this offer"
               description="New guests get the new wording. Guests already sent it keep theirs."
               {redemption}
@@ -163,8 +188,7 @@
             </OfferDialog>
 
             {#if plural && offers.length > 1}
-              {@render move(offer, 'up')}
-              {@render move(offer, 'down')}
+              {@render moveForm(offer, moving)}
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger>
                   {#snippet child({ props })}
@@ -172,25 +196,25 @@
                       {...props}
                       variant="ghost"
                       class="size-11 text-muted-foreground"
-                      pending={busy === offer.id}
+                      pending={busy}
                       aria-label="More for “{offer.description}”"
                     >
-                      {#if busy === offer.id}<Spinner />{:else}<EllipsisIcon />{/if}
+                      {#if busy}<Spinner />{:else}<EllipsisIcon />{/if}
                     </Button>
                   {/snippet}
                 </DropdownMenu.Trigger>
                 <DropdownMenu.Content align="end">
                   <DropdownMenu.Group>
                     <DropdownMenu.Item
-                      disabled={index === 0 || busy === offer.id}
-                      onSelect={() => moves[`${offer.id}:up`]?.requestSubmit()}
+                      disabled={index === 0 || busy}
+                      onSelect={() => move(offer.id, 'up')}
                     >
                       <ArrowUpIcon />
                       Move up
                     </DropdownMenu.Item>
                     <DropdownMenu.Item
-                      disabled={index === offers.length - 1 || busy === offer.id}
-                      onSelect={() => moves[`${offer.id}:down`]?.requestSubmit()}
+                      disabled={index === offers.length - 1 || busy}
+                      onSelect={() => move(offer.id, 'down')}
                     >
                       <ArrowDownIcon />
                       Move down
@@ -198,11 +222,7 @@
                   </DropdownMenu.Group>
                   <DropdownMenu.Separator />
                   <DropdownMenu.Group>
-                    <!-- While a change to this offer is posting, nothing here can post another. -->
-                    <DropdownMenu.Item
-                      disabled={busy === offer.id}
-                      onSelect={() => (retiring = offer.id)}
-                    >
+                    <DropdownMenu.Item disabled={busy} onSelect={() => (retiring = offer.id)}>
                       <ArchiveIcon />
                       Retire…
                     </DropdownMenu.Item>
@@ -212,7 +232,11 @@
 
               <AlertDialog.Root
                 open={retiring === offer.id}
-                onOpenChange={(open) => (retiring = open ? offer.id : null)}
+                onOpenChange={(open) => {
+                  retiring = open ? offer.id : null;
+                  // Reopened, it asks afresh rather than repeating a refusal.
+                  if (!open) retire.element?.reset();
+                }}
               >
                 <AlertDialog.Content>
                   <AlertDialog.Header>
@@ -223,28 +247,29 @@
                       put it back whenever you like.
                     </AlertDialog.Description>
                   </AlertDialog.Header>
+                  {#if formIssue(retire)}
+                    <Alert.Root variant="destructive">
+                      <CircleAlertIcon />
+                      <Alert.Description>{formIssue(retire)}</Alert.Description>
+                    </Alert.Root>
+                  {/if}
                   <AlertDialog.Footer>
                     <AlertDialog.Cancel variant="cta-outline" size="cta-sm">
                       Keep sending it
                     </AlertDialog.Cancel>
                     <!-- Content is portalled, so the submit needs a form of its own in here. -->
                     <form
-                      method="post"
-                      action="?/retireOffer"
-                      use:enhance={toastOn(
-                        offer.id,
-                        'Offer retired. New guests get the rest.',
-                        () => (retiring = null)
+                      {...retire.enhance(
+                        toastOn('Offer retired. New guests get the rest.', () => (retiring = null))
                       )}
                     >
-                      <input type="hidden" name="templateId" value={offer.id} />
                       <AlertDialog.Action
                         type="submit"
                         variant="cta-charcoal"
                         size="cta-sm"
-                        disabled={busy === offer.id}
+                        disabled={busy}
                       >
-                        {#if busy === offer.id}<Spinner data-icon="inline-start" />{/if}
+                        {#if busy}<Spinner data-icon="inline-start" />{/if}
                         Retire it
                       </AlertDialog.Action>
                     </form>
@@ -260,7 +285,7 @@
     {#if plural && canAdd}
       <div>
         <OfferDialog
-          action="?/addOffer"
+          form={forms.add}
           title="Another {label.toLowerCase()}"
           description="Guests who join from now on get this as well as the {offers.length} above."
           {redemption}
@@ -282,22 +307,25 @@
         <h4 class="text-sm font-bold text-muted-foreground">Retired</h4>
         <ul class="mt-2 flex flex-col divide-y divide-muted">
           {#each retired as offer (offer.id)}
+            {@const restore = forms.restore.for(offer.id)}
             <li class="flex items-center gap-3 py-3 text-sm text-muted-foreground">
-              <span class="min-w-0 flex-1 truncate line-through">{offer.description}</span>
-              <form
-                method="post"
-                action="?/restoreOffer"
-                use:enhance={toastOn(offer.id, 'Offer restored.')}
-              >
-                <input type="hidden" name="templateId" value={offer.id} />
+              <div class="min-w-0 flex-1">
+                <span class="block truncate line-through">{offer.description}</span>
+                {#if formIssue(restore)}
+                  <Field.FieldError role="alert" class="mt-1.5"
+                    >{formIssue(restore)}</Field.FieldError
+                  >
+                {/if}
+              </div>
+              <form {...restore.enhance(toastOn('Offer restored.'))}>
                 <Button
                   type="submit"
                   variant="cta-outline"
                   size="cta-sm"
-                  pending={busy === offer.id}
+                  pending={restore.pending > 0}
                   aria-label="Send it again: “{offer.description}”"
                 >
-                  {#if busy === offer.id}
+                  {#if restore.pending > 0}
                     <Spinner data-icon="inline-start" />
                   {:else}
                     <UndoIcon data-icon="inline-start" />

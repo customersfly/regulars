@@ -1,7 +1,7 @@
 <script lang="ts">
-  import CopyButton from '$lib/components/copy-button.svelte';
-  import { Button } from '$lib/components/ui/button';
-  import * as Card from '$lib/components/ui/card';
+  import CopyButton from '#lib/components/copy-button.svelte';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
   import DownloadIcon from '@lucide/svelte/icons/download';
 
   /**

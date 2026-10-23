@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { countOf, listAnd } from '$lib/format';
-  import RestaurantCard from '$lib/components/admin/restaurant-card.svelte';
-  import SectionHeading from '$lib/components/admin/section-heading.svelte';
-  import Seo from '$lib/components/seo.svelte';
-  import { Button } from '$lib/components/ui/button';
-  import * as Card from '$lib/components/ui/card';
-  import * as Empty from '$lib/components/ui/empty';
-  import * as InputGroup from '$lib/components/ui/input-group';
+  import { countOf, listAnd } from '#lib/format.js';
+  import RestaurantCard from '#lib/components/admin/restaurant-card.svelte';
+  import SectionHeading from '#lib/components/admin/section-heading.svelte';
+  import Seo from '#lib/components/seo.svelte';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import * as Empty from '#lib/components/ui/empty/index.js';
+  import * as InputGroup from '#lib/components/ui/input-group/index.js';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import SearchIcon from '@lucide/svelte/icons/search';
   import type { PageData } from './$types';

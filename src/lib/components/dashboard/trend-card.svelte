@@ -1,11 +1,11 @@
 <script lang="ts">
   import { AreaChart, BarChart } from 'layerchart';
   import type { Snippet } from 'svelte';
-  import * as Card from '$lib/components/ui/card';
-  import * as Chart from '$lib/components/ui/chart';
-  import * as Empty from '$lib/components/ui/empty';
-  import * as Table from '$lib/components/ui/table';
-  import { formatCount } from '$lib/format';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import * as Chart from '#lib/components/ui/chart/index.js';
+  import * as Empty from '#lib/components/ui/empty/index.js';
+  import * as Table from '#lib/components/ui/table/index.js';
+  import { formatCount } from '#lib/format.js';
   import {
     dayFormat,
     formatDay,
@@ -13,7 +13,7 @@
     tickKeys,
     type Bucket,
     type Grain
-  } from '$lib/dashboard/series';
+  } from '#lib/dashboard/series.js';
 
   /**
    * A chart card: a title, the plot, and a table saying the same thing. The

@@ -1,10 +1,10 @@
 <script lang="ts">
-  import * as Card from '$lib/components/ui/card';
+  import * as Card from '#lib/components/ui/card/index.js';
   import MailIcon from '@lucide/svelte/icons/mail';
   import MessageSquareIcon from '@lucide/svelte/icons/message-square';
-  import EmailPreview from '$lib/components/messages/email-preview.svelte';
-  import SmsPreview from '$lib/components/messages/sms-preview.svelte';
-  import type { PreviewMessage } from '$lib/server/automations';
+  import EmailPreview from '#lib/components/messages/email-preview.svelte';
+  import SmsPreview from '#lib/components/messages/sms-preview.svelte';
+  import type { PreviewMessage } from '#lib/server/automations.js';
 
   interface Stage extends PreviewMessage {
     label: string;

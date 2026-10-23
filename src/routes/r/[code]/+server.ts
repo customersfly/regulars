@@ -1,9 +1,9 @@
 import { error, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { customer, restaurant } from '$lib/server/db/schema';
-import { consumeRateLimit } from '$lib/server/rate-limit';
-import { normalizeReferralCode, referralSignupPath } from '$lib/server/referrals';
+import { db } from '#lib/server/db/index.js';
+import { customer, restaurant } from '#lib/server/db/schema.js';
+import { consumeRateLimit } from '#lib/server/rate-limit.js';
+import { normalizeReferralCode, referralSignupPath } from '#lib/server/referrals.js';
 import type { RequestHandler } from './$types';
 
 /**

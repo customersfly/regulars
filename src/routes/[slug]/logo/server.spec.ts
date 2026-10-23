@@ -1,8 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect } from 'vitest';
-import { restaurant } from '$lib/server/db/schema';
+import { restaurant } from '#lib/server/db/schema.js';
 import { testDb } from '../../../tests/support/db';
-import { fakeBucket, uploadsPlatform, type FakeBucket } from '../../../tests/support/r2';
+import { bindUploads, fakeBucket, type FakeBucket } from '../../../tests/support/r2';
 import { routeEvent, settle } from '../../../tests/support/requests';
 import { makeRestaurant } from '../../../tests/support/seed';
 import { test } from '../../../tests/support/test';
@@ -17,11 +17,8 @@ const PIXEL_BYTES = 68;
 
 /** `/{slug}/logo`, with `bucket` bound as the uploads bucket (none: unbound). */
 async function fetchLogo(slug: string, bucket?: FakeBucket, headers?: Record<string, string>) {
-  const event = await routeEvent('/[slug]/logo', {
-    params: { slug },
-    platform: bucket && uploadsPlatform(bucket),
-    headers
-  });
+  bindUploads(bucket ?? null);
+  const event = await routeEvent('/[slug]/logo', { params: { slug }, headers });
   return settle(() => GET(event as unknown as Parameters<typeof GET>[0]));
 }
 

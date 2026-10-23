@@ -3,8 +3,8 @@ import MonitorIcon from '@lucide/svelte/icons/monitor';
 import MoonIcon from '@lucide/svelte/icons/moon';
 import ShieldIcon from '@lucide/svelte/icons/shield';
 import SunIcon from '@lucide/svelte/icons/sun';
-import { consoleSections, restaurantSections } from '$lib/components/admin/console-sections';
-import { dashboardSections } from '$lib/dashboard/sections';
+import { consoleSections, restaurantSections } from '#lib/components/admin/console-sections.js';
+import { dashboardSections } from '#lib/dashboard/sections.js';
 
 /** What the header's two theme pickers offer: a menu on a wide screen, a toggle in the phone menu. */
 export const THEMES = [
@@ -43,7 +43,7 @@ export interface MenuSection {
  * What the phone menu lists in the signed-in chrome: the current restaurant's
  * pages under `/dashboard/[slug]`, or the console's sections under `/admin`.
  * The same links and the same "current" rules as the page's own tab rail: both
- * read `admin/console-sections.ts` and `$lib/dashboard/sections.ts`.
+ * read `admin/console-sections.ts` and `#lib/dashboard/sections.ts`.
  */
 export function appSections(
   routeId: string,

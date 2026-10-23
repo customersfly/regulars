@@ -1,10 +1,10 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { RANGES } from '$lib/dashboard/series';
-  import { dashboardSections } from '$lib/dashboard/sections';
-  import RestaurantBand, { bandStatus } from '$lib/components/restaurant-band.svelte';
-  import Segmented from '$lib/components/dashboard/segmented.svelte';
-  import { ResultsRange, setResultsRange } from '$lib/components/dashboard/range-context.svelte';
+  import { RANGES } from '#lib/dashboard/series.js';
+  import { dashboardSections } from '#lib/dashboard/sections.js';
+  import RestaurantBand, { bandStatus } from '#lib/components/restaurant-band.svelte';
+  import Segmented from '#lib/components/dashboard/segmented.svelte';
+  import { ResultsRange, setResultsRange } from '#lib/components/dashboard/range-context.svelte.js';
   import type { LayoutData } from './$types';
 
   let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();

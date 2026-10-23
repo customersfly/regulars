@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { countOf } from '$lib/format';
+  import { countOf } from '#lib/format.js';
   // A phone-bubble mock of a text, shared by the campaigns pages and the demo.
   // `segments` is optional because the broadcast composer previews around a
   // short `<link>` placeholder, so a count taken from its string would be the

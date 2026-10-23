@@ -1,12 +1,14 @@
+import { error } from '@sveltejs/kit';
 import { and, asc, eq, isNull, notInArray, sql, type SQLWrapper } from 'drizzle-orm';
 import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core';
-import { segments } from '$lib/sms';
+import * as v from 'valibot';
+import { segments } from '#lib/sms.js';
 import { db } from './db';
 import { campaign, offerTemplate } from './db/schema';
 import { compose, type Message, type Recipient, type Sender } from './messages';
 import type { PlannedItem } from './offer-items';
 import { REFERRAL_DEFAULTS } from './referrals';
-import { formText, parseOfferLink, parsePromoCode } from './validation';
+import { parseOfferLink, parsePromoCode, text, trimmed } from './validation';
 
 /**
  * The automations a restaurant permanently owns, one campaign row each, and the
@@ -17,6 +19,21 @@ import { formText, parseOfferLink, parsePromoCode } from './validation';
 export const AUTOMATION_TYPES = ['welcome', 'birthday', 'referral'] as const;
 
 export type AutomationType = (typeof AUTOMATION_TYPES)[number];
+
+/** A page's `[type]`, validated rather than cast: it reaches a `campaign.type` comparison. */
+export function automationTypeOf(segment: string | undefined): AutomationType {
+  const found = AUTOMATION_TYPES.find((t) => t === segment);
+  if (!found) error(404, 'There is no automation of that kind.');
+  return found;
+}
+
+/** An offer's fields as a form posts them, for `offerFromForm`. */
+export const OFFER_FIELDS = {
+  description: text,
+  promoCode: text,
+  // Left out, not emptied, by a form without a Link field (an in-store restaurant's).
+  orderingUrl: v.optional(trimmed)
+};
 
 export interface AutomationPolicy {
   /** The campaign's name when it is created. */
@@ -121,6 +138,10 @@ export async function automationRow(
   return row;
 }
 
+/** What the owner's page and its forms say when `findAutomation` finds nothing. */
+export const notSetUp = (type: AutomationType) =>
+  `This restaurant has no ${type} offer set up yet.`;
+
 /**
  * A restaurant's automation of one type, if it can issue. One whose every offer
  * is retired reads as absent: the signup page says "not set up yet" rather than
@@ -158,17 +179,26 @@ export interface OfferValues {
   orderingUrl?: string | null;
 }
 
+/** An offer's fields as a form posts them, trimmed. */
+export interface OfferInput {
+  description: string;
+  promoCode: string;
+  /** Absent when the form never carried a Link field. */
+  orderingUrl?: string;
+}
+
 /**
  * An offer's fields from a posted form. No Link field at all means "leave it":
  * a restaurant without an online door is never shown one. Empty means "back to
  * the ordering site".
  */
-export function offerFromForm(formData: FormData): { values: OfferValues } | { message: string } {
-  const description = formText(formData, 'description');
-  const promo = parsePromoCode(formText(formData, 'promoCode'));
-  const link = formData.has('orderingUrl')
-    ? parseOfferLink(formText(formData, 'orderingUrl'))
-    : { url: undefined, message: null };
+export function offerFromForm(input: OfferInput): { values: OfferValues } | { message: string } {
+  const { description } = input;
+  const promo = parsePromoCode(input.promoCode);
+  const link =
+    input.orderingUrl === undefined
+      ? { url: undefined, message: null }
+      : parseOfferLink(input.orderingUrl);
   if (!description) return { message: 'Please describe the offer.' };
   if (promo.message) return { message: promo.message };
   if (link.message) return { message: link.message };

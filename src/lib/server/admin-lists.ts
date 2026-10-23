@@ -182,7 +182,7 @@ export async function customerCsvRows(restaurantId: string): Promise<string[][]>
 
 // Offers: one row per offer, its gifts joined into one cell.
 
-export const OFFER_FILTERS = ['all', 'clicked', 'redeemed', 'unused'] as const;
+const OFFER_FILTERS = ['all', 'clicked', 'redeemed', 'unused'] as const;
 export type OfferFilter = (typeof OFFER_FILTERS)[number];
 
 export function parseFilter(value: string | null): OfferFilter {

@@ -1,4 +1,4 @@
-import { SITE_URL } from '$lib/constants';
+import { SITE_URL } from '#lib/constants.js';
 import type { EmailMessage } from '../resend';
 import { formatAge, formatDuration, formatTimestamp } from '../../time';
 import { button, detailRows, platformShell, escapeHtml, heading, paragraph } from './layout';

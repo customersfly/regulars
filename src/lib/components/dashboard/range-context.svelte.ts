@@ -1,5 +1,5 @@
 import { createContext } from 'svelte';
-import { DEFAULT_RANGE, type RangeKey } from '$lib/dashboard/series';
+import { DEFAULT_RANGE, type RangeKey } from '#lib/dashboard/series.js';
 
 /**
  * The results range, owned by the owner dashboard's layout so its control can sit

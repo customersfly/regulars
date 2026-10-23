@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { reveal } from '$lib/actions/reveal';
-  import { Button } from '$lib/components/ui/button';
+  import { reveal } from '#lib/actions/reveal.js';
+  import { Button } from '#lib/components/ui/button/index.js';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import MailIcon from '@lucide/svelte/icons/mail';
-  import Logo from '$lib/assets/logo.svelte';
-  import { CONTACT_EMAIL, TAGLINE } from '$lib/constants';
+  import Logo from '#lib/assets/logo.svelte';
+  import { CONTACT_EMAIL, TAGLINE } from '#lib/constants.js';
   import SlideEyebrow from './slide-eyebrow.svelte';
   import type { SlideProps } from './slides';
 

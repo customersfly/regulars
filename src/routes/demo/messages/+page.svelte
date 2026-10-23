@@ -1,15 +1,15 @@
 <script lang="ts">
-  import Seo from '$lib/components/seo.svelte';
-  import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
-  import MailFrame from '$lib/components/demo/mail-frame.svelte';
-  import EmailPreview from '$lib/components/messages/email-preview.svelte';
-  import SmsPreview from '$lib/components/messages/sms-preview.svelte';
-  import { Badge } from '$lib/components/ui/badge';
-  import { Button } from '$lib/components/ui/button';
+  import Seo from '#lib/components/seo.svelte';
+  import DemoStepper from '#lib/components/demo/demo-stepper.svelte';
+  import MailFrame from '#lib/components/demo/mail-frame.svelte';
+  import EmailPreview from '#lib/components/messages/email-preview.svelte';
+  import SmsPreview from '#lib/components/messages/sms-preview.svelte';
+  import { Badge } from '#lib/components/ui/badge/index.js';
+  import { Button } from '#lib/components/ui/button/index.js';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import MailIcon from '@lucide/svelte/icons/mail';
-  import { offerPath, signupPath } from '$lib/guest-links';
-  import { STEPS_DONE } from '$lib/components/demo/steps';
+  import { offerPath, signupPath } from '#lib/guest-links.js';
+  import { STEPS_DONE } from '#lib/components/demo/steps.js';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();

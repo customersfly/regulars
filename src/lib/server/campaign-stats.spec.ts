@@ -8,7 +8,7 @@ import {
   makeWelcome
 } from '../../tests/support/seed';
 import { test } from '../../tests/support/test';
-import { modeOf } from '$lib/redemption';
+import { modeOf } from '#lib/redemption.js';
 import { automationStats, offerStats } from './campaign-stats';
 import { retireOffer } from './automations';
 

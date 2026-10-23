@@ -25,18 +25,19 @@
 </script>
 
 <script lang="ts">
-  import { formatCount } from '$lib/format';
-  import BrandMark from '$lib/components/guest/brand-mark.svelte';
-  import { Button } from '$lib/components/ui/button';
-  import { Input } from '$lib/components/ui/input';
-  import { Textarea } from '$lib/components/ui/textarea';
-  import * as Field from '$lib/components/ui/field';
-  import * as NativeSelect from '$lib/components/ui/native-select';
+  import { formatCount } from '#lib/format.js';
+  import BrandMark from '#lib/components/guest/brand-mark.svelte';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import { Input } from '#lib/components/ui/input/index.js';
+  import { Textarea } from '#lib/components/ui/textarea/index.js';
+  import * as Field from '#lib/components/ui/field/index.js';
+  import * as NativeSelect from '#lib/components/ui/native-select/index.js';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
-  import { signupPath } from '$lib/guest-links';
-  import { REDEMPTION_LABELS, REDEMPTION_MODES, modeOf, redeemsOnline } from '$lib/redemption';
-  import { slugify } from '$lib/slugify';
-  import type { PlaceDetails } from '$lib/server/places';
+  import { signupPath } from '#lib/guest-links.js';
+  import { REDEMPTION_LABELS, REDEMPTION_MODES, modeOf, redeemsOnline } from '#lib/redemption.js';
+  import { slugify } from '#lib/slugify.js';
+  import { fileSrc } from '#lib/actions/file-src.js';
+  import type { PlaceDetails } from '#lib/server/places.js';
   import PlaceSearch from './place-search.svelte';
 
   /** The owner-owned fields are optional: the settings page does not carry them. */
@@ -67,7 +68,7 @@
     timezones,
     placesEnabled,
     logoAccept = '',
-    onlogo,
+    logoFile = $bindable(null),
     errors = {}
   }: {
     values: Values;
@@ -78,7 +79,7 @@
     placesEnabled: boolean;
     logoAccept?: string;
     /** The file the admin just picked, or null when cleared, for the create page's preview. */
-    onlogo?: (file: File | null) => void;
+    logoFile?: File | null;
     /** Our own messages, one per field, shown under its control (the create page). */
     errors?: RestaurantFieldErrors;
   } = $props();
@@ -91,15 +92,6 @@
   // Suppresses slug auto-suggestion once the admin types their own. Settings
   // never suggests one: the slug is fixed there.
   let slugTouched = false;
-
-  // The picked logo, so its block shows it rather than going on saying "No logo yet".
-  let logoFile = $state<File | null>(null);
-  // Revoked when replaced or on teardown: an object URL pins the file in memory until it is.
-  let logoSrc = $derived(logoFile ? URL.createObjectURL(logoFile) : null);
-  $effect(() => {
-    const url = logoSrc;
-    if (url) return () => URL.revokeObjectURL(url);
-  });
 
   function onNameInput() {
     if (settings || slugTouched) return;
@@ -392,9 +384,10 @@
     <Field.FieldLabel for="logo">Logo {@render optional()}</Field.FieldLabel>
     <!-- Wrapped on purpose: `Field` puts `w-full` on every direct child and would stretch the mark. -->
     <div class="flex items-center gap-3 rounded-xl bg-background p-4">
-      {#if logoSrc && logoFile}
+      <!-- The picked logo, so the block shows it rather than going on saying "No logo yet". -->
+      {#if logoFile}
         <img
-          src={logoSrc}
+          {@attach fileSrc(logoFile)}
           alt=""
           class="size-12 shrink-0 rounded-xl bg-card object-contain p-1 ring-1 ring-border"
         />
@@ -423,7 +416,6 @@
       class="py-3"
       onchange={(event) => {
         logoFile = event.currentTarget.files?.[0] ?? null;
-        onlogo?.(logoFile);
       }}
     />
     {@render problem('logo')}

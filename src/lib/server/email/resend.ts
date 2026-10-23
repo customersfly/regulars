@@ -1,4 +1,4 @@
-import { env } from '$env/dynamic/private';
+import { RESEND_API_KEY, EMAIL_FROM } from '$app/env/private';
 import { Resend } from 'resend';
 
 export interface EmailMessage {
@@ -17,7 +17,7 @@ export interface EmailMessage {
 
 // Cached per key, so a key that changes underneath (the adapter spec changes
 // it between two sends) builds a new client instead of sending with a stale one.
-let client: { key: string | undefined; resend: Resend } | undefined;
+let client: { key: string; resend: Resend } | undefined;
 
 // "someone@example.com" -> "som***@example.com": enough to debug a bounce
 // without logging full PII, which the demo purge cannot reach in the log store.
@@ -32,7 +32,7 @@ function redactEmail(to: string): string {
  * missing the key would otherwise claim every due offer and mark it failed.
  */
 export function isEmailConfigured(): boolean {
-  return Boolean(env.RESEND_API_KEY && env.EMAIL_FROM);
+  return Boolean(RESEND_API_KEY && EMAIL_FROM);
 }
 
 /**
@@ -82,13 +82,11 @@ export async function sendEmail(to: string | string[], message: EmailMessage): P
   const redacted = (Array.isArray(to) ? to : [to]).map(redactEmail).join(', ');
   // JSON.stringify yields an RFC 5322 quoted-string, so restaurant names cannot
   // break the header.
-  const from = `${JSON.stringify(message.fromName ?? 'CustomersFly')} <${env.EMAIL_FROM}>`;
-  const key = env.RESEND_API_KEY;
-  let resend = client?.key === key ? client?.resend : undefined;
-  if (!resend) {
-    resend = new Resend(key);
-    client = { key, resend };
+  const from = `${JSON.stringify(message.fromName ?? 'CustomersFly')} <${EMAIL_FROM}>`;
+  if (client?.key !== RESEND_API_KEY) {
+    client = { key: RESEND_API_KEY, resend: new Resend(RESEND_API_KEY) };
   }
+  const { resend } = client;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const sending = resend.emails.send({

@@ -3,9 +3,9 @@
   // here: SvelteKit answers it with `src/error.html`, which repeats this look by
   // hand. Change one, change both.
   import { page } from '$app/state';
-  import Seo from '$lib/components/seo.svelte';
-  import { Button } from '$lib/components/ui/button';
-  import { CONTACT_EMAIL } from '$lib/constants';
+  import Seo from '#lib/components/seo.svelte';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import { CONTACT_EMAIL } from '#lib/constants.js';
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
   import HouseIcon from '@lucide/svelte/icons/house';
 

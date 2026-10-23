@@ -60,7 +60,7 @@ export const DEFAULT_OFFER: Offer = {
 export const GENERIC: Pick<Prospect, 'name' | 'shortName' | 'offer' | 'restaurantSlug'> = {
   name: 'Trattoria Sole',
   shortName: 'Trattoria Sole',
-  // DEMO_SLUG in $lib/server/demo.ts, which a client module cannot import.
+  // DEMO_SLUG in #lib/server/demo.ts, which a client module cannot import.
   restaurantSlug: 'trattoria-sole',
   offer: DEFAULT_OFFER
 };

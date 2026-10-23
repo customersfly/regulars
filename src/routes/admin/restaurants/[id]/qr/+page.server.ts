@@ -1,21 +1,11 @@
-import { fail } from '@sveltejs/kit';
-import { restaurantOf } from '$lib/server/access';
-import { findAutomation } from '$lib/server/automations';
-import {
-  countsFor,
-  createPartner,
-  listPartners,
-  normalizePartnerKey,
-  partnerSignupUrl,
-  setPartnerRetired,
-  sourceCounts
-} from '$lib/server/partners';
-import { REFERRAL_SOURCE_ID } from '$lib/server/referrals';
-import { cardPrompt, qrSvg } from '$lib/server/qr';
-import { CARD_ACCEPT_ATTR, removeCard, restaurantCard, uploadCard } from '$lib/server/uploads';
-import { formText, partnerKeyProblem } from '$lib/server/validation';
-import { signupUrl } from '$lib/guest-links';
-import type { Actions, PageServerLoad, RequestEvent } from './$types';
+import { restaurantOf } from '#lib/server/access.js';
+import { findAutomation } from '#lib/server/automations.js';
+import { countsFor, listPartners, partnerSignupUrl, sourceCounts } from '#lib/server/partners.js';
+import { REFERRAL_SOURCE_ID } from '#lib/server/referrals.js';
+import { cardPrompt, qrSvg } from '#lib/server/qr.js';
+import { CARD_ACCEPT_ATTR } from '#lib/server/uploads.js';
+import { signupUrl } from '#lib/guest-links.js';
+import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
   const rest = restaurantOf(event);
@@ -55,51 +45,4 @@ export const load: PageServerLoad = async (event) => {
     /** Guests who joined through another guest's referral link; null until there is one. */
     referred: referred.signups > 0 ? referred : null
   };
-};
-
-const NAME_MAX = 80;
-
-async function retire(event: RequestEvent, retired: boolean) {
-  const rest = restaurantOf(event);
-  const key = formText(await event.request.formData(), 'key');
-  const found = await setPartnerRetired(rest.id, key, retired);
-  if (!found) return fail(404, { partnerMessage: 'There is no partner code with that name.' });
-  return retired ? { partnerRetired: found.name } : { partnerRestored: found.name };
-}
-
-export const actions: Actions = {
-  uploadPdf: async (event) => {
-    const rest = restaurantOf(event);
-    return uploadCard(event, rest.qrPdfKey, restaurantCard(rest.id));
-  },
-
-  removePdf: async (event) => {
-    const rest = restaurantOf(event);
-    return removeCard(event, rest.qrPdfKey, restaurantCard(rest.id));
-  },
-
-  /** The key is printed on the code, so there is deliberately no rename action. */
-  addPartner: async (event) => {
-    const rest = restaurantOf(event);
-    const form = await event.request.formData();
-    const name = formText(form, 'name');
-    const key = normalizePartnerKey(formText(form, 'key'));
-
-    if (!name) return fail(400, { partnerMessage: 'Give the partner a name.' });
-    if (name.length > NAME_MAX) return fail(400, { partnerMessage: 'That name is too long.' });
-    const problem = partnerKeyProblem(key);
-    if (problem) return fail(400, { partnerMessage: problem });
-
-    const created = await createPartner(rest.id, { name, key });
-    if (!created) {
-      return fail(409, {
-        partnerMessage: 'This restaurant already has a partner code by that name. Pick another.'
-      });
-    }
-    return { partnerAdded: created.name };
-  },
-
-  /** Retired, never deleted: the code in the window still credits the partner. */
-  retirePartner: (event) => retire(event, true),
-  restorePartner: (event) => retire(event, false)
 };

@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { countOf, formatCount } from '$lib/format';
-  import Seo from '$lib/components/seo.svelte';
-  import CardRecipe from '$lib/components/admin/card-recipe.svelte';
-  import QrCodePanel from '$lib/components/admin/qr-code-panel.svelte';
-  import SectionHeading from '$lib/components/admin/section-heading.svelte';
+  import { countOf, formatCount } from '#lib/format.js';
+  import Seo from '#lib/components/seo.svelte';
+  import CardRecipe from '#lib/components/admin/card-recipe.svelte';
+  import QrCodePanel from '#lib/components/admin/qr-code-panel.svelte';
+  import SectionHeading from '#lib/components/admin/section-heading.svelte';
+  import { removePdf, uploadPdf } from './partner.remote';
   import type { PageData } from './$types';
 
   // A sub-page of QR & print: no back link and no restaurant name of its own.
@@ -11,6 +12,10 @@
 
   // The owner's endpoints, which admins reach too.
   let downloads = $derived(`/dashboard/${data.restaurant.slug}/qr/partners/${data.partner.key}`);
+
+  // Keyed to this partner, since Kit keeps a form's state for the whole visit.
+  let card = $derived(`${data.restaurant.id}/${data.partner.key}`);
+  let forms = $derived({ upload: uploadPdf.for(card), remove: removePdf.for(card) });
 </script>
 
 <Seo title="{data.partner.name} partner code" description="A partner’s QR code and card." noindex />
@@ -40,6 +45,8 @@
     svgHref="{downloads}?format=svg"
     pdfHref="{downloads}/pdf"
     timezone={data.restaurant.timezone}
+    upload={forms.upload}
+    remove={forms.remove}
   >
     {#snippet description()}
       A 5.5&nbsp;×&nbsp;8.5&nbsp;in card for {data.partner.name}’s window, made the same way as the

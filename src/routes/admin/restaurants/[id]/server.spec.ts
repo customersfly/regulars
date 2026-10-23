@@ -1,9 +1,9 @@
 import { describe, expect } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { offerTemplate, restaurant, restaurantMember, user } from '$lib/server/db/schema';
-import { findAutomation } from '$lib/server/automations';
+import { offerTemplate, restaurant, restaurantMember, user } from '#lib/server/db/schema.js';
+import { findAutomation } from '#lib/server/automations.js';
 import { findRow, type TestDb } from '../../../../tests/support/db';
-import { routeEvent, settle } from '../../../../tests/support/requests';
+import { remote, routeEvent, settle } from '../../../../tests/support/requests';
 import {
   makeAutomation,
   makeMember,
@@ -13,12 +13,14 @@ import {
 } from '../../../../tests/support/seed';
 import { test } from '../../../../tests/support/test';
 import { actions } from './+page.server';
+import { inviteOwner, removeOwner, togglePause } from './restaurant.remote';
+import { retrySend } from './sends/sends.remote';
 
 // The invite's account-creation path (`auth.api.createUser`) is not covered:
 // nothing in the suite exercises Better Auth. Everything that decides whether
 // to create is.
 
-/** Posts `fields` to one of the restaurant page's actions as `admin`. */
+/** Posts `fields` to the settings form's action as `admin`. */
 async function post(
   admin: unknown,
   action: keyof typeof actions,
@@ -33,7 +35,14 @@ async function post(
   return settle(() => actions[action](event as unknown as Parameters<typeof actions.save>[0]));
 }
 
-/** What an action that succeeded returned, exactly. */
+/** The page's own remote forms, called as `user` from the restaurant's page. */
+const as = (user: unknown, id: string) => ({
+  user,
+  params: { id },
+  path: `/admin/restaurants/${id}`
+});
+
+/** What an action or a form that succeeded returned, exactly. */
 const returned = (data: unknown) => ({ kind: 'data', status: 200, data });
 
 const membershipsOf = (db: TestDb, userId: string) =>
@@ -47,8 +56,8 @@ const ownerAccounts = (db: TestDb) => db.select().from(user).where(eq(user.role,
 
 describe('inviting an owner', () => {
   const FIELDS = { name: 'Dana Owner', email: 'dana@owner.test' };
-  const invite = (admin: unknown, id: string, fields = FIELDS) =>
-    post(admin, 'inviteOwner', id, fields);
+  const invite = (admin: unknown, id: string, fields: Record<string, string> = FIELDS) =>
+    remote(inviteOwner, fields, as(admin, id));
 
   test('gives an existing owner this restaurant without creating a second account', async ({
     db,
@@ -93,7 +102,10 @@ describe('inviting an owner', () => {
 
     const outcome = await invite(admin, rest.id);
 
-    expect(outcome).toMatchObject({ kind: 'fail', status: 400 });
+    expect(outcome).toEqual({
+      kind: 'invalid',
+      issues: [{ path: [], message: expect.any(String) }]
+    });
     expect(await membershipsOf(db, other.id)).toEqual([]);
     expect(email.sendEmail).not.toHaveBeenCalled();
   });
@@ -111,30 +123,26 @@ describe('inviting an owner', () => {
     expect(outcome).toMatchObject({ kind: 'data', data: { invited: true, emailSent: false } });
   });
 
-  // `inviteMessage`, never `message`: the page renders `message` inside the settings form.
+  // On the field it is about, so the dialog shows it beside that field.
   test.for([
-    ['an address that is not one', { ...FIELDS, email: 'dana at owner dot test' }],
-    ['a missing name', { ...FIELDS, name: '   ' }]
-  ] as const)(
-    'fails on %s with a message the settings form will not claim',
-    async ([, fields], { admin, email }) => {
-      const rest = await makeRestaurant();
+    ['an address that is not one', { ...FIELDS, email: 'dana at owner dot test' }, 'email'],
+    ['a missing name', { ...FIELDS, name: '   ' }, 'name']
+  ] as const)('fails on %s, beside that field', async ([, fields, field], { admin, email }) => {
+    const rest = await makeRestaurant();
 
-      const outcome = await invite(admin, rest.id, fields);
+    const outcome = await invite(admin, rest.id, fields);
 
-      expect(outcome).toEqual({
-        kind: 'fail',
-        status: 400,
-        data: { inviteMessage: expect.any(String) }
-      });
-      expect(email.sendEmail).not.toHaveBeenCalled();
-    }
-  );
+    expect(outcome).toEqual({
+      kind: 'invalid',
+      issues: [{ path: [field], message: expect.any(String) }]
+    });
+    expect(email.sendEmail).not.toHaveBeenCalled();
+  });
 });
 
 describe('removing an owner', () => {
   const remove = (admin: unknown, id: string, userId: string) =>
-    post(admin, 'removeOwner', id, { userId });
+    remote(removeOwner, { userId }, as(admin, id));
 
   test('deletes one membership, leaving the account, its other restaurants and the other owners', async ({
     db,
@@ -162,7 +170,6 @@ describe('removing an owner', () => {
     expect(await remove(admin, rest.id, owner.id)).toEqual(returned({ removed: true }));
   });
 
-  // `removeMessage`, not `message`, for the same reason as `inviteMessage`.
   test('refuses a member that is not an owner', async ({ db, admin }) => {
     const rest = await makeRestaurant();
     const other = await makeUser({ role: 'admin' });
@@ -171,11 +178,71 @@ describe('removing an owner', () => {
     const outcome = await remove(admin, rest.id, other.id);
 
     expect(outcome).toEqual({
-      kind: 'fail',
-      status: 400,
-      data: { removeMessage: expect.any(String) }
+      kind: 'invalid',
+      issues: [{ path: [], message: expect.any(String) }]
     });
     expect(await membershipsOf(db, other.id)).toEqual([rest.id]);
+  });
+});
+
+describe('pausing', () => {
+  test('pauses a sending restaurant, and the same form resumes it', async ({ admin }) => {
+    const rest = await makeRestaurant();
+
+    expect(await remote(togglePause, undefined, as(admin, rest.id))).toEqual(
+      returned({ paused: true })
+    );
+    expect((await findRow(restaurant, rest.id)).pausedAt).not.toBeNull();
+
+    expect(await remote(togglePause, undefined, as(admin, rest.id))).toEqual(
+      returned({ paused: false })
+    );
+    expect((await findRow(restaurant, rest.id)).pausedAt).toBeNull();
+  });
+});
+
+describe('retrying a failed send', () => {
+  // The id is the form's; the restaurant is the page's, so an id from
+  // elsewhere matches nothing and is refused as no longer failed.
+  test('refuses a message this restaurant does not have, as a whole', async ({ admin }) => {
+    const rest = await makeRestaurant();
+
+    const outcome = await remote(retrySend, { id: crypto.randomUUID() }, as(admin, rest.id));
+
+    expect(outcome).toEqual({
+      kind: 'invalid',
+      issues: [{ path: [], message: expect.any(String) }]
+    });
+  });
+});
+
+// The hook leaves remote calls alone, so every form checks for itself.
+describe('the forms on these pages', () => {
+  type Call = (request: ReturnType<typeof as>) => ReturnType<typeof remote>;
+  const FORMS: [string, Call][] = [
+    ['pausing', (request) => remote(togglePause, undefined, request)],
+    ['inviting', (request) => remote(inviteOwner, { name: 'Dana', email: 'd@o.test' }, request)],
+    ['removing', (request) => remote(removeOwner, { userId: crypto.randomUUID() }, request)],
+    ['retrying', (request) => remote(retrySend, { id: crypto.randomUUID() }, request)]
+  ];
+
+  test.for(FORMS)('send a signed-out admin to log in before %s', async ([, call], { db: _db }) => {
+    const rest = await makeRestaurant();
+
+    expect(await call(as(undefined, rest.id))).toEqual({
+      kind: 'redirect',
+      status: 302,
+      location: `/login?redirect=${encodeURIComponent(`/admin/restaurants/${rest.id}`)}`
+    });
+    expect((await findRow(restaurant, rest.id)).pausedAt).toBeNull();
+  });
+
+  test.for(FORMS)('refuse an owner %s', async ([, call], { owner }) => {
+    const rest = await makeRestaurant();
+    await makeMember(owner.id, rest.id);
+
+    expect(await call(as(owner, rest.id))).toMatchObject({ kind: 'error', status: 403 });
+    expect((await findRow(restaurant, rest.id)).pausedAt).toBeNull();
   });
 });
 

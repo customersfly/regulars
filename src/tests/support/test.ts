@@ -1,7 +1,7 @@
 import { test as base } from 'vitest';
-import type { user } from '$lib/server/db/schema';
+import type { user } from '#lib/server/db/schema.js';
 import { markDbInUse, resetDb, testDb, type TestDb } from './db';
-import { forgetDemoRestaurant } from '$lib/server/demo';
+import { forgetDemoRestaurant } from '#lib/server/demo.js';
 import { emailSpy, resetProviders, smsSpy } from './providers';
 import { makeUser } from './seed';
 

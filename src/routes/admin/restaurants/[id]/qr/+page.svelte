@@ -1,29 +1,29 @@
 <script lang="ts">
-  import { DIRECT_SOURCE } from '$lib/constants';
-  import { countOf, formatCount } from '$lib/format';
-  import type { SubmitFunction } from '@sveltejs/kit';
-  import { enhance } from '$app/forms';
+  import { DIRECT_SOURCE } from '#lib/constants.js';
+  import { countOf, formatCount } from '#lib/format.js';
   import { toast } from 'svelte-sonner';
-  import Seo from '$lib/components/seo.svelte';
-  import CardRecipe from '$lib/components/admin/card-recipe.svelte';
-  import CopyButton from '$lib/components/copy-button.svelte';
-  import QrCodePanel from '$lib/components/admin/qr-code-panel.svelte';
-  import SectionHeading from '$lib/components/admin/section-heading.svelte';
-  import * as Alert from '$lib/components/ui/alert';
-  import { Badge } from '$lib/components/ui/badge';
-  import { Button } from '$lib/components/ui/button';
-  import * as Card from '$lib/components/ui/card';
-  import * as Dialog from '$lib/components/ui/dialog';
-  import * as Empty from '$lib/components/ui/empty';
-  import * as Field from '$lib/components/ui/field';
-  import { Input } from '$lib/components/ui/input';
-  import { Spinner } from '$lib/components/ui/spinner';
+  import Seo from '#lib/components/seo.svelte';
+  import CardRecipe from '#lib/components/admin/card-recipe.svelte';
+  import CopyButton from '#lib/components/copy-button.svelte';
+  import QrCodePanel from '#lib/components/admin/qr-code-panel.svelte';
+  import SectionHeading from '#lib/components/admin/section-heading.svelte';
+  import * as Alert from '#lib/components/ui/alert/index.js';
+  import { Badge } from '#lib/components/ui/badge/index.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
+  import * as Dialog from '#lib/components/ui/dialog/index.js';
+  import * as Empty from '#lib/components/ui/empty/index.js';
+  import * as Field from '#lib/components/ui/field/index.js';
+  import { Input } from '#lib/components/ui/input/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import PlusIcon from '@lucide/svelte/icons/plus';
   import SignpostIcon from '@lucide/svelte/icons/signpost';
-  import { signupPath } from '$lib/guest-links';
-  import { slugify } from '$lib/slugify';
+  import { signupPath } from '#lib/guest-links.js';
+  import { firstIssue, formIssue, named, succeeded } from '#lib/remote-forms.js';
+  import { slugify } from '#lib/slugify.js';
+  import { addPartner, removePdf, restorePartner, retirePartner, uploadPdf } from './qr.remote';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -32,43 +32,52 @@
   // The owner's endpoints, which admins reach too.
   let downloads = $derived(`/dashboard/${data.restaurant.slug}/qr`);
 
-  let addOpen = $state(false);
-  // Local, not `form`: the retire actions fail with a message too, and a reopened dialog starts clean.
-  let addError = $state<string | null>(null);
-  let adding = $state(false);
+  // Keyed to the restaurant, since Kit keeps a form's state for the whole visit.
+  let forms = $derived({
+    upload: uploadPdf.for(data.restaurant.id),
+    remove: removePdf.for(data.restaurant.id),
+    add: addPartner.for(data.restaurant.id)
+  });
 
-  // The key follows the name until an admin types one themselves.
+  let addOpen = $state(false);
+  // Local, not the form's issues: a reopened dialog starts clean.
+  let addError = $state<string | null>(null);
+
+  /** Back to an empty dialog: the typed fields, the message and the form's own issues. */
+  function clearAdd() {
+    addError = null;
+    name = '';
+    typedKey = null;
+    forms.add.element?.reset();
+  }
+
+  // The key follows the name until an admin types one; an emptied box follows
+  // it again (a form reset also writes the input's empty default here).
   let name = $state('');
   let typedKey = $state<string | null>(null);
   let key = $derived(typedKey ?? slugify(name));
 
-  const add: SubmitFunction = () => {
-    adding = true;
-    return async ({ result, update }) => {
-      adding = false;
-      await update({ reset: false });
-      // A refused key keeps the dialog open with its message.
-      addError = result.type === 'failure' ? (result.data?.partnerMessage ?? null) : null;
-      if (result.type === 'success') {
-        addOpen = false;
-        toast.success(`${result.data?.partnerAdded ?? 'The partner'} has its own code now.`);
-        name = '';
-        typedKey = null;
-      }
-    };
+  const add: Parameters<typeof addPartner.enhance>[0] = async (form) => {
+    // A refused key keeps the dialog open with its message.
+    if (!(await succeeded(form))) {
+      addError = firstIssue(form);
+      return;
+    }
+    clearAdd();
+    addOpen = false;
+    toast.success(`${form.result?.added ?? 'The partner'} has its own code now.`);
   };
 
-  const retire: SubmitFunction = () => {
-    return async ({ result, update }) => {
-      await update();
-      if (result.type === 'success' && result.data?.partnerRetired) {
-        toast.success(`${result.data.partnerRetired} is retired. Its code still credits it.`);
-      } else if (result.type === 'success' && result.data?.partnerRestored) {
-        toast.success(`${result.data.partnerRestored} is live again.`);
-      } else if (result.type === 'failure') {
-        toast.error(result.data?.partnerMessage ?? 'Couldn’t change that partner.');
-      }
-    };
+  const toggled: Parameters<typeof retirePartner.enhance>[0] = async (form) => {
+    if (!(await succeeded(form))) {
+      const issue = formIssue(form);
+      if (issue) toast.error(issue);
+    } else if (form.result) {
+      const { name, retired } = form.result;
+      toast.success(
+        retired ? `${name} is retired. Its code still credits it.` : `${name} is live again.`
+      );
+    }
   };
 </script>
 
@@ -106,6 +115,8 @@
     svgHref="{downloads}?format=svg"
     pdfHref="{downloads}/pdf"
     timezone={data.restaurant.timezone}
+    upload={forms.upload}
+    remove={forms.remove}
   >
     {#snippet description()}
       A 5.5&nbsp;×&nbsp;8.5&nbsp;in card for the table. Make it with any AI agent, then keep the PDF
@@ -141,6 +152,7 @@
       {#if data.partners.length}
         <ul class="flex flex-col gap-3">
           {#each data.partners as partner (partner.key)}
+            {@const toggle = (partner.retired ? restorePartner : retirePartner).for(partner.key)}
             <li class="flex flex-col gap-4 rounded-xl bg-background p-4 sm:flex-row sm:items-start">
               <div
                 class="mx-auto size-24 shrink-0 rounded-lg bg-white p-1.5 sm:mx-0 [&_svg]:size-full"
@@ -180,12 +192,7 @@
                     <ArrowRightIcon data-icon="inline-end" />
                   </Button>
                   <!-- Retired, not deleted, and reversible, so no confirmation. -->
-                  <form
-                    method="post"
-                    action={partner.retired ? '?/restorePartner' : '?/retirePartner'}
-                    use:enhance={retire}
-                  >
-                    <input type="hidden" name="key" value={partner.key} />
+                  <form {...toggle.enhance(toggled)}>
                     <Button type="submit" variant="ghost" size="cta-sm" class="font-bold">
                       {partner.retired ? 'Restore' : 'Retire'}<span class="sr-only"
                         >: {partner.name}</span
@@ -213,7 +220,7 @@
   </Card.Root>
 </div>
 
-<Dialog.Root bind:open={addOpen} onOpenChange={() => (addError = null)}>
+<Dialog.Root bind:open={addOpen} onOpenChange={(opened) => !opened && clearAdd()}>
   <Dialog.Content>
     <Dialog.Header>
       <Dialog.Title>Add a partner code</Dialog.Title>
@@ -223,13 +230,13 @@
       </Dialog.Description>
     </Dialog.Header>
     <!-- Inside the portalled content, so the submit button belongs to this form. -->
-    <form method="post" action="?/addPartner" use:enhance={add}>
+    <form {...forms.add.enhance(add)}>
       <Field.FieldGroup>
         <Field.Field>
           <Field.FieldLabel for="partner-name">Partner business</Field.FieldLabel>
           <Input
             id="partner-name"
-            name="name"
+            {...named(forms.add.fields.name)}
             bind:value={name}
             placeholder="Main Street Barber"
             required
@@ -242,8 +249,8 @@
           <Field.FieldLabel for="partner-key">Code name</Field.FieldLabel>
           <Input
             id="partner-key"
-            name="key"
-            bind:value={() => key, (typed) => (typedKey = typed)}
+            {...named(forms.add.fields.key)}
+            bind:value={() => key, (typed) => (typedKey = typed || null)}
             placeholder="main-street-barber"
             required
           />
@@ -259,8 +266,8 @@
             <Alert.Description>{addError}</Alert.Description>
           </Alert.Root>
         {/if}
-        <Button type="submit" variant="cta" size="cta-sm" pending={adding}>
-          {#if adding}<Spinner data-icon="inline-start" />{/if}
+        <Button type="submit" variant="cta" size="cta-sm" pending={forms.add.pending > 0}>
+          {#if forms.add.pending > 0}<Spinner data-icon="inline-start" />{/if}
           Create code
         </Button>
       </Field.FieldGroup>

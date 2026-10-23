@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { signupPath } from '$lib/guest-links';
+  import { signupPath } from '#lib/guest-links.js';
   import { page } from '$app/state';
-  import RestaurantBand, { bandStatus } from '$lib/components/restaurant-band.svelte';
-  import { Button } from '$lib/components/ui/button';
+  import RestaurantBand, { bandStatus } from '#lib/components/restaurant-band.svelte';
+  import { Button } from '#lib/components/ui/button/index.js';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
-  import { restaurantSections } from '$lib/components/admin/console-sections';
+  import { restaurantSections } from '#lib/components/admin/console-sections.js';
   import type { LayoutData } from './$types';
 
   // One restaurant's band inside the admin console: the owner dashboard's own

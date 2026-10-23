@@ -1,5 +1,5 @@
-import { runBirthdays } from '$lib/server/birthdays';
-import { runCronJob } from '$lib/server/jobs';
+import { runBirthdays } from '#lib/server/birthdays.js';
+import { runCronJob } from '#lib/server/jobs.js';
 import type { RequestHandler } from './$types';
 
 /**

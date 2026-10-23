@@ -20,8 +20,8 @@ lets a matching index be built by hand first, and a reset `lock_timeout` bounds 
 
 **A preview reads uploads through to production's bucket.** Its branched database names
 production object keys, and R2 has no branching. `getUpload` falls back to `UPLOADS_FALLBACK`;
-writes go to the preview bucket. R2 bindings cannot be read-only, so `meta.spec.ts` keeps the
-fallback's name inside `uploads.ts`.
+writes go to the preview bucket. R2 bindings cannot be read-only, so `uploads.ts` alone reads
+them from `cloudflare:workers` and `meta.spec.ts` keeps the fallback's name inside it.
 
 **Tests run on PGlite, migrated from `drizzle/`.** Partial indexes and conflicts need a real
 engine. PGlite's single connection means races are written as interleavings, and its
@@ -50,6 +50,27 @@ missing restaurant 404s in the load instead (`restaurantOf`), except for posts, 
 the in-app error page. Loads read the restaurant
 through `restaurantOf(event)`, which touches the route param: SvelteKit tracks params, not
 locals, and would otherwise reuse one restaurant's data for the next.
+
+**Writes are remote forms, reads are loads.** A remote `form` gives each form its own `pending`,
+`result` and field issues, so a page with six forms no longer multiplexes one `form` prop or
+keeps a busy flag per form, and it still degrades to a plain POST without JavaScript. Page data
+stays in `load`: remote functions are still experimental, the hook's `authorize` keeps guarding
+every page read, and a form's success already re-runs the loads. Guest pages, the login page and
+the two provisioning forms keep form actions: the guest doors are token-authenticated and redirect
+off the origin, the login page returns to `?redirect=`, and the provisioning forms share one
+stepped field component whose validation is its own. The Places lookups behind the admin's place
+search are `command`s, not `query`s: Kit caches a query by its argument and refreshes every cached
+one after a form succeeds, which would replay each keystroke against Google outside its billing
+session.
+
+**A remote function authorizes itself.** The hook skips remote calls on purpose: the route one
+names comes from a header the client sets, which is no basis for authorization, and a redirect
+thrown in the hook reaches an enhanced form as a silent success. So a remote function is built
+with `ownerForm`, `adminForm` or `adminCommand`, which run the guard before the handler rather
+than trusting each handler to call it: the page's `slug` or `id` param (the same trust as a URL)
+is re-read by membership; a form sends a signed-out caller to log in, a command answers 401,
+having no page to send the caller back to. `meta.spec.ts` checks every export of every
+`*.remote.ts` is one of them, except in the public modules it names (the contact form).
 
 ## Sending
 

@@ -1,7 +1,7 @@
 import { describe, expect } from 'vitest';
-import { offerTemplate, type Restaurant } from '$lib/server/db/schema';
+import { offerTemplate, type Restaurant } from '#lib/server/db/schema.js';
 import { findRow } from '../../../../tests/support/db';
-import { routeEvent, settle } from '../../../../tests/support/requests';
+import { remote, routeEvent } from '../../../../tests/support/requests';
 import {
   makeAutomation,
   makeBroadcast,
@@ -13,24 +13,25 @@ import {
   makeWelcome
 } from '../../../../tests/support/seed';
 import { test } from '../../../../tests/support/test';
-import { actions, load } from './+page.server';
+import { load } from './+page.server';
+import { addTemplate, removeTemplate } from './campaigns.remote';
 
 // The library's deletion rules are `deleteTemplate`'s (broadcasts.spec), bar the
 // one this route owes AGENTS.md: an automation's offer is retired, never deleted.
 
-const eventFor = (user: unknown, rest: Restaurant, fields?: Record<string, string>) =>
-  routeEvent('/dashboard/[slug]/campaigns', { user, params: { slug: rest.slug }, fields });
+const pagePath = (rest: Restaurant) => `/dashboard/${rest.slug}/campaigns`;
 
 async function pageOf(user: unknown, rest: Restaurant) {
-  return load((await eventFor(user, rest)) as unknown as Parameters<typeof load>[0]);
+  const event = await routeEvent('/dashboard/[slug]/campaigns', {
+    user,
+    params: { slug: rest.slug }
+  });
+  return load(event as unknown as Parameters<typeof load>[0]);
 }
 
-async function addTemplate(user: unknown, rest: Restaurant, fields: Record<string, string>) {
-  const event = await eventFor(user, rest, fields);
-  return settle(() =>
-    actions.addTemplate(event as unknown as Parameters<typeof actions.addTemplate>[0])
-  );
-}
+/** Posts the library's "New offer" from `rest`'s campaigns page. */
+const add = (user: unknown, rest: Restaurant, input: Record<string, string>) =>
+  remote(addTemplate, input, { user, params: { slug: rest.slug }, path: pagePath(rest) });
 
 describe('the campaigns list', () => {
   test('shows each automation by its first active offer, with its figures', async ({ admin }) => {
@@ -115,7 +116,7 @@ describe('adding to the offer library', () => {
   }) => {
     const rest = await makeRestaurant();
 
-    const outcome = await addTemplate(admin, rest, VALID);
+    const outcome = await add(admin, rest, VALID);
 
     expect(outcome).toEqual({
       kind: 'data',
@@ -138,15 +139,15 @@ describe('adding to the offer library', () => {
     const rest = await makeRestaurant();
     const link = 'https://order.example/items/tiramisu';
 
-    const added = await addTemplate(admin, rest, { ...VALID, orderingUrl: link });
-    const refused = await addTemplate(admin, rest, {
+    const added = await add(admin, rest, { ...VALID, orderingUrl: link });
+    const refused = await add(admin, rest, {
       ...VALID,
       orderingUrl: 'order.example/tiramisu'
     });
 
     const { templateId } = (added as { data: { templateId: string } }).data;
     expect((await findRow(offerTemplate, templateId)).orderingUrl).toBe(link);
-    expect(refused).toMatchObject({ kind: 'fail', status: 400 });
+    expect(refused).toMatchObject({ kind: 'invalid' });
   });
 
   test('refuses a nameless, descriptionless or badly coded offer, and stores nothing', async ({
@@ -161,7 +162,10 @@ describe('adding to the offer library', () => {
       { ...VALID, description: '' },
       { ...VALID, promoCode: 'NO SPACES' }
     ]) {
-      expect(await addTemplate(admin, rest, fields)).toMatchObject({ kind: 'fail', status: 400 });
+      expect(await add(admin, rest, fields)).toMatchObject({
+        kind: 'invalid',
+        issues: [{ path: [], message: expect.any(String) }]
+      });
     }
     expect(await db.select().from(offerTemplate)).toEqual([]);
   });
@@ -171,13 +175,47 @@ describe('removing from the offer library', () => {
   test('never deletes an automation’s offer, which is retired instead', async ({ admin }) => {
     const rest = await makeRestaurant();
     const { template } = await makeWelcome(rest.id);
-    const event = await eventFor(admin, rest, { templateId: template.id });
 
-    const outcome = await settle(() =>
-      actions.removeTemplate(event as unknown as Parameters<typeof actions.removeTemplate>[0])
+    // `removeTemplate.for(template.id)` posts the id.
+    const outcome = await remote(
+      removeTemplate,
+      { id: template.id },
+      { user: admin, params: { slug: rest.slug }, path: pagePath(rest) }
     );
 
-    expect(outcome).toMatchObject({ kind: 'fail', status: 400 });
+    expect(outcome).toMatchObject({ kind: 'invalid' });
     expect((await findRow(offerTemplate, template.id))?.id).toBe(template.id);
+  });
+});
+
+// The hook leaves remote calls alone, so each form checks the page's restaurant itself.
+describe('the library’s forms', () => {
+  const offer = { name: 'Slow Tuesday', description: 'A free starter' };
+
+  test('send a signed-out caller to log in, changing nothing', async ({ db }) => {
+    const rest = await makeRestaurant();
+    const library = await makeTemplate(rest.id);
+    const from = { params: { slug: rest.slug }, path: pagePath(rest) };
+    const login = {
+      kind: 'redirect',
+      location: `/login?redirect=${encodeURIComponent(pagePath(rest))}`
+    };
+
+    expect(await remote(addTemplate, offer, from)).toMatchObject(login);
+    expect(await remote(removeTemplate, { id: library.id }, from)).toMatchObject(login);
+    expect(await db.select().from(offerTemplate)).toHaveLength(1);
+  });
+
+  test('404 for an owner of another restaurant, changing nothing', async ({ db, owner }) => {
+    const theirs = await makeRestaurant();
+    const library = await makeTemplate(theirs.id);
+    const from = { user: owner, params: { slug: theirs.slug }, path: pagePath(theirs) };
+
+    expect(await remote(addTemplate, offer, from)).toMatchObject({ kind: 'error', status: 404 });
+    expect(await remote(removeTemplate, { id: library.id }, from)).toMatchObject({
+      kind: 'error',
+      status: 404
+    });
+    expect(await db.select().from(offerTemplate)).toHaveLength(1);
   });
 });

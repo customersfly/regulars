@@ -1,7 +1,7 @@
 <script lang="ts">
-  import Logo from '$lib/assets/logo.svelte';
-  import { CONTACT_EMAIL, SITE_NAME, TAGLINE } from '$lib/constants';
-  import { LANDING_SECTIONS } from '$lib/components/landing/sections';
+  import Logo from '#lib/assets/logo.svelte';
+  import { CONTACT_EMAIL, SITE_NAME, TAGLINE } from '#lib/constants.js';
+  import { LANDING_SECTIONS } from '#lib/components/landing/sections.js';
 
   /**
    * `app` is the footer for /dashboard and /admin (the root layout decides): one

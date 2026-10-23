@@ -1,6 +1,6 @@
 <script lang="ts">
   import TableIcon from '@lucide/svelte/icons/table';
-  import { Badge } from '$lib/components/ui/badge';
+  import { Badge } from '#lib/components/ui/badge/index.js';
   import Bullet from './bullet.svelte';
   import SlideShell from './slide-shell.svelte';
   import { GENERIC } from './prospects';

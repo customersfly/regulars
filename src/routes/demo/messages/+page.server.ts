@@ -1,11 +1,11 @@
-import { generateToken } from '$lib/server/codes';
-import { giftsToShow } from '$lib/server/offer-items';
-import { DEMO_SLUG, demoVisit } from '$lib/server/demo';
-import type { Message } from '$lib/server/messages';
-import { sendsSms } from '$lib/sms';
-import { firstName } from '$lib/guest-name';
-import { findAutomation, previewMessage, SAMPLE_GUEST } from '$lib/server/automations';
-import { demoProgress } from '$lib/components/demo/steps';
+import { generateToken } from '#lib/server/codes.js';
+import { giftsToShow } from '#lib/server/offer-items.js';
+import { DEMO_SLUG, demoVisit } from '#lib/server/demo.js';
+import type { Message } from '#lib/server/messages.js';
+import { sendsSms } from '#lib/sms.js';
+import { firstName } from '#lib/guest-name.js';
+import { findAutomation, previewMessage, SAMPLE_GUEST } from '#lib/server/automations.js';
+import { demoProgress } from '#lib/components/demo/steps.js';
 import type { PageServerLoad } from './$types';
 
 /**

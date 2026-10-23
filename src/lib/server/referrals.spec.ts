@@ -12,8 +12,8 @@ import { test } from '../../tests/support/test';
 import { campaign } from './db/schema';
 import { findAutomation } from './automations';
 import { signupSources, sourceCounts } from './partners';
-import { DIRECT_SOURCE } from '$lib/constants';
-import type { Redemption } from '$lib/redemption';
+import { DIRECT_SOURCE } from '#lib/constants.js';
+import type { Redemption } from '#lib/redemption.js';
 import {
   REFERRAL_SOURCE,
   REFERRAL_SOURCE_ID,
@@ -23,7 +23,7 @@ import {
   setRewardCap
 } from './referrals';
 
-// The shared link's spelling is `$lib/guest-links`, tested where it lives.
+// The shared link's spelling is `#lib/guest-links`, tested where it lives.
 
 describe('findReferrer', () => {
   test('finds a code inside its own restaurant only, however it was typed', async ({ db: _db }) => {

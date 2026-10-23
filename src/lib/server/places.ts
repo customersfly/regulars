@@ -1,17 +1,17 @@
-import { env } from '$env/dynamic/private';
+import { GOOGLE_PLACES_API_KEY } from '$app/env/private';
 import { consumeRateLimit } from './rate-limit';
 
 /**
- * Google Places (New). The key stays on the server; the browser talks to
- * /admin/api/places/*. With no key, provisioning degrades to typing the details
- * in by hand and review counts stop refreshing.
+ * Google Places (New). The key stays on the server; the browser asks through
+ * the remote commands beside `place-search.svelte`. With no key, provisioning degrades to typing
+ * the details in by hand and review counts stop refreshing.
  */
 
 const AUTOCOMPLETE_URL = 'https://places.googleapis.com/v1/places:autocomplete';
 const DETAILS_URL = 'https://places.googleapis.com/v1/places';
 
 export function isPlacesConfigured(): boolean {
-  return Boolean(env.GOOGLE_PLACES_API_KEY);
+  return Boolean(GOOGLE_PLACES_API_KEY);
 }
 
 /**
@@ -58,7 +58,7 @@ async function callPlaces(url: string, fieldMask: string, body?: unknown): Promi
   const response = await fetch(url, {
     method: body ? 'POST' : 'GET',
     headers: {
-      'X-Goog-Api-Key': env.GOOGLE_PLACES_API_KEY ?? '',
+      'X-Goog-Api-Key': GOOGLE_PLACES_API_KEY,
       'X-Goog-FieldMask': fieldMask,
       ...(body ? { 'Content-Type': 'application/json' } : {})
     },

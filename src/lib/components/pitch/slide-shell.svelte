@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { reveal } from '$lib/actions/reveal';
+  import { reveal } from '#lib/actions/reveal.js';
   import SlideEyebrow from './slide-eyebrow.svelte';
 
   // The frame every non-bespoke slide is built in. The opener and the closer

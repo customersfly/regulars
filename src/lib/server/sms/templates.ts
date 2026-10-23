@@ -1,5 +1,5 @@
-import { firstName } from '$lib/guest-name';
-import { offerUrl } from '$lib/guest-links';
+import { firstName } from '#lib/guest-name.js';
+import { offerUrl } from '#lib/guest-links.js';
 import {
   brandLead,
   clamp,
@@ -10,7 +10,7 @@ import {
   septets,
   SMS_LIMIT,
   smsTail
-} from '$lib/sms';
+} from '#lib/sms.js';
 import type { SmsMessage } from './twilio';
 
 /**

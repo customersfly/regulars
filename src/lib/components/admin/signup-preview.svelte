@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { modeOf, redeemsInStore, redeemsOnline } from '$lib/redemption';
+  import { modeOf, redeemsInStore, redeemsOnline } from '#lib/redemption.js';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import StoreIcon from '@lucide/svelte/icons/store';
-  import { guestAccent } from '$lib/guest-accent';
-  import { signupPath } from '$lib/guest-links';
-  import { monogramLetter } from '$lib/monogram';
-  import { hostOf } from '$lib/utils';
+  import { guestAccent } from '#lib/guest-accent.js';
+  import { signupPath } from '#lib/guest-links.js';
+  import { monogramLetter } from '#lib/monogram.js';
+  import { hostOf } from '#lib/utils.js';
+  import { fileSrc } from '#lib/actions/file-src.js';
 
   /**
    * The guest's side of the form being filled in, live: the signup page and the
@@ -47,13 +48,6 @@
   // A new restaurant starts on the house amber; the accent is changed later.
   const accent = guestAccent(null);
 
-  // Revoked when replaced or on teardown: an object URL pins the whole file in memory until it is.
-  let logoSrc = $derived(logoFile ? URL.createObjectURL(logoFile) : null);
-  $effect(() => {
-    const url = logoSrc;
-    if (url) return () => URL.revokeObjectURL(url);
-  });
-
   let displayName = $derived(name.trim() || 'Your restaurant');
   let displaySlug = $derived(slug.trim() || 'your-restaurant');
   let offer = $derived(offerDescription.trim());
@@ -73,9 +67,9 @@
     class="flex flex-col items-center gap-2.5 rounded-3xl p-6 text-center"
     style="background-color: {PAPER}; color: {PAPER_INK}"
   >
-    {#if logoSrc}
+    {#if logoFile}
       <img
-        src={logoSrc}
+        {@attach fileSrc(logoFile)}
         alt="{displayName} logo"
         class="block h-auto max-h-13 w-auto max-w-40 object-contain"
       />

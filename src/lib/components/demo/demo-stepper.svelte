@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { cn } from '$lib/utils';
+  import { cn } from '#lib/utils.js';
   import { DEMO_STEPS, type DemoStepNumber } from './steps';
   import CheckIcon from '@lucide/svelte/icons/check';
 

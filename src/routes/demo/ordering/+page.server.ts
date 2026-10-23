@@ -1,6 +1,6 @@
-import { demoVisit } from '$lib/server/demo';
-import { chosenOf } from '$lib/server/offer-items';
-import { findAutomation } from '$lib/server/automations';
+import { demoVisit } from '#lib/server/demo.js';
+import { chosenOf } from '#lib/server/offer-items.js';
+import { findAutomation } from '#lib/server/automations.js';
 import type { PageServerLoad } from './$types';
 
 /**

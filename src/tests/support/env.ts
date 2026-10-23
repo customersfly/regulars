@@ -1,6 +1,6 @@
 /**
- * The one `$env/dynamic/private` the whole suite sees. setup.ts installs
- * `testEnv` as that module's `env`; specs never re-mock it (the suite shares
+ * The one `$app/env/private` the whole suite sees. setup.ts installs
+ * `testEnv` behind that module's exports; specs never re-mock it (the suite shares
  * a module registry, so a second mock leaks into the next file) and vary
  * configuration through `setEnv` instead. The state lives behind a global
  * symbol so a re-run of the mock factory hands back the same object.

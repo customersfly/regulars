@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { countOf } from '$lib/format';
-  import { zonedDateFormat } from '$lib/wall-clock';
-  import { Button } from '$lib/components/ui/button';
-  import * as Card from '$lib/components/ui/card';
+  import { countOf } from '#lib/format.js';
+  import { zonedDateFormat } from '#lib/wall-clock.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import * as Card from '#lib/components/ui/card/index.js';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import BanIcon from '@lucide/svelte/icons/ban';
   import CalendarClockIcon from '@lucide/svelte/icons/calendar-clock';
@@ -11,7 +11,7 @@
   import PencilLineIcon from '@lucide/svelte/icons/pencil-line';
   import SendIcon from '@lucide/svelte/icons/send';
   import BroadcastStatus from './broadcast-status.svelte';
-  import type { BroadcastSummary } from '$lib/server/broadcasts';
+  import type { BroadcastSummary } from '#lib/server/broadcasts.js';
 
   let {
     broadcasts,

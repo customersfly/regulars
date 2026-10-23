@@ -1,7 +1,7 @@
-import { SITE_URL } from '$lib/constants';
+import { SITE_URL } from '#lib/constants.js';
 import type { EmailMessage } from '../resend';
 import { button, detailRows, platformShell, escapeHtml, heading, paragraph } from './layout';
-import { countOf, listAnd } from '$lib/format';
+import { countOf, listAnd } from '#lib/format.js';
 
 export interface AgedOutData {
   /** Reminders that left their window still owed, over the band below. */
