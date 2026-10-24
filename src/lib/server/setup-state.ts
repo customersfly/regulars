@@ -1,4 +1,4 @@
-import { redeemsOnline, type Redemption } from '#lib/redemption.js';
+import { hasOrderingWay, type Redemption } from '#lib/redemption.js';
 
 /**
  * What is still missing from a restaurant's setup. No `pausedAt` check (a state
@@ -23,6 +23,7 @@ export interface SetupInput {
   isDemo: boolean;
   redemption: Redemption;
   orderingUrl: string | null;
+  orderingPhone: string | null;
   address: string | null;
   googleReviewUrl: string | null;
   contactEmail: string | null;
@@ -33,10 +34,10 @@ export interface SetupInput {
 export const SETUP_CHECKS: readonly SetupCheck[] = [
   {
     key: 'ordering-url',
-    have: 'Ordering site',
-    label: 'No ordering site',
+    have: 'Ordering site or phone',
+    label: 'No ordering site or phone',
     consequence:
-      'The online door of every offer link has nowhere to send guests. An online-only restaurant answers 404 (or offers only a call, with a phone number set), and one with both doors shows no Order online. Welcome messages are still going out.'
+      'Every offer link has nowhere to send an order. An online-only restaurant answers 404, and one with both doors shows only Redeem in store. Welcome messages are still going out.'
   },
   {
     key: 'address',
@@ -78,7 +79,7 @@ export function setupGaps(input: SetupInput): SetupState {
   if (input.isDemo) return { kind: 'demo' };
 
   const missing: Record<SetupCheckKey, boolean> = {
-    'ordering-url': redeemsOnline(input.redemption) && !input.orderingUrl,
+    'ordering-url': !hasOrderingWay(input),
     address: !input.address,
     'review-link': !input.googleReviewUrl,
     'contact-email': !input.contactEmail,

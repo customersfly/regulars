@@ -21,7 +21,7 @@
       <li>
         <strong>Online:</strong> one gift goes straight to its ordering destination. Multiple gifts, or
         a phone number for orders, open a page: the online door and, with a number, a Call to order door
-        that dials it.
+        that dials it. A restaurant with a number and no ordering site offers the call alone.
       </li>
       <li>
         <strong>In store:</strong> the guest confirms redemption in front of staff. The screen shows a

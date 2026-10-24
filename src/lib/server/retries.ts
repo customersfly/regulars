@@ -319,6 +319,8 @@ async function readForRetry(restaurantId: string, messageId: string) {
           contactEmail: restaurant.contactEmail,
           address: restaurant.address,
           redemption: restaurant.redemption,
+          orderingUrl: restaurant.orderingUrl,
+          orderingPhone: restaurant.orderingPhone,
           googleReviewUrl: restaurant.googleReviewUrl
         }
       })

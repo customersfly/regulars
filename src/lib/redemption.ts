@@ -8,7 +8,7 @@ export const REDEMPTION_MODES = ['online', 'in-store', 'both'] as const;
 
 export type Redemption = (typeof REDEMPTION_MODES)[number];
 
-/** Whether the "Order online" door exists, so the link needs an ordering site. */
+/** Whether the "Order online" door exists, so the link needs an ordering site or a phone. */
 export function redeemsOnline(mode: Redemption): boolean {
   return mode !== 'in-store';
 }
@@ -16,6 +16,42 @@ export function redeemsOnline(mode: Redemption): boolean {
 /** Whether the "Redeem in store" door exists, so the link opens the hosted page. */
 export function redeemsInStore(mode: Redemption): boolean {
   return mode !== 'online';
+}
+
+/** What a restaurant has to take an order with, beside its mode. */
+export interface OrderingWays {
+  redemption: Redemption;
+  orderingUrl: string | null;
+  orderingPhone: string | null;
+}
+
+/**
+ * Whether every offer link has somewhere to send an order: a mode without an
+ * online door, or one with the ordering site or the phone behind it. The three
+ * forms that could leave a restaurant without one refuse to.
+ */
+export function hasOrderingWay(rest: OrderingWays): boolean {
+  return !redeemsOnline(rest.redemption) || Boolean(rest.orderingUrl || rest.orderingPhone);
+}
+
+/**
+ * The doors a restaurant's links open: the mode, narrowed by what it has to
+ * order with. A gift's own link can still open an online door this calls shut;
+ * the words a message chooses go by the restaurant's.
+ */
+export interface Doors {
+  online: boolean;
+  call: boolean;
+  store: boolean;
+}
+
+export function doorsOf(rest: OrderingWays): Doors {
+  const online = redeemsOnline(rest.redemption);
+  return {
+    online: online && Boolean(rest.orderingUrl),
+    call: online && Boolean(rest.orderingPhone),
+    store: redeemsInStore(rest.redemption)
+  };
 }
 
 /** The select's labels, written for an admin choosing on the guest's behalf. */

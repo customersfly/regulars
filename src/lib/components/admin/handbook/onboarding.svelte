@@ -38,12 +38,13 @@
           it later, including for links already delivered.
         </li>
         <li>
-          <strong>Ordering URL:</strong> required for online modes. Use the general ordering page, not
-          the listing’s homepage or a gift-specific page.
+          <strong>Ordering URL:</strong> required for online modes unless a phone for orders is given.
+          Use the general ordering page, not the listing’s homepage or a gift-specific page.
         </li>
         <li>
           <strong>Phone for orders:</strong> optional, for a restaurant that takes orders by phone. It
-          adds a Call to order door; the owner can add or clear it later in Settings.
+          adds a Call to order door, on its own where there is no ordering URL; the owner can add or clear
+          it later in Settings.
         </li>
         <li>
           <strong>Reply-to and postal address:</strong> use the restaurant’s own details. A missing reply-to
@@ -113,10 +114,10 @@
 
   <Topic id="verify">
     <p>
-      Check <a href="/admin">/admin</a> for setup gaps: owner access, ordering site for online modes,
-      postal address, review link and reply-to. A missing review link suppresses review requests. A missing
-      online destination causes a 404 on a direct redirect or removes that gift’s online button; in-store
-      redemption can still work.
+      Check <a href="/admin">/admin</a> for setup gaps: owner access, ordering site or phone for online
+      modes, postal address, review link and reply-to. A missing review link suppresses review requests.
+      A missing online destination causes a 404 on a direct redirect or removes that gift’s online button;
+      a call or in-store redemption can still work.
     </p>
     <p>
       Test signup with an inbox and phone you control, verify delivery, then check the owner’s

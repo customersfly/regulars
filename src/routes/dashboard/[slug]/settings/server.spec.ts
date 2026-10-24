@@ -114,19 +114,28 @@ describe('/dashboard/[slug]/settings', () => {
     }
   );
 
-  // Validation matches the admin form: required with an online door, absolute http(s) when given.
+  // Validation matches the admin form: required with an online door and no phone behind it,
+  // absolute http(s) when given.
   test.for([
-    ['saves a new ordering site', 'online', 'https://order.new.test/menu', 'saved'],
-    ['refuses an empty ordering site while offers open online', 'both', '', 'refused'],
+    ['saves a new ordering site', 'online', null, 'https://order.new.test/menu', 'saved'],
+    ['refuses an empty ordering site while offers open online', 'both', null, '', 'refused'],
     [
       'refuses an ordering site that is not a full http(s) address',
       'online',
+      null,
       'order.new.test',
       'refused'
     ],
-    ['lets an in-store-only restaurant clear its ordering site', 'in-store', '', 'saved']
-  ] as const)('%s', async ([, redemption, orderingUrl, result], { owner }) => {
-    const rest = await ownedBy(owner, { redemption });
+    ['lets an in-store-only restaurant clear its ordering site', 'in-store', null, '', 'saved'],
+    [
+      'lets a restaurant with a phone for orders clear its ordering site',
+      'online',
+      '+16175550142',
+      '',
+      'saved'
+    ]
+  ] as const)('%s', async ([, redemption, orderingPhone, orderingUrl, result], { owner }) => {
+    const rest = await ownedBy(owner, { redemption, orderingPhone });
 
     const outcome = await post(owner, 'saveOrderingUrl', rest, { input: { orderingUrl } });
 
@@ -139,13 +148,23 @@ describe('/dashboard/[slug]/settings', () => {
     }
   });
 
-  // Optional in every mode, so clearing is a save; a number that will not dial is refused.
+  // Clearing is a save unless the number is the only way to order; a number that will not dial is refused.
   test.for([
-    ['stores the phone for orders as E.164', '(617) 555-0142', '+16175550142', 'saved'],
-    ['refuses a number that will not dial, keeping the stored one', '555-0142', null, 'refused'],
-    ['lets the owner clear the number, and says so', '  ', null, 'saved']
-  ] as const)('%s', async ([, orderingPhone, stored, result], { owner }) => {
-    const rest = await ownedBy(owner, { orderingPhone: '+16175550100' });
+    ['stores the phone for orders as E.164', '(617) 555-0142', true, '+16175550142', 'saved'],
+    [
+      'refuses a number that will not dial, keeping the stored one',
+      '555-0142',
+      true,
+      null,
+      'refused'
+    ],
+    ['lets the owner clear the number, and says so', '  ', true, null, 'saved'],
+    ['keeps the number while it is the only way to order', '  ', false, null, 'refused']
+  ] as const)('%s', async ([, orderingPhone, hasSite, stored, result], { owner }) => {
+    const rest = await ownedBy(owner, {
+      orderingPhone: '+16175550100',
+      orderingUrl: hasSite ? 'https://order.testaurant.test' : null
+    });
 
     const outcome = await post(owner, 'saveOrderingPhone', rest, { input: { orderingPhone } });
 

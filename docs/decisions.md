@@ -179,6 +179,12 @@ click-through with a phone, so the use rule, the stages and the reward need no n
 since the ticket re-fetches after the tap and a load that redirected would send the guest to the
 ordering site mid-call. The demo has no phone: a made-up number dials someone.
 
+**An online mode needs a link or a phone, not both.** A restaurant that takes orders by phone
+alone has no ordering site to give, and a call-only ticket already works, so the three forms that
+could leave an online mode with neither (`hasOrderingWay`) refuse that state instead of requiring
+the link. Messages word the offer for the doors the restaurant has (`doorsOf`), not for the mode:
+a phone with no site is "call to order", never "order online".
+
 **The chart palette is a measured ramp per mode.** Light leads with charcoal and continues in
 amber at ink weight; dark leads with the lamp. The lamp is 1.5:1 on a light card, so it never
 draws a series there. Recompute contrast before changing `--chart-*`.

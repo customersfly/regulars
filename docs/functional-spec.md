@@ -42,7 +42,10 @@ Each gift snapshots its description, optional promo code and ordering URL. Witho
 the online door uses the restaurant's current ordering URL. Every link a guest is sent on to (a
 gift's own link, the ordering site and the Google review link) must be a full http(s) address.
 A restaurant may also carry a phone number for orders (E.164, optional, owner-edited beside the
-ordering URL): in a mode with an online door it adds a "Call to order" door to every gift.
+ordering URL): in a mode with an online door it adds a "Call to order" door to every gift. A mode
+with an online door needs the ordering URL or the phone: the admin create form, the owner's two
+Settings forms and the admin's mode switch each refuse a state with neither. With the phone alone,
+a gift without its own link offers the call door only, and the emails word the offer for the call.
 
 Codes are 2-16 letters, digits or dashes, uppercased on save and honoured by the restaurant's POS.
 Offers never expire. Retiring a gift stops new issuance without withdrawing issued gifts or their
@@ -220,7 +223,8 @@ is the baseline. Missing readings carry the previous level; a range with no open
 not charted. Review-link clicks and order revenue are not reported.
 
 Settings edits the ordering URL, the phone for orders, reply-to, logo and guest-page ink (one of
-eight colours). Owners
+eight colours); in a mode with an online door, the URL can be cleared only while a phone is set,
+and the phone only while a URL is. Owners
 see redemption mode read-only. Signup QR PNGs and uploaded table-card PDFs are downloadable;
 active partner codes and their downloads are read-only on Campaigns.
 

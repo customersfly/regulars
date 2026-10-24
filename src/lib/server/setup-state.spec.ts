@@ -6,6 +6,7 @@ const COMPLETE: SetupInput = {
   isDemo: false,
   redemption: 'online',
   orderingUrl: 'https://order.oleana.test',
+  orderingPhone: null,
   address: '134 Hampshire St, Cambridge, MA 02139',
   googleReviewUrl: 'https://g.page/r/test/review',
   contactEmail: 'hello@oleana.test',
@@ -40,6 +41,14 @@ describe('setupGaps', () => {
     expect(both.kind === 'gaps' && both.gaps.map((g) => g.key)).toEqual(['ordering-url']);
   });
 
+  it('takes a phone for orders in place of the ordering site', () => {
+    const phoneOnly = { orderingUrl: null, orderingPhone: '+16175550142' };
+    expect(setupGaps({ ...COMPLETE, ...phoneOnly })).toEqual({ kind: 'ready' });
+    expect(setupGaps({ ...COMPLETE, redemption: 'both', ...phoneOnly })).toEqual({
+      kind: 'ready'
+    });
+  });
+
   it('treats an empty string like a missing value', () => {
     // The email footer falls back on blank via `||`, so the dashboard has to agree.
     const state = setupGaps({ ...COMPLETE, address: '', contactEmail: '' });
@@ -55,6 +64,7 @@ describe('setupGaps', () => {
       isDemo: false,
       redemption: 'online',
       orderingUrl: null,
+      orderingPhone: null,
       address: null,
       googleReviewUrl: null,
       contactEmail: null,

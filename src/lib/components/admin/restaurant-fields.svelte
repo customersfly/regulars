@@ -85,8 +85,9 @@
   } = $props();
 
   let settings = $derived(mode === 'settings');
-  // Whether the link has an online door, so the ordering site is required.
+  // Whether the link has an online door, so the ordering site is required unless a phone stands in.
   let online = $derived(redeemsOnline(modeOf(values.redemption)));
+  let hasPhone = $derived(Boolean(values.orderingPhone?.trim()));
 
   let matched = $state<PlaceDetails | null>(null);
   // Suppresses slug auto-suggestion once the admin types their own. Settings
@@ -261,7 +262,8 @@
     </NativeSelect.Root>
     <Field.FieldDescription>
       {#if values.redemption === 'online'}
-        The link opens the ordering site directly, with nothing for staff to do.
+        The link opens the ordering site directly, with nothing for staff to do; with a phone number
+        below it opens a page with the doors instead.
       {:else if values.redemption === 'in-store'}
         The link opens a page where the guest taps <strong class="font-medium"
           >Redeem in store</strong
@@ -292,7 +294,7 @@
     <Field.Field>
       <Field.FieldLabel for="orderingUrl">
         Ordering site
-        {#if !online}{@render optional()}{/if}
+        {#if !online || hasPhone}{@render optional()}{/if}
       </Field.FieldLabel>
       <Input
         id="orderingUrl"
@@ -300,13 +302,16 @@
         type="url"
         inputmode="url"
         bind:value={values.orderingUrl}
-        required={online}
+        required={online && !hasPhone}
         aria-invalid={errors.orderingUrl ? true : undefined}
       />
       {@render problem('orderingUrl')}
       <Field.FieldDescription>
         {#if !online}
           Nothing links here until the mode above has an online door.
+        {:else if hasPhone}
+          Where the online door sends guests: the general ordering page, not one item’s page. Leave
+          it empty for a restaurant that takes orders by phone alone.
         {:else}
           Where the online door sends guests: the general ordering page, not one item’s page.
         {/if}
@@ -330,7 +335,8 @@
         {#if !online}
           Nothing dials it until the mode above has an online door.
         {:else}
-          Adds a Call to order door beside Order online, with the taps counted as clicks.
+          Adds a Call to order door beside Order online, with the taps counted as clicks. With no
+          ordering site, it is the only door.
         {/if}
       </Field.FieldDescription>
     </Field.Field>

@@ -6,7 +6,7 @@ import { restaurant } from '#lib/server/db/schema.js';
 import { readLogoUpload, removeUpload, replaceUpload, uploadsBucket } from '#lib/server/uploads.js';
 import { ownerForm } from '#lib/server/access.js';
 import { EMAIL_RE, isHttpUrl, parseOrderingPhone, text } from '#lib/server/validation.js';
-import { redeemsOnline } from '#lib/redemption.js';
+import { hasOrderingWay } from '#lib/redemption.js';
 import { DEFAULT_GUEST_ACCENT, parseGuestAccent } from '#lib/guest-accent.js';
 import { logError } from '#lib/server/log.js';
 
@@ -35,12 +35,20 @@ async function saveField(id: string, values: OwnerColumns, what: string): Promis
   }
 }
 
-/** Validation matches the admin form: required when the mode has an online door, http(s) when present. */
+/**
+ * Validation matches the admin form: http(s) when present, and required when
+ * the mode has an online door with no phone for orders behind it. With a
+ * phone, the link may go: the call door then stands alone.
+ */
 export const saveOrderingUrl = ownerForm(
   v.object({ orderingUrl: text }),
   async (rest, { orderingUrl }, issue) => {
-    if (!orderingUrl && redeemsOnline(rest.redemption)) {
-      invalid(issue.orderingUrl('Please enter the link to your online ordering site.'));
+    if (!hasOrderingWay({ ...rest, orderingUrl })) {
+      invalid(
+        issue.orderingUrl(
+          'Please enter the link to your online ordering site. To go without one, add a phone for orders first.'
+        )
+      );
     }
     if (orderingUrl && !isHttpUrl(orderingUrl)) {
       invalid(issue.orderingUrl('The ordering site link must be a full http(s) address.'));
@@ -54,15 +62,23 @@ export const saveOrderingUrl = ownerForm(
 );
 
 /**
- * The call door's number, stored as E.164. Optional in every mode: clearing
- * it takes the door off every link. Its own form, not a field of the
- * ordering-site form, so a save of one never clears the other.
+ * The call door's number, stored as E.164. Clearing it takes the door off
+ * every link, unless it is the only way to order: then the ordering site goes
+ * in first. Its own form, not a field of the ordering-site form, so a save of
+ * one never clears the other.
  */
 export const saveOrderingPhone = ownerForm(
   v.object({ orderingPhone: text }),
   async (rest, { orderingPhone }, issue) => {
     const phone = parseOrderingPhone(orderingPhone);
     if (phone.message) invalid(issue.orderingPhone(phone.message));
+    if (!hasOrderingWay({ ...rest, orderingPhone: phone.phone })) {
+      invalid(
+        issue.orderingPhone(
+          'This number is the only way to order. Add your ordering site link before taking it off.'
+        )
+      );
+    }
 
     if (!(await saveField(rest.id, { orderingPhone: phone.phone }, 'ordering phone'))) {
       invalid("Couldn't save that number just now.");

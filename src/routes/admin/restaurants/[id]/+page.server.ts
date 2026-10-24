@@ -6,7 +6,7 @@ import { restaurant, restaurantMember, user } from '#lib/server/db/schema.js';
 import { ensureAutomations } from '#lib/server/automations.js';
 import { isPlacesConfigured } from '#lib/server/places.js';
 import { parseRestaurantSettings } from '#lib/server/restaurant-form.js';
-import { redeemsOnline } from '#lib/redemption.js';
+import { hasOrderingWay } from '#lib/redemption.js';
 import { SETUP_CHECKS, setupGaps } from '#lib/server/setup-state.js';
 import { logError } from '#lib/server/log.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -44,17 +44,16 @@ export const actions: Actions = {
     const form = parseRestaurantSettings(await event.request.formData());
     if (form.message) return fail(400, { message: form.message });
 
-    // A switch to a mode with an online door needs an ordering site already
-    // stored, or every sent link 404s. Only a switch is refused, never a save
-    // that leaves the mode alone.
+    // A switch to a mode with an online door needs an ordering site or a phone
+    // for orders already stored, or every sent link 404s. Only a switch is
+    // refused, never a save that leaves the mode alone.
     if (
       form.parsed.redemption !== row.redemption &&
-      redeemsOnline(form.parsed.redemption) &&
-      !row.orderingUrl
+      !hasOrderingWay({ ...row, redemption: form.parsed.redemption })
     ) {
       return fail(400, {
         message:
-          "This restaurant has no ordering site yet. Add it from the owner's Settings first, then change the mode."
+          "This restaurant has no ordering site or phone for orders yet. Add one from the owner's Settings first, then change the mode."
       });
     }
 

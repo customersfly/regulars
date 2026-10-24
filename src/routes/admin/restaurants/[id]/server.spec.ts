@@ -368,6 +368,20 @@ describe('saving the admin settings', () => {
     });
   });
 
+  test('lets the switch through on a phone for orders alone', async ({ admin }) => {
+    const rest = await makeRestaurant({
+      redemption: 'in-store',
+      orderingUrl: null,
+      orderingPhone: '+16175550142'
+    });
+    await makeWelcome(rest.id);
+
+    expect(await save(admin, rest.id, { ...FIELDS, redemption: 'both' })).toEqual(
+      returned({ saved: true })
+    );
+    expect((await findRow(restaurant, rest.id)).redemption).toBe('both');
+  });
+
   test('still saves a restaurant already missing its ordering site when the mode stays', async ({
     admin
   }) => {

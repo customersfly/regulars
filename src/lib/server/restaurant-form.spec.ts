@@ -32,11 +32,15 @@ describe('parseRestaurantForm', () => {
     expect(parse({ orderingUrl: 'http://order.testaurant.test/menu' }).message).toBeNull();
   });
 
-  it('requires the ordering site whenever the link has an online door', () => {
+  it('requires the ordering site or a phone for orders whenever the link has an online door', () => {
     for (const redemption of ['online', 'both']) {
       expect(parse({ redemption, orderingUrl: '' }).message).toBe(
-        "Please enter the link to the restaurant's online ordering site."
+        "Please enter the link to the restaurant's online ordering site, or a phone for orders."
       );
+      // A phone stands in: the call door is then the only one.
+      const byPhone = parse({ redemption, orderingUrl: '', orderingPhone: '(617) 555-0142' });
+      expect(byPhone.message).toBeNull();
+      expect(byPhone.parsed).toMatchObject({ orderingUrl: null, orderingPhone: '+16175550142' });
     }
   });
 

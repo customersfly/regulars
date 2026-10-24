@@ -1,4 +1,4 @@
-import { parseRedemption, redeemsOnline, type Redemption } from '#lib/redemption.js';
+import { hasOrderingWay, parseRedemption, type Redemption } from '#lib/redemption.js';
 import {
   EMAIL_RE,
   isHttpUrl,
@@ -82,14 +82,15 @@ export function parseRestaurantForm(formData: FormData): ParsedRestaurantForm {
   else if (!offerDescription) message = 'Please describe the welcome offer.';
   else if (promo.message) message = promo.message;
   else if (!redemption) message = MESSAGES.redemption;
-  else if (redeemsOnline(redemption) && !orderingUrl) {
-    // Required whenever the offer has an online door; in-store-only may leave it empty.
-    message = "Please enter the link to the restaurant's online ordering site.";
-  } else if (orderingUrl && !isHttpUrl(orderingUrl)) {
+  else if (orderingUrl && !isHttpUrl(orderingUrl)) {
     // Refused in every mode: a later switch to online must not inherit a broken link.
     message = 'The ordering site link must be a full http(s) address.';
   } else if (phone.message) message = phone.message;
-  else if (!isValidTimeZone(timezone)) message = MESSAGES.timezone;
+  else if (!hasOrderingWay({ redemption, orderingUrl, orderingPhone: phone.phone })) {
+    // An online door needs the site or the phone behind it; in-store-only may have neither.
+    message =
+      "Please enter the link to the restaurant's online ordering site, or a phone for orders.";
+  } else if (!isValidTimeZone(timezone)) message = MESSAGES.timezone;
   else if (contactEmail && !EMAIL_RE.test(contactEmail)) {
     message = 'Please enter a valid reply-to address.';
   } else if (badReviewUrl(listing.googleReviewUrl)) message = MESSAGES.reviewUrl;

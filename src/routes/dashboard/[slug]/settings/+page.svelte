@@ -55,7 +55,9 @@
     forms.phone.result
       ? forms.phone.result.cleared
         ? 'Phone number removed. Offer links no longer offer a call.'
-        : 'Phone number saved. Guests see a Call to order button beside Order online.'
+        : data.orderingUrl
+          ? 'Phone number saved. Guests see a Call to order button beside Order online.'
+          : 'Phone number saved. Guests see a Call to order button on every offer link.'
       : null
   );
   let contactSaved = $derived(
@@ -105,7 +107,8 @@
       {#if data.redemption === 'online'}
         Where the link in every offer sends a guest who taps it: welcome gifts, reminders, birthday
         treats and one-time campaigns, unless the offer carries a link of its own. Add a phone
-        number and the link opens a page instead, with Order online beside Call to order.
+        number and the link opens a page instead, with Order online beside Call to order. A
+        restaurant that takes orders by phone alone keeps the number and leaves the site empty.
       {:else if inStoreOnly}
         Every offer link opens a page where the guest taps Redeem in store in front of your staff.
         No ordering site is needed.
@@ -153,13 +156,19 @@
                 </a>
               {/if}
             </div>
+            <!-- Required until a phone for orders can stand in for it. -->
             <Input
               {...forms.ordering.fields.orderingUrl.as('url', data.orderingUrl)}
               id="orderingUrl"
-              required
+              required={!data.orderingPhone}
             />
             <Field.FieldDescription>
-              A full address, like https://order.yourrestaurant.com.
+              {#if data.orderingPhone}
+                A full address, like https://order.yourrestaurant.com. Leave it empty to take orders
+                by phone alone.
+              {:else}
+                A full address, like https://order.yourrestaurant.com.
+              {/if}
             </Field.FieldDescription>
           </Field.Field>
           <div>
@@ -181,7 +190,10 @@
           <Field.Field>
             <div class="flex items-center justify-between gap-3">
               <Field.FieldLabel for="orderingPhone">
-                Phone for orders <span class="font-normal text-muted-foreground">(optional)</span>
+                Phone for orders
+                {#if data.orderingUrl}
+                  <span class="font-normal text-muted-foreground">(optional)</span>
+                {/if}
               </Field.FieldLabel>
               {#if data.orderingPhone}
                 <Badge variant="muted">Call to order is on</Badge>
@@ -195,8 +207,13 @@
               class="sm:max-w-xs"
             />
             <Field.FieldDescription>
-              Guests get a Call to order button beside Order online, and we count the taps. Leave it
-              empty for no phone door.
+              {#if data.orderingUrl}
+                Guests get a Call to order button beside Order online, and we count the taps. Leave
+                it empty for no phone door.
+              {:else}
+                Guests get a Call to order button, and we count the taps. With no ordering site it
+                is the only way to order, so it stays until you add one.
+              {/if}
             </Field.FieldDescription>
           </Field.Field>
           <div>
