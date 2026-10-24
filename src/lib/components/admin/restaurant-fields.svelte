@@ -262,15 +262,15 @@
     </NativeSelect.Root>
     <Field.FieldDescription>
       {#if values.redemption === 'online'}
-        The link opens the ordering site directly, with nothing for staff to do; with a phone number
-        below it opens a page with the doors instead.
+        The link opens the ordering site directly, with nothing for staff to do; with a phone for
+        orders it opens a page with the doors instead.
       {:else if values.redemption === 'in-store'}
         The link opens a page where the guest taps <strong class="font-medium"
           >Redeem in store</strong
         > in front of staff; no ordering site needed.
       {:else}
-        The link opens a page with a door per way to use it: order online, call (with a phone number
-        below), or redeem in store in front of staff.
+        The link opens a page with a door per way to use it: order online, call (with a phone for
+        orders), or redeem in store in front of staff.
       {/if}
       {#if settings}
         A change reaches every link already sent.

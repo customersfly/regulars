@@ -210,9 +210,12 @@
               {#if data.orderingUrl}
                 Guests get a Call to order button beside Order online, and we count the taps. Leave
                 it empty for no phone door.
-              {:else}
+              {:else if data.orderingPhone}
                 Guests get a Call to order button, and we count the taps. With no ordering site it
                 is the only way to order, so it stays until you add one.
+              {:else}
+                Guests get a Call to order button, and we count the taps. Add it or the ordering
+                site: until one is in, offer links have nowhere to send an order.
               {/if}
             </Field.FieldDescription>
           </Field.Field>

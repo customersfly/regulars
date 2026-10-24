@@ -34,24 +34,27 @@ export function hasOrderingWay(rest: OrderingWays): boolean {
   return !redeemsOnline(rest.redemption) || Boolean(rest.orderingUrl || rest.orderingPhone);
 }
 
-/**
- * The doors a restaurant's links open: the mode, narrowed by what it has to
- * order with. A gift's own link can still open an online door this calls shut;
- * the words a message chooses go by the restaurant's.
- */
-export interface Doors {
+/** The doors an offer is worded for: at most one of `online` and `call`, and `inStore` beside either. */
+export interface OfferDoors {
   online: boolean;
   call: boolean;
-  store: boolean;
+  inStore: boolean;
 }
 
-export function doorsOf(rest: OrderingWays): Doors {
-  const online = redeemsOnline(rest.redemption);
-  return {
-    online: online && Boolean(rest.orderingUrl),
-    call: online && Boolean(rest.orderingPhone),
-    store: redeemsInStore(rest.redemption)
-  };
+/**
+ * The restaurant's doors as a message's words see them: the mode, narrowed by
+ * what it has to order with. A phone with no site is a call, since the link
+ * opens the page where the call door stands alone; with a site it is "order
+ * online", phone or not. A restaurant with an online door and nothing behind
+ * it yet (a setup gap) is worded as online: the 404 or the bare page is the
+ * gap's to show, not the message's to explain. A gift's own link is not
+ * consulted, so a phone-only restaurant's gift with one is still worded as a call.
+ */
+export function offerDoors(rest: OrderingWays): OfferDoors {
+  const inStore = redeemsInStore(rest.redemption);
+  if (!redeemsOnline(rest.redemption)) return { online: false, call: false, inStore };
+  const call = !rest.orderingUrl && Boolean(rest.orderingPhone);
+  return { online: !call, call, inStore };
 }
 
 /** The select's labels, written for an admin choosing on the guest's behalf. */

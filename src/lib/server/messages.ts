@@ -1,6 +1,6 @@
 import { offerUrl, referralUrl, reviewUrl, unsubscribeUrl } from '#lib/guest-links.js';
 import { smsOfferText, type OfferLike } from '#lib/offer-text.js';
-import { doorsOf, type Redemption } from '#lib/redemption.js';
+import { offerDoors, type Redemption } from '#lib/redemption.js';
 import type { EmailMessage } from './email/resend';
 import {
   birthdayEmail,
@@ -69,7 +69,7 @@ export interface Sender {
   accent: string | null;
   contactEmail: string | null;
   address: string | null;
-  /** The doors the restaurant has (`doorsOf`), which word the offer's sentence and button. */
+  /** The mode, and what there is to order with: together the doors an offer is worded for (`offerDoors`). */
   redemption: Redemption;
   orderingUrl: string | null;
   orderingPhone: string | null;
@@ -116,7 +116,7 @@ export function compose(message: Message, from: Sender, to: Recipient, origin: s
     unsubscribeUrl: unsubscribeUrl(origin, to.unsubscribeToken)
   };
   const restaurantName = from.name;
-  const doors = doorsOf(from);
+  const doors = offerDoors(from);
 
   switch (message.type) {
     case 'welcome':

@@ -1,6 +1,6 @@
 import { firstName } from '#lib/guest-name.js';
 import { joinOffers, type OfferLike } from '#lib/offer-text.js';
-import type { Doors } from '#lib/redemption.js';
+import type { OfferDoors } from '#lib/redemption.js';
 import type { EmailMessage } from '../resend';
 import {
   button,
@@ -28,31 +28,19 @@ export interface OfferSet {
   gifts: OfferLike[];
   /** The tracked /go/{token} link. */
   offerUrl: string;
-  /** The restaurant's doors (`doorsOf`), which word the sentence and the button. */
-  doors: Doors;
+  /** The doors the offer is worded for (`offerDoors`). */
+  doors: OfferDoors;
 }
 
 /** One gift behind its tracked link: the birthday's, the reward's, an offer drop's. */
 export interface SingleOffer {
   gift: OfferLike;
   offerUrl: string;
-  doors: Doors;
-}
-
-/**
- * The doors as the words see them. A restaurant with an online door and
- * nothing behind it yet (a setup gap) is worded as online: the 404 or the bare
- * page is the gap's to show, not the email's to explain. A phone with no site
- * is a call: the link opens the page, where the call door stands alone.
- */
-function wordedDoors(doors: Doors): { online: boolean; call: boolean; inStore: boolean } {
-  const call = doors.call && !doors.online;
-  return { online: doors.online || (!call && !doors.store), call, inStore: doors.store };
+  doors: OfferDoors;
 }
 
 /** What a gift's code is for, over the code on its ticket and beside it in the text. */
-function codeLabelOf(doors: Doors): string {
-  const { online, call, inStore } = wordedDoors(doors);
+function codeLabelOf({ online, call, inStore }: OfferDoors): string {
   if (online) return inStore ? 'Code at checkout or at the counter' : 'Use code at checkout';
   if (call) return inStore ? 'Code for your order or at the counter' : 'Code for your order';
   return 'Code for staff';
@@ -65,12 +53,11 @@ function codeLabelOf(doors: Doors): string {
  * "below" and "tap" are wrong in a text body and on a desktop.
  */
 function offerCta(
-  doors: Doors,
+  { online, call, inStore }: OfferDoors,
   hasCode: boolean,
   thing: string,
   many: boolean
 ): { lead: string; button: string; textLabel: string } {
-  const { online, call, inStore } = wordedDoors(doors);
   if (call && inStore) {
     if (many) {
       return {
