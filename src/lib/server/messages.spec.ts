@@ -204,6 +204,12 @@ describe('an offer’s wording', () => {
         { codeLabel: 'Use code at checkout', says: [/order online/i], never: /staff/i }
       ],
       [
+        // A setup gap, worded as online: the page or the 404 is the gap's to show.
+        'online with neither yet',
+        { redemption: 'online', orderingUrl: null },
+        { codeLabel: 'Use code at checkout', says: [/order online/i], never: /staff|call/i }
+      ],
+      [
         'phone only',
         { redemption: 'online', orderingUrl: null, orderingPhone: PHONE },
         {

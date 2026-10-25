@@ -140,7 +140,7 @@ describe('/dashboard/[slug]/settings', () => {
     const outcome = await post(owner, 'saveOrderingUrl', rest, { input: { orderingUrl } });
 
     if (result === 'saved') {
-      expect(outcome).toMatchObject({ kind: 'data', data: { saved: true } });
+      expect(outcome).toMatchObject({ kind: 'data', data: { cleared: orderingUrl === '' } });
       expect((await rowOf(rest)).orderingUrl).toBe(orderingUrl || null);
     } else {
       expect(outcome).toMatchObject(refused('orderingUrl'));

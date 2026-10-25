@@ -68,10 +68,11 @@ function offerCta(
         textLabel: `Pick your ${thing} here`
       };
     }
+    // The number is on the page, where the call is counted: the sentence sends the guest there.
     return {
       lead: hasCode
-        ? 'Call to order and give the code, or show it to staff in the restaurant.'
-        : 'Call to order, or show it to staff in the restaurant.',
+        ? `Open your ${thing} for the number and call to order with the code, or show it to staff in the restaurant.`
+        : `Open your ${thing} for the number and call to order, or show it to staff in the restaurant.`,
       button: `Use my ${thing}`,
       textLabel: `Use your ${thing} here`
     };
@@ -88,8 +89,8 @@ function offerCta(
     }
     return {
       lead: hasCode
-        ? 'Call to order and give the code.'
-        : `Call to order. Your ${thing} comes with it.`,
+        ? `Open your ${thing} for the number, then call to order and give the code.`
+        : `Open your ${thing} for the number, then call to order.`,
       button: `Use my ${thing}`,
       textLabel: `Use your ${thing} here`
     };

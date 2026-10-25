@@ -1,12 +1,13 @@
 import { invalid } from '@sveltejs/kit';
-import { and, eq, isNotNull, type SQL } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import * as v from 'valibot';
 import { db } from '#lib/server/db/index.js';
 import { restaurant } from '#lib/server/db/schema.js';
 import { readLogoUpload, removeUpload, replaceUpload, uploadsBucket } from '#lib/server/uploads.js';
 import { ownerForm } from '#lib/server/access.js';
 import { EMAIL_RE, isHttpUrl, parseOrderingPhone, text } from '#lib/server/validation.js';
-import { hasOrderingWay, redeemsOnline } from '#lib/redemption.js';
+import { hasOrderingWay } from '#lib/redemption.js';
+import { keepsOrderingWay } from '#lib/server/ordering-way.js';
 import { DEFAULT_GUEST_ACCENT, parseGuestAccent } from '#lib/guest-accent.js';
 import { logError } from '#lib/server/log.js';
 
@@ -21,27 +22,26 @@ type OwnerColumns = Partial<
   >
 >;
 
-const writeColumns = (id: string, values: OwnerColumns) =>
-  db.update(restaurant).set(values).where(eq(restaurant.id, id));
-
 /**
- * One field's save. `onlyIf` guards a write that takes a way to order away:
- * checked in the statement itself, since neon-http has no transactions, so
- * the link form and the phone form clearing at once cannot both land.
+ * The write, guarded where it clears a way to order (`keepsOrderingWay`), so
+ * the link and phone forms, or a form and the admin's mode switch, cannot land
+ * together on a restaurant that is then left with neither. The rows written.
  */
+const writeColumns = (id: string, values: OwnerColumns) =>
+  db
+    .update(restaurant)
+    .set(values)
+    .where(and(eq(restaurant.id, id), keepsOrderingWay(values)))
+    .returning({ id: restaurant.id });
+
+/** One field's save: 'refused' when the guard held the write back; the form words it. */
 async function saveField(
   id: string,
   values: OwnerColumns,
-  what: string,
-  onlyIf?: SQL
+  what: string
 ): Promise<'saved' | 'refused' | 'failed'> {
   try {
-    const written = await db
-      .update(restaurant)
-      .set(values)
-      .where(and(eq(restaurant.id, id), onlyIf))
-      .returning({ id: restaurant.id });
-    return written.length > 0 ? 'saved' : 'refused';
+    return (await writeColumns(id, values)).length > 0 ? 'saved' : 'refused';
   } catch (e) {
     logError(`settings: saving ${what} failed`, e);
     return 'failed';
@@ -66,17 +66,10 @@ export const saveOrderingUrl = ownerForm(
       invalid(issue.orderingUrl('The ordering site link must be a full http(s) address.'));
     }
 
-    // Clearing the link leans on the phone, which must still be there when the write lands.
-    const clearing = !orderingUrl && redeemsOnline(rest.redemption);
-    const outcome = await saveField(
-      rest.id,
-      { orderingUrl: orderingUrl || null },
-      'ordering site',
-      clearing ? isNotNull(restaurant.orderingPhone) : undefined
-    );
+    const outcome = await saveField(rest.id, { orderingUrl: orderingUrl || null }, 'ordering site');
     if (outcome === 'refused') invalid(issue.orderingUrl(NEEDS_LINK));
     if (outcome === 'failed') invalid("Couldn't save that link just now.");
-    return { saved: true as const };
+    return { cleared: orderingUrl === '' };
   }
 );
 
@@ -95,13 +88,7 @@ export const saveOrderingPhone = ownerForm(
       invalid(issue.orderingPhone(NEEDS_PHONE));
     }
 
-    const clearing = !phone.phone && redeemsOnline(rest.redemption);
-    const outcome = await saveField(
-      rest.id,
-      { orderingPhone: phone.phone },
-      'ordering phone',
-      clearing ? isNotNull(restaurant.orderingUrl) : undefined
-    );
+    const outcome = await saveField(rest.id, { orderingPhone: phone.phone }, 'ordering phone');
     if (outcome === 'refused') invalid(issue.orderingPhone(NEEDS_PHONE));
     if (outcome === 'failed') invalid("Couldn't save that number just now.");
     return { cleared: phone.phone === null };

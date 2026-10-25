@@ -37,7 +37,7 @@ export const SETUP_CHECKS: readonly SetupCheck[] = [
     have: 'Ordering site or phone',
     label: 'No ordering site or phone',
     consequence:
-      'Every offer link has nowhere to send an order. An online-only restaurant answers 404, and one with both doors shows only Redeem in store. Welcome messages are still going out.'
+      'A gift without a link of its own has nowhere to send an order. An online-only restaurant answers 404 for it, and one with both doors shows only Redeem in store. Welcome messages are still going out.'
   },
   {
     key: 'address',

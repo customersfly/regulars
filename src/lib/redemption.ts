@@ -27,8 +27,9 @@ export interface OrderingWays {
 
 /**
  * Whether every offer link has somewhere to send an order: a mode without an
- * online door, or one with the ordering site or the phone behind it. The three
- * forms that could leave a restaurant without one refuse to.
+ * online door, or one with the ordering site or the phone behind it. Every form
+ * that could leave a restaurant without one refuses to, and the writes re-check
+ * it as they land (`#lib/server/ordering-way`).
  */
 export function hasOrderingWay(rest: OrderingWays): boolean {
   return !redeemsOnline(rest.redemption) || Boolean(rest.orderingUrl || rest.orderingPhone);

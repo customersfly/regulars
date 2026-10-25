@@ -1,12 +1,13 @@
 import { fail } from '@sveltejs/kit';
-import { and, asc, eq, isNotNull, or } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { restaurantOf } from '#lib/server/access.js';
 import { db } from '#lib/server/db/index.js';
 import { restaurant, restaurantMember, user } from '#lib/server/db/schema.js';
 import { ensureAutomations } from '#lib/server/automations.js';
 import { isPlacesConfigured } from '#lib/server/places.js';
 import { parseRestaurantSettings } from '#lib/server/restaurant-form.js';
-import { hasOrderingWay, redeemsOnline } from '#lib/redemption.js';
+import { hasOrderingWay } from '#lib/redemption.js';
+import { keepsOrderingWay } from '#lib/server/ordering-way.js';
 import { SETUP_CHECKS, setupGaps } from '#lib/server/setup-state.js';
 import { logError } from '#lib/server/log.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -46,14 +47,17 @@ export const actions: Actions = {
 
     // A switch to a mode with an online door needs an ordering site or a phone
     // for orders already stored, or every sent link 404s. Only a switch is
-    // refused, never a save that leaves the mode alone. The write re-checks it,
-    // since the owner may be clearing a field while this form is open.
-    const switching = form.parsed.redemption !== row.redemption;
+    // refused, never a save that leaves the mode alone. The write re-checks
+    // both against the row as it is then (`keepsOrderingWay`), since the owner
+    // may be clearing a field while this form is open.
     const noWayToOrder = {
       message:
         "This restaurant has no ordering site or phone for orders yet. Add one from the owner's Settings first, then change the mode."
     };
-    if (switching && !hasOrderingWay({ ...row, redemption: form.parsed.redemption })) {
+    if (
+      form.parsed.redemption !== row.redemption &&
+      !hasOrderingWay({ ...row, redemption: form.parsed.redemption })
+    ) {
       return fail(400, noWayToOrder);
     }
 
@@ -61,14 +65,7 @@ export const actions: Actions = {
       const written = await db
         .update(restaurant)
         .set(form.parsed)
-        .where(
-          and(
-            eq(restaurant.id, row.id),
-            switching && redeemsOnline(form.parsed.redemption)
-              ? or(isNotNull(restaurant.orderingUrl), isNotNull(restaurant.orderingPhone))
-              : undefined
-          )
-        )
+        .where(and(eq(restaurant.id, row.id), keepsOrderingWay(form.parsed)))
         .returning({ id: restaurant.id });
       if (written.length === 0) return fail(400, noWayToOrder);
     } catch (e) {

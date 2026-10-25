@@ -47,9 +47,9 @@ export interface ParsedRestaurantForm {
     offerDescription: string;
     /** The welcome offer's optional checkout promo code; null means none. */
     welcomePromoCode: string | null;
-    /** How guests use the offer; decides whether `orderingUrl` is required. */
+    /** How guests use the offer; with an online door, `orderingUrl` or `orderingPhone` is required. */
     redemption: Redemption;
-    /** Null only for an in-store-only restaurant, which has no use for one. */
+    /** Null for an in-store-only restaurant, or one that takes orders by phone alone. */
     orderingUrl: string | null;
     /** The call door's number as E.164; null means no call door. */
     orderingPhone: string | null;

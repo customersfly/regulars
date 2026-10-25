@@ -392,6 +392,7 @@
       welcomePromoCode={values.welcomePromoCode}
       redemption={values.redemption}
       orderingUrl={values.orderingUrl}
+      orderingPhone={values.orderingPhone}
       orderingAsked={reached >= 1}
       {logoFile}
     />

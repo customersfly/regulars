@@ -99,7 +99,7 @@ reminders. Demo restaurants receive no scheduled follow-ups or birthdays. Sequen
 their windows are skipped; missed birthdays are not carried into the next day.
 
 Email uses the restaurant's name, logo (or monogram), reply-to address and postal address
-(CustomersFly's address as fallback). Gift emails show the available gifts, each code labelled for the restaurant's doors (checkout, staff, or either). Each marketing email
+(CustomersFly's address as fallback). Gift emails show the available gifts, each code labelled for the restaurant's doors (at checkout, for a phone order, for staff, or a combination). Each marketing email
 says why the guest is getting it (they joined the VIP list) and has an unsubscribe link and
 `List-Unsubscribe`, without one-click `List-Unsubscribe-Post`.
 `/unsubscribe` and `/resubscribe` show confirmation on GET and change email consent on POST. Like

@@ -379,9 +379,9 @@
         {values.redemption === 'in-store'
           ? 'The code staff key into the till'
           : values.redemption === 'both'
-            ? 'The code guests enter at checkout or staff key into the till'
-            : 'The code guests enter at the ordering checkout'}, printed beside the offer; leave it
-        empty to send the link alone.
+            ? 'The code guests give when they order or staff key into the till'
+            : 'The code guests give when they order'}, printed beside the offer; leave it empty to
+        send the link alone.
       </Field.FieldDescription>
     </Field.Field>
   {/if}
