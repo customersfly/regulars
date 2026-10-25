@@ -9,7 +9,6 @@ import {
   reviewUrl,
   unsubscribeUrl
 } from '#lib/guest-links.js';
-import type { Redemption } from '#lib/redemption.js';
 import { segments, STOP_NOTICE } from '#lib/sms.js';
 import { ORIGIN } from '../../tests/support/clock';
 import { confirmResubscribeEmail } from './email/templates/guest';
@@ -44,6 +43,8 @@ const sender: Sender = {
   contactEmail: 'hello@testaurant.example',
   address: '1 High Street, Testville',
   redemption: 'online',
+  orderingUrl: 'https://order.testaurant.example',
+  orderingPhone: null,
   googleReviewUrl: GOOGLE_URL
 };
 
@@ -184,20 +185,70 @@ describe('compose', () => {
 });
 
 describe('an offer’s wording', () => {
-  /** What the code is for at each set of doors, and what the email must never send the guest to. */
-  const DOORS: [Redemption, { codeLabel: string; says: RegExp[]; never?: RegExp }][] = [
-    ['online', { codeLabel: 'Use code at checkout', says: [/order online/i], never: /staff/i }],
+  /**
+   * What the code is for at each set of doors, and what the email must never
+   * send the guest to. The doors are the mode narrowed by what the restaurant
+   * has to order with: a phone with no site is a call, not an online order.
+   */
+  const PHONE = '+16175550142';
+  const DOORS: [string, Partial<Sender>, { codeLabel: string; says: RegExp[]; never?: RegExp }][] =
     [
-      'in-store',
-      { codeLabel: 'Code for staff', says: [/staff/i], never: /order online|checkout/i }
-    ],
-    ['both', { codeLabel: 'Code at checkout or at the counter', says: [/order online/i, /staff/i] }]
-  ];
+      [
+        'online',
+        { redemption: 'online' },
+        { codeLabel: 'Use code at checkout', says: [/order online/i], never: /staff|call/i }
+      ],
+      [
+        'online with a phone',
+        { redemption: 'online', orderingPhone: PHONE },
+        { codeLabel: 'Use code at checkout', says: [/order online/i], never: /staff/i }
+      ],
+      [
+        // A setup gap, worded as online: the page or the 404 is the gap's to show.
+        'online with neither yet',
+        { redemption: 'online', orderingUrl: null },
+        { codeLabel: 'Use code at checkout', says: [/order online/i], never: /staff|call/i }
+      ],
+      [
+        'phone only',
+        { redemption: 'online', orderingUrl: null, orderingPhone: PHONE },
+        {
+          codeLabel: 'Code for your order',
+          says: [/call to order/i],
+          never: /order online|checkout|staff/i
+        }
+      ],
+      [
+        'in-store',
+        { redemption: 'in-store' },
+        { codeLabel: 'Code for staff', says: [/staff/i], never: /order online|checkout|call/i }
+      ],
+      [
+        'both',
+        { redemption: 'both' },
+        { codeLabel: 'Code at checkout or at the counter', says: [/order online/i, /staff/i] }
+      ],
+      [
+        'phone and in store',
+        { redemption: 'both', orderingUrl: null, orderingPhone: PHONE },
+        {
+          codeLabel: 'Code for your order or at the counter',
+          says: [/call to order/i, /staff/i],
+          never: /order online|checkout/i
+        }
+      ]
+    ];
 
-  it.each(DOORS)('words a %s restaurant’s offer for its doors', (redemption, doors) => {
+  it.each(DOORS)('words a %s restaurant’s offer for its doors', (_, from, doors) => {
     // A set of gifts and a single gift are worded by two different blocks.
-    for (const m of [EXAMPLES.welcome, EXAMPLES.birthday]) {
-      const { html, text } = emailOf(m, { redemption });
+    // A choice of gifts is worded by its own sentences too.
+    const several: Message = {
+      type: 'welcome',
+      offer,
+      gifts: [gift, { description: 'A free starter', promoCode: 'START' }]
+    };
+    for (const m of [EXAMPLES.welcome, several, EXAMPLES.birthday]) {
+      const { html, text } = emailOf(m, from);
       expect(html, m.type).toContain(doors.codeLabel);
       expect(text, m.type).toContain(`${doors.codeLabel}: ${gift.promoCode}`);
       for (const says of doors.says) expect(html, m.type).toMatch(says);

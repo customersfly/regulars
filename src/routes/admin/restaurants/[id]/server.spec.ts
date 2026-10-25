@@ -368,6 +368,46 @@ describe('saving the admin settings', () => {
     });
   });
 
+  test('lets the switch through on a phone for orders alone', async ({ admin }) => {
+    const rest = await makeRestaurant({
+      redemption: 'in-store',
+      orderingUrl: null,
+      orderingPhone: '+16175550142'
+    });
+    await makeWelcome(rest.id);
+
+    expect(await save(admin, rest.id, { ...FIELDS, redemption: 'both' })).toEqual(
+      returned({ saved: true })
+    );
+    expect((await findRow(restaurant, rest.id)).redemption).toBe('both');
+  });
+
+  test('re-checks the way to order as the switch lands, not as the page loaded', async ({
+    admin,
+    db
+  }) => {
+    const rest = await makeRestaurant({
+      redemption: 'in-store',
+      orderingUrl: null,
+      orderingPhone: '+16175550142'
+    });
+    await makeWelcome(rest.id);
+    const event = await routeEvent('/admin/restaurants/[id]', {
+      user: admin,
+      params: { id: rest.id },
+      fields: { ...FIELDS, redemption: 'both' }
+    });
+    // The owner clears the phone between this page's load and its save.
+    await db.update(restaurant).set({ orderingPhone: null }).where(eq(restaurant.id, rest.id));
+
+    const outcome = await settle(() =>
+      actions.save(event as unknown as Parameters<typeof actions.save>[0])
+    );
+
+    expect(outcome).toMatchObject({ kind: 'fail', status: 400 });
+    expect((await findRow(restaurant, rest.id)).redemption).toBe('in-store');
+  });
+
   test('still saves a restaurant already missing its ordering site when the mode stays', async ({
     admin
   }) => {

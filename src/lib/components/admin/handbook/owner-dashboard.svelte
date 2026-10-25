@@ -87,11 +87,13 @@
     <ul>
       <li>
         <strong>Ordering site:</strong> the fallback destination when a gift has no link of its own. Optional
-        for in-store-only restaurants.
+        for in-store-only restaurants, and for one with a phone for orders: with no site, a gift without
+        its own link offers the call alone.
       </li>
       <li>
-        <strong>Phone for orders:</strong> optional. Set, it adds a Call to order door beside Order online
-        on every offer link; cleared, the door goes. In-store-only restaurants have no use for it.
+        <strong>Phone for orders:</strong> optional while there is an ordering site. Set, it adds a Call
+        to order door beside Order online on every offer link; cleared, the door goes. It cannot be cleared
+        while it is the only way to order. In-store-only restaurants have no use for it.
       </li>
       <li><strong>Reply-to:</strong> where guest email replies arrive.</li>
       <li>

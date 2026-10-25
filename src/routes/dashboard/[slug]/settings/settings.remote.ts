@@ -1,12 +1,13 @@
 import { invalid } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import * as v from 'valibot';
 import { db } from '#lib/server/db/index.js';
 import { restaurant } from '#lib/server/db/schema.js';
 import { readLogoUpload, removeUpload, replaceUpload, uploadsBucket } from '#lib/server/uploads.js';
 import { ownerForm } from '#lib/server/access.js';
 import { EMAIL_RE, isHttpUrl, parseOrderingPhone, text } from '#lib/server/validation.js';
-import { redeemsOnline } from '#lib/redemption.js';
+import { hasOrderingWay } from '#lib/redemption.js';
+import { keepsOrderingWay } from '#lib/server/ordering-way.js';
 import { DEFAULT_GUEST_ACCENT, parseGuestAccent } from '#lib/guest-accent.js';
 import { logError } from '#lib/server/log.js';
 
@@ -21,52 +22,75 @@ type OwnerColumns = Partial<
   >
 >;
 
+/**
+ * The write, guarded where it clears a way to order (`keepsOrderingWay`), so
+ * the link and phone forms, or a form and the admin's mode switch, cannot land
+ * together on a restaurant that is then left with neither. The rows written.
+ */
 const writeColumns = (id: string, values: OwnerColumns) =>
-  db.update(restaurant).set(values).where(eq(restaurant.id, id));
+  db
+    .update(restaurant)
+    .set(values)
+    .where(and(eq(restaurant.id, id), keepsOrderingWay(values)))
+    .returning({ id: restaurant.id });
 
-/** One field's save, false when the write failed; the form words the refusal. */
-async function saveField(id: string, values: OwnerColumns, what: string): Promise<boolean> {
+/** One field's save: 'refused' when the guard held the write back; the form words it. */
+async function saveField(
+  id: string,
+  values: OwnerColumns,
+  what: string
+): Promise<'saved' | 'refused' | 'failed'> {
   try {
-    await writeColumns(id, values);
-    return true;
+    return (await writeColumns(id, values)).length > 0 ? 'saved' : 'refused';
   } catch (e) {
     logError(`settings: saving ${what} failed`, e);
-    return false;
+    return 'failed';
   }
 }
 
-/** Validation matches the admin form: required when the mode has an online door, http(s) when present. */
+const NEEDS_LINK =
+  'Please enter the link to your online ordering site. To go without one, add a phone for orders first.';
+const NEEDS_PHONE =
+  'This number is the only way to order. Add your ordering site link before taking it off.';
+
+/**
+ * Validation matches the admin form: http(s) when present, and required when
+ * the mode has an online door with no phone for orders behind it. With a
+ * phone, the link may go: the call door then stands alone.
+ */
 export const saveOrderingUrl = ownerForm(
   v.object({ orderingUrl: text }),
   async (rest, { orderingUrl }, issue) => {
-    if (!orderingUrl && redeemsOnline(rest.redemption)) {
-      invalid(issue.orderingUrl('Please enter the link to your online ordering site.'));
-    }
+    if (!hasOrderingWay({ ...rest, orderingUrl })) invalid(issue.orderingUrl(NEEDS_LINK));
     if (orderingUrl && !isHttpUrl(orderingUrl)) {
       invalid(issue.orderingUrl('The ordering site link must be a full http(s) address.'));
     }
 
-    if (!(await saveField(rest.id, { orderingUrl: orderingUrl || null }, 'ordering site'))) {
-      invalid("Couldn't save that link just now.");
-    }
-    return { saved: true as const };
+    const outcome = await saveField(rest.id, { orderingUrl: orderingUrl || null }, 'ordering site');
+    if (outcome === 'refused') invalid(issue.orderingUrl(NEEDS_LINK));
+    if (outcome === 'failed') invalid("Couldn't save that link just now.");
+    return { cleared: orderingUrl === '' };
   }
 );
 
 /**
- * The call door's number, stored as E.164. Optional in every mode: clearing
- * it takes the door off every link. Its own form, not a field of the
- * ordering-site form, so a save of one never clears the other.
+ * The call door's number, stored as E.164. Clearing it takes the door off
+ * every link, unless it is the only way to order: then the ordering site goes
+ * in first. Its own form, not a field of the ordering-site form, so a save of
+ * one never clears the other.
  */
 export const saveOrderingPhone = ownerForm(
   v.object({ orderingPhone: text }),
   async (rest, { orderingPhone }, issue) => {
     const phone = parseOrderingPhone(orderingPhone);
     if (phone.message) invalid(issue.orderingPhone(phone.message));
-
-    if (!(await saveField(rest.id, { orderingPhone: phone.phone }, 'ordering phone'))) {
-      invalid("Couldn't save that number just now.");
+    if (!hasOrderingWay({ ...rest, orderingPhone: phone.phone })) {
+      invalid(issue.orderingPhone(NEEDS_PHONE));
     }
+
+    const outcome = await saveField(rest.id, { orderingPhone: phone.phone }, 'ordering phone');
+    if (outcome === 'refused') invalid(issue.orderingPhone(NEEDS_PHONE));
+    if (outcome === 'failed') invalid("Couldn't save that number just now.");
     return { cleared: phone.phone === null };
   }
 );
@@ -84,7 +108,9 @@ export const saveContactEmail = ownerForm(
       invalid(issue.contactEmail('Please enter a valid email address.'));
     }
 
-    if (!(await saveField(rest.id, { contactEmail: address || null }, 'contact email'))) {
+    if (
+      (await saveField(rest.id, { contactEmail: address || null }, 'contact email')) !== 'saved'
+    ) {
       invalid("Couldn't save that address just now.");
     }
     // The address comes back with the result: the page's data is a refresh behind it.
@@ -101,7 +127,7 @@ export const saveAccent = ownerForm(v.object({ accent: text }), async (rest, dat
   if (!accent) invalid(issue.accent('Please choose one of the inks shown.'));
 
   const stored = accent === DEFAULT_GUEST_ACCENT ? null : accent;
-  if (!(await saveField(rest.id, { accent: stored }, 'accent'))) {
+  if ((await saveField(rest.id, { accent: stored }, 'accent')) !== 'saved') {
     invalid("Couldn't save that just now.");
   }
   return { saved: true as const };

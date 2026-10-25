@@ -39,6 +39,8 @@ const restaurant: Sender = {
   contactEmail: 'hello@testaurant.example',
   address: '1 High Street, Testville',
   redemption: 'online',
+  orderingUrl: 'https://order.testaurant.example',
+  orderingPhone: null,
   googleReviewUrl: null
 };
 

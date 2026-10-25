@@ -22,6 +22,7 @@
     welcomePromoCode,
     redemption,
     orderingUrl,
+    orderingPhone = '',
     orderingAsked = true,
     logoFile = null
   }: {
@@ -33,6 +34,8 @@
     /** The form's raw select value; each door the mode has draws its own row. */
     redemption: string;
     orderingUrl: string;
+    /** The phone for orders as typed; it stands in for the site when that is empty. */
+    orderingPhone?: string;
     /** Whether the form has reached the ordering site field; until then an empty one is not a gap. */
     orderingAsked?: boolean;
     /** A logo picked but not yet uploaded. */
@@ -58,6 +61,8 @@
 
   // The host alone. An address that will not parse is shown as typed, not as "nowhere yet".
   let ordering = $derived(orderingUrl.trim() ? hostOf(orderingUrl.trim()) : null);
+  // With no site, a phone is where the online door's row leads: the page, with Call to order alone.
+  let byPhone = $derived(!ordering && orderingPhone.trim() !== '');
 </script>
 
 <div class="flex flex-col gap-3">
@@ -121,6 +126,10 @@
           <span class="rounded-md bg-background px-2 py-1 font-mono break-all text-foreground">
             {ordering}
           </span>
+        {:else if byPhone}
+          <span class="rounded-md bg-background px-2 py-1 text-foreground">
+            Call to order, from the gift page
+          </span>
         {:else if orderingAsked}
           <span class="rounded-md bg-destructive/10 px-2 py-1 text-destructive">nowhere yet</span>
         {:else}
@@ -141,11 +150,15 @@
     <p class="text-[0.7rem] leading-relaxed text-muted-foreground">
       {#if promo}
         Sent with the code <span class="font-mono font-bold text-foreground">{promo}</span>
-        {online && inStore
-          ? 'to enter at checkout or read out at the counter.'
-          : online
-            ? 'to enter at checkout.'
-            : 'for staff to key into the till.'}
+        {online && byPhone
+          ? inStore
+            ? 'to give when ordering by phone or read out at the counter.'
+            : 'to give when ordering by phone.'
+          : online && inStore
+            ? 'to enter at checkout or read out at the counter.'
+            : online
+              ? 'to enter at checkout.'
+              : 'for staff to key into the till.'}
       {:else}
         Sent as the link alone, with no code.
       {/if}

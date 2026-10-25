@@ -177,7 +177,7 @@
             class="w-48 font-mono tracking-[0.1em] uppercase"
           />
           <Field.FieldDescription>
-            The code guests enter at your ordering checkout{redeemsInStore(redemption)
+            The code guests give when they order{redeemsInStore(redemption)
               ? ', or that your staff key into the till'
               : ''}.
           </Field.FieldDescription>
@@ -194,7 +194,8 @@
               placeholder="e.g. https://order.yourrestaurant.com/tiramisu"
             />
             <Field.FieldDescription>
-              Where this offer’s online button lands. Empty uses your ordering site.
+              Where this offer’s online button lands. Empty uses your ordering site, if you have
+              one.
             </Field.FieldDescription>
           </Field.Field>
         {/if}

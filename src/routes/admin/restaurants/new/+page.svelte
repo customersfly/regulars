@@ -134,12 +134,13 @@
       }
     } else if (index === 1) {
       const ordering = values.orderingUrl.trim();
-      if (!ordering && redeemsOnline(modeOf(values.redemption))) {
-        out.push(['orderingUrl', 'Enter the ordering site’s address.']);
+      const phone = values.orderingPhone.trim();
+      // An online door needs the site or the phone behind it.
+      if (!ordering && !phone && redeemsOnline(modeOf(values.redemption))) {
+        out.push(['orderingUrl', 'Enter the ordering site’s address, or a phone for orders.']);
       } else if (ordering && !isHttpUrl(ordering)) {
         out.push(['orderingUrl', 'Enter the full address, with https:// at the start.']);
       }
-      const phone = values.orderingPhone.trim();
       if (phone && !toE164(phone)) {
         out.push(['orderingPhone', 'Enter a phone number with its area code, or leave it empty.']);
       }
@@ -391,6 +392,7 @@
       welcomePromoCode={values.welcomePromoCode}
       redemption={values.redemption}
       orderingUrl={values.orderingUrl}
+      orderingPhone={values.orderingPhone}
       orderingAsked={reached >= 1}
       {logoFile}
     />

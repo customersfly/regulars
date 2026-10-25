@@ -1,6 +1,6 @@
 import { offerUrl, referralUrl, reviewUrl, unsubscribeUrl } from '#lib/guest-links.js';
 import { smsOfferText, type OfferLike } from '#lib/offer-text.js';
-import type { Redemption } from '#lib/redemption.js';
+import { offerDoors, type Redemption } from '#lib/redemption.js';
 import type { EmailMessage } from './email/resend';
 import {
   birthdayEmail,
@@ -69,8 +69,10 @@ export interface Sender {
   accent: string | null;
   contactEmail: string | null;
   address: string | null;
-  /** Which doors the restaurant has, which words the offer's buttons. */
+  /** The mode, and what there is to order with: together the doors an offer is worded for (`offerDoors`). */
   redemption: Redemption;
+  orderingUrl: string | null;
+  orderingPhone: string | null;
   googleReviewUrl: string | null;
 }
 
@@ -114,6 +116,7 @@ export function compose(message: Message, from: Sender, to: Recipient, origin: s
     unsubscribeUrl: unsubscribeUrl(origin, to.unsubscribeToken)
   };
   const restaurantName = from.name;
+  const doors = offerDoors(from);
 
   switch (message.type) {
     case 'welcome':
@@ -121,7 +124,7 @@ export function compose(message: Message, from: Sender, to: Recipient, origin: s
       const offer = {
         gifts: message.gifts,
         offerUrl: offerUrl(origin, message.offer.token),
-        redemption: from.redemption
+        doors
       };
       const email = message.type === 'welcome' ? welcomeOfferEmail : reminderEmail;
       const sms = message.type === 'welcome' ? welcomeOfferSms : reminderSms;
@@ -136,7 +139,7 @@ export function compose(message: Message, from: Sender, to: Recipient, origin: s
       const offer = {
         gift: message.gift,
         offerUrl: offerUrl(origin, message.offer.token),
-        redemption: from.redemption
+        doors
       };
       return {
         email: () => birthdayEmail({ ...letterhead, ...offer }),
@@ -166,7 +169,7 @@ export function compose(message: Message, from: Sender, to: Recipient, origin: s
       const offer = {
         gift: message.gift,
         offerUrl: offerUrl(origin, message.offer.token),
-        redemption: from.redemption
+        doors
       };
       const { friendName } = message;
       return {
@@ -180,7 +183,7 @@ export function compose(message: Message, from: Sender, to: Recipient, origin: s
       const offer = issued && {
         gift: issued.gift,
         offerUrl: offerUrl(origin, issued.token),
-        redemption: from.redemption
+        doors
       };
       return {
         email: () =>
