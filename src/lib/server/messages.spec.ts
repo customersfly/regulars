@@ -241,7 +241,13 @@ describe('an offer’s wording', () => {
 
   it.each(DOORS)('words a %s restaurant’s offer for its doors', (_, from, doors) => {
     // A set of gifts and a single gift are worded by two different blocks.
-    for (const m of [EXAMPLES.welcome, EXAMPLES.birthday]) {
+    // A choice of gifts is worded by its own sentences too.
+    const several: Message = {
+      type: 'welcome',
+      offer,
+      gifts: [gift, { description: 'A free starter', promoCode: 'START' }]
+    };
+    for (const m of [EXAMPLES.welcome, several, EXAMPLES.birthday]) {
       const { html, text } = emailOf(m, from);
       expect(html, m.type).toContain(doors.codeLabel);
       expect(text, m.type).toContain(`${doors.codeLabel}: ${gift.promoCode}`);

@@ -65,7 +65,9 @@
   let phoneSaved = $derived(
     forms.phone.result
       ? forms.phone.result.cleared
-        ? 'Phone number removed. Offer links no longer offer a call.'
+        ? inStoreOnly
+          ? 'Phone number removed.'
+          : 'Phone number removed. Offer links no longer offer a call.'
         : inStoreOnly
           ? 'Phone number saved. It comes into use when the mode gains an online door.'
           : data.orderingUrl
@@ -213,13 +215,15 @@
                   <span class="font-normal text-muted-foreground">(optional)</span>
                 {/if}
               </Field.FieldLabel>
-              {#if data.orderingPhone}
+              {#if data.orderingPhone && !inStoreOnly}
                 <Badge variant="muted">Call to order is on</Badge>
               {/if}
             </div>
+            <!-- Required while it is the only way to order, as the link is in the mirrored state. -->
             <Input
               {...forms.phone.fields.orderingPhone.as('tel', data.orderingPhone)}
               id="orderingPhone"
+              required={!inStoreOnly && !data.orderingUrl}
               autocomplete="tel"
               placeholder="e.g. (617) 555-0142"
               class="sm:max-w-xs"
