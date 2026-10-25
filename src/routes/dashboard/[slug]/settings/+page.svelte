@@ -50,12 +50,29 @@
   let chosen = $derived(forms.logo.fields.logo.value()?.name ?? null);
   let logoBusy = $derived(forms.logo.pending > 0);
 
+  let inStoreOnly = $derived(!redeemsOnline(data.redemption));
+
   // Each card has its own outcome: an ordering-site failure in the logo card would read as a failed upload.
+  let orderingSaved = $derived(
+    forms.ordering.result
+      ? !forms.ordering.result.cleared
+        ? 'Ordering site updated.'
+        : inStoreOnly
+          ? 'Ordering site removed.'
+          : 'Ordering site removed. Offer links now offer the call alone.'
+      : null
+  );
   let phoneSaved = $derived(
     forms.phone.result
       ? forms.phone.result.cleared
-        ? 'Phone number removed. Offer links no longer offer a call.'
-        : 'Phone number saved. Guests see a Call to order button beside Order online.'
+        ? inStoreOnly
+          ? 'Phone number removed.'
+          : 'Phone number removed. Offer links no longer offer a call.'
+        : inStoreOnly
+          ? 'Phone number saved. It comes into use when the mode gains an online door.'
+          : data.orderingUrl
+            ? 'Phone number saved. Guests see a Call to order button beside Order online.'
+            : 'Phone number saved. Guests see a Call to order button on every offer link.'
       : null
   );
   let contactSaved = $derived(
@@ -69,7 +86,6 @@
   // Read from the saved value, not the box: the warning is about what is happening now.
   let repliesLand = $derived(data.contactEmail !== '');
 
-  let inStoreOnly = $derived(!redeemsOnline(data.redemption));
   // The admin form's own labels, so one vocabulary names the mode everywhere.
   let redemptionLabel = $derived(REDEMPTION_LABELS[data.redemption].toLowerCase());
   let accent = $derived(data.accents.find((a) => a.key === picked) ?? data.accents[0]);
@@ -105,23 +121,22 @@
       {#if data.redemption === 'online'}
         Where the link in every offer sends a guest who taps it: welcome gifts, reminders, birthday
         treats and one-time campaigns, unless the offer carries a link of its own. Add a phone
-        number and the link opens a page instead, with Order online beside Call to order.
+        number and the link opens a page instead, with Order online beside Call to order. A
+        restaurant that takes orders by phone alone keeps the number and leaves the site empty.
       {:else if inStoreOnly}
         Every offer link opens a page where the guest taps Redeem in store in front of your staff.
-        No ordering site is needed.
+        No ordering site or phone is needed; one entered here waits for a switch to a mode with an
+        online door.
       {:else}
         Every offer link opens a page with a door per way to order: online, by phone if you add a
         number, or redeem in store in front of your staff. The online door sends guests here.
       {/if}
     {/snippet}
 
-    <!-- `hidden`, not `{#if}`: the section keeps its id for the console's checklist link. -->
-    <Card.Root class={['gap-0', inStoreOnly && 'hidden']}>
+    <!-- Shown in every mode: an in-store restaurant fills these in before the admin can switch it. -->
+    <Card.Root class="gap-0">
       <Card.Content class="flex flex-col gap-4">
-        {@render outcome(
-          firstIssue(forms.ordering),
-          forms.ordering.result ? 'Ordering site updated.' : null
-        )}
+        {@render outcome(firstIssue(forms.ordering), orderingSaved)}
 
         <!-- Stated, not offered: the mode changes what every link already in inboxes does. -->
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -139,7 +154,12 @@
           <Field.Field>
             <!-- The saved site opens from the label row; the box is where its address is said. -->
             <div class="flex items-center justify-between gap-3">
-              <Field.FieldLabel for="orderingUrl">Ordering site link</Field.FieldLabel>
+              <Field.FieldLabel for="orderingUrl">
+                Ordering site link
+                {#if inStoreOnly || data.orderingPhone}
+                  <span class="font-normal text-muted-foreground">(optional)</span>
+                {/if}
+              </Field.FieldLabel>
               {#if data.orderingUrl}
                 <a
                   href={data.orderingUrl}
@@ -153,13 +173,22 @@
                 </a>
               {/if}
             </div>
+            <!-- Required while the mode has an online door and no phone for orders stands in. -->
             <Input
               {...forms.ordering.fields.orderingUrl.as('url', data.orderingUrl)}
               id="orderingUrl"
-              required
+              required={!inStoreOnly && !data.orderingPhone}
             />
             <Field.FieldDescription>
-              A full address, like https://order.yourrestaurant.com.
+              {#if inStoreOnly}
+                A full address, like https://order.yourrestaurant.com. Not used while gifts are
+                redeemed in store only.
+              {:else if data.orderingPhone}
+                A full address, like https://order.yourrestaurant.com. Leave it empty to take orders
+                by phone alone.
+              {:else}
+                A full address, like https://order.yourrestaurant.com.
+              {/if}
             </Field.FieldDescription>
           </Field.Field>
           <div>
@@ -181,22 +210,38 @@
           <Field.Field>
             <div class="flex items-center justify-between gap-3">
               <Field.FieldLabel for="orderingPhone">
-                Phone for orders <span class="font-normal text-muted-foreground">(optional)</span>
+                Phone for orders
+                {#if inStoreOnly || data.orderingUrl}
+                  <span class="font-normal text-muted-foreground">(optional)</span>
+                {/if}
               </Field.FieldLabel>
-              {#if data.orderingPhone}
+              {#if data.orderingPhone && !inStoreOnly}
                 <Badge variant="muted">Call to order is on</Badge>
               {/if}
             </div>
+            <!-- Required while it is the only way to order, as the link is in the mirrored state. -->
             <Input
               {...forms.phone.fields.orderingPhone.as('tel', data.orderingPhone)}
               id="orderingPhone"
+              required={!inStoreOnly && !data.orderingUrl}
               autocomplete="tel"
               placeholder="e.g. (617) 555-0142"
               class="sm:max-w-xs"
             />
             <Field.FieldDescription>
-              Guests get a Call to order button beside Order online, and we count the taps. Leave it
-              empty for no phone door.
+              {#if inStoreOnly}
+                Nothing dials it while gifts are redeemed in store only; it waits for a switch to a
+                mode with an online door.
+              {:else if data.orderingUrl}
+                Guests get a Call to order button beside Order online, and we count the taps. Leave
+                it empty for no phone door.
+              {:else if data.orderingPhone}
+                Guests get a Call to order button, and we count the taps. With no ordering site it
+                is the only way to order, so it stays until you add one.
+              {:else}
+                Guests get a Call to order button, and we count the taps. Add it or the ordering
+                site: until one is in, offer links have nowhere to send an order.
+              {/if}
             </Field.FieldDescription>
           </Field.Field>
           <div>

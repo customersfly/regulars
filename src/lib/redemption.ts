@@ -8,7 +8,7 @@ export const REDEMPTION_MODES = ['online', 'in-store', 'both'] as const;
 
 export type Redemption = (typeof REDEMPTION_MODES)[number];
 
-/** Whether the "Order online" door exists, so the link needs an ordering site. */
+/** Whether the "Order online" door exists, so the link needs an ordering site or a phone. */
 export function redeemsOnline(mode: Redemption): boolean {
   return mode !== 'in-store';
 }
@@ -16,6 +16,46 @@ export function redeemsOnline(mode: Redemption): boolean {
 /** Whether the "Redeem in store" door exists, so the link opens the hosted page. */
 export function redeemsInStore(mode: Redemption): boolean {
   return mode !== 'online';
+}
+
+/** What a restaurant has to take an order with, beside its mode. */
+export interface OrderingWays {
+  redemption: Redemption;
+  orderingUrl: string | null;
+  orderingPhone: string | null;
+}
+
+/**
+ * Whether every offer link has somewhere to send an order: a mode without an
+ * online door, or one with the ordering site or the phone behind it. Every form
+ * that could leave a restaurant without one refuses to, and the writes re-check
+ * it as they land (`#lib/server/ordering-way`).
+ */
+export function hasOrderingWay(rest: OrderingWays): boolean {
+  return !redeemsOnline(rest.redemption) || Boolean(rest.orderingUrl || rest.orderingPhone);
+}
+
+/** The doors an offer is worded for: at most one of `online` and `call`, and `inStore` beside either. */
+export interface OfferDoors {
+  online: boolean;
+  call: boolean;
+  inStore: boolean;
+}
+
+/**
+ * The restaurant's doors as a message's words see them: the mode, narrowed by
+ * what it has to order with. A phone with no site is a call, since the link
+ * opens the page where the call door stands alone; with a site it is "order
+ * online", phone or not. A restaurant with an online door and nothing behind
+ * it yet (a setup gap) is worded as online: the 404 or the bare page is the
+ * gap's to show, not the message's to explain. A gift's own link is not
+ * consulted, so a phone-only restaurant's gift with one is still worded as a call.
+ */
+export function offerDoors(rest: OrderingWays): OfferDoors {
+  const inStore = redeemsInStore(rest.redemption);
+  if (!redeemsOnline(rest.redemption)) return { online: false, call: false, inStore };
+  const call = !rest.orderingUrl && Boolean(rest.orderingPhone);
+  return { online: !call, call, inStore };
 }
 
 /** The select's labels, written for an admin choosing on the guest's behalf. */

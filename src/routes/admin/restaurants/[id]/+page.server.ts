@@ -6,7 +6,8 @@ import { restaurant, restaurantMember, user } from '#lib/server/db/schema.js';
 import { ensureAutomations } from '#lib/server/automations.js';
 import { isPlacesConfigured } from '#lib/server/places.js';
 import { parseRestaurantSettings } from '#lib/server/restaurant-form.js';
-import { redeemsOnline } from '#lib/redemption.js';
+import { hasOrderingWay } from '#lib/redemption.js';
+import { keepsOrderingWay } from '#lib/server/ordering-way.js';
 import { SETUP_CHECKS, setupGaps } from '#lib/server/setup-state.js';
 import { logError } from '#lib/server/log.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -44,22 +45,29 @@ export const actions: Actions = {
     const form = parseRestaurantSettings(await event.request.formData());
     if (form.message) return fail(400, { message: form.message });
 
-    // A switch to a mode with an online door needs an ordering site already
-    // stored, or every sent link 404s. Only a switch is refused, never a save
-    // that leaves the mode alone.
+    // A switch to a mode with an online door needs an ordering site or a phone
+    // for orders already stored, or every sent link 404s. Only a switch is
+    // refused, never a save that leaves the mode alone. The write re-checks
+    // both against the row as it is then (`keepsOrderingWay`), since the owner
+    // may be clearing a field while this form is open.
+    const noWayToOrder = {
+      message:
+        "This restaurant has no ordering site or phone for orders yet. Add one from the owner's Settings first, then change the mode."
+    };
     if (
       form.parsed.redemption !== row.redemption &&
-      redeemsOnline(form.parsed.redemption) &&
-      !row.orderingUrl
+      !hasOrderingWay({ ...row, redemption: form.parsed.redemption })
     ) {
-      return fail(400, {
-        message:
-          "This restaurant has no ordering site yet. Add it from the owner's Settings first, then change the mode."
-      });
+      return fail(400, noWayToOrder);
     }
 
     try {
-      await db.update(restaurant).set(form.parsed).where(eq(restaurant.id, row.id));
+      const written = await db
+        .update(restaurant)
+        .set(form.parsed)
+        .where(and(eq(restaurant.id, row.id), keepsOrderingWay(form.parsed)))
+        .returning({ id: restaurant.id });
+      if (written.length === 0) return fail(400, noWayToOrder);
     } catch (e) {
       logError('admin: saving restaurant failed', e);
       return fail(500, { message: "Couldn't save those changes." });

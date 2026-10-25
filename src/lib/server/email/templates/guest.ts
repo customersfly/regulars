@@ -1,6 +1,6 @@
 import { firstName } from '#lib/guest-name.js';
 import { joinOffers, type OfferLike } from '#lib/offer-text.js';
-import { redeemsInStore, redeemsOnline, type Redemption } from '#lib/redemption.js';
+import type { OfferDoors } from '#lib/redemption.js';
 import type { EmailMessage } from '../resend';
 import {
   button,
@@ -28,22 +28,23 @@ export interface OfferSet {
   gifts: OfferLike[];
   /** The tracked /go/{token} link. */
   offerUrl: string;
-  redemption: Redemption;
+  /** The doors the offer is worded for (`offerDoors`). */
+  doors: OfferDoors;
 }
 
 /** One gift behind its tracked link: the birthday's, the reward's, an offer drop's. */
 export interface SingleOffer {
   gift: OfferLike;
   offerUrl: string;
-  redemption: Redemption;
+  doors: OfferDoors;
 }
 
 /** What a gift's code is for, over the code on its ticket and beside it in the text. */
-const CODE_LABEL: Record<Redemption, string> = {
-  online: 'Use code at checkout',
-  'in-store': 'Code for staff',
-  both: 'Code at checkout or at the counter'
-};
+function codeLabelOf({ online, call, inStore }: OfferDoors): string {
+  if (online) return inStore ? 'Code at checkout or at the counter' : 'Use code at checkout';
+  if (call) return inStore ? 'Code for your order or at the counter' : 'Code for your order';
+  return 'Code for staff';
+}
 
 /**
  * What the offer button says and what the sentence over it asks. `thing` is
@@ -52,13 +53,48 @@ const CODE_LABEL: Record<Redemption, string> = {
  * "below" and "tap" are wrong in a text body and on a desktop.
  */
 function offerCta(
-  redemption: Redemption,
+  { online, call, inStore }: OfferDoors,
   hasCode: boolean,
   thing: string,
   many: boolean
 ): { lead: string; button: string; textLabel: string } {
-  const online = redeemsOnline(redemption);
-  const inStore = redeemsInStore(redemption);
+  if (call && inStore) {
+    if (many) {
+      return {
+        lead: hasCode
+          ? 'Pick one on the next page, then call to order with its code or show it to staff in the restaurant.'
+          : 'Pick one on the next page, then call to order or show it to staff in the restaurant.',
+        button: `Pick my ${thing}`,
+        textLabel: `Pick your ${thing} here`
+      };
+    }
+    // The number is on the page, where the call is counted: the sentence sends the guest there.
+    return {
+      lead: hasCode
+        ? `Open your ${thing} for the number and call to order with the code, or show it to staff in the restaurant.`
+        : `Open your ${thing} for the number and call to order, or show it to staff in the restaurant.`,
+      button: `Use my ${thing}`,
+      textLabel: `Use your ${thing} here`
+    };
+  }
+  if (call) {
+    if (many) {
+      return {
+        lead: hasCode
+          ? 'Pick one on the next page, then call to order and give its code.'
+          : 'Pick one on the next page, then call to order.',
+        button: `Pick my ${thing}`,
+        textLabel: `Pick your ${thing} here`
+      };
+    }
+    return {
+      lead: hasCode
+        ? `Open your ${thing} for the number, then call to order and give the code.`
+        : `Open your ${thing} for the number, then call to order.`,
+      button: `Use my ${thing}`,
+      textLabel: `Use your ${thing} here`
+    };
+  }
   if (online && inStore) {
     if (many) {
       return {
@@ -116,9 +152,9 @@ interface OfferBlock {
  */
 function offerBlock(data: SingleOffer & { accent?: string | null }, thing: string): OfferBlock {
   const { gift } = data;
-  const cta = offerCta(data.redemption, Boolean(gift.promoCode), thing, false);
+  const cta = offerCta(data.doors, Boolean(gift.promoCode), thing, false);
   const ink = emailInk(data.accent);
-  const codeLabel = CODE_LABEL[data.redemption];
+  const codeLabel = codeLabelOf(data.doors);
   const codeLine = gift.promoCode ? `${codeLabel}: ${gift.promoCode}\n` : '';
   return {
     html: `${offerTicket(gift, ink, codeLabel)}
@@ -135,9 +171,9 @@ ${button(data.offerUrl, cta.button, ink)}`,
  */
 function offerSetBlock(data: OfferSet & { accent?: string | null }): OfferBlock {
   const hasCode = data.gifts.some((g) => g.promoCode);
-  const cta = offerCta(data.redemption, hasCode, 'gift', data.gifts.length > 1);
+  const cta = offerCta(data.doors, hasCode, 'gift', data.gifts.length > 1);
   const ink = emailInk(data.accent);
-  const codeLabel = CODE_LABEL[data.redemption];
+  const codeLabel = codeLabelOf(data.doors);
   const lines = data.gifts
     .map((g) => `- ${g.description}${g.promoCode ? `\n  ${codeLabel}: ${g.promoCode}` : ''}`)
     .join('\n');

@@ -46,6 +46,7 @@ export const load: PageServerLoad = async ({ url }) => {
         // Read for the setup state rather than for display.
         redemption: restaurant.redemption,
         orderingUrl: restaurant.orderingUrl,
+        orderingPhone: restaurant.orderingPhone,
         address: restaurant.address,
         googleReviewUrl: restaurant.googleReviewUrl,
         contactEmail: restaurant.contactEmail
