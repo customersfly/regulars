@@ -45,8 +45,9 @@ export const GUEST_PAPER = {
   'accent-foreground': 'oklch(0.32 0.015 55)',
   destructive: 'oklch(0.5 0.17 25)',
   border: 'oklch(0.86 0.01 80)',
-  // A field's edge clears 3:1 on the cream and on white (WCAG 1.4.11).
-  input: 'oklch(0.64 0.012 75)'
+  // A field's edge clears 3:1 on the cream, on white and on the secondary fill
+  // the consent row sits on (WCAG 1.4.11).
+  input: 'oklch(0.62 0.012 75)'
 } as const;
 
 export const GUEST_ACCENTS = [

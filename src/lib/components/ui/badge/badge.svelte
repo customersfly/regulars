@@ -13,7 +13,9 @@
         plain: 'bg-background text-foreground [a]:hover:bg-muted',
         ground: 'bg-card text-foreground shadow-hard',
         ink: 'bg-foreground text-background',
-        alert: 'bg-destructive/12 text-destructive',
+        // A tint, so the ground shows through: 8% keeps the label at 4.5:1 on the
+        // ground, a card and a hovered table row (4.59:1, where 12% gave 4.32:1).
+        alert: 'bg-destructive/8 text-destructive',
         off: 'bg-background text-muted-foreground',
         // On a card, for a quiet state (retired, demo): the card's own muted fill.
         muted: 'bg-muted text-muted-foreground'
