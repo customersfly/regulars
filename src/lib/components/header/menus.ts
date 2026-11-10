@@ -46,24 +46,24 @@ export interface MenuSection {
  * read `admin/console-sections.ts` and `#lib/dashboard/sections.ts`.
  */
 export function appSections(
-  routeId: string,
+  route: string,
   path: string,
   data: { restaurant?: { id: string; name: string; slug: string }; admin?: boolean }
 ): { title: string; links: MenuSection[] } | null {
-  if (routeId.startsWith('/dashboard/[slug]') && data.restaurant) {
+  if (route.startsWith('/dashboard/[slug]') && data.restaurant) {
     return {
       title: data.restaurant.name,
       links: dashboardSections(data.restaurant, path, data.admin)
     };
   }
   // Inside one restaurant the menu lists its pages, as the band's rail does.
-  if (routeId.startsWith('/admin/restaurants/[id]') && data.restaurant) {
+  if (route.startsWith('/admin/restaurants/[id]') && data.restaurant) {
     return {
       title: data.restaurant.name,
       links: restaurantSections(data.restaurant.id, path)
     };
   }
-  if (routeId === '/admin' || routeId.startsWith('/admin/')) {
+  if (route === '/admin' || route.startsWith('/admin/')) {
     return {
       title: 'Admin console',
       links: consoleSections(path)

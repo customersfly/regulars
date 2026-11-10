@@ -81,7 +81,7 @@ describe('the handbook', () => {
       .map((match) => match[1]);
 
     const dead = [...new Set(hrefs)].filter((href) => {
-      const dir = join('src/routes', ...href.split('/').filter(Boolean));
+      const dir = join('src/routes/(site)', ...href.split('/').filter(Boolean));
       return !statSync(join(dir, '+page.svelte'), { throwIfNoEntry: false })?.isFile();
     });
 

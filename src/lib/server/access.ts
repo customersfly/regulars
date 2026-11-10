@@ -10,6 +10,7 @@ import {
 } from '$app/server';
 import { and, asc, eq } from 'drizzle-orm';
 import type * as v from 'valibot';
+import { routePattern } from '#lib/route-pattern.js';
 import { isAdmin, type SessionUser } from './auth';
 import { db } from './db';
 import { restaurant, restaurantMember, type Restaurant } from './db/schema';
@@ -32,8 +33,7 @@ type Guarded = Pick<RequestEvent, 'locals' | 'url' | 'params' | 'request'> & {
 };
 
 /** The area and everything under it, never a lookalike such as `/administrivia`. */
-const within = (routeId: string, area: string) =>
-  routeId === area || routeId.startsWith(`${area}/`);
+const within = (route: string, area: string) => route === area || route.startsWith(`${area}/`);
 
 /** Who an area admits, and what a signed-in account without the role is told. */
 interface Role {
@@ -53,12 +53,13 @@ const NOT_FOUND = 'That restaurant was not found.';
 export async function authorize(event: Guarded): Promise<void> {
   // The matched route, never `url.pathname`: routing decodes the path, so a
   // percent-encoded `/%61dmin` reaches /admin routes while its raw path does not.
-  const routeId = event.route.id ?? '';
+  // Read past the layout groups: which layout a page wears never opens it.
+  const route = routePattern(event.route.id);
 
-  if (within(routeId, '/admin')) {
+  if (within(route, '/admin')) {
     signedIn(event, ADMIN);
     if (event.params.id) setRestaurant(event, await restaurantById(event.params.id));
-  } else if (within(routeId, '/dashboard')) {
+  } else if (within(route, '/dashboard')) {
     const user = signedIn(event, OWNER);
     if (event.params.slug) setRestaurant(event, await memberRestaurant(user, event.params.slug));
   }

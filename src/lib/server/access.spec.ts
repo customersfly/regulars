@@ -41,6 +41,19 @@ describe('authorize: /admin', () => {
     expect(outcome).toMatchObject({ kind: 'redirect', status: 302 });
   });
 
+  // The ids routing really hands over: every page sits in a layout group.
+  test.for([
+    ['/(site)/admin/leads', '/admin/leads'],
+    ['/(site)/(console)/admin', '/admin'],
+    ['/(site)/dashboard/[slug]', '/dashboard/oak']
+  ] as const)(
+    'guards %s, whatever layout group it sits in',
+    async ([routeId, path], { db: _db }) => {
+      const outcome = await settle(() => routeEvent(routeId, { path }));
+      expect(outcome).toMatchObject({ kind: 'redirect', status: 302 });
+    }
+  );
+
   test('does not mistake a lookalike route for the admin area', async ({ db: _db }) => {
     await expect(routeEvent('/administrivia')).resolves.toBeDefined();
   });
