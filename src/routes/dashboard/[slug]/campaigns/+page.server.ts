@@ -1,13 +1,14 @@
 import { restaurantOf } from '#lib/server/access.js';
+import { parsePage } from '#lib/server/admin-lists.js';
 import { countRecipients, listBroadcasts, listTemplates } from '#lib/server/broadcasts.js';
 import { automationCards } from '#lib/server/campaign-stats.js';
 import { countsFor, listPartners, sourceCounts } from '#lib/server/partners.js';
 import type { PageServerLoad } from './$types';
 
-export const load = (async ({ locals, params }) => {
+export const load = (async ({ locals, params, url }) => {
   const rest = restaurantOf({ locals, params });
   const [broadcasts, templates, recipients, automations, partners] = await Promise.all([
-    listBroadcasts(rest.id),
+    listBroadcasts(rest.id, parsePage(url)),
     listTemplates(rest.id),
     // The whole opted-in list; the composer counts per broadcast instead.
     countRecipients(rest.id),

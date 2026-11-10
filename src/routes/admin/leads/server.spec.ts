@@ -22,17 +22,43 @@ const seedLeads = (db: TestDb) =>
     }
   ]);
 
+type Leads = {
+  leads: {
+    rows: { name: string; notifiedAt: Date | null; agoLabel: string }[];
+    total: number;
+    page: number;
+  };
+  thisWeek: number;
+  unalerted: number;
+};
+
 describe('demo leads', () => {
   test('lists leads newest first with how long ago each arrived', async ({ db, admin }) => {
     await seedLeads(db);
 
     const data = (await load(
       (await routeEvent('/admin/leads', { user: admin })) as unknown as Parameters<typeof load>[0]
-    )) as { leads: { name: string; notifiedAt: Date | null; agoLabel: string }[] };
+    )) as Leads;
 
-    expect(data.leads.map((l) => l.name)).toEqual(['Newer Lead', 'Older Lead']);
-    expect(data.leads[0].notifiedAt).toBeNull();
-    expect(data.leads[1].agoLabel).toMatch(/ago/);
+    expect(data.leads.rows.map((l) => l.name)).toEqual(['Newer Lead', 'Older Lead']);
+    expect(data.leads.rows[0].notifiedAt).toBeNull();
+    expect(data.leads.rows[1].agoLabel).toMatch(/ago/);
+  });
+
+  test('counts every lead for the tiles, whichever page is shown', async ({ db, admin }) => {
+    await seedLeads(db);
+    await db.insert(demoLead).values({ name: 'Today', email: 'today@example.test' });
+
+    const data = (await load(
+      (await routeEvent('/admin/leads', {
+        user: admin,
+        path: '/admin/leads?page=2'
+      })) as unknown as Parameters<typeof load>[0]
+    )) as Leads;
+
+    // Past the end: no rows, and the figures are still the whole table's.
+    expect(data.leads).toMatchObject({ rows: [], total: 3, page: 2 });
+    expect(data).toMatchObject({ thisWeek: 1, unalerted: 2 });
   });
 
   test('exports every lead as CSV with UTC times, blank where there is nothing', async ({

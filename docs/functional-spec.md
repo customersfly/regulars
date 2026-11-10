@@ -179,7 +179,7 @@ email-only test send (twenty a day per restaurant). Scheduling uses the restaura
 start, includes existing offer holders, and respects each channel's consent. Interrupted runs
 resume without re-sending claimed recipients. Sending again requires a new campaign. A library
 offer cannot be deleted once a one-time campaign has used it. Stopping prevents further sends
-after the next state check, not instantly; delivered messages and links remain. There is a
+after the next state check, not instantly; delivered messages and links remain. The campaigns tab lists them 25 to a page, newest first. There is a
 ten-campaign limit per restaurant per day, charged when a draft is first sent or scheduled, not
 when a scheduled time is moved. The composer's Send is enabled only when the campaign
 is saved and the form matches it (the send uses the saved row); the owner chooses Send now or
@@ -243,6 +243,7 @@ removing membership leaves the account and its other restaurants intact.
 
 The console provides restaurant creation, provisioning settings, owner access, customer/offer
 search, failed-send retries, CSV exports, demo leads, QR/PDF uploads and partner management.
+Demo leads are listed 25 to a page, with their totals counted over every lead.
 A customer or offer search that matches nobody says so and links back to the full list. A phone
 number matches by its digits, however it is typed ("(617) 555-1933" finds `+16175551933`).
 After creation, admins edit owner fields through Owner view. The slug cannot change. Logo uploads

@@ -1,11 +1,13 @@
-import { desc, sql } from 'drizzle-orm';
+import { count, desc, sql } from 'drizzle-orm';
+import { paged, parsePage } from '#lib/server/admin-lists.js';
 import { db } from '#lib/server/db/index.js';
 import { demoLead } from '#lib/server/db/schema.js';
 import { formatAge } from '#lib/server/time.js';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async () => {
-  const rows = await db
+export const load: PageServerLoad = async ({ url }) => {
+  const req = parsePage(url);
+  const page = db
     .select({
       id: demoLead.id,
       name: demoLead.name,
@@ -21,11 +23,32 @@ export const load: PageServerLoad = async () => {
       ageSeconds: sql<number>`extract(epoch from (now() - ${demoLead.createdAt}))::int`
     })
     .from(demoLead)
-    .orderBy(desc(demoLead.createdAt));
+    // The id settles a tie, so a row cannot sit on two pages.
+    .orderBy(desc(demoLead.createdAt), desc(demoLead.id))
+    .limit(req.perPage)
+    .offset(req.offset);
+  // The tiles count every lead, not the page: leads are never purged, so the
+  // list is the one table here that only grows.
+  const totals = db
+    .select({
+      total: count(),
+      thisWeek: sql<number>`count(*) filter (where ${demoLead.createdAt} > now() - interval '7 days')::int`,
+      // `notifiedAt` is our alert mail, not anything the lead received: a null
+      // means the row arrived and nobody was told.
+      unalerted: sql<number>`count(*) filter (where ${demoLead.notifiedAt} is null)::int`
+    })
+    .from(demoLead);
+  const [rows, [{ total, thisWeek, unalerted }]] = await Promise.all([page, totals]);
 
   return {
     // Formatted here because `formatAge` is server-only, and shipping the
     // instant would have the browser re-derive it against a different clock.
-    leads: rows.map((row) => ({ ...row, agoLabel: formatAge(row.ageSeconds) }))
+    leads: paged(
+      rows.map((row) => ({ ...row, agoLabel: formatAge(row.ageSeconds) })),
+      total,
+      req
+    ),
+    thisWeek,
+    unalerted
   };
 };
