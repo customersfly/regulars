@@ -332,6 +332,9 @@ describe('cancelBroadcast', () => {
   });
 });
 
+/** The campaigns tab's first page. */
+const FIRST_PAGE = { page: 1, perPage: 25, offset: 0 };
+
 describe('progress', () => {
   test('keeps counting recipients whose texts are still owed after every email went', async ({
     email: _email
@@ -344,8 +347,9 @@ describe('progress', () => {
 
     const during = await getBroadcast(rest.id, broadcast.id);
     expect(during?.progress).toMatchObject({ worked: 2, remaining: 2 });
-    // The campaigns list must say the same thing.
-    expect((await listBroadcasts(rest.id))[0].progress.remaining).toBe(2);
+    // The campaigns list draws no bar, so it does not pay for the count.
+    const listed = await listBroadcasts(rest.id, FIRST_PAGE);
+    expect(listed.rows[0].progress).toMatchObject({ worked: 2, remaining: null });
 
     await clearRateLimit('sms:global');
     await tick();
@@ -547,6 +551,24 @@ describe('the drain', () => {
       'failed',
       'sent'
     ]);
+  });
+
+  test('pages the campaigns list, newest first, with the count of all of them', async ({
+    db: _db
+  }) => {
+    const rest = await makeRestaurant();
+    for (const [name, age] of [
+      ['Oldest', 3],
+      ['Middle', 2],
+      ['Newest', 1]
+    ] as const) {
+      await makeBroadcast(rest.id, { name, createdAt: ago(age * MINUTE) });
+    }
+
+    const second = await listBroadcasts(rest.id, { page: 2, perPage: 2, offset: 2 });
+
+    expect(second).toMatchObject({ total: 3, page: 2, perPage: 2 });
+    expect(second.rows.map((b) => b.name)).toEqual(['Oldest']);
   });
 
   test('will not finish a run while a claim is still in flight', async ({ db, email: _email }) => {
