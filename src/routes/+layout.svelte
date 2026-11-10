@@ -17,6 +17,17 @@
   const route = $derived(page.route.id ?? '');
   const bare = $derived(GUEST_ROUTES.has(route) || (!page.error && BARE_ROUTES.has(route)));
 
+  // Google Analytics counts visits to the marketing pages and sees nothing else:
+  // a guest's link is a credential. Read once, as a fact about the document,
+  // because gtag reports every later history change itself. So a measured
+  // document's links are full loads, and the tag never outlives the page. The
+  // attribute goes on the body: the menus are portalled there, past any wrapper.
+  const MEASURED_ROUTES = new Set(['/', '/contact', '/demo']);
+  const measured = MEASURED_ROUTES.has(page.route.id ?? '');
+  $effect(() => {
+    if (measured) document.body.dataset.sveltekitReload = '';
+  });
+
   // The signed-in surfaces get the slim chrome.
   const app = $derived(route.startsWith('/dashboard') || route.startsWith('/admin'));
 
@@ -32,7 +43,20 @@
   });
 </script>
 
-<svelte:head><link rel="icon" href={favicon} /></svelte:head>
+<svelte:head>
+  <link rel="icon" href={favicon} />
+  {#if measured}
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-BZJ0LV5LMY"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag() {
+        dataLayer.push(arguments);
+      }
+      gtag('js', new Date());
+      gtag('config', 'G-BZJ0LV5LMY');
+    </script>
+  {/if}
+</svelte:head>
 
 <ModeWatcher defaultMode="light" />
 

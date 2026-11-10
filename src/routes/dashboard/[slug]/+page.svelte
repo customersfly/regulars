@@ -72,8 +72,8 @@
       <Alert.Title>Automated messages are paused</Alert.Title>
       <Alert.Description>
         Nothing is going out: no welcome offers, no reminders, no birthday treats. Your signup page
-        is still live and still collecting VIPs, so signups below keep climbing while clicks will
-        not.
+        is still live and still collecting VIPs, so signups below keep climbing. Offers already sent
+        still work, so the other figures slow down rather than stop.
       </Alert.Description>
     </Alert.Root>
   {/if}

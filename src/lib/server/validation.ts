@@ -26,6 +26,15 @@ export const trimmed = v.pipe(v.string(), v.trim());
 /** `trimmed`, with a missing field reading as '' (as `formText` reads one). */
 export const text = v.optional(trimmed, '');
 
+/**
+ * A switch's wanted state, posted as 'true' or 'false'. A stale page then asks
+ * for what it showed its user, where a bare "flip it" would do the opposite.
+ */
+export const wanted = v.pipe(
+  v.picklist(['true', 'false']),
+  v.transform((state) => state === 'true')
+);
+
 /** An offer template's own link, from a form. Empty means "the restaurant's ordering page". */
 export function parseOfferLink(raw: string): { url: string | null; message: string | null } {
   const url = raw.trim();

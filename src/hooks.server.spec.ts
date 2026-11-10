@@ -31,7 +31,9 @@ async function matched(
 }
 
 /** Runs the hook with a page behind it, and whether the request reached that page. */
-async function throughHook(event: Awaited<ReturnType<typeof matched>>) {
+async function throughHook(
+  event: Awaited<ReturnType<typeof matched>> & { isRemoteRequest?: boolean }
+) {
   const resolve = vi.fn(async () => new Response('the page'));
   const outcome = await settle(() => handleGuards({ event, resolve } as unknown as HandleInput));
   return { outcome, reached: resolve.mock.calls.length > 0 };
@@ -77,6 +79,17 @@ describe('the server hook’s guard', () => {
     const { outcome, reached } = await throughHook(
       await matched(admin, '/[slug]/vip', { params: { slug: rest.slug } })
     );
+
+    expect(outcome).toMatchObject({ kind: 'response', status: 200 });
+    expect(reached).toBe(true);
+  });
+
+  // The route a remote call names comes from a header its caller sets, so the
+  // function's own guard decides (`ownerForm`, `adminForm`, `adminCommand`).
+  test('leaves a remote call to the function’s own guard', async ({ admin }) => {
+    const event = await matched(admin, '/admin');
+
+    const { outcome, reached } = await throughHook({ ...event, isRemoteRequest: true });
 
     expect(outcome).toMatchObject({ kind: 'response', status: 200 });
     expect(reached).toBe(true);

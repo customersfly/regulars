@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { enhance } from '$app/forms';
   import { page } from '$app/state';
   import Seo from '#lib/components/seo.svelte';
@@ -34,6 +35,7 @@
   } = $props();
 
   let submitting = $state(false);
+  let headingElement = $state<HTMLElement | null>(null);
   let leaving = $derived(direction === 'unsubscribe');
   /** Nothing left to ask: the change went through, or the list already agrees. */
   let settled = $derived(done || subscribed !== leaving);
@@ -77,7 +79,15 @@
   <GuestMasthead name={restaurantName} {logoKey} size="sm" />
 
   <section class="paper-card mt-6 flex flex-col gap-3.5 px-5 py-6">
-    <h1 class="font-display text-[2.25rem] text-balance">{heading}</h1>
+    <!-- Focused when the answer arrives: the button it replaces is gone, so this
+         is where the result is read out and where a keyboard carries on from. -->
+    <h1
+      bind:this={headingElement}
+      tabindex="-1"
+      class="font-display text-[2.25rem] text-balance outline-none"
+    >
+      {heading}
+    </h1>
     <p class="text-small leading-normal text-pretty text-muted-foreground">{body}</p>
 
     {#if settled}
@@ -96,9 +106,11 @@
         method="post"
         use:enhance={() => {
           submitting = true;
-          return async ({ update }) => {
+          return async ({ result, update }) => {
             submitting = false;
             await update();
+            await tick();
+            if (result.type === 'success') headingElement?.focus();
           };
         }}
       >

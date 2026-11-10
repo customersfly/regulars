@@ -21,6 +21,7 @@ import {
 } from '#lib/server/automations.js';
 import { rewardCapProblem, setRewardCap } from '#lib/server/referrals.js';
 import { stageFollows } from '#lib/server/stages.js';
+import { wanted } from '#lib/server/validation.js';
 
 /** The page's `[type]`, validated as the load validates it. */
 const automationType = () => automationTypeOf(getRequestEvent().params.type);
@@ -51,8 +52,16 @@ function answered(
   return { ok: true as const };
 }
 
-async function textSwitch(restaurantId: string, type: AutomationType, column: TextSwitch) {
-  const result = await switchTexts(restaurantId, type, column);
+/** What every switch on the page posts: the state its user asked for. */
+const SWITCH = v.object({ on: wanted });
+
+async function textSwitch(
+  restaurantId: string,
+  type: AutomationType,
+  column: TextSwitch,
+  on: boolean
+) {
+  const result = await switchTexts(restaurantId, type, column, on);
   if (result.ok) return { texts: result.texts };
   if (result.reason === 'no-campaign') invalid(notSetUp(type));
   invalid(
@@ -96,9 +105,9 @@ export const restoreOffer = ownerForm(v.object(row), async (rest, { id }) => {
   return answered(await restoreToSet(rest.id, type, id), type);
 });
 
-export const toggle = ownerForm(async (rest) => {
+export const toggle = ownerForm(SWITCH, async (rest, { on }) => {
   const type = automationType();
-  const result = await switchAutomation(rest.id, type);
+  const result = await switchAutomation(rest.id, type, on);
   if (result.ok) return { active: result.active };
   invalid(
     result.reason === 'always-on' ? 'The welcome offer cannot be switched off.' : notSetUp(type)
@@ -122,20 +131,20 @@ export const saveCap = ownerForm(
 
 // Three forms rather than one taking a column name: a posted column name is
 // a field somebody can post something else in.
-export const toggleText = ownerForm(async (rest) => {
-  return textSwitch(rest.id, automationType(), 'channels');
+export const toggleText = ownerForm(SWITCH, async (rest, { on }) => {
+  return textSwitch(rest.id, automationType(), 'channels', on);
 });
 
-export const toggleReminderText = ownerForm(async (rest) => {
+export const toggleReminderText = ownerForm(SWITCH, async (rest, { on }) => {
   const type = automationType();
   if (!stageFollows('reminder', type)) invalid(`The ${type} offer sends no reminder.`);
-  return textSwitch(rest.id, type, 'reminderChannels');
+  return textSwitch(rest.id, type, 'reminderChannels', on);
 });
 
-export const toggleReviewText = ownerForm(async (rest) => {
+export const toggleReviewText = ownerForm(SWITCH, async (rest, { on }) => {
   const type = automationType();
   if (!stageFollows('review-request', type)) {
     invalid('Only the welcome offer sends review request texts.');
   }
-  return textSwitch(rest.id, type, 'reviewChannels');
+  return textSwitch(rest.id, type, 'reviewChannels', on);
 });

@@ -219,6 +219,16 @@ describe('startBroadcast', () => {
     expect((await findRow(campaign, past.id)).status).toBe('draft');
   });
 
+  test('charges a start once, however often its time is moved', async ({ db: _db }) => {
+    const { rest, broadcast } = await ready();
+
+    await startBroadcast(rest.id, broadcast.id, ahead(DAY));
+    await startBroadcast(rest.id, broadcast.id, ahead(2 * DAY));
+    expect(await startBroadcast(rest.id, broadcast.id)).toEqual({ ok: true, scheduled: false });
+
+    expect(await allowanceLeft(rest.id)).toBe(SENDS_PER_DAY - 1);
+  });
+
   test('lets only one of two submissions at once start it, and spend an allowance', async ({
     db
   }) => {
@@ -503,6 +513,27 @@ describe('the drain', () => {
     const orphan = minted.find((o) => o.customerId !== rows[0].customerId);
     expect(rows.find((r) => r.recipient === refused)?.offerId).toBe(orphan?.id);
     expect(await db.select().from(offer).where(eq(offer.runId, run.id))).toHaveLength(2);
+  });
+
+  test('tells an adopted offer’s guest what the offer holds, not what the template says now', async ({
+    db,
+    email
+  }) => {
+    // The owner rewords the offer between the pass that minted and the pass that
+    // sends. The offer page shows the snapshot, so the message must too.
+    const { template } = await makeBroadcastInFlight({ n: 1, offerDrop: true });
+    email.sendEmail.mockResolvedValueOnce(EMAIL_THROTTLED);
+    await drainOnce();
+    await db
+      .update(offerTemplate)
+      .set({ description: 'A free dessert', promoCode: 'SWEET' })
+      .where(eq(offerTemplate.id, template!.id));
+
+    expect(await drainOnce()).toMatchObject({ sent: 1, finished: true });
+    const [, sent] = email.sendEmail.mock.calls[1];
+    expect(sent.html).toContain(template!.description);
+    expect(sent.html).not.toContain('A free dessert');
+    expect(sent.html).not.toContain('SWEET');
   });
 
   test('records a send that failed on its merits, and still finishes', async ({ email }) => {

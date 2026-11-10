@@ -116,8 +116,9 @@
       <li>SMS budget exhaustion leaves the run open until budget returns.</li>
     </ul>
     <p>
-      The limit is ten campaigns per restaurant per day. Pacing targets about 100 guests per minute
-      on one channel or 45 on both, subject to available budget and provider response times.
+      The limit is ten campaigns per restaurant per day, and twenty test emails. Pacing targets
+      about 100 guests per minute on one channel or 45 on both, subject to available budget and
+      provider response times.
     </p>
   </Topic>
 

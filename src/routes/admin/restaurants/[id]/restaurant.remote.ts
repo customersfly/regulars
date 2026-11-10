@@ -8,13 +8,15 @@ import { db } from '#lib/server/db/index.js';
 import { restaurant, restaurantMember, user } from '#lib/server/db/schema.js';
 import { sendEmail } from '#lib/server/email/resend.js';
 import { ownerInviteEmail } from '#lib/server/email/templates/owner-invite.js';
-import { EMAIL_RE, text } from '#lib/server/validation.js';
+import { EMAIL_RE, text, wanted } from '#lib/server/validation.js';
 import { logError } from '#lib/server/log.js';
 
-export const togglePause = adminForm(async (rest) => {
-  const pausedAt = rest.pausedAt ? null : new Date();
+// The wanted state, not a flip: a stale tab must not resume a paused restaurant.
+// Pausing one already paused keeps the instant it stopped.
+export const togglePause = adminForm(v.object({ paused: wanted }), async (rest, { paused }) => {
+  const pausedAt = paused ? (rest.pausedAt ?? new Date()) : null;
   await db.update(restaurant).set({ pausedAt }).where(eq(restaurant.id, rest.id));
-  return { paused: pausedAt !== null };
+  return { paused };
 });
 
 /** Give this restaurant to an owner, creating their account if they have none. */

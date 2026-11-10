@@ -37,7 +37,7 @@ describe('the mounted Better Auth handler', () => {
     // `disableSignUp: true` means an unknown address sends nothing, so seed the account.
     await makeUser({ email: 'owner@test.local' });
 
-    expect(await sendSignInCode('owner@test.local')).toBe(true);
+    await sendSignInCode('owner@test.local');
 
     expect(email.sendEmail).toHaveBeenCalledTimes(1);
     expect(email.sendEmail.mock.calls[0][0]).toBe('owner@test.local');

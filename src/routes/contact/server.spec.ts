@@ -2,7 +2,7 @@ import { describe, expect, vi } from 'vitest';
 import { CONTACT_EMAIL } from '#lib/constants.js';
 import type { EmailMessage } from '#lib/server/email/resend.js';
 import { setEnv, testEnv } from '../../tests/support/env';
-import { exhaustRateLimit } from '../../tests/support/rate-limit';
+import { exhaustRateLimit, rateLimitCount } from '../../tests/support/rate-limit';
 import { remote } from '../../tests/support/requests';
 import { test } from '../../tests/support/test';
 import { sendMessage } from './contact.remote';
@@ -117,6 +117,9 @@ describe('the contact form', () => {
     expect(refusal(await post({ email: 'sender9@restaurant.test' }, ip))).toContain(
       'Try again in an hour'
     );
+    // The refused post spent nobody else's allowance: not the form's, not that address's.
+    expect(await rateLimitCount('contact:global')).toBe(5);
+    expect(await rateLimitCount('contact:email:sender9@restaurant.test')).toBeNull();
   });
 
   test('caps what the whole form sends in a day', async ({ email }) => {

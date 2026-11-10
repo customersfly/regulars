@@ -192,6 +192,7 @@
               <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Keep it on</AlertDialog.Cancel
               >
               <form {...forms.toggle.enhance(announce(`${copy.title} turned off.`))}>
+                <input {...forms.toggle.fields.on.as('hidden', 'false')} />
                 <AlertDialog.Action
                   type="submit"
                   variant="cta-charcoal"
@@ -207,6 +208,7 @@
         </AlertDialog.Root>
       {:else}
         <form {...forms.toggle.enhance(announce(`${copy.title} is on.`))}>
+          <input {...forms.toggle.fields.on.as('hidden', 'true')} />
           <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={toggling}>
             {#if toggling}<Spinner data-icon="inline-start" />{/if}
             Turn on
