@@ -11,6 +11,8 @@
   import PencilLineIcon from '@lucide/svelte/icons/pencil-line';
   import SendIcon from '@lucide/svelte/icons/send';
   import BroadcastStatus from './broadcast-status.svelte';
+  import Pager from '#lib/components/admin/pager.svelte';
+  import type { Paged } from '#lib/server/admin-lists.js';
   import type { BroadcastSummary } from '#lib/server/broadcasts.js';
 
   let {
@@ -20,7 +22,8 @@
     timezone,
     paused
   }: {
-    broadcasts: BroadcastSummary[];
+    /** One page of them; the pager below walks the rest. */
+    broadcasts: Paged<BroadcastSummary>;
     basePath: string;
     recipients: number;
     /** The restaurant's IANA zone: send times render in it, not the viewer's. */
@@ -90,10 +93,10 @@
     </div>
   </div>
 
-  {#if broadcasts.length}
+  {#if broadcasts.total}
     <Card.Root class="gap-0 p-6">
       <ul class="flex flex-col divide-y divide-muted">
-        {#each broadcasts as b (b.id)}
+        {#each broadcasts.rows as b (b.id)}
           {@const sent = when(b)}
           {@const Icon = ICONS[b.status] ?? SendIcon}
           {@const filled = b.status === 'sent' || b.status === 'sending'}
@@ -142,6 +145,7 @@
         {/each}
       </ul>
     </Card.Root>
+    <Pager total={broadcasts.total} page={broadcasts.page} perPage={broadcasts.perPage} />
   {:else}
     <Card.Root class="items-center gap-3 px-6 py-12 text-center">
       <span

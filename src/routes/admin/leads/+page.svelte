@@ -1,6 +1,7 @@
 <script lang="ts">
   import { countOf, formatCount, formatPhone } from '#lib/format.js';
   import IndexToolbar from '#lib/components/admin/index-toolbar.svelte';
+  import Pager from '#lib/components/admin/pager.svelte';
   import SectionHeading from '#lib/components/admin/section-heading.svelte';
   import Seo from '#lib/components/seo.svelte';
   import { Badge } from '#lib/components/ui/badge/index.js';
@@ -23,11 +24,9 @@
     timeZone: 'UTC'
   });
 
-  const WEEK_SECONDS = 7 * 24 * 3_600;
-  let thisWeek = $derived(data.leads.filter((lead) => lead.ageSeconds < WEEK_SECONDS).length);
-  // `notifiedAt` is our alert mail, not anything the lead received: a null
-  // means the row arrived and nobody was told.
-  let unalerted = $derived(data.leads.filter((lead) => lead.notifiedAt === null).length);
+  // Counted by the server over every lead; the table below is one page of them.
+  let total = $derived(data.leads.total);
+  let unalerted = $derived(data.unalerted);
 </script>
 
 <Seo title="Demo leads" description="Restaurant owners who tried the demo." noindex />
@@ -39,17 +38,17 @@
   {/snippet}
 </SectionHeading>
 
-{#if data.leads.length}
+{#if total}
   <!-- The all-time count is what this page is about, so it takes the lamp. -->
   <div class="mb-5 grid grid-cols-2 gap-4 sm:max-w-md">
     <div class="rounded-3xl bg-primary p-5 text-primary-foreground">
-      <p class="font-display text-4xl tabular-nums">{formatCount(data.leads.length)}</p>
+      <p class="font-display text-4xl tabular-nums">{formatCount(total)}</p>
       <p class="mt-1.5 text-caption">
-        {data.leads.length === 1 ? 'lead' : 'leads'}, all time
+        {total === 1 ? 'lead' : 'leads'}, all time
       </p>
     </div>
     <Card.Root class="gap-0 p-5">
-      <p class="font-display text-4xl tabular-nums">{formatCount(thisWeek)}</p>
+      <p class="font-display text-4xl tabular-nums">{formatCount(data.thisWeek)}</p>
       <p class="mt-1.5 text-caption text-muted-foreground">in the last 7 days</p>
     </Card.Root>
   </div>
@@ -71,7 +70,7 @@
   <!-- Below `md` a stacked row; from `md` a table, one line per lead. -->
   <Card.Root class="gap-0 p-5 md:hidden">
     <ul class="divide-y divide-background">
-      {#each data.leads as lead (lead.id)}
+      {#each data.leads.rows as lead (lead.id)}
         <li class="flex flex-col gap-1 py-3.5 text-sm first:pt-0 last:pb-0">
           <div class="flex flex-wrap items-center gap-2">
             <p class="min-w-0 font-bold">{lead.name}</p>
@@ -102,7 +101,7 @@
         </Table.Row>
       </Table.Header>
       <Table.Body>
-        {#each data.leads as lead (lead.id)}
+        {#each data.leads.rows as lead (lead.id)}
           <Table.Row>
             <Table.Cell>
               <span class="flex items-center gap-2">
@@ -130,6 +129,10 @@
       </Table.Body>
     </Table.Root>
   </Card.Root>
+
+  <div class="mt-6">
+    <Pager total={data.leads.total} page={data.leads.page} perPage={data.leads.perPage} />
+  </div>
 {:else}
   <Card.Root>
     <Empty.Root>
@@ -150,7 +153,7 @@
 {/snippet}
 
 <!-- "3 days ago" is what an admin triages by; the date is what they quote in a reply. -->
-{#snippet arrived(lead: (typeof data.leads)[number])}
+{#snippet arrived(lead: (typeof data.leads.rows)[number])}
   {lead.agoLabel} ·
   <time datetime={lead.createdAt.toISOString()}>{dateFormat.format(lead.createdAt)}</time>
 {/snippet}

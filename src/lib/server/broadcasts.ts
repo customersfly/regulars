@@ -1,4 +1,5 @@
 import { and, count, desc, eq, inArray, isNull, lte, notExists, sql } from 'drizzle-orm';
+import { paged, type Paged, type PageRequest } from './admin-lists';
 import { db } from './db';
 import {
   campaign,
@@ -66,8 +67,8 @@ export interface BroadcastInput {
 /**
  * `sent`, `failed` and `pending` count distinct recipients, not messages, and
  * overlap on a two-channel run. `worked` is overlap-free but only a floor;
- * `remaining` (running runs only, null otherwise) is the true countdown, counted
- * by the drain's own due rule. `smsSent`/`smsFailed` are message counts.
+ * `remaining` (a running run read on its own page, null otherwise) is the true
+ * countdown, counted by the drain's own due rule. `smsSent`/`smsFailed` are message counts.
  */
 export interface BroadcastProgress {
   sent: number;
@@ -204,11 +205,13 @@ function toProgress(counts: RunCounts = NO_RUN): BroadcastProgress {
 /**
  * These campaigns with their latest run and its progress, counted from the
  * ledger so it cannot disagree with what was sent. Two queries however many
- * there are, plus one per running run: neon-http pays a round trip per statement.
+ * there are: neon-http pays a round trip per statement. `remaining` adds one
+ * per running run, for the composer's progress bar; the list draws none.
  */
 async function summarize(
   restaurantId: string,
-  campaigns: (typeof campaign.$inferSelect)[]
+  campaigns: (typeof campaign.$inferSelect)[],
+  opts: { remaining: boolean }
 ): Promise<BroadcastSummary[]> {
   if (campaigns.length === 0) return [];
 
@@ -235,7 +238,7 @@ async function summarize(
       const run = runByCampaign.get(c.id);
       const progress = toProgress(run && countsByRun.get(run.id));
       // Only for a running run: `worked` alone reads 100% with texts still owed.
-      if (run?.status === 'running') {
+      if (opts.remaining && run?.status === 'running') {
         progress.remaining = await countRemainingRecipients(restaurantId, run, c.channels);
       }
       return shape(c, run, progress);
@@ -243,13 +246,24 @@ async function summarize(
   );
 }
 
-export async function listBroadcasts(restaurantId: string): Promise<BroadcastSummary[]> {
-  const rows = await db
-    .select()
-    .from(campaign)
-    .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, 'broadcast')))
-    .orderBy(desc(campaign.createdAt));
-  return summarize(restaurantId, rows);
+/** A page of the restaurant's one-time campaigns, newest first. */
+export async function listBroadcasts(
+  restaurantId: string,
+  req: PageRequest
+): Promise<Paged<BroadcastSummary>> {
+  const where = and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, 'broadcast'));
+  const [rows, [{ total }]] = await Promise.all([
+    db
+      .select()
+      .from(campaign)
+      .where(where)
+      // The id settles a tie, so a row cannot sit on two pages.
+      .orderBy(desc(campaign.createdAt), desc(campaign.id))
+      .limit(req.perPage)
+      .offset(req.offset),
+    db.select({ total: count() }).from(campaign).where(where)
+  ]);
+  return paged(await summarize(restaurantId, rows, { remaining: false }), total, req);
 }
 
 export async function getBroadcast(
@@ -268,7 +282,7 @@ export async function getBroadcast(
       )
     )
     .limit(1);
-  const [found] = await summarize(restaurantId, rows);
+  const [found] = await summarize(restaurantId, rows, { remaining: true });
   return found;
 }
 
