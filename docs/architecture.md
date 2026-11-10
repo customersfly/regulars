@@ -60,7 +60,8 @@ and a data-modifying CTE does two writes at once.
 
 ## Authorization
 
-`hooks.server.ts` resolves the session and calls `authorize`, keyed on `event.route.id`:
+`hooks.server.ts` resolves the session and calls `authorize`, keyed on `event.route.id` with its
+layout group dropped (`routePattern`; pages sit in `(site)` or `(guest)`, see the decision):
 `/admin/**` needs an admin, `/dashboard/**` an owner or admin. Under `/admin/restaurants/[id]` and
 `/dashboard/[slug]` it also loads the restaurant into `locals` (by membership for owners) or
 answers 404. Loads, actions and endpoints read it with `restaurantOf(event)`. Guest routes

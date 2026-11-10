@@ -156,6 +156,20 @@ a send that failed still reads "check your inbox" (the failure is logged), and r
 tries reads as one more wrong code. Rate limits are ours: the form calls `auth.api.*`
 directly, and the plugin's HTTP endpoints are closed with `disabledPaths` so nothing bypasses them.
 
+**Pages sit in two layout groups, `(site)` and `(guest)`.** The header, footer, theme watcher
+and toasts were about 40% of a guest page's script while the root layout imported them, so they
+live in `(site)/+layout.svelte` and the root layout keeps only what every document needs. Three
+things follow. A route id now carries its group, so code that asks where a request is reads
+`routePattern(route.id)`: `authorize` above all, which would otherwise wave `/(site)/admin`
+through. An address no route matches would render the root `+error.svelte` in the root
+layout alone, and that file cannot import the header: Kit loads it with every page, a guest's
+included. So `(site)/[...path]` matches every such address and throws the 404 inside the site,
+as the Kit docs advise. The browser's router knows pages only and now sends an in-app link to
+an endpoint there too, so a download link carries `download` and any other link to an endpoint
+`data-sveltekit-reload`. And the Google Analytics tag
+stays in the root layout, which mounts once per document: in `(site)` it would mount when a
+guest follows a link to the landing page, and then report the guest's link on the way back.
+
 **Google Analytics is in the document of a marketing page, and nowhere else.** A guest link
 (`/go/{token}`, the unsubscribe pages) is a credential, and the tag reports the URL of every
 page it sees. It reports later history changes too, so mounting it by route is not enough: the

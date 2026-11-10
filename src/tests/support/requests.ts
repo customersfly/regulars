@@ -44,7 +44,8 @@ interface RouteRequest {
 /**
  * An event for `routeId` as the hook hands it on: authorized, with
  * `locals.restaurant` loaded. Throws exactly what the hook would. Guest routes
- * pass `authorize` untouched, so this builds their events too.
+ * pass `authorize` untouched, so this builds their events too. The id is
+ * written without its layout group, which `authorize` reads past.
  */
 export async function routeEvent(routeId: string, request: RouteRequest = {}) {
   const { authorize } = await import('#lib/server/access.js');

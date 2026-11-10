@@ -5,6 +5,7 @@
   import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
   import { userPrefersMode } from 'mode-watcher';
   import { page } from '$app/state';
+  import { routePattern } from '#lib/route-pattern.js';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
   import LogOutIcon from '@lucide/svelte/icons/log-out';
@@ -40,7 +41,7 @@
   let links = $derived(accountLinks(user?.role));
   // The page rail is a scroll away on a phone; the menu repeats it.
   let sections = $derived(
-    app ? appSections(page.route.id ?? '', page.url.pathname, page.data) : null
+    app ? appSections(routePattern(page.route.id), page.url.pathname, page.data) : null
   );
   const close = () => (open = false);
 </script>
