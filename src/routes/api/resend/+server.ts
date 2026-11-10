@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, lte } from 'drizzle-orm';
 import { RESEND_WEBHOOK_SECRET } from '$app/env/private';
 import { db } from '#lib/server/db/index.js';
 import { customer, message } from '#lib/server/db/schema.js';
@@ -136,15 +136,27 @@ export const POST: RequestHandler = async ({ request }) => {
       break;
     }
 
-    case 'email.complained':
+    case 'email.complained': {
       // Marked as spam: an unsubscribe in all but name, so no later send targets
       // them. A hard bounce is not consent, and is left to Resend's suppression.
+      // Only a complaint made since the guest last consented counts. The same
+      // event can arrive again (Svix redelivers what it thinks we missed, and a
+      // signature replays for five minutes), and by then the guest may have
+      // resubscribed: an old complaint must not undo that.
+      const complainedAt = eventTime(event.created_at);
       await db
         .update(customer)
-        .set({ emailOptedOutAt: eventTime(event.created_at) })
-        .where(and(eq(customer.id, row.customerId), isNull(customer.emailOptedOutAt)));
+        .set({ emailOptedOutAt: complainedAt })
+        .where(
+          and(
+            eq(customer.id, row.customerId),
+            isNull(customer.emailOptedOutAt),
+            lte(customer.emailConsentAt, complainedAt)
+          )
+        );
       await markFailed(row.id, event);
       break;
+    }
 
     case 'email.bounced':
     case 'email.failed':
