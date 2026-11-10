@@ -38,7 +38,9 @@
   let resent = $state(false);
 
   let onCodeStep = $derived(form?.step === 'code' && !changingEmail);
-  let redirectTo = $derived(page.url.searchParams.get('redirect') ?? '');
+  // The server's echo first: a form posted before this script loaded reloads
+  // the page at the action's URL, which no longer carries `?redirect=`.
+  let redirectTo = $derived(form?.redirect || (page.url.searchParams.get('redirect') ?? ''));
   // Which input a refusal is about, if any; one about the request itself (a
   // limit) leaves the field valid and is an alert above the button.
   let emailRefusal = $derived(form?.step === 'email' && !changingEmail ? form : null);
@@ -288,6 +290,7 @@
                form would not submit, and a second row would read as a second step. -->
           <form id="resend-code" method="post" action="?/sendOtp" use:enhance={onSend}>
             <input type="hidden" name="email" value={form?.email ?? ''} />
+            <input type="hidden" name="redirect" value={redirectTo} />
           </form>
         {:else}
           <h1 class="font-display text-4xl text-balance sm:text-5xl lg:text-6xl">
@@ -304,6 +307,7 @@
             use:enhance={onSend}
             class="mt-8 flex max-w-md flex-col gap-5"
           >
+            <input type="hidden" name="redirect" value={redirectTo} />
             <Field.Field data-invalid={emailInvalid}>
               <Field.FieldLabel for="owner-email">Email</Field.FieldLabel>
               <Input

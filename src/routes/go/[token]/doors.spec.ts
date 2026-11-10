@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect } from 'vitest';
+import { describe, expect, onTestFinished, vi } from 'vitest';
 import type { OfferView } from '#lib/server/offer-doors.js';
 import { rewardRunKey } from '#lib/server/referral-rewards.js';
 import { stampsOf } from '../../../tests/support/db';
@@ -348,6 +348,31 @@ describe('a restaurant with an in-store door', () => {
 
       expect(await online(off.token, gift)).toMatchObject({ kind: 'redirect', status: 302 });
       expect((await stampsOf(off.id)).clickedAt).toEqual(stamped);
+    });
+
+    // A lost stamp reminds a guest about a gift they used, so the write gets a
+    // second try; failing twice still must not stop them ordering.
+    test.for([
+      ['stamps on the second try when the first write fails', 1, true],
+      ['sends the guest on unstamped when the write fails twice', 2, false]
+    ] as const)('%s', async ([, failures, stamped], { db }) => {
+      const { rest, off, gift } = await offerFor({ redemption: 'both' });
+      // `db` is shared with every other file this worker runs, so the spies come off.
+      const broken = vi.spyOn(db, 'update');
+      for (let i = 0; i < failures; i++) {
+        broken.mockImplementationOnce(() => {
+          throw new Error('connection reset');
+        });
+      }
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      onTestFinished(() => (broken.mockRestore(), logged.mockRestore()));
+
+      expect(await online(off.token, gift)).toMatchObject({
+        kind: 'redirect',
+        location: rest.orderingUrl
+      });
+      expect((await stampsOf(off.id)).clickedAt !== null).toBe(stamped);
+      expect(logged).toHaveBeenCalledTimes(stamped ? 0 : 1);
     });
 
     test('is a native form POST, because its redirect leaves the origin', async ({ db: _db }) => {
