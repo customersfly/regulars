@@ -62,7 +62,8 @@ and `.env.example` when affected; a new variable is also declared in `src/env.ts
 ## Deployments
 
 Production CI deploys the app (`wrangler.jsonc`) and `customersfly-cron` (`workers/cron/`); each
-pull request gets a Worker Preview `pr-<number>` whose bindings live in the `previews` block. Keep
+pull request gets a Worker Preview `pr-<number>` whose bindings live in the `previews` block. CI
+sets `SEND_ONLY_TO` on every preview, so one emails `@customersfly.com` and nobody else. Keep
 `triggers` only in the cron config. The cron README owns schedules. A new job joins the watch ring
 (`WATCHES`) and answers through `runCronJob`, both in `jobs.ts`.
 
