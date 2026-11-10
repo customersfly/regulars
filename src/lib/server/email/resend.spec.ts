@@ -111,6 +111,27 @@ describe('sendEmail', () => {
     }
   });
 
+  it('mails only the fenced domain when SEND_ONLY_TO is set, and reaches Resend for nobody else', async () => {
+    // A preview holds the live key over a copy of production's guests.
+    const seen = captureSend(() => HttpResponse.json({ id: 're_1' }));
+    setEnv({ SEND_ONLY_TO: '@house.test' });
+
+    // A guest, a lookalike domain, and a list with one outsider in it.
+    for (const to of [
+      'guest@example.test',
+      'guest@house.test.example.test',
+      ['team@house.test', 'guest@example.test']
+    ]) {
+      expect(await sendEmail(to, message)).toEqual({
+        ok: false,
+        error: expect.stringContaining('@house.test')
+      });
+    }
+    expect(seen).toEqual([]);
+
+    expect(await sendEmail('Team@House.test', message)).toEqual({ ok: true, id: 're_1' });
+  });
+
   it('skips without calling out when the key or the sender is missing', async () => {
     server.use(
       http.post(RESEND_SEND_URL, () => {

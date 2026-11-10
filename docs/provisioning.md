@@ -12,8 +12,11 @@
   callback URL: neither endpoint is implemented. Keep these credentials unset on previews.
 - Preview secrets live in the Previews Base configuration, set once with
   `npx wrangler preview base-config secret put <NAME>`: `BETTER_AUTH_SECRET`, `EMAIL_FROM`,
-  `GOOGLE_PLACES_API_KEY`, `LEAD_NOTIFY_EMAIL` and `RESEND_API_KEY`. CI sets `DATABASE_URL` and
-  `ORIGIN` per pull request; previews have no cron, webhook or Twilio secrets. A base change
+  `GOOGLE_PLACES_API_KEY`, `LEAD_NOTIFY_EMAIL` and `RESEND_API_KEY`. CI sets `DATABASE_URL`,
+  `ORIGIN` and `SEND_ONLY_TO` per pull request; previews have no cron, webhook or Twilio secrets.
+  `SEND_ONLY_TO` is `@customersfly.com`: a preview runs on a copy of production's guests with the
+  live Resend key, so it emails our own domain and refuses everyone else (a guest's row settles
+  failed with that reason, and a sign-in code for any other address is never sent). A base change
   reaches only Previews created afterwards; re-set it on an open PR with
   `npx wrangler preview secret put <NAME> --name pr-<number>`.
 - Set matching `CRON_SECRET` values on both Workers. Target URLs and local testing are in the

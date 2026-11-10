@@ -1,4 +1,4 @@
-import { RESEND_API_KEY, EMAIL_FROM } from '$app/env/private';
+import { RESEND_API_KEY, EMAIL_FROM, SEND_ONLY_TO } from '$app/env/private';
 import { Resend } from 'resend';
 
 export interface EmailMessage {
@@ -33,6 +33,19 @@ function redactEmail(to: string): string {
  */
 export function isEmailConfigured(): boolean {
   return Boolean(RESEND_API_KEY && EMAIL_FROM);
+}
+
+/**
+ * `SEND_ONLY_TO` fences an environment that holds addresses it must not mail:
+ * a preview runs on a copy of production's guests with the live key. Set to a
+ * domain (`@customersfly.com`), only that domain is mailed. The whole domain
+ * is compared, so a value without its `@` matches nobody. Unset, as in
+ * production, everyone is mailed.
+ */
+function mayReceive(to: string): boolean {
+  if (!SEND_ONLY_TO) return true;
+  const address = to.trim().toLowerCase();
+  return address.slice(address.lastIndexOf('@')) === SEND_ONLY_TO.toLowerCase();
 }
 
 /**
@@ -79,7 +92,13 @@ export async function sendEmail(to: string | string[], message: EmailMessage): P
     console.error('email: RESEND_API_KEY or EMAIL_FROM is not set, skipping send');
     return { ok: false, error: 'Email is not configured', skipped: true };
   }
-  const redacted = (Array.isArray(to) ? to : [to]).map(redactEmail).join(', ');
+  const recipients = Array.isArray(to) ? to : [to];
+  const redacted = recipients.map(redactEmail).join(', ');
+  if (!recipients.every(mayReceive)) {
+    console.warn(`email: send to ${redacted} refused, outside SEND_ONLY_TO`);
+    // A failure, not `skipped`: the row settles with this reason on it.
+    return { ok: false, error: `Not sent: this environment mails ${SEND_ONLY_TO} addresses only.` };
+  }
   // JSON.stringify yields an RFC 5322 quoted-string, so restaurant names cannot
   // break the header.
   const from = `${JSON.stringify(message.fromName ?? 'CustomersFly')} <${EMAIL_FROM}>`;

@@ -97,15 +97,21 @@ jobs:
       # wrangler-action's `secrets` input targets the Worker, not a Preview.
       # The URL is derived, not read from the action's `preview-url` output:
       # that output stayed empty on the first run and left ORIGIN as "https://".
+      # SEND_ONLY_TO rides along: the Neon branch is a copy of production's
+      # guests and the preview holds the live Resend key, so it mails our own
+      # domain and nobody else. Set here rather than in the Previews Base so it
+      # is in the repository and reaches an open PR on its next push.
       - name: Set per-PR secrets
         # `always()` so a cancel between the deploy and here still sets them.
         if: always() && steps.preview.outcome == 'success'
         run: |
-          jq -n --arg d "$DATABASE_URL" --arg o "$ORIGIN" '{ DATABASE_URL: $d, ORIGIN: $o }' \
+          jq -n --arg d "$DATABASE_URL" --arg o "$ORIGIN" --arg s "$SEND_ONLY_TO" \
+            '{ DATABASE_URL: $d, ORIGIN: $o, SEND_ONLY_TO: $s }' \
             | npx wrangler preview secret bulk --name "pr-$PR_NUMBER"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DATABASE_URL: ${{ steps.neon.outputs.db_url_pooled }}
           ORIGIN: https://pr-${{ github.event.number }}-customersfly.customersfly.workers.dev
+          SEND_ONLY_TO: '@customersfly.com'
           PR_NUMBER: ${{ github.event.number }}

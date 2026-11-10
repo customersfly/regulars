@@ -15,6 +15,7 @@ export const variables = defineEnvVars({
   GOOGLE_PLACES_API_KEY: optional,
   RESEND_API_KEY: optional,
   EMAIL_FROM: optional,
+  SEND_ONLY_TO: optional,
   LEAD_NOTIFY_EMAIL: optional,
   TWILIO_ACCOUNT_SID: optional,
   TWILIO_API_KEY_SID: optional,
