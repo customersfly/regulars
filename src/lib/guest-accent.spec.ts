@@ -34,7 +34,8 @@ describe('the guest accents', () => {
       expect(contrast(P['muted-foreground'], ground)).toBeGreaterThanOrEqual(4.5);
     }
     expect(contrast(P.destructive, P.background)).toBeGreaterThanOrEqual(4.5);
-    for (const ground of [P.background, P.card]) {
+    // The consent checkbox sits on the secondary fill.
+    for (const ground of [P.background, P.card, P.secondary]) {
       expect(contrast(P.input, ground)).toBeGreaterThanOrEqual(3);
     }
   });
