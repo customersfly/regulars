@@ -14,7 +14,7 @@ describe('GET /sitemap.xml', () => {
   });
 
   it.each(_SITEMAP_PATHS)('names %s, a page that does not ask for noindex', (path) => {
-    const page = join('src/routes', path, '+page.svelte');
+    const page = join('src/routes/(site)', path, '+page.svelte');
 
     expect(existsSync(page)).toBe(true);
     expect(readFileSync(page, 'utf8')).not.toMatch(/\bnoindex\b/);

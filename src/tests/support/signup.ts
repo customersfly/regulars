@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { customer } from '#lib/server/db/schema.js';
-import { actions, load } from '../../routes/[slug]/vip/+page.server';
+import { actions, load } from '../../routes/(guest)/[slug]/vip/+page.server';
 import { testDb } from './db';
 import { routeEvent, settle } from './requests';
 

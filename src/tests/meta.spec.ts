@@ -222,7 +222,7 @@ describe('the remote functions', () => {
   it('export only guarded forms and commands, since the hook leaves remote calls alone', () => {
     // Deny by default: every export is built with a guard from access.ts, which
     // runs before the handler. Only a module named here may use Kit's bare `form`.
-    const PUBLIC = ['src/routes/contact/contact.remote.ts'];
+    const PUBLIC = ['src/routes/(site)/contact/contact.remote.ts'];
     const guarded = /^export const \w+ = (?:ownerForm|adminForm|adminCommand)\(/;
     const bare = /^export const \w+ = form\(/;
     const offenders = remoteModules().flatMap(({ file, code }) =>
@@ -254,8 +254,8 @@ describe('the routes', () => {
     // would then run with no restaurant, and no authorization, at all.
     const serverFile = /\/\+(page\.server|layout\.server|server)\.ts$/;
     const files = sources(
-      'src/routes/admin/restaurants/[id]',
-      'src/routes/dashboard/[slug]'
+      'src/routes/(site)/admin/restaurants/[id]',
+      'src/routes/(site)/dashboard/[slug]'
     ).filter(({ file }) => serverFile.test(file));
 
     expect(files.length).toBeGreaterThan(10);
@@ -267,10 +267,13 @@ describe('the routes', () => {
   it('are all reserved as slugs at the top level, so no restaurant can shadow one', () => {
     // A static first segment outranks `[slug]`, so a restaurant slugged after a
     // top-level route would have its /<slug>/vip page taken over by that route.
-    // A name no slug can take (`sitemap.xml`) needs no reservation.
-    const routes = readdirSync('src/routes').filter(
-      (entry) => statSync(join('src/routes', entry)).isDirectory() && SLUG_RE.test(entry)
-    );
+    // A name no slug can take (`sitemap.xml`) needs no reservation. A layout
+    // group is no segment of the address, so its routes count as top level.
+    const topLevel = (dir: string): string[] =>
+      readdirSync(dir)
+        .filter((entry) => statSync(join(dir, entry)).isDirectory())
+        .flatMap((entry) => (/^\(.+\)$/.test(entry) ? topLevel(join(dir, entry)) : [entry]));
+    const routes = topLevel('src/routes').filter((entry) => SLUG_RE.test(entry));
 
     expect(routes.length).toBeGreaterThan(10);
     expect(routes.filter((route) => !isReservedSlug(route))).toEqual([]);
@@ -554,8 +557,8 @@ describe('the house style', () => {
       allow: [
         ...PRINTED,
         'src/lib/components/admin/qr-code-panel.svelte',
-        'src/routes/admin/restaurants/[id]/qr/+page.svelte',
-        'src/routes/dashboard/[slug]/+page.svelte'
+        'src/routes/(site)/admin/restaurants/[id]/qr/+page.svelte',
+        'src/routes/(site)/dashboard/[slug]/+page.svelte'
       ]
     },
     {

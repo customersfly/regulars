@@ -4,7 +4,7 @@
   import { LANDING_SECTIONS } from '#lib/components/landing/sections.js';
 
   /**
-   * `app` is the footer for /dashboard and /admin (the root layout decides): one
+   * `app` is the footer for /dashboard and /admin (the site layout decides): one
    * row, the legal links and a way to reach us. The full footer is a pitch (the
    * product's sections, the demo, "run a restaurant?") and on a signed-in
    * page it is addressed to someone who is not there.

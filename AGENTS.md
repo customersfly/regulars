@@ -71,7 +71,8 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
 [docs/architecture.md](docs/architecture.md) maps the modules; these are the rules that keep it true.
 
 - **Access:** every `/admin` and `/dashboard` page, action and endpoint passes `authorize` in the
-  hook, keyed on `event.route.id`, and reads the route's restaurant with `restaurantOf(event)`.
+  hook, keyed on `event.route.id` read through `routePattern` (a layout group's name never decides
+  anything), and reads the route's restaurant with `restaurantOf(event)`.
   The hook skips remote calls, so a remote function is built with a guard from `access.ts` that
   runs before its handler: `ownerForm` under `/dashboard/[slug]`, `adminForm` under
   `/admin/restaurants/[id]`, `adminCommand` for a command; the handler gets the restaurant as its
@@ -113,8 +114,10 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
   is named only there, in `app.d.ts` and in the suite's stand-in. `qrSvg` for screens, `qrPng`
   for downloads, no raster library.
 - **Guest routes** (`/[slug]/vip`, `/go`, `/review`, `/r`, `/unsubscribe`, `/resubscribe`) stay
-  chrome-free, errors included (`guest/guest-error.svelte`). `restaurant.accent` is a
-  `#lib/guest-accent` key, never a free colour.
+  chrome-free, errors included (`guest/guest-error.svelte`). Their pages sit in the `(guest)`
+  layout group and every page that wears the header in `(site)`; the root layout holds only what
+  both need, so a guest page downloads no site chrome (see the decision). `restaurant.accent` is
+  a `#lib/guest-accent` key, never a free colour.
 - **Dashboards:** owner and demo share `results.svelte`; "used" is `use-rule.ts` in SQL and
   `USE_WORDING` in words, parsed with `redeemsOnline` / `redeemsInStore`. Charts use the shadcn
   `chart` over layerchart; read decisions before changing `--chart-*`. `sparkline.svelte` is
