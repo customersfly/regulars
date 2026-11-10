@@ -284,14 +284,17 @@ const pickAllows = (itemId: string) =>
  * The online door's write: the pick, and the offer's first click with it; the
  * call door's too, which adds its first call in the same statement. A database
  * failure counts as accepted: our bookkeeping failing is not a reason to stop
- * the guest ordering.
+ * the guest ordering. It is tried twice first, because a lost stamp is not
+ * free: the guest is reminded about a gift they used, a friend's reward never
+ * qualifies, and a later tap can pick another gift. The statement is
+ * idempotent, so a write that landed before its error is safe to repeat.
  */
 async function stampClick(
   offerId: string,
   itemId: string,
   opts: { called: boolean } = { called: false }
 ): Promise<boolean> {
-  try {
+  const stamp = async () => {
     const updated = await db
       .update(offer)
       .set({
@@ -302,8 +305,11 @@ async function stampClick(
       .where(and(eq(offer.id, offerId), pickAllows(itemId), itemBelongsTo(itemId)))
       .returning({ id: offer.id });
     return updated.length > 0;
+  };
+  try {
+    return await stamp().catch(stamp);
   } catch (e) {
-    logError('offer-doors: click stamp failed', e);
+    logError('offer-doors: click stamp failed twice', e);
     return true;
   }
 }

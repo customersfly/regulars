@@ -16,20 +16,29 @@ import { EMAIL_RE, formText } from '#lib/server/validation.js';
 const BAD_CODE = 'That code is wrong or has expired. Request a new one below.';
 
 /**
- * A refusal names the step the form returns to, and keeps the address typed.
- * `field` is the input the refusal is about, drawn invalid under it; a refusal
- * about the request itself (a limit) names none and is shown above the button,
- * with the field left valid.
+ * Who is signing in, as both forms post it: the address, and where they were
+ * headed (empty unless it is a path of ours). Every answer hands both back, so
+ * a form posted before the page's script has loaded, a full-page post that
+ * drops the query string, still lands the visitor where they were going.
+ */
+const visitor = (form: FormData) => ({
+  email: formText(form, 'email').toLowerCase(),
+  redirect: safeRedirect(formText(form, 'redirect')) ?? ''
+});
+
+/**
+ * A refusal names the step the form returns to, and keeps what the visitor
+ * posted. `field` is the input the refusal is about, drawn invalid under it; a
+ * refusal about the request itself (a limit) names none and is shown above the
+ * button, with the field left valid.
  */
 const refuse = (
   status: number,
   step: 'email' | 'code',
-  email: string,
+  who: ReturnType<typeof visitor>,
   message: string,
   field: 'email' | 'code' | null = null
-) => fail(status, { step, email, message, field });
-
-const emailFrom = (form: FormData) => formText(form, 'email').toLowerCase();
+) => fail(status, { step, ...who, message, field });
 
 export const load: PageServerLoad = (event) => {
   if (event.locals.user) {
@@ -44,10 +53,11 @@ export const load: PageServerLoad = (event) => {
 
 export const actions: Actions = {
   sendOtp: async (event) => {
-    const email = emailFrom(await event.request.formData());
+    const who = visitor(await event.request.formData());
+    const { email } = who;
 
     if (!EMAIL_RE.test(email)) {
-      return refuse(400, 'email', email, 'Please enter a valid email address.', 'email');
+      return refuse(400, 'email', who, 'Please enter a valid email address.', 'email');
     }
 
     // The only way to request a code: the plugin's HTTP endpoints are switched off
@@ -62,7 +72,7 @@ export const actions: Actions = {
       return refuse(
         429,
         'email',
-        email,
+        who,
         'Too many sign-in codes requested. Please try again in an hour.'
       );
     }
@@ -70,27 +80,27 @@ export const actions: Actions = {
     // An unknown email sends nothing, and a real one's send can fail; both are
     // answered exactly like a code that went out. The page offers a resend.
     await sendSignInCode(email);
-    return { step: 'code' as const, email };
+    return { step: 'code' as const, ...who };
   },
 
   verifyOtp: async (event) => {
     const formData = await event.request.formData();
-    const email = emailFrom(formData);
+    const who = visitor(formData);
+    const { email } = who;
     const otp = formText(formData, 'otp');
-    const target = safeRedirect(formText(formData, 'redirect'));
 
-    if (!email || !otp) return refuse(400, 'code', email, BAD_CODE, 'code');
+    if (!email || !otp) return refuse(400, 'code', who, BAD_CODE, 'code');
 
     try {
       await auth.api.signInEmailOTP({ body: { email, otp } });
     } catch (e) {
-      if (e instanceof APIError) return refuse(400, 'code', email, BAD_CODE, 'code');
+      if (e instanceof APIError) return refuse(400, 'code', who, BAD_CODE, 'code');
       logError('login: verifying sign-in code failed', e);
-      return refuse(500, 'code', email, 'We couldn’t sign you in just now. Try again in a minute.');
+      return refuse(500, 'code', who, 'We couldn’t sign you in just now. Try again in a minute.');
     }
 
     // The role from our table: Better Auth's return type does not carry the admin plugin's field.
     const [account] = await db.select({ role: user.role }).from(user).where(eq(user.email, email));
-    redirect(303, target ?? landingPath(account));
+    redirect(303, who.redirect || landingPath(account));
   }
 };
