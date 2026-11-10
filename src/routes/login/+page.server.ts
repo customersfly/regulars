@@ -18,8 +18,8 @@ const BAD_CODE = 'That code is wrong or has expired. Request a new one below.';
 /**
  * A refusal names the step the form returns to, and keeps the address typed.
  * `field` is the input the refusal is about, drawn invalid under it; a refusal
- * about the request itself (a limit, a failed send) names none and is shown
- * above the button, with the field left valid.
+ * about the request itself (a limit) names none and is shown above the button,
+ * with the field left valid.
  */
 const refuse = (
   status: number,

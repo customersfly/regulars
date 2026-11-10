@@ -28,7 +28,7 @@
 
   let open = $state(false);
   let element = $state<HTMLFormElement | null>(null);
-  // A second tap before the row comes back would post the opposite action.
+  // Held while a post is in flight: a second tap would only send it twice.
   let busy = $derived(form.pending > 0);
   let refusal = $derived(formIssue(form));
 </script>

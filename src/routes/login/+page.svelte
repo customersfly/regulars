@@ -40,7 +40,7 @@
   let onCodeStep = $derived(form?.step === 'code' && !changingEmail);
   let redirectTo = $derived(page.url.searchParams.get('redirect') ?? '');
   // Which input a refusal is about, if any; one about the request itself (a
-  // limit, a failed send) leaves the field valid and is an alert above the button.
+  // limit) leaves the field valid and is an alert above the button.
   let emailRefusal = $derived(form?.step === 'email' && !changingEmail ? form : null);
   let emailInvalid = $derived(emailRefusal?.field === 'email' ? true : undefined);
   let codeInvalid = $derived(form?.field === 'code' ? true : undefined);
@@ -69,7 +69,7 @@
     return () => clearInterval(id);
   });
 
-  // Only a send that worked starts the clocks. The button stays busy through
+  // Only a request the server took starts the clocks. The button stays busy through
   // `update()`, which is where the step actually changes.
   const onSend: SubmitFunction = () => {
     submitting = true;
