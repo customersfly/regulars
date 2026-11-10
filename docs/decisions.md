@@ -158,8 +158,9 @@ directly, and the plugin's HTTP endpoints are closed with `disabledPaths` so not
 (`/go/{token}`, the unsubscribe pages) is a credential, and the tag reports the URL of every
 page it sees. It reports later history changes too, so mounting it by route is not enough: the
 root layout reads the route once, renders the tag only for the landing page, `/contact` and
-`/demo`, and gives such a document `data-sveltekit-reload`, so leaving it is a full load that
-drops the tag. `meta.spec.ts` keeps the tag out of `app.html`.
+`/demo`, and sets `data-sveltekit-reload` on that document's body (the menus are portalled
+there), so leaving it is a full load that drops the tag. The cost is accepted: a marketing page
+reached in place from another page is not counted. `meta.spec.ts` keeps the tag out of `app.html`.
 
 **The auth tables are whatever `auth generate` emits.** Regenerate after every Better Auth
 upgrade; 1.7.3 refuses to start when the schema declares a column it no longer writes.

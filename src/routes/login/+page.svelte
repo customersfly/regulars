@@ -107,7 +107,7 @@
       if (result.type !== 'redirect') submitting = false;
       await tick();
       // A wrong code goes back to the emptied slots, where its error describes them.
-      if (result.type === 'failure') focusById(onCodeStep ? 'login-code' : 'owner-email');
+      if (result.type === 'failure') focusById('login-code');
     };
   };
 

@@ -19,10 +19,14 @@
 
   // Google Analytics counts visits to the marketing pages and sees nothing else:
   // a guest's link is a credential. Read once, as a fact about the document,
-  // because gtag reports every later history change itself; a measured page's
-  // links are full loads (`data-sveltekit-reload`), so it never outlives one.
+  // because gtag reports every later history change itself. So a measured
+  // document's links are full loads, and the tag never outlives the page. The
+  // attribute goes on the body: the menus are portalled there, past any wrapper.
   const MEASURED_ROUTES = new Set(['/', '/contact', '/demo']);
   const measured = MEASURED_ROUTES.has(page.route.id ?? '');
+  $effect(() => {
+    if (measured) document.body.dataset.sveltekitReload = '';
+  });
 
   // The signed-in surfaces get the slim chrome.
   const app = $derived(route.startsWith('/dashboard') || route.startsWith('/admin'));
@@ -66,7 +70,7 @@
 {/if}
 <div class="sr-only" role="status">{loading ? 'Loading' : ''}</div>
 
-<div class="flex min-h-svh flex-col" data-sveltekit-reload={measured ? '' : 'off'}>
+<div class="flex min-h-svh flex-col">
   {#if !bare}
     <!-- The first stop for a keyboard: past the header to the page. Shown only when focused. -->
     <a

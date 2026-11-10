@@ -56,7 +56,7 @@ async function textAudience(rest: Restaurant, type: AutomationType, status: stri
     const waiting = await countOwedTexts('referral-invite', { restaurantId: rest.id });
     // A reward is owed its text as far back as it is owed at all, so one already
     // emailed is texted on the next pass: never "nothing goes out".
-    const after = `A guest whose reward was emailed in the last ${REWARD_LOOKBACK_DAYS} days is texted it on the next hourly run. From here on the invite, and each reward a guest earns, goes by text as well as email.`;
+    const after = `A guest who earned a reward in the last ${REWARD_LOOKBACK_DAYS} days is texted it on the next hourly run, even where the email has gone. From here on the invite, and each reward a guest earns, goes by text as well as email.`;
     if (waiting === 0) return `Nobody is currently inside the invite window. ${after}`;
     return `${guests(waiting, 'is', 'are')} already inside the invite window and would be texted on the next hourly run, not just guests from here on. ${after}`;
   }
