@@ -1,5 +1,8 @@
+import { eq } from 'drizzle-orm';
 import { describe, expect } from 'vitest';
 import { customer, message } from '#lib/server/db/schema.js';
+import { resubscribe } from '#lib/server/email-subscription.js';
+import { ago, HOUR, MINUTE } from '../../../tests/support/clock';
 import { findRow } from '../../../tests/support/db';
 import { setEnv, testEnv } from '../../../tests/support/env';
 import { routeEvent, settle } from '../../../tests/support/requests';
@@ -226,6 +229,32 @@ describe('the events it records', () => {
     await post({ type: 'email.complained', data: { email_id: 're_known' } });
     expect((await findRow(customer, cust.id)).emailOptedOutAt).toBeInstanceOf(Date);
     expect(await rowOf(row)).toMatchObject({ status: 'failed', error: 'email.complained' });
+  });
+
+  // Svix redelivers an event it thinks we missed, and a signature replays for
+  // five minutes: either way the complaint is the old one.
+  test('leaves a guest who resubscribed since the complaint on the list when it arrives again', async ({
+    db
+  }) => {
+    const { cust } = await sentMessage();
+    // Consent an hour ago, the complaint a minute ago, the resubscribe now.
+    await db
+      .update(customer)
+      .set({ emailConsentAt: ago(HOUR) })
+      .where(eq(customer.id, cust.id));
+    const complaint = {
+      type: 'email.complained',
+      created_at: ago(MINUTE).toISOString(),
+      data: { email_id: 're_known' }
+    };
+
+    await post(complaint);
+    expect((await findRow(customer, cust.id)).emailOptedOutAt).toBeInstanceOf(Date);
+
+    await resubscribe(cust.unsubscribeToken);
+    expect(await post(complaint)).toMatchObject({ kind: 'response', status: 200 });
+
+    expect((await findRow(customer, cust.id)).emailOptedOutAt).toBeNull();
   });
 
   test('acknowledges the types it does not record without touching the row', async ({

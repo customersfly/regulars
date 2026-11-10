@@ -81,7 +81,9 @@ POSTs fail SvelteKit's CSRF check before any handler runs. Twilio enforces STOP 
 **The Resend webhook authenticates by its Svix signature.** Signed JSON passes the CSRF check.
 Unknown provider ids answer 200: operational mail has no ledger row. A complaint opts the guest
 out of email; a bounce only fails the row, since it says nothing about consent and Resend
-suppresses the address itself.
+suppresses the address itself. Handled event ids are not stored: every write is idempotent, and
+a complaint counts only if it is newer than the guest's consent, so one that is redelivered or
+replayed after a resubscribe changes nothing.
 
 **Re-subscribing needs proof of inbox ownership.** Public signup cannot clear an email opt-out
 or replace the stored phone; only the tokenised `/resubscribe` flow restores email consent. SMS
