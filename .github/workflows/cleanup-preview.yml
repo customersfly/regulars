@@ -12,8 +12,6 @@ concurrency:
 
 jobs:
   cleanup:
-    # Dependabot's pull requests never get a Preview (see deploy-preview.yml).
-    if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-24.04
     steps:
       - name: Delete Neon branch
