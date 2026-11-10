@@ -323,14 +323,14 @@
                   variant="cta-outline"
                   size="cta-sm"
                   pending={restore.pending > 0}
-                  aria-label="Send it again: “{offer.description}”"
+                  aria-label="Put it back: “{offer.description}”"
                 >
                   {#if restore.pending > 0}
                     <Spinner data-icon="inline-start" />
                   {:else}
                     <UndoIcon data-icon="inline-start" />
                   {/if}
-                  Send it again
+                  Put it back
                 </Button>
               </form>
             </li>

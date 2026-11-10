@@ -170,14 +170,7 @@ async function drainRun(
               promoCode: template.promoCode,
               orderingUrl: template.orderingUrl
             },
-            message: (issued) => ({
-              type: 'broadcast',
-              copy,
-              offer: {
-                token: issued.token,
-                gift: { description: template.description, promoCode: issued.promoCode }
-              }
-            })
+            message: (issued) => ({ type: 'broadcast', copy, offer: issued })
           }
         : { message: { type: 'broadcast', copy, offer: null } },
       stillRunning: () => stillSending(campaignId, run.id),

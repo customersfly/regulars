@@ -186,8 +186,8 @@ export async function welcomeFor(rest: Restaurant): Promise<AutomationCampaign |
 }
 
 export type EnrollOutcome =
-  /** The address had unsubscribed: a resubscribe confirmation went to it, nothing else changed. */
-  | { status: 'confirm' }
+  /** The address had unsubscribed: it is owed a resubscribe confirmation, and nothing else changed. */
+  | { status: 'confirm'; emailSent: boolean }
   /** A new guest, or one already on the list who is re-sent their welcome offer. */
   | {
       status: 'new' | 'resent';
@@ -245,8 +245,7 @@ export async function enroll(
   // An unsubscribed address cannot be put back on the list by a public form:
   // nothing is written, and only the confirmation's link can clear the opt-out.
   if (existing?.emailOptedOutAt) {
-    await confirmResubscribe(rest, existing, ctx.origin);
-    return { status: 'confirm' };
+    return { status: 'confirm', emailSent: await confirmResubscribe(rest, existing, ctx.origin) };
   }
 
   const guest = existing ? await readmit(existing, input) : await admit(rest, input, policy);
@@ -297,12 +296,17 @@ async function match(
 }
 
 /**
- * The resubscribe confirmation. Not gated on `canEmail`: that is the opt-out
- * this message asks about. A pause still applies. Outside the ledger, so the
- * log line (a customer id, no address) is the only trace of a failure.
+ * The resubscribe confirmation, and whether it went out. Not gated on
+ * `canEmail`: that is the opt-out this message asks about. A pause still
+ * applies. Outside the ledger, so the log line (a customer id, no address) is
+ * the only trace of a failure.
  */
-async function confirmResubscribe(rest: Restaurant, guest: Guest, origin: string) {
-  if (isPaused(rest)) return;
+async function confirmResubscribe(
+  rest: Restaurant,
+  guest: Guest,
+  origin: string
+): Promise<boolean> {
+  if (isPaused(rest)) return false;
   const confirmation = await sendEmail(
     guest.email,
     confirmResubscribeEmail({
@@ -316,6 +320,7 @@ async function confirmResubscribe(rest: Restaurant, guest: Guest, origin: string
       confirmation.error
     );
   }
+  return confirmation.ok;
 }
 
 /**

@@ -7,8 +7,9 @@
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 
   // One "also by text" switch, confirmed only when turning on (texts cost money).
-  // It submits no value: the server flips the stored column. On is the lamp:
-  // the switches are this page's lit controls, and no tile on it is.
+  // It posts the state asked for, the opposite of the one shown, so a stale
+  // page cannot turn texts on unconfirmed. On is the lamp: the switches are
+  // this page's lit controls, and no tile on it is.
   let {
     form,
     on,
@@ -17,8 +18,8 @@
     /** Who this switch would actually text, as a sentence from the server. */
     audience
   }: {
-    /** The page's switch for this column; it posts no fields. */
-    form: Omit<RemoteForm<void, { texts: boolean }>, 'for'>;
+    /** The page's switch for this column. */
+    form: Omit<RemoteForm<{ on: 'true' | 'false' }, { texts: boolean }>, 'for'>;
     on: boolean;
     label: string;
     hint: string;
@@ -51,6 +52,7 @@
       if (await succeeded(sent)) toast.success(`${label} switched ${now}.`);
     })}
   >
+    <input {...form.fields.on.as('hidden', String(!on))} />
     <!-- Controlled with a function binding whose setter drops the write, so the
          thumb stays where the server put it until the row comes back. -->
     <Switch

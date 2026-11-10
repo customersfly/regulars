@@ -184,7 +184,8 @@
     const id = setInterval(() => (clock = Date.now()), 30_000);
     return () => clearInterval(id);
   });
-  let nowLocal = $derived(dateTimeLocalInZone(new Date(clock), timezone));
+  // The first minute the server takes: the current one has already begun.
+  let soonest = $derived(dateTimeLocalInZone(new Date(clock + 60_000), timezone));
   // The picker's value is a wall clock: read as UTC and printed as UTC, it prints as typed.
   const wallClock = zonedDateFormat('UTC', {
     month: 'short',
@@ -216,7 +217,9 @@
     if (changed) return 'Save your changes to send.';
     if (recipients === 0) return 'Nobody to send to yet. Guests appear here once they join.';
     if (timing === 'later' && !values.scheduledFor) return 'Choose a time to schedule it.';
-    if (timing === 'later' && values.scheduledFor < nowLocal) return 'Choose a time in the future.';
+    if (timing === 'later' && values.scheduledFor < soonest) return 'Choose a time in the future.';
+    // Saved when it fit: the offer has since gained a code, or the name has grown.
+    if (text && smsOver) return 'Trim the text to fit one message, then save.';
     return null;
   });
   // The switch above already says "now", so the button says who.
@@ -516,7 +519,7 @@
               <Input
                 id="scheduledFor"
                 type="datetime-local"
-                min={nowLocal}
+                min={soonest}
                 bind:value={values.scheduledFor}
                 class="tabular-nums"
               />

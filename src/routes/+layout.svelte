@@ -17,6 +17,13 @@
   const route = $derived(page.route.id ?? '');
   const bare = $derived(GUEST_ROUTES.has(route) || (!page.error && BARE_ROUTES.has(route)));
 
+  // Google Analytics counts visits to the marketing pages and sees nothing else:
+  // a guest's link is a credential. Read once, as a fact about the document,
+  // because gtag reports every later history change itself; a measured page's
+  // links are full loads (`data-sveltekit-reload`), so it never outlives one.
+  const MEASURED_ROUTES = new Set(['/', '/contact', '/demo']);
+  const measured = MEASURED_ROUTES.has(page.route.id ?? '');
+
   // The signed-in surfaces get the slim chrome.
   const app = $derived(route.startsWith('/dashboard') || route.startsWith('/admin'));
 
@@ -32,7 +39,20 @@
   });
 </script>
 
-<svelte:head><link rel="icon" href={favicon} /></svelte:head>
+<svelte:head>
+  <link rel="icon" href={favicon} />
+  {#if measured}
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-BZJ0LV5LMY"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag() {
+        dataLayer.push(arguments);
+      }
+      gtag('js', new Date());
+      gtag('config', 'G-BZJ0LV5LMY');
+    </script>
+  {/if}
+</svelte:head>
 
 <ModeWatcher defaultMode="light" />
 
@@ -46,7 +66,7 @@
 {/if}
 <div class="sr-only" role="status">{loading ? 'Loading' : ''}</div>
 
-<div class="flex min-h-svh flex-col">
+<div class="flex min-h-svh flex-col" data-sveltekit-reload={measured ? '' : 'off'}>
   {#if !bare}
     <!-- The first stop for a keyboard: past the header to the page. Shown only when focused. -->
     <a

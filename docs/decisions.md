@@ -149,8 +149,17 @@ being handled.
 ## Access
 
 **Sign-in is an emailed code, not a magic link.** Mail scanners fetch links. Unknown addresses
-send nothing and answer like real ones. Rate limits are ours: the form calls `auth.api.*`
+send nothing and answer like real ones, so nothing only a real account can cause is said either:
+a send that failed still reads "check your inbox" (the failure is logged), and running out of
+tries reads as one more wrong code. Rate limits are ours: the form calls `auth.api.*`
 directly, and the plugin's HTTP endpoints are closed with `disabledPaths` so nothing bypasses them.
+
+**Google Analytics is in the document of a marketing page, and nowhere else.** A guest link
+(`/go/{token}`, the unsubscribe pages) is a credential, and the tag reports the URL of every
+page it sees. It reports later history changes too, so mounting it by route is not enough: the
+root layout reads the route once, renders the tag only for the landing page, `/contact` and
+`/demo`, and gives such a document `data-sveltekit-reload`, so leaving it is a full load that
+drops the tag. `meta.spec.ts` keeps the tag out of `app.html`.
 
 **The auth tables are whatever `auth generate` emits.** Regenerate after every Better Auth
 upgrade; 1.7.3 refuses to start when the schema declares a column it no longer writes.

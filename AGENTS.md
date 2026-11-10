@@ -82,7 +82,8 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
   Places lookups are remote `command`s, never `query`s (see the decision). A valibot schema
   declares the field shapes, the existing validators keep the rules and messages, and a refusal is
   `invalid(...)`: on its field through `issue`, or as a plain string `formIssue` reads. A form on
-  a restaurant page is keyed with `.for(restaurant.id)`. Guest routes, the login page and the two
+  a restaurant page is keyed with `.for(restaurant.id)`. A switch posts the state asked for
+  (`wanted` in `validation.ts`), never a flip. Guest routes, the login page and the two
   provisioning forms (`restaurant-fields.svelte`) keep form actions. No other file may carry a
   `remote` segment in its name.
 - **Shared modules** in `src/lib` (not `server/`) run in the browser and never import
@@ -124,7 +125,8 @@ pull request gets a Worker Preview `pr-<number>` whose bindings live in the `pre
   checks its step, Create checks all three and steps back to the first problem with `flushSync`;
   errors show beside each field and in a focused summary, and a refused signup URL returns to step 1.
 - **Landing:** keep the `how-it-works`, `results` and `included` section ids. `/contact` sends
-  email only, with no automatic reply.
+  email only, with no automatic reply. Google Analytics is rendered by the root layout into the
+  document of the landing page, `/contact` and `/demo` only, never in `app.html` (see the decision).
 - **Seed:** development only, plain Node. Replacing `bella-vista-kitchen` requires its
   `seed-fixture` marker; a database with other restaurants is refused unless `SEED_FORCE=1`.
 

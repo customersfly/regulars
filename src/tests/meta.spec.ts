@@ -360,6 +360,16 @@ describe('the cron schedules', () => {
   });
 });
 
+describe('Google Analytics', () => {
+  // A guest link is a credential, and the tag reports every URL it sees. See
+  // docs/decisions.md, "Google Analytics is in the document of a marketing page".
+  it('is loaded by the root layout alone, never by the shell every page shares', () => {
+    const tagged = SRC.filter(({ spec, code }) => !spec && /googletagmanager|gtag\(/.test(code));
+
+    expect(tagged.map(({ file }) => file)).toEqual(['src/routes/+layout.svelte']);
+  });
+});
+
 describe('the fallback error page', () => {
   it('spells the contact address as CONTACT_EMAIL does and keeps both placeholders and a way home', () => {
     // `src/error.html` is static HTML served for errors raised inside `handle`:

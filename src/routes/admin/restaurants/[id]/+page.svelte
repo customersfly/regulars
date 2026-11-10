@@ -261,6 +261,7 @@
       <!-- One form for both directions: a remote form attaches to one element, and the
            dialog's confirm button names this one by id from inside the portalled content. -->
       <form {...forms.pause.enhance(submitPause)} id="pause-form" class="mt-4">
+        <input {...forms.pause.fields.paused.as('hidden', String(!paused))} />
         {#if paused}
           <Button
             type="submit"

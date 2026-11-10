@@ -51,8 +51,7 @@ export const auth = betterAuth({
       // No self-signup: only provisioned accounts can sign in.
       disableSignUp: true,
       expiresIn: OTP_EXPIRY_SECONDS,
-      // Never called: `sendSignInCode` creates the code and mails it itself, so
-      // it can tell the form whether the email went out.
+      // Never called: `sendSignInCode` creates the code and mails it itself.
       async sendVerificationOTP() {}
     }),
     sveltekitCookies(getRequestEvent) // must be the last plugin
@@ -60,12 +59,13 @@ export const auth = betterAuth({
 });
 
 /**
- * Emails a sign-in code, reporting whether it went out. An unknown address
- * sends nothing and still counts as sent, so the form cannot reveal accounts.
+ * Emails a sign-in code to an address that has an account. It reports nothing:
+ * an unknown address, a sent code and a failed send must all read the same to
+ * the form, or it reveals which addresses are accounts. A failure is logged.
  */
-export async function sendSignInCode(email: string): Promise<boolean> {
+export async function sendSignInCode(email: string): Promise<void> {
   const [account] = await db.select({ id: user.id }).from(user).where(eq(user.email, email));
-  if (!account) return true;
+  if (!account) return;
 
   try {
     const otp = await auth.api.createVerificationOTP({ body: { email, type: 'sign-in' } });
@@ -74,10 +74,8 @@ export async function sendSignInCode(email: string): Promise<boolean> {
       signInOtpEmail({ otp, expiresMinutes: OTP_EXPIRY_SECONDS / 60 })
     );
     if (!sent.ok) logError('auth: sign-in OTP email failed', sent.error);
-    return sent.ok;
   } catch (e) {
     logError('auth: creating sign-in code failed', e);
-    return false;
   }
 }
 

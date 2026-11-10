@@ -5,7 +5,7 @@
 
   // Kept in sync with the consent copy on the VIP signup form — a carrier
   // reviewer reads both and a contradiction between them is a rejection.
-  const updated = 'July 28, 2026';
+  const updated = 'November 10, 2026';
 
   // Must match the section ids below, in page order.
   const sections = [
@@ -72,6 +72,16 @@
       Your information is shared only with the restaurant you signed up with, and with the service
       providers who deliver messages on our behalf, currently Twilio for text messages and Resend
       for email. They may process your information only to deliver those messages.
+    </p>
+    <p>
+      One thing reaches another guest: your first name. If you join through a friend's link, that
+      friend is told your first name when you use your welcome gift, and anyone who opens a link you
+      share sees yours.
+    </p>
+    <p>
+      Our own pages about the service (the home page, the demo and the contact page) use Google
+      Analytics to count visits. It is not loaded on a restaurant's signup page, on the links in
+      your messages or on the unsubscribe pages, so it never sees what you give a restaurant.
     </p>
   </section>
 

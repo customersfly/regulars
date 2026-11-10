@@ -215,11 +215,7 @@ export async function runBirthdays(
               promoCode: work.promoCode,
               orderingUrl: work.orderingUrl
             },
-            message: (issued) => ({
-              type: 'birthday',
-              offer: issued,
-              gift: { description: work.description, promoCode: issued.promoCode }
-            })
+            message: (issued) => ({ type: 'birthday', offer: issued, gift: issued.gift })
           },
           // No `stillRunning`: switching the automation off takes effect from the next tick.
           label: 'birthdays'

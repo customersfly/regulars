@@ -4,14 +4,15 @@ import { APIError } from 'better-auth/api';
 import { logError } from '#lib/server/log.js';
 import type { Actions, PageServerLoad } from './$types';
 import { landingPath, safeRedirect } from '#lib/server/access.js';
-import { apiErrorCode, auth, sendSignInCode, OTP_EXPIRY_SECONDS } from '#lib/server/auth.js';
+import { auth, sendSignInCode, OTP_EXPIRY_SECONDS } from '#lib/server/auth.js';
 import { db } from '#lib/server/db/index.js';
 import { user } from '#lib/server/db/schema.js';
 import { consumeRateLimit } from '#lib/server/rate-limit.js';
 import { EMAIL_RE, formText } from '#lib/server/validation.js';
 
-// One message for every way a code can be wrong; distinguishing them would make
-// the form an account-existence oracle.
+// One message for every way a code can be wrong, too many tries included (only
+// a real account has a code to run out of tries on); distinguishing them would
+// make the form an account-existence oracle.
 const BAD_CODE = 'That code is wrong or has expired. Request a new one below.';
 
 /**
@@ -51,10 +52,13 @@ export const actions: Actions = {
 
     // The only way to request a code: the plugin's HTTP endpoints are switched off
     // (`OTP_HTTP_PATHS` in auth.ts), so nothing reaches the mailer without these limits.
-    const withinIp = await consumeRateLimit(`otp:ip:${event.getClientAddress()}`, 10, 3600);
-    const withinEmail = await consumeRateLimit(`otp:email:${email}`, 5, 3600);
-    const withinGlobal = await consumeRateLimit('otp:global', 500, 86_400);
-    if (!withinIp || !withinEmail || !withinGlobal) {
+    // Narrowest first, stopping at the first refusal: a client over its own
+    // cap must not go on spending the one every sign-in shares.
+    const allowed =
+      (await consumeRateLimit(`otp:ip:${event.getClientAddress()}`, 10, 3600)) &&
+      (await consumeRateLimit(`otp:email:${email}`, 5, 3600)) &&
+      (await consumeRateLimit('otp:global', 500, 86_400));
+    if (!allowed) {
       return refuse(
         429,
         'email',
@@ -63,17 +67,9 @@ export const actions: Actions = {
       );
     }
 
-    if (!(await sendSignInCode(email))) {
-      return refuse(
-        500,
-        'email',
-        email,
-        'We couldn’t send your code just now. Please try again in a moment.'
-      );
-    }
-
-    // An unknown email reaches here having sent nothing, and is answered exactly
-    // like a real one.
+    // An unknown email sends nothing, and a real one's send can fail; both are
+    // answered exactly like a code that went out. The page offers a resend.
+    await sendSignInCode(email);
     return { step: 'code' as const, email };
   },
 
@@ -88,14 +84,6 @@ export const actions: Actions = {
     try {
       await auth.api.signInEmailOTP({ body: { email, otp } });
     } catch (e) {
-      if (apiErrorCode(e) === 'TOO_MANY_ATTEMPTS') {
-        return refuse(
-          400,
-          'email',
-          email,
-          'Too many incorrect codes. Request a new one to try again.'
-        );
-      }
       if (e instanceof APIError) return refuse(400, 'code', email, BAD_CODE, 'code');
       logError('login: verifying sign-in code failed', e);
       return refuse(500, 'code', email, 'We couldn’t sign you in just now. Try again in a minute.');

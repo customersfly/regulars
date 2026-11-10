@@ -23,6 +23,7 @@ import { localToday } from '#lib/server/dashboard.js';
 import { db } from '#lib/server/db/index.js';
 import { customer, type Restaurant } from '#lib/server/db/schema.js';
 import type { Message } from '#lib/server/messages.js';
+import { REWARD_LOOKBACK_DAYS } from '#lib/server/referral-rewards.js';
 import { REFERRAL_DEFAULTS, REWARD_CAP_MAX, referralStats } from '#lib/server/referrals.js';
 import { smsEligible } from '#lib/server/sending.js';
 // Who a switch would text comes from the stage records the job selects by.
@@ -50,14 +51,13 @@ async function textAudience(rest: Restaurant, type: AutomationType, status: stri
     // Like the reminder: guests already in the invite window are owed a text on
     // the next pass, and while the programme is off nothing is owed at all.
     if (status !== 'active') {
-      return 'The programme is switched off, so no text goes out until you turn it on. When it is on, the invite, and each reward a guest earns, goes by text as well as email.';
+      return `The programme is switched off, so no text goes out until you turn it on. When it is on, the invite, and each reward a guest earns, goes by text as well as email, rewards from the last ${REWARD_LOOKBACK_DAYS} days included.`;
     }
     const waiting = await countOwedTexts('referral-invite', { restaurantId: rest.id });
-    const after =
-      'From here on the invite, and each reward a guest earns, goes by text as well as email.';
-    if (waiting === 0) {
-      return `Nobody is currently inside the invite window, so nothing goes out immediately. ${after}`;
-    }
+    // A reward is owed its text as far back as it is owed at all, so one already
+    // emailed is texted on the next pass: never "nothing goes out".
+    const after = `A guest whose reward was emailed in the last ${REWARD_LOOKBACK_DAYS} days is texted it on the next hourly run. From here on the invite, and each reward a guest earns, goes by text as well as email.`;
+    if (waiting === 0) return `Nobody is currently inside the invite window. ${after}`;
     return `${guests(waiting, 'is', 'are')} already inside the invite window and would be texted on the next hourly run, not just guests from here on. ${after}`;
   }
 

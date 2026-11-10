@@ -111,7 +111,9 @@ export const actions: Actions = {
 
     // The copy says "check your email", never "you unsubscribed": the reason
     // belongs in the inbox.
-    if (outcome.status === 'confirm') return { status: 'confirm' as const };
+    if (outcome.status === 'confirm') {
+      return outcome;
+    }
 
     const { status, token, emailSent, smsSent } = outcome;
     // Only a new demo signup is handed its token, and keeps it for the walkthrough.

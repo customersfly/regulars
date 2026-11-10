@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { describe, expect } from 'vitest';
+import { describe, expect, onTestFinished, vi } from 'vitest';
 import { customer, demoLead, offer, offerItem, offerTemplate } from '#lib/server/db/schema.js';
 import { setPartnerRetired } from '#lib/server/partners.js';
 import { findRow, messagesFor, type TestDb } from '../../../tests/support/db';
@@ -200,7 +200,7 @@ describe('an address that unsubscribed, signing up again', () => {
 
     expect(await signUp(venue.rest.slug)).toMatchObject({
       kind: 'data',
-      data: { status: 'confirm' }
+      data: { status: 'confirm', emailSent: true }
     });
 
     expect(await sentTo()).toEqual([GUEST.email]);
@@ -212,14 +212,29 @@ describe('an address that unsubscribed, signing up again', () => {
     expect(message.html).not.toContain('/go/');
   });
 
-  test('sends nothing for a paused restaurant, but still says to check the inbox', async ({
+  test('sends nothing for a paused restaurant, and does not say a link is in the inbox', async ({
     db: _db
   }) => {
     const { rest } = await makeSignupRestaurant({ pausedAt: new Date() });
     await optedOut(rest.id);
 
-    expect(await signUp(rest.slug)).toMatchObject({ kind: 'data', data: { status: 'confirm' } });
+    expect(await signUp(rest.slug)).toMatchObject({
+      kind: 'data',
+      data: { status: 'confirm', emailSent: false }
+    });
     expect(await sentTo()).toEqual([]);
+  });
+
+  test('says the confirmation was not sent when the send fails', async ({ venue, email }) => {
+    await optedOut(venue.rest.id);
+    email.sendEmail.mockResolvedValueOnce({ ok: false, error: 'Resend is down' });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => logged.mockRestore());
+
+    expect(await signUp(venue.rest.slug)).toMatchObject({
+      kind: 'data',
+      data: { status: 'confirm', emailSent: false }
+    });
   });
 });
 

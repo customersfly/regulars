@@ -60,13 +60,16 @@ export const sendMessage = form(Contact, async (input, issue) => {
   }
   if (issues.length > 0) invalid(...issues);
 
-  // Consumed only after validation, so a mistyped address costs nobody their allowance.
+  // Consumed only after validation, so a mistyped address costs nobody their
+  // allowance; narrowest first, stopping at the first refusal, so a client over
+  // its own cap cannot go on spending the one the whole form shares.
   const email = input.email.toLowerCase();
   const ip = getRequestEvent().getClientAddress();
-  const withinIp = await consumeRateLimit(`contact:ip:${ip}`, 5, 3600);
-  const withinEmail = await consumeRateLimit(`contact:email:${email}`, 5, 3600);
-  const withinGlobal = await consumeRateLimit('contact:global', 300, 86_400);
-  if (!withinIp || !withinEmail || !withinGlobal) {
+  const allowed =
+    (await consumeRateLimit(`contact:ip:${ip}`, 5, 3600)) &&
+    (await consumeRateLimit(`contact:email:${email}`, 5, 3600)) &&
+    (await consumeRateLimit('contact:global', 300, 86_400));
+  if (!allowed) {
     invalid(`That’s a lot of messages in one go. Try again in an hour, or email ${CONTACT_EMAIL}.`);
   }
 
