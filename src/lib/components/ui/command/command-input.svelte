@@ -14,7 +14,7 @@
 
 <div data-slot="command-input-wrapper" class="p-1 pb-0">
   <InputGroup.Root
-    class="h-11 rounded-xl border-2 border-input bg-background shadow-none *:data-[slot=input-group-addon]:pl-3"
+    class="h-11 rounded-xl border-2 border-input bg-background shadow-none *:data-[slot=input-group-addon]:pl-3 dark:bg-background"
   >
     <CommandPrimitive.Input
       {value}

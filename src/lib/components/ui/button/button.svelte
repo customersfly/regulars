@@ -15,8 +15,10 @@
           'bg-secondary text-secondary-foreground hover:bg-secondary/80 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground',
         ghost:
           'hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
-        destructive:
-          'bg-destructive/10 hover:bg-destructive/20 dark:bg-destructive/20 text-destructive dark:hover:bg-destructive/30',
+        // One pair of tints for both modes, measured on the dialog's ground where
+        // these sit: the label clears 4.5:1 at rest and on hover (4.59:1 light,
+        // 4.98:1 dark). A dark hover at 30% left it at 3.99:1.
+        destructive: 'bg-destructive/10 text-destructive hover:bg-destructive/20',
         link: 'text-primary underline-offset-4 hover:underline',
         // The call to action: one block, one fill, the arrow inline and nudged
         // on hover. `cta` is the lamp, the one lit control on a screen: charcoal
