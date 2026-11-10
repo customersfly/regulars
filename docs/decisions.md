@@ -161,11 +161,11 @@ and toasts were about 40% of a guest page's script while the root layout importe
 live in `(site)/+layout.svelte` and the root layout keeps only what every document needs. Three
 things follow. A route id now carries its group, so code that asks where a request is reads
 `routePattern(route.id)`: `authorize` above all, which would otherwise wave `/(site)/admin`
-through. An address no route matches would render in the root layout alone, so
-`(site)/[...path]` matches it and throws the 404 inside the site; the root layout cannot wear
-the header for it, because Kit loads the root error page with every page, a guest's included.
-The browser's router then sends an in-app link to an endpoint to that 404 too, unless the link
-carries `download` or `data-sveltekit-reload`. And the Google Analytics tag
+through. An address no route matches renders the root `+error.svelte` in the root layout
+alone, so that 404 has no header or footer, like `src/error.html`. Kit loads that file with
+every page, a guest's included, so it cannot import them, and a catch-all page under `(site)`
+would make the browser's router claim every in-app link to an endpoint. An error inside a site
+page keeps the header (`(site)/+error.svelte`). And the Google Analytics tag
 stays in the root layout, which mounts once per document: in `(site)` it would mount when a
 guest follows a link to the landing page, and then report the guest's link on the way back.
 
