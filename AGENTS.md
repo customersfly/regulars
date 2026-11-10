@@ -63,7 +63,9 @@ and `.env.example` when affected; a new variable is also declared in `src/env.ts
 
 Production CI deploys the app (`wrangler.jsonc`) and `customersfly-cron` (`workers/cron/`); each
 pull request gets a Worker Preview `pr-<number>` whose bindings live in the `previews` block. Keep
-`triggers` only in the cron config. The cron README owns schedules. A new job joins the watch ring
+`triggers` only in the cron config. Third-party actions are pinned to a commit SHA with the
+version as a comment, and Dependabot bumps them; its pull requests run the checks without
+secrets and get no Preview. The cron README owns schedules. A new job joins the watch ring
 (`WATCHES`) and answers through `runCronJob`, both in `jobs.ts`.
 
 ## Architecture
