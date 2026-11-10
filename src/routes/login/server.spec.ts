@@ -30,7 +30,7 @@ describe('the login form', () => {
     expect(await post('sendOtp', { email: ' Owner@Test.local ' })).toEqual({
       kind: 'data',
       status: 200,
-      data: { step: 'code', email: 'owner@test.local' }
+      data: { step: 'code', email: 'owner@test.local', redirect: '' }
     });
     expect(await sentTo()).toEqual(['owner@test.local']);
   });
@@ -41,7 +41,7 @@ describe('the login form', () => {
     expect(await post('sendOtp', { email: 'nobody@test.local' })).toEqual({
       kind: 'data',
       status: 200,
-      data: { step: 'code', email: 'nobody@test.local' }
+      data: { step: 'code', email: 'nobody@test.local', redirect: '' }
     });
     expect(await sentTo()).toEqual([]);
   });
@@ -57,7 +57,7 @@ describe('the login form', () => {
     expect(await post('sendOtp', { email: 'owner@test.local' })).toEqual({
       kind: 'data',
       status: 200,
-      data: { step: 'code', email: 'owner@test.local' }
+      data: { step: 'code', email: 'owner@test.local', redirect: '' }
     });
     // Said to us, not to whoever is asking.
     expect(logged).toHaveBeenCalled();
@@ -70,6 +70,21 @@ describe('the login form', () => {
       data: { step: 'email', email: 'not-an-address', field: 'email' }
     });
   });
+
+  // A form posted before the page's script loads is a full-page post, which
+  // drops `?redirect=`; the answer is then the only place it survives.
+  test.for([
+    ['a code sent', 'owner@test.local', '/dashboard/oak/campaigns', '/dashboard/oak/campaigns'],
+    ['a refusal', 'not-an-address', '/dashboard/oak/campaigns', '/dashboard/oak/campaigns'],
+    ['an outside address, which it drops', 'owner@test.local', '//evil.example', '']
+  ] as const)(
+    'hands back where the visitor was going with %s',
+    async ([, email, redirect, echoed], { db: _db }) => {
+      expect(await post('sendOtp', { email, redirect })).toMatchObject({
+        data: { redirect: echoed }
+      });
+    }
+  );
 
   test('caps how many codes one address can ask for in an hour', async ({ db: _db }) => {
     for (let i = 0; i < 5; i++) await post('sendOtp', { email: 'owner@test.local' });
@@ -130,7 +145,7 @@ describe('the login form', () => {
     expect(await post('verifyOtp', { email: 'owner@test.local', otp: ' ' })).toMatchObject({
       kind: 'fail',
       status: 400,
-      data: { step: 'code', email: 'owner@test.local' }
+      data: { step: 'code', email: 'owner@test.local', redirect: '' }
     });
   });
 
