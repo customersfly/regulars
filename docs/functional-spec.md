@@ -20,7 +20,8 @@ Guests are unique by email and by phone within a restaurant. Signup matches emai
   revealing which detail matched. No second welcome text. The demo instead replaces the old
   customer when a different email reuses a phone.
 - **Email opted out:** writes no customer changes and sends a resubscribe confirmation, unless the
-  restaurant is paused. Only the tokenised confirmation flow can restore email consent.
+  restaurant is paused. The page says the link is in the inbox only when it was sent. Only the
+  tokenised confirmation flow can restore email consent.
 
 An existing guest missing an offer after a partial failure gets one. An unpicked welcome offer
 receives newly added gifts on resubmission; a picked offer keeps only its chosen gift. Real
@@ -169,16 +170,18 @@ One text switch covers its invite and its rewards.
 Each follow-up stage has its own text switch. Enabling it confirms the audience: welcome reaches
 future new signups; reminder, review and referral switches can reach guests already inside their
 windows on the next pass; birthdays reach guests with a birthday on file. SMS-only campaigns cannot disable
-SMS through this switch.
+SMS through this switch. Every switch (an automation's on and off, its texts, the admin's pause)
+posts the state asked for, so a page gone stale cannot flip one the wrong way.
 
 One-time campaigns are **offer drops** (one tracked offer per recipient) or **announcements**
 (no offer). They use plain-text subject/body, optional SMS copy, sending-code previews and an
-email-only test send. Scheduling uses the restaurant's timezone. The audience is fixed at run
+email-only test send (twenty a day per restaurant). Scheduling uses the restaurant's timezone. The audience is fixed at run
 start, includes existing offer holders, and respects each channel's consent. Interrupted runs
 resume without re-sending claimed recipients. Sending again requires a new campaign. A library
 offer cannot be deleted once a one-time campaign has used it. Stopping prevents further sends
 after the next state check, not instantly; delivered messages and links remain. There is a
-ten-campaign limit per restaurant per day. The composer's Send is enabled only when the campaign
+ten-campaign limit per restaurant per day, charged when a draft is first sent or scheduled, not
+when a scheduled time is moved. The composer's Send is enabled only when the campaign
 is saved and the form matches it (the send uses the saved row); the owner chooses Send now or
 Schedule and confirms against the saved channel, subject or text, offer, time and recipient count.
 A scheduled campaign can be stopped. Once started, the campaign page is a read-only record. Pacing targets about 100 guests per minute on one
@@ -232,7 +235,8 @@ active partner codes and their downloads are read-only on Campaigns.
 
 Accounts sign in with an emailed six-digit code. There is no public account registration or
 password login. The code step can go back to the email step to change the address without a
-request; a rate-limit or send failure is shown as an alert rather than against the address. Admins are provisioned in the database and reach every restaurant; owners require
+request; a rate limit is shown as an alert rather than against the address. A code that could not
+be sent, and a code tried too often, answer like any other so the form reveals no accounts. Admins are provisioned in the database and reach every restaurant; owners require
 a `restaurant_member` row, checked on every dashboard load and action. Invites link to login, and
 a reply to one reaches `CONTACT_EMAIL`;
 removing membership leaves the account and its other restaurants intact.
@@ -275,6 +279,9 @@ The demo ends on "Talk to us about your restaurant" (`/contact`).
 
 `/pitch` is a chrome-free, noindex slide deck reached from the admin rail. `?for=<slug>` selects
 an optional public-facts profile from `pitch/prospects.ts`.
+
+Google Analytics counts visits to the home page, `/demo` and `/contact` only. No guest page,
+signed-in screen or other route loads it, and a link away from those three is a full page load.
 
 `/sitemap.xml` lists the indexable public pages (home, demo, contact and the legal pages) on
 `SITE_URL`, and `robots.txt` points to it. Restaurant signup pages and noindex pages are left out;

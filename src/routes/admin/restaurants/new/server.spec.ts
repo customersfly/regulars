@@ -1,4 +1,4 @@
-import { describe, expect } from 'vitest';
+import { describe, expect, onTestFinished, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { restaurant } from '#lib/server/db/schema.js';
 import { automationRow, findAutomation } from '#lib/server/automations.js';
@@ -77,6 +77,24 @@ describe('/admin/restaurants/new', () => {
       expect.stringMatching(/^delete:/)
     ]);
     expect(bucket.store.size).toBe(0);
+  });
+
+  // setup-state relies on this: no restaurant outlives a failed provisioning.
+  test('deletes the restaurant again when its automations cannot be created', async ({
+    db,
+    admin
+  }) => {
+    // `db` is shared with every other file this worker runs, so the spies come off.
+    const broken = vi.spyOn(db, 'with').mockImplementationOnce(() => {
+      throw new Error('connection reset');
+    });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => (broken.mockRestore(), logged.mockRestore()));
+
+    expect(await create(admin, FORM)).toMatchObject({ kind: 'fail', status: 500 });
+
+    expect(broken).toHaveBeenCalledOnce();
+    expect(await bySlug(db, FORM.slug)).toBeUndefined();
   });
 
   test('refuses a reserved signup URL without writing anything', async ({ db, admin }) => {

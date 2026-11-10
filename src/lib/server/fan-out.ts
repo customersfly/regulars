@@ -14,7 +14,7 @@ import {
 } from './delivery';
 import { Pacer, RUN_GAP_MS } from './pacer';
 import { isEmailConfigured } from './email/resend';
-import { compose, type Message, type Sender } from './messages';
+import { compose, type Gift, type Message, type Sender } from './messages';
 import { ensureOfferItems, issueOrAdopt, listOfferItems } from './offer-items';
 import { owedColumns, owedOn, sendsEmail, sendsSms, type OpenChannels } from './sending';
 import { toE164 } from '#lib/phone.js';
@@ -31,8 +31,12 @@ import { logError } from './log';
 export interface IssuedOffer {
   id: string;
   token: string;
-  /** Snapshot of the gift's promo code, when it has one. */
-  promoCode: string | null;
+  /**
+   * The gift as the offer snapshots it. A message cites this, never the
+   * template: an adopted offer keeps the words and code it was minted with,
+   * whatever the owner has changed since.
+   */
+  gift: Gift;
 }
 
 /** What to issue each recipient, when the send carries an offer. */
@@ -68,8 +72,12 @@ export async function issueRunOffer(
   });
 
   if ('created' in result) {
-    const { id, token, items: issued } = result.created;
-    return { id, token, promoCode: issued[0].promoCode };
+    const {
+      id,
+      token,
+      items: [gift]
+    } = result.created;
+    return { id, token, gift };
   }
 
   // Top the adopted offer up before reading its gift back: an offer with no
@@ -77,7 +85,7 @@ export async function issueRunOffer(
   const { id, token } = result.adopted;
   await ensureOfferItems(id, items);
   const [gift] = await listOfferItems(id);
-  return { id, token, promoCode: gift?.promoCode ?? planned.promoCode };
+  return { id, token, gift: gift ?? planned };
 }
 
 export interface FanOutSpec {

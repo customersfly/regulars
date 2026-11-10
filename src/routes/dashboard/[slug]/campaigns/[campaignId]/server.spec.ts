@@ -1,6 +1,7 @@
 import { describe, expect } from 'vitest';
 import { campaign, type Restaurant } from '#lib/server/db/schema.js';
 import { findRow } from '../../../../../tests/support/db';
+import { exhaustRateLimit } from '../../../../../tests/support/rate-limit';
 import { remote, routeEvent, settle } from '../../../../../tests/support/requests';
 import { PREVIEW_ORIGIN } from '../../../../../tests/support/sms-fixtures';
 import {
@@ -219,6 +220,17 @@ describe('sending', () => {
       data: { tested: true, to: 'owner@example.test' }
     });
     expect(email.sendEmail.mock.calls.map((call) => call[0])).toEqual(['owner@example.test']);
+  });
+
+  test('caps the test emails a restaurant can send in a day', async ({ admin, email }) => {
+    const rest = await makeRestaurant();
+    const broadcast = await makeBroadcast(rest.id);
+    await exhaustRateLimit(`broadcast:${rest.id}:test`);
+
+    const capped = await post(admin, 'test', rest, broadcast.id, { to: 'owner@example.test' });
+
+    expect(capped).toMatchObject({ kind: 'invalid', issues: [{ message: /tomorrow/ }] });
+    expect(email.sendEmail).not.toHaveBeenCalled();
   });
 });
 

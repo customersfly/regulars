@@ -3,6 +3,7 @@ import { getRequestEvent } from '$app/server';
 import * as v from 'valibot';
 import { gsm7, septets, sendsEmail, sendsSms } from '#lib/sms.js';
 import { ownerForm } from '#lib/server/access.js';
+import { consumeRateLimit } from '#lib/server/rate-limit.js';
 import {
   BROADCAST_CHANNELS,
   cancelBroadcast,
@@ -22,6 +23,8 @@ import { EMAIL_RE, text } from '#lib/server/validation.js';
 
 const MAX_BODY = 4_000;
 const MAX_SUBJECT = 150;
+/** Test emails a restaurant may send in a day: they go to any address, from the sender domain every restaurant shares. */
+const TESTS_PER_DAY = 20;
 
 /** The composer's campaign: the page's `[campaignId]`, which every writer scopes by restaurant. */
 const campaignId = () => getRequestEvent().params.campaignId ?? '';
@@ -120,6 +123,9 @@ export const remove = ownerForm(async (rest) => {
 export const test = ownerForm(v.object({ to: text }), async (rest, input) => {
   const to = input.to.toLowerCase();
   if (!EMAIL_RE.test(to)) invalid('Please enter a valid address to send the test to.');
+  if (!(await consumeRateLimit(`broadcast:${rest.id}:test`, TESTS_PER_DAY, 86_400))) {
+    invalid(`That's ${TESTS_PER_DAY} test emails today already. You can send more tomorrow.`);
+  }
   if (!(await sendTestBroadcast(rest.id, campaignId(), to, getRequestEvent().url.origin))) {
     invalid("We couldn't send the test just now.");
   }

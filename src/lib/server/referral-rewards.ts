@@ -37,7 +37,7 @@ import { DAY_MS } from '#lib/wall-clock.js';
  * sequence's windows: the reward is a promise already made, so a restaurant
  * paused or switched off for a fortnight catches up when it comes back.
  */
-const REWARD_LOOKBACK_DAYS = 30;
+export const REWARD_LOOKBACK_DAYS = 30;
 
 export interface RewardSummary extends StageSummary {
   /** Rewards whose run this pass created, as opposed to finished. */
@@ -268,7 +268,7 @@ async function payReward(
     {
       type: 'referral-reward',
       offer: issued,
-      gift: { description: row.description, promoCode: issued.promoCode },
+      gift: issued.gift,
       friendName: row.friendName
     },
     row.restaurant,

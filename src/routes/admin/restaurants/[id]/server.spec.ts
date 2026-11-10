@@ -189,15 +189,28 @@ describe('pausing', () => {
   test('pauses a sending restaurant, and the same form resumes it', async ({ admin }) => {
     const rest = await makeRestaurant();
 
-    expect(await remote(togglePause, undefined, as(admin, rest.id))).toEqual(
+    expect(await remote(togglePause, { paused: 'true' }, as(admin, rest.id))).toEqual(
       returned({ paused: true })
     );
     expect((await findRow(restaurant, rest.id)).pausedAt).not.toBeNull();
 
-    expect(await remote(togglePause, undefined, as(admin, rest.id))).toEqual(
+    expect(await remote(togglePause, { paused: 'false' }, as(admin, rest.id))).toEqual(
       returned({ paused: false })
     );
     expect((await findRow(restaurant, rest.id)).pausedAt).toBeNull();
+  });
+
+  // A stale tab still offers "Pause sending" after another paused it.
+  test('keeps a paused restaurant paused, from the same instant, when asked again', async ({
+    admin
+  }) => {
+    const pausedAt = new Date('2026-01-05T12:00:00Z');
+    const rest = await makeRestaurant({ pausedAt });
+
+    expect(await remote(togglePause, { paused: 'true' }, as(admin, rest.id))).toEqual(
+      returned({ paused: true })
+    );
+    expect((await findRow(restaurant, rest.id)).pausedAt).toEqual(pausedAt);
   });
 });
 
@@ -220,7 +233,7 @@ describe('retrying a failed send', () => {
 describe('the forms on these pages', () => {
   type Call = (request: ReturnType<typeof as>) => ReturnType<typeof remote>;
   const FORMS: [string, Call][] = [
-    ['pausing', (request) => remote(togglePause, undefined, request)],
+    ['pausing', (request) => remote(togglePause, { paused: 'true' }, request)],
     ['inviting', (request) => remote(inviteOwner, { name: 'Dana', email: 'd@o.test' }, request)],
     ['removing', (request) => remote(removeOwner, { userId: crypto.randomUUID() }, request)],
     ['retrying', (request) => remote(retrySend, { id: crypto.randomUUID() }, request)]

@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import { and, asc, eq, isNull, notInArray, sql, type SQLWrapper } from 'drizzle-orm';
 import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import * as v from 'valibot';
-import { segments } from '#lib/sms.js';
+import { segments, sendsSms } from '#lib/sms.js';
 import { db } from './db';
 import { campaign, offerTemplate } from './db/schema';
 import { compose, type Message, type Recipient, type Sender } from './messages';
@@ -519,17 +519,18 @@ export async function restoreOffer(
 export type SwitchResult =
   { ok: true; active: boolean } | { ok: false; reason: 'no-campaign' | 'always-on' };
 
-/** Turns an automation on or off, from the stored state so a stale page cannot flip it wrongly. */
+/** Turns an automation on or off: the state asked for, so a stale page cannot flip it wrongly. */
 export async function switchAutomation(
   restaurantId: string,
-  type: AutomationType
+  type: AutomationType,
+  on: boolean
 ): Promise<SwitchResult> {
   if (!AUTOMATION_POLICY[type].canSwitchOff) return { ok: false, reason: 'always-on' };
   const row = await automationRow(restaurantId, type);
   if (!row) return { ok: false, reason: 'no-campaign' };
-  const status = row.status === 'active' ? 'draft' : 'active';
+  const status = on ? 'active' : 'draft';
   await db.update(campaign).set({ status }).where(eq(campaign.id, row.campaignId));
-  return { ok: true, active: status === 'active' };
+  return { ok: true, active: on };
 }
 
 /** Which of an automation's messages a text switch is for: its own, or a follow-up stage's. */
@@ -538,26 +539,29 @@ export type TextSwitch = 'channels' | 'reminderChannels' | 'reviewChannels';
 export type TextSwitchResult =
   { ok: true; texts: boolean } | { ok: false; reason: 'no-campaign' | 'text-only' };
 
-/** Flips one of an automation's texts by moving the column between 'email' and 'both'. */
+/** Turns one of an automation's texts on or off by moving the column between 'email' and 'both'. */
 export async function switchTexts(
   restaurantId: string,
   type: AutomationType,
-  column: TextSwitch
+  column: TextSwitch,
+  on: boolean
 ): Promise<TextSwitchResult> {
   const row = await automationRow(restaurantId, type);
   if (!row) return { ok: false, reason: 'no-campaign' };
 
+  // Already as asked: a stale page, or a second tab. Nothing to write.
+  const current = row[column];
+  if (sendsSms(current) === on) return { ok: true, texts: on };
+
   // From 'sms' (which no UI writes) turning texts off would leave no channel,
   // so it is refused out loud rather than read back as a success.
-  const current = row[column];
   if (current === 'sms') return { ok: false, reason: 'text-only' };
 
-  const next = current === 'both' ? 'email' : 'both';
   await db
     .update(campaign)
-    .set({ [column]: next })
+    .set({ [column]: on ? 'both' : 'email' })
     .where(eq(campaign.id, row.campaignId));
-  return { ok: true, texts: next === 'both' };
+  return { ok: true, texts: on };
 }
 
 const first = alias(offerTemplate, 'first_offer');

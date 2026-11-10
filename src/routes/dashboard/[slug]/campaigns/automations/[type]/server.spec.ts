@@ -53,6 +53,10 @@ function post(
 
 const ok = { kind: 'data', data: { ok: true } };
 
+/** What a switch posts: the state its page asked for. */
+const ON = { on: 'true' };
+const OFF = { on: 'false' };
+
 /** A refusal of the form as a whole, saying `about`. */
 const refused = (about: RegExp | string = expect.any(String)) => ({
   kind: 'invalid',
@@ -385,13 +389,13 @@ describe('an automation’s offer set', () => {
 });
 
 describe('switching an automation on and off', () => {
-  test('turns the birthday offer on and off again, from the stored state', async ({ admin }) => {
+  test('turns the birthday offer on and off again, as asked', async ({ admin }) => {
     const rest = await makeRestaurant();
     await makeBirthday(rest.id);
 
-    const on = await post(admin, 'toggle', rest, {}, 'birthday');
+    const on = await post(admin, 'toggle', rest, ON, 'birthday');
     const whileOn = (await rowOf(rest.id, 'birthday')).status;
-    const off = await post(admin, 'toggle', rest, {}, 'birthday');
+    const off = await post(admin, 'toggle', rest, OFF, 'birthday');
 
     expect(on).toMatchObject({ kind: 'data', data: { active: true } });
     expect(whileOn).toBe('active');
@@ -399,11 +403,23 @@ describe('switching an automation on and off', () => {
     expect((await rowOf(rest.id, 'birthday')).status).toBe('draft');
   });
 
+  // A stale tab still shows "Turn off" after another turned it off.
+  test('leaves an automation off when a stale page asks for off again', async ({ admin }) => {
+    const rest = await makeRestaurant();
+    await makeBirthday(rest.id);
+
+    expect(await post(admin, 'toggle', rest, OFF, 'birthday')).toMatchObject({
+      kind: 'data',
+      data: { active: false }
+    });
+    expect((await rowOf(rest.id, 'birthday')).status).toBe('draft');
+  });
+
   test('refuses to switch the welcome offer off', async ({ admin }) => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id);
 
-    expect(await post(admin, 'toggle', rest)).toMatchObject(
+    expect(await post(admin, 'toggle', rest, OFF)).toMatchObject(
       refused('The welcome offer cannot be switched off.')
     );
     expect((await rowOf(rest.id, 'welcome')).status).toBe('active');
@@ -412,10 +428,10 @@ describe('switching an automation on and off', () => {
   test('says so rather than conjuring a campaign that was never provisioned', async ({ admin }) => {
     const rest = await makeRestaurant();
 
-    expect(await post(admin, 'toggle', rest, {}, 'birthday')).toMatchObject(
+    expect(await post(admin, 'toggle', rest, ON, 'birthday')).toMatchObject(
       refused('This restaurant has no birthday offer set up yet.')
     );
-    expect(await post(admin, 'toggleText', rest)).toMatchObject(refused(/no welcome offer/));
+    expect(await post(admin, 'toggleText', rest, ON)).toMatchObject(refused(/no welcome offer/));
   });
 });
 
@@ -428,19 +444,19 @@ describe('the text switches', () => {
       reviewChannels: 'email'
     });
 
-    expect(await post(admin, 'toggleText', rest)).toMatchObject({
+    expect(await post(admin, 'toggleText', rest, OFF)).toMatchObject({
       kind: 'data',
       data: { texts: false }
     });
-    await post(admin, 'toggleReminderText', rest);
+    await post(admin, 'toggleReminderText', rest, ON);
     expect(await rowOf(rest.id, 'welcome')).toMatchObject({
       channels: 'email',
       reminderChannels: 'both',
       reviewChannels: 'email'
     });
 
-    await post(admin, 'toggleReviewText', rest);
-    await post(admin, 'toggleText', rest);
+    await post(admin, 'toggleReviewText', rest, ON);
+    await post(admin, 'toggleText', rest, ON);
     expect(await rowOf(rest.id, 'welcome')).toMatchObject({
       channels: 'both',
       reminderChannels: 'both',
@@ -454,8 +470,8 @@ describe('the text switches', () => {
     const rest = await makeRestaurant();
     await makeBirthday(rest.id);
 
-    await post(admin, 'toggleText', rest, {}, 'birthday');
-    await post(admin, 'toggleReminderText', rest, {}, 'birthday');
+    await post(admin, 'toggleText', rest, ON, 'birthday');
+    await post(admin, 'toggleReminderText', rest, ON, 'birthday');
 
     expect(await rowOf(rest.id, 'birthday')).toMatchObject({
       channels: 'both',
@@ -470,17 +486,34 @@ describe('the text switches', () => {
     const rest = await makeRestaurant();
     await makeBirthday(rest.id);
 
-    expect(await post(admin, 'toggleReviewText', rest, {}, 'birthday')).toMatchObject(
+    expect(await post(admin, 'toggleReviewText', rest, ON, 'birthday')).toMatchObject(
       refused('Only the welcome offer sends review request texts.')
     );
     expect((await rowOf(rest.id, 'birthday')).reviewChannels).toBe('both');
+  });
+
+  // The harm of a bare flip: a stale switch turning texts on with no cost dialog.
+  test('keeps texts off when a stale page turns them off again', async ({ admin }) => {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id, { channels: 'email' });
+
+    expect(await post(admin, 'toggleText', rest, OFF)).toMatchObject({
+      kind: 'data',
+      data: { texts: false }
+    });
+    expect((await rowOf(rest.id, 'welcome')).channels).toBe('email');
   });
 
   test('fails loudly on a text-only campaign rather than reporting a change', async ({ admin }) => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id, { channels: 'sms' });
 
-    expect(await post(admin, 'toggleText', rest)).toMatchObject(refused(/text only/));
+    expect(await post(admin, 'toggleText', rest, OFF)).toMatchObject(refused(/text only/));
+    // Texts are on already, so asking for them is a success that adds no email.
+    expect(await post(admin, 'toggleText', rest, ON)).toMatchObject({
+      kind: 'data',
+      data: { texts: true }
+    });
     expect((await rowOf(rest.id, 'welcome')).channels).toBe('sms');
   });
 });
@@ -517,7 +550,7 @@ describe('the page’s forms', () => {
       ]);
       const before = await rowOf(rest.id, 'welcome');
       // Every form's fields at once: each schema keeps only its own.
-      const input = { id: template.id, description: 'Changed', direction: 'down', cap: 3 };
+      const input = { id: template.id, description: 'Changed', direction: 'down', cap: 3, ...OFF };
 
       const signedOut = await post(undefined, form, rest, input);
       const stranger = await post(owner, form, rest, input);
@@ -536,7 +569,7 @@ describe('the page’s forms', () => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id);
 
-    expect(await post(admin, 'toggle', rest, {}, 'broadcast')).toMatchObject({
+    expect(await post(admin, 'toggle', rest, ON, 'broadcast')).toMatchObject({
       kind: 'error',
       status: 404
     });

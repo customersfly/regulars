@@ -414,10 +414,10 @@ export async function saveBroadcast(
   }
 
   if (campaignId) {
-    const existing = await getBroadcast(restaurantId, campaignId);
-    // A sent broadcast is the ledger's history; it is not rewritten.
-    if (!existing || !isEditable(existing.status)) return { ok: false, reason: 'not-editable' };
-    await db
+    // A sent broadcast is the ledger's history; it is not rewritten. Checked in
+    // the update itself, so a save cannot land on a campaign the drain promoted
+    // to `sending` after the page was read.
+    const saved = await db
       .update(campaign)
       .set({
         name: input.name,
@@ -427,8 +427,16 @@ export async function saveBroadcast(
         body: input.body,
         templateId: input.templateId
       })
-      .where(and(eq(campaign.id, campaignId), eq(campaign.restaurantId, restaurantId)));
-    return { ok: true, id: campaignId };
+      .where(
+        and(
+          eq(campaign.id, campaignId),
+          eq(campaign.restaurantId, restaurantId),
+          eq(campaign.type, 'broadcast'),
+          inArray(campaign.status, EDITABLE)
+        )
+      )
+      .returning({ id: campaign.id });
+    return saved.length > 0 ? { ok: true, id: campaignId } : { ok: false, reason: 'not-editable' };
   }
 
   const [created] = await db
@@ -512,10 +520,13 @@ export async function startBroadcast(
   if (recipients === 0) return { ok: false, reason: 'no-recipients' };
   if (recipients > MAX_RECIPIENTS_PER_RUN) return { ok: false, reason: 'too-many-recipients' };
 
-  // The day's limit first, handed back if the compare-and-set loses: a refused start
-  // then leaves the campaign untouched, which a rollback write could not promise.
+  // A start is charged once, as a draft leaves draft: moving a scheduled time, or
+  // sending a scheduled campaign now, is the same start. The day's limit first,
+  // handed back if the compare-and-set loses: a refused start then leaves the
+  // campaign untouched, which a rollback write could not promise.
   const limitKey = `broadcast:${restaurantId}:send`;
-  if (!(await consumeRateLimit(limitKey, SENDS_PER_DAY, 86_400))) {
+  const charged = existing.status === 'draft';
+  if (charged && !(await consumeRateLimit(limitKey, SENDS_PER_DAY, 86_400))) {
     return { ok: false, reason: 'rate-limited' };
   }
 
@@ -536,7 +547,7 @@ export async function startBroadcast(
     )
     .returning({ id: campaign.id });
   if (started.length === 0) {
-    await refundRateLimit(limitKey);
+    if (charged) await refundRateLimit(limitKey);
     return { ok: false, reason: 'not-startable' };
   }
 

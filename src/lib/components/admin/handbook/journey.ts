@@ -84,7 +84,7 @@ export const SIGNUP = {
   title: 'Signup and welcome',
   body: 'Name, email, phone, optional birthday and one consent. The welcome email and text go out in the same minute, inside the signup itself, with the offer link.',
   notes: [
-    'A returning guest gets the welcome email again and no second text.',
+    'A returning guest gets the welcome email again and no second text. One who unsubscribed gets a link to rejoin instead.',
     'A paused restaurant records the guest and sends nothing.'
   ],
   channels: { text: 'on' }

@@ -124,7 +124,9 @@
     succeeded?.status === 'new'
       ? 'You’re on the list'
       : succeeded?.status === 'confirm'
-        ? 'Almost there. Check your email'
+        ? emailSent
+          ? 'Almost there. Check your email'
+          : 'Almost there'
         : 'You’re already on the list'
   );
   let note = $derived.by(() => {
@@ -133,7 +135,9 @@
     // clicked. The reason is left to the email, which reaches the address's
     // owner rather than whoever filled the form in.
     if (succeeded.status === 'confirm') {
-      return 'We’ve just sent you a message with a confirmation link. Click it to finish joining.';
+      return emailSent
+        ? 'We’ve just sent you a message with a confirmation link. Click it to finish joining.'
+        : 'We couldn’t send your confirmation link just now. Please try again in a few minutes.';
     }
     if (anySent) return null;
     if (succeeded.status === 'new') {

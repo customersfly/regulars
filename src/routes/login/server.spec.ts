@@ -1,5 +1,6 @@
-import { describe, expect } from 'vitest';
+import { describe, expect, onTestFinished, vi } from 'vitest';
 import { sentTo } from '../../tests/support/providers';
+import { exhaustRateLimit, rateLimitCount } from '../../tests/support/rate-limit';
 import { routeEvent, settle } from '../../tests/support/requests';
 import { makeUser } from '../../tests/support/seed';
 import { test } from '../../tests/support/test';
@@ -13,8 +14,12 @@ type ActionEvent = Parameters<(typeof actions)['sendOtp']>[0];
 
 let n = 0;
 
-async function post(action: 'sendOtp' | 'verifyOtp', fields: Record<string, string>) {
-  const event = await routeEvent('/login', { fields, ip: `198.51.100.${++n}` });
+async function post(
+  action: 'sendOtp' | 'verifyOtp',
+  fields: Record<string, string>,
+  ip = `198.51.100.${++n}`
+) {
+  const event = await routeEvent('/login', { fields, ip });
   return settle(() => actions[action](event as unknown as ActionEvent));
 }
 
@@ -41,6 +46,23 @@ describe('the login form', () => {
     expect(await sentTo()).toEqual([]);
   });
 
+  test('answers a known address whose code could not be mailed like any other', async ({
+    email
+  }) => {
+    await makeUser({ email: 'owner@test.local' });
+    email.sendEmail.mockResolvedValueOnce({ ok: false, error: 'Resend is down' });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => logged.mockRestore());
+
+    expect(await post('sendOtp', { email: 'owner@test.local' })).toEqual({
+      kind: 'data',
+      status: 200,
+      data: { step: 'code', email: 'owner@test.local' }
+    });
+    // Said to us, not to whoever is asking.
+    expect(logged).toHaveBeenCalled();
+  });
+
   test('keeps a malformed address on the email step', async ({ db: _db }) => {
     expect(await post('sendOtp', { email: 'not-an-address' })).toMatchObject({
       kind: 'fail',
@@ -60,6 +82,48 @@ describe('the login form', () => {
     });
   });
 
+  // One client past its own cap could otherwise close sign-in for everyone.
+  test('charges nobody else for a client that is over its own cap', async ({ db: _db }) => {
+    const ip = '203.0.113.7';
+    await exhaustRateLimit(`otp:ip:${ip}`);
+
+    expect(await post('sendOtp', { email: 'owner@test.local' }, ip)).toMatchObject({
+      kind: 'fail',
+      status: 429
+    });
+    expect(await rateLimitCount('otp:global')).toBeNull();
+    expect(await rateLimitCount('otp:email:owner@test.local')).toBeNull();
+  });
+
+  test.for([
+    [
+      'an owner back where they were going',
+      'owner',
+      '/dashboard/oak/campaigns',
+      '/dashboard/oak/campaigns'
+    ],
+    [
+      'an owner on their dashboard, never at an outside address',
+      'owner',
+      '//evil.example',
+      '/dashboard'
+    ],
+    ['an admin on the admin pages', 'admin', '', '/admin']
+  ] as const)(
+    'signs in with the mailed code and lands %s',
+    async ([, role, redirect, lands], { email }) => {
+      await makeUser({ email: 'owner@test.local', role });
+      await post('sendOtp', { email: 'owner@test.local' });
+      const otp = /[0-9]{6}/.exec(email.sendEmail.mock.calls[0][1].text)![0];
+
+      expect(await post('verifyOtp', { email: 'owner@test.local', otp, redirect })).toEqual({
+        kind: 'redirect',
+        status: 303,
+        location: lands
+      });
+    }
+  );
+
   test('refuses a missing code on the code step, without calling Better Auth', async ({
     db: _db
   }) => {
@@ -74,14 +138,17 @@ describe('the login form', () => {
     await makeUser({ email: 'owner@test.local' });
     await post('sendOtp', { email: 'owner@test.local' });
 
-    expect(await post('verifyOtp', { email: 'owner@test.local', otp: '000000' })).toMatchObject({
-      kind: 'fail',
-      status: 400,
-      data: {
-        step: 'code',
-        field: 'code',
-        message: expect.stringContaining('wrong or has expired')
-      }
-    });
+    // Four tries: the last is out of attempts, which only a real account can be.
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      expect(await post('verifyOtp', { email: 'owner@test.local', otp: '000000' })).toMatchObject({
+        kind: 'fail',
+        status: 400,
+        data: {
+          step: 'code',
+          field: 'code',
+          message: expect.stringContaining('wrong or has expired')
+        }
+      });
+    }
   });
 });
