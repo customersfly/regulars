@@ -23,10 +23,11 @@ jobs:
     # Pinned: `ubuntu-latest` moves to 26.04 during October 2026. Bump on purpose.
     runs-on: ubuntu-24.04
     env:
-      # GitHub gives a run Dependabot starts none of the repository's secrets,
-      # which is the point: an action it bumps has not been read yet. Its pull
-      # requests get every check above the deploy and no Preview.
-      DEPLOYS: ${{ github.actor != 'dependabot[bot]' }}
+      # An action Dependabot bumps has not been read yet, so its pull requests
+      # get every check above the deploy and no Preview. Keyed on whose pull
+      # request it is, not who pushed last: GitHub withholds the secrets only
+      # from runs Dependabot starts itself.
+      DEPLOYS: ${{ github.event.pull_request.user.login != 'dependabot[bot]' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

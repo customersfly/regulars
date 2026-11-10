@@ -12,9 +12,8 @@ concurrency:
 
 jobs:
   cleanup:
-    # A pull request Dependabot closes itself never had a Preview, and its run
-    # has no secrets to delete one with (see deploy-preview.yml).
-    if: github.actor != 'dependabot[bot]'
+    # Dependabot's pull requests never get a Preview (see deploy-preview.yml).
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-24.04
     steps:
       - name: Delete Neon branch
