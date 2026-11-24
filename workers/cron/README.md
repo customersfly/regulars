@@ -22,10 +22,11 @@ CRON_APP_URL="http://localhost:5173"
 CRON_SECRET="same value as the app"
 ```
 
-From `workers/cron`:
+From `workers/cron`, naming the config (once the app has been built, wrangler otherwise finds the
+build's redirect at the repository root and stops):
 
 ```sh
-npx wrangler dev --test-scheduled
+npx wrangler dev --config wrangler.jsonc --test-scheduled
 ```
 
 In another terminal, trigger a configured expression:
