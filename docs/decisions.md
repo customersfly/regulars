@@ -173,7 +173,7 @@ guest follows a link to the landing page, and then report the guest's link on th
 **Google Analytics is in the document of a marketing page, and nowhere else.** A guest link
 (`/go/{token}`, the unsubscribe pages) is a credential, and the tag reports the URL of every
 page it sees. It reports later history changes too, so mounting it by route is not enough: the
-root layout reads the route once, renders the tag only for the landing page, `/contact` and
+root layout reads the route once, renders the tag only for the two landing pages, `/contact` and
 `/demo`, and sets `data-sveltekit-reload` on that document's body (the menus are portalled
 there), so leaving it is a full load that drops the tag. The cost is accepted: a marketing page
 reached in place from another page is not counted. `meta.spec.ts` keeps the tag out of `app.html`.
@@ -221,6 +221,14 @@ draws a series there. Recompute contrast before changing `--chart-*`.
 accents around it (discs, dots, steps, bars) are deliberate. Text on amber is the charcoal
 foreground; grey never sits on it. On guest pages the restaurant's ink plays the part and ours does
 not appear. The plane mark takes `currentColor`.
+
+**The practice landing has its own palette, scoped by a class.** The home page sells to medical
+practices in light blue and navy, and no other page may change colour, so `.practice` in
+`layout.css` re-declares the tokens and the site layout puts the class on its wrapper when the
+route is `/`. The wrapper alone would leave the phone menu and the theme menu amber, since they
+are portalled to the body, so an effect puts the same class on the document; the document alone
+would paint amber until hydration. The header and footer stay one component each and take
+`practice` for their links and copy.
 
 **Printed objects keep their palette across themes.** Signup previews, sign-in art and the pitch
 deck represent paper. Guest inks are a measured set for legibility on cream; free colour input

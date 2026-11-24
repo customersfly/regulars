@@ -17,13 +17,23 @@
 
   // The signed-in surfaces get the slim chrome.
   const app = $derived(route.startsWith('/dashboard') || route.startsWith('/admin'));
+
+  // The home page is the practice landing, in its own palette (`.practice` in
+  // layout.css). The wrapper carries it from the first paint; the document
+  // carries it for the menus, which are portalled past the wrapper.
+  const practice = $derived(route === '/');
+  $effect(() => {
+    if (!practice) return;
+    document.documentElement.classList.add('practice');
+    return () => document.documentElement.classList.remove('practice');
+  });
 </script>
 
 <ModeWatcher defaultMode="light" />
 
 <Toaster />
 
-<div class="flex min-h-svh flex-col">
+<div class={['flex min-h-svh flex-col', practice && 'practice']}>
   {#if !bare}
     <!-- The first stop for a keyboard: past the header to the page. Shown only when focused. -->
     <a
@@ -32,7 +42,7 @@
     >
       Skip to content
     </a>
-    <Header {app} />
+    <Header {app} {practice} />
   {/if}
 
   <!-- pt matches the fixed header's height (12px offset + 56px pill). `tabindex` lets
@@ -42,6 +52,6 @@
   </main>
 
   {#if !bare}
-    <Footer {app} />
+    <Footer {app} {practice} />
   {/if}
 </div>

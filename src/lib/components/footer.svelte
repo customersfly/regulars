@@ -1,15 +1,17 @@
 <script lang="ts">
   import Logo from '#lib/assets/logo.svelte';
   import { CONTACT_EMAIL, SITE_NAME, TAGLINE } from '#lib/constants.js';
-  import { LANDING_SECTIONS } from '#lib/components/landing/sections.js';
+  import { PRACTICE_LANDING, RESTAURANT_LANDING } from '#lib/components/landing/sections.js';
 
   /**
    * `app` is the footer for /dashboard and /admin (the site layout decides): one
    * row, the legal links and a way to reach us. The full footer is a pitch (the
    * product's sections, the demo, "run a restaurant?") and on a signed-in
-   * page it is addressed to someone who is not there.
+   * page it is addressed to someone who is not there. `practice` is the home
+   * page, where the pitch is to a medical practice and the restaurant product
+   * is one link.
    */
-  let { app = false }: { app?: boolean } = $props();
+  let { app = false, practice = false }: { app?: boolean; practice?: boolean } = $props();
 
   const year = new Date().getFullYear();
 
@@ -19,12 +21,31 @@
     { title: 'Contact', href: '/contact' }
   ];
 
-  const columns = [
+  const landing = $derived(practice ? PRACTICE_LANDING : RESTAURANT_LANDING);
+  const copy = $derived(
+    practice
+      ? {
+          blurb:
+            'A finished website, a current Google profile and a monthly report, for medical practices about to open.',
+          invite: 'Opening a practice? Write to us. Every account is one we set up ourselves.',
+          madeFor: 'Made for new medical practices.'
+        }
+      : {
+          blurb: `${TAGLINE}. Set up, sent and watched by us, for independent restaurants.`,
+          invite:
+            'Run a restaurant? Write to us and we’ll come to you. Every account is one we create.',
+          madeFor: 'Made for independent restaurants.'
+        }
+  );
+
+  const columns = $derived([
     {
-      title: 'Product',
+      title: practice ? 'For practices' : 'Product',
       links: [
-        ...LANDING_SECTIONS.map(({ id, title }) => ({ title, href: `/#${id}` })),
-        { title: 'Try the demo', href: '/demo' }
+        ...landing.sections.map(({ id, title }) => ({ title, href: `${landing.path}#${id}` })),
+        practice
+          ? { title: 'For restaurants', href: RESTAURANT_LANDING.path }
+          : { title: 'Try the demo', href: '/demo' }
       ]
     },
     {
@@ -36,7 +57,7 @@
         { title: 'Terms', href: '/terms' }
       ]
     }
-  ];
+  ]);
 </script>
 
 {#if app}
@@ -71,7 +92,7 @@
             {SITE_NAME}
           </a>
           <p class="max-w-xs text-caption leading-relaxed text-muted-foreground">
-            {TAGLINE}. Set up, sent and watched by us, for independent restaurants.
+            {copy.blurb}
           </p>
         </div>
 
@@ -99,7 +120,7 @@
             {CONTACT_EMAIL}
           </a>
           <p class="text-caption leading-relaxed text-muted-foreground">
-            Run a restaurant? Write to us and we’ll come to you. Every account is one we create.
+            {copy.invite}
           </p>
           <p class="text-caption leading-relaxed text-muted-foreground">Belmont, Massachusetts</p>
         </div>
@@ -109,7 +130,7 @@
         class="mt-8 flex flex-col justify-between gap-2 border-t border-border pt-5 text-caption text-muted-foreground sm:flex-row"
       >
         <p>&copy; {year} {SITE_NAME}</p>
-        <p>Made for independent restaurants.</p>
+        <p>{copy.madeFor}</p>
       </div>
     </div>
   </footer>

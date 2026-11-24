@@ -96,6 +96,7 @@ const RESERVED_SLUGS = new Set([
   'auth',
   'pitch',
   'privacy',
+  'restaurants',
   'terms',
   'unsubscribe',
   'logos'

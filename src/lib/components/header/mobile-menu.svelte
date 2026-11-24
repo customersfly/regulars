@@ -11,7 +11,6 @@
   import LogOutIcon from '@lucide/svelte/icons/log-out';
   import XIcon from '@lucide/svelte/icons/x';
   import Wordmark from './wordmark.svelte';
-  import { LANDING_SECTIONS } from '#lib/components/landing/sections.js';
   import AccountAvatar from './account-avatar.svelte';
   import { THEMES, accountLinks, appSections, type Theme } from './menus';
 
@@ -25,10 +24,14 @@
    */
   let {
     app,
+    landing,
+    practice,
     user,
     onsignout
   }: {
     app: boolean;
+    landing: { path: string; sections: { id: string; title: string }[] };
+    practice: boolean;
     user: { name: string; email: string; image?: string | null; role?: string | null } | undefined;
     onsignout: () => void;
   } = $props();
@@ -80,10 +83,10 @@
              target is a comfortable thumb rather than one line of text. -->
         {#if !app}
           <nav class="flex flex-col gap-2" aria-label="Sections">
-            {#each LANDING_SECTIONS as { id, title } (id)}
+            {#each landing.sections as { id, title } (id)}
               <a
                 class="flex min-h-14 items-center font-display text-[2rem] leading-none active:opacity-60"
-                href="/#{id}"
+                href="{landing.path}#{id}"
                 onclick={close}
               >
                 {title}
@@ -171,6 +174,10 @@
                 {/snippet}
               </Item.Root>
             </Item.Group>
+          {:else if practice}
+            <Button href="/contact" variant="cta" size="cta" class="rounded-full" onclick={close}>
+              Talk to us
+            </Button>
           {:else if !app}
             <!-- Equal doors side by side; stacked below 360px, where two do not fit. -->
             <div class="grid gap-2 min-[22.5rem]:grid-cols-2">

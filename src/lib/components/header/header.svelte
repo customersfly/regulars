@@ -14,14 +14,15 @@
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import Wordmark from './wordmark.svelte';
   import { spyOn } from '#lib/actions/scroll-spy.js';
-  import { LANDING_SECTIONS } from '#lib/components/landing/sections.js';
+  import { PRACTICE_LANDING, RESTAURANT_LANDING } from '#lib/components/landing/sections.js';
   import AccountAvatar from './account-avatar.svelte';
   import MobileMenu from './mobile-menu.svelte';
   import { THEMES, accountLinks } from './menus';
 
   // `app` is the chrome for the signed-in surfaces (/dashboard, /admin): no
   // landing nav, "Sign in" or demo CTA, and the wordmark goes to the dashboard.
-  let { app = false }: { app?: boolean } = $props();
+  // `practice` is the home page: its own sections and one way out, to /contact.
+  let { app = false, practice = false }: { app?: boolean; practice?: boolean } = $props();
 
   const AVATAR_FALLBACK = 'bg-foreground font-display text-sm text-background';
 
@@ -30,8 +31,11 @@
   // Any scroll at all: the hero's disc sits right under the bar, and a transparent bar
   // over it would set the header's buttons on amber.
   let scrolled = $derived(scrollY > 0);
-  // The landing section the scroll-spy last reported, shown only on the landing page.
-  let onLanding = $derived(!app && page.url.pathname === '/');
+  // The landing page whose sections the bar lists: the restaurant product's on
+  // every page but the practice one.
+  let landing = $derived(practice ? PRACTICE_LANDING : RESTAURANT_LANDING);
+  // The section the scroll-spy last reported, shown only on that landing page.
+  let onLanding = $derived(!app && page.url.pathname === landing.path);
   let seen = $state('');
   let activeSection = $derived(onLanding ? seen : '');
 
@@ -44,7 +48,7 @@
   $effect(() => {
     if (!onLanding) return;
     return spyOn(
-      LANDING_SECTIONS.map(({ id }) => id),
+      landing.sections.map(({ id }) => id),
       '-45% 0px -50% 0px',
       (id) => (seen = id)
     );
@@ -85,7 +89,7 @@
       {#if !app}
         <NavigationMenu.Root class="max-lg:hidden">
           <NavigationMenu.List class="gap-1">
-            {#each LANDING_SECTIONS as { id, title } (id)}
+            {#each landing.sections as { id, title } (id)}
               {@const isCurrent = activeSection === id}
               <NavigationMenu.Item>
                 <NavigationMenu.Link>
@@ -98,7 +102,7 @@
                           : 'text-muted-foreground hover:text-foreground'
                       ]}
                       aria-current={isCurrent ? 'true' : undefined}
-                      href="/#{id}"
+                      href="{landing.path}#{id}"
                     >
                       <!-- The scroll-spy dot marks the current section only. -->
                       {#if isCurrent}
@@ -175,6 +179,11 @@
               </DropdownMenu.Item>
             </DropdownMenu.Content>
           </DropdownMenu.Root>
+        {:else if practice}
+          <Button href="/contact" variant="cta-charcoal" size="cta-sm" class="rounded-full">
+            Talk to us
+            <ArrowRightIcon />
+          </Button>
         {:else if !app}
           <Button href="/login" variant="cta-outline" size="cta-sm">Sign in</Button>
           <Button href="/demo" variant="cta-charcoal" size="cta-sm">
@@ -184,7 +193,7 @@
         {/if}
       </div>
 
-      <MobileMenu {app} {user} onsignout={() => (signOutDialogOpen = true)} />
+      <MobileMenu {app} {landing} {practice} {user} onsignout={() => (signOutDialogOpen = true)} />
     </div>
   </div>
 </header>

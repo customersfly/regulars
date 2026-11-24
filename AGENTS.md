@@ -17,6 +17,13 @@ and `.env.example` when affected; a new variable is also declared in `src/env.ts
 
 ## Copy and design
 
+The home page (`/`, the practice landing in `components/practice/`) is the one exception to the
+look below: light blue fills and tints with navy ink (`.practice` in `layout.css`, which the site
+layout scopes to that route), Rubik 600 headings, pill buttons, bordered cards and drawn mockups.
+Blue is a fill there and `--primary-ink` the only blue text. Its palette is measured by
+`layout.spec.ts` and its copy follows the copy rules below. Nothing else uses that palette or
+treatment; every other page, `/restaurants` included, follows the rest of this section.
+
 - No em dashes in user-facing copy, fixtures, errors, emails, texts, the handbook or pitch deck.
   Use a full stop, comma, colon or parentheses, or `·` between two labels. Code comments may
   use them.
@@ -128,9 +135,14 @@ sets `SEND_ONLY_TO` on every preview, so one emails `@customersfly.com` and nobo
   form is one `novalidate` form with a `hidden` fieldset per step (file inputs survive): Continue
   checks its step, Create checks all three and steps back to the first problem with `flushSync`;
   errors show beside each field and in a focused summary, and a refused signup URL returns to step 1.
-- **Landing:** keep the `how-it-works`, `results` and `included` section ids. `/contact` sends
-  email only, with no automatic reply. Google Analytics is rendered by the root layout into the
-  document of the landing page, `/contact` and `/demo` only, never in `app.html` (see the decision).
+- **Landing:** `/` is the practice landing (`components/practice/`) and `/restaurants` the
+  restaurant one (`components/landing/`). `landing/sections.ts` names each page's section ids for
+  the header, phone menu and footer: keep them in step with the sections. The practice page
+  offers a website, a Google profile and listings kept current, and a monthly report, with
+  `/contact` as its one call to action: no prices, no inquiry follow-up, patient messaging or
+  recall, no legal or compliance claims. `/contact` serves both audiences and sends email only,
+  with no automatic reply. Google Analytics is rendered by the root layout into the document of
+  the two landing pages, `/contact` and `/demo` only, never in `app.html` (see the decision).
 - **Seed:** development only, plain Node. Replacing `bella-vista-kitchen` requires its
   `seed-fixture` marker; a database with other restaurants is refused unless `SEED_FORCE=1`.
 

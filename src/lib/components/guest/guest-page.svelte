@@ -55,7 +55,7 @@
   <p class="flex items-center justify-center pb-4 text-[11px] text-muted-foreground">
     Powered by
     <a
-      href="/"
+      href="/restaurants"
       class="ms-1.5 inline-flex min-h-11 items-center gap-1 underline-offset-4 hover:underline"
     >
       <!-- The word names the link; the mark beside it is decoration. -->

@@ -29,7 +29,7 @@
     },
     {
       title: 'If it fits, we set it up',
-      copy: 'Your offer, your codes, your printed table cards.'
+      copy: 'We do the setup ourselves. There is nothing for you to install or learn.'
     }
   ];
 
@@ -39,7 +39,7 @@
   const { fields } = form;
 
   /** The fields the form can refuse, in the order it shows them. */
-  const WRONG = ['name', 'email', 'restaurant', 'phone', 'message'] as const;
+  const WRONG = ['name', 'email', 'business', 'phone', 'message'] as const;
   type Wrong = (typeof WRONG)[number];
 
   // The receipt greets by first name; the form keeps whatever was typed.
@@ -61,7 +61,7 @@
 
 <Seo
   title="Contact"
-  description="Talk to the people who build CustomersFly. Tell us about your restaurant and we’ll tell you honestly whether the repeat-customer system is worth your time."
+  description="Talk to the people who build CustomersFly. Tell us about your practice or restaurant and we’ll tell you honestly whether we can help."
 />
 
 <!-- One grid, three blocks, in reading order: the intro, the form, then the
@@ -79,7 +79,7 @@
 
       <p class="max-w-[44ch] text-lg leading-relaxed text-pretty text-muted-foreground">
         Nobody signs themselves up for CustomersFly. Every account is one we build by hand for one
-        restaurant. So the first step is a conversation. Tell us about the place and we’ll tell you,
+        business. So the first step is a conversation. Tell us about the place and we’ll tell you,
         plainly, whether this is worth your time.
       </p>
     </div>
@@ -130,7 +130,7 @@
               and it lands in the same place.
             </p>
             <Button href="/demo" variant="cta" size="cta-sm" class="mt-1">
-              Try the demo
+              Try the restaurant demo
               <ArrowRightIcon />
             </Button>
           </div>
@@ -194,20 +194,19 @@
               </div>
 
               <div class="grid gap-3.5 sm:grid-cols-2">
-                <Field.Field data-invalid={invalid('restaurant')}>
-                  <Field.FieldLabel for="contact-restaurant">
-                    Restaurant <span class="font-normal text-muted-foreground">(optional)</span>
+                <Field.Field data-invalid={invalid('business')}>
+                  <Field.FieldLabel for="contact-business">
+                    Business or practice <span class="font-normal text-muted-foreground">
+                      (optional)
+                    </span>
                   </Field.FieldLabel>
                   <Input
-                    id="contact-restaurant"
-                    {...fields.restaurant.as('text')}
+                    id="contact-business"
+                    {...fields.business.as('text')}
                     autocomplete="organization"
-                    aria-describedby={invalid('restaurant') && 'contact-restaurant-error'}
+                    aria-describedby={invalid('business') && 'contact-business-error'}
                   />
-                  <Field.FieldError
-                    id="contact-restaurant-error"
-                    errors={fields.restaurant.issues()}
-                  />
+                  <Field.FieldError id="contact-business-error" errors={fields.business.issues()} />
                 </Field.Field>
                 <Field.Field data-invalid={invalid('phone')}>
                   <Field.FieldLabel for="contact-phone">
@@ -235,7 +234,7 @@
                   class="min-h-44"
                   required
                   maxlength={CONTACT_MESSAGE_MAX}
-                  placeholder="The kind of place you run, how guests order today, and what you’re hoping to fix."
+                  placeholder="The kind of place you run, where things stand today, and what you’re hoping to fix."
                   aria-describedby={invalid('message') && 'contact-message-error'}
                 />
                 <Field.FieldError id="contact-message-error" errors={fields.message.issues()} />
