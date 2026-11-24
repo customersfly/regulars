@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   cleanup:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Delete Neon branch
         uses: neondatabase/delete-branch-action@v3
