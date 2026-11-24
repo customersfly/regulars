@@ -144,7 +144,7 @@ sets `SEND_ONLY_TO` on every preview, so one emails `@customersfly.com` and nobo
   errors show beside each field and in a focused summary, and a refused signup URL returns to step 1.
 - **Landing:** `/` is the practice landing (`components/practice/`) and `/restaurants` the
   restaurant one (`components/landing/`). `landing/sections.ts` names each page's section ids for
-  the header, phone menu and footer (`meta.spec.ts` checks each id is on its page). The practice
+  the header, phone menu and footer (`meta.spec.ts` checks each id is in its page's components). The practice
   page offers a website, a Google profile and listings kept current, and a monthly report, with
   `/contact` as its one call to action (`PRACTICE_LANDING.contact`, whose `?for=practice` keeps
   the practice chrome on that page): no prices, no inquiry follow-up, patient messaging or

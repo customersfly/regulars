@@ -9,7 +9,7 @@
     },
     {
       title: 'Google profile and listings kept current',
-      copy: 'Your name, address, phone and hours, the same everywhere a patient looks, and updated when they change.'
+      copy: 'Your name, address, phone and hours, the same on your site, your Google profile and your listings, and updated when they change.'
     },
     {
       title: 'A monthly report',
@@ -18,7 +18,6 @@
   ];
 </script>
 
-<!-- The two cards sit side by side only where the panel has the width for both. -->
 <section id="what-you-get" class="px-4 py-20 sm:px-6 sm:py-28 lg:px-10">
   <div
     class="mx-auto grid w-full max-w-6xl gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start lg:gap-16"

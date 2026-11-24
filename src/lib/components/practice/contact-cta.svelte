@@ -16,7 +16,7 @@
 
     <div class="relative flex max-w-3xl flex-col gap-5">
       <h2 class="text-[clamp(2rem,4.6vw,3.5rem)] font-heading">
-        Opening soon? <span class="sm:block">Let’s get your site finished.</span>
+        Opening soon? <span class="block">Let’s get your site finished.</span>
       </h2>
       <p class="max-w-[44ch] text-lg leading-relaxed text-pretty">
         Tell us about the practice and when you open. A person reads it and writes back.

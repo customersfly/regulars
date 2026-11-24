@@ -8,7 +8,7 @@
 <div
   class={['rounded-[2rem] bg-foreground p-1.5', className]}
   role="img"
-  aria-label="The sample practice website on a phone, with the same opening hours, address and phone number."
+  aria-label="The sample practice’s website on a phone: its opening hours, address and phone number."
 >
   <div class="flex flex-col gap-4 rounded-[1.625rem] bg-card p-4 py-5 text-card-foreground">
     <p class="flex items-center gap-2 text-xs font-semibold">

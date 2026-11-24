@@ -13,7 +13,6 @@
   ];
 </script>
 
-<!-- One month's report for the sample practice. -->
 <div
   class={['flex flex-col gap-4 rounded-2xl bg-card p-5 text-card-foreground', className]}
   role="img"
