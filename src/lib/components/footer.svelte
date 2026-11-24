@@ -7,58 +7,67 @@
    * `app` is the footer for /dashboard and /admin (the site layout decides): one
    * row, the legal links and a way to reach us. The full footer is a pitch (the
    * product's sections, the demo, "run a restaurant?") and on a signed-in
-   * page it is addressed to someone who is not there. `practice` is the home
-   * page, where the pitch is to a medical practice and the restaurant product
-   * is one link.
+   * page it is addressed to someone who is not there. `practice` is the
+   * practice landing's footer, where the pitch is to a medical practice and
+   * the restaurant product is one link.
    */
   let { app = false, practice = false }: { app?: boolean; practice?: boolean } = $props();
 
   const year = new Date().getFullYear();
 
-  const appLinks = [
+  const legal = [
     { title: 'Privacy', href: '/privacy' },
-    { title: 'Terms', href: '/terms' },
-    { title: 'Contact', href: '/contact' }
+    { title: 'Terms', href: '/terms' }
   ];
+  const sectionLinks = (landing: typeof RESTAURANT_LANDING) =>
+    landing.sections.map(({ id, title }) => ({ title, href: `${landing.path}#${id}` }));
 
-  const landing = $derived(practice ? PRACTICE_LANDING : RESTAURANT_LANDING);
-  const copy = $derived(
-    practice
-      ? {
-          blurb:
-            'A finished website, a current Google profile and a monthly report, for medical practices about to open.',
-          invite: 'Opening a practice? Write to us. Every site is one we build ourselves.',
-          madeFor: 'Made for new medical practices.'
+  // The full footer, once per audience. Sign-in is the restaurant product's,
+  // so the practice footer leaves it out.
+  const FOOTERS = {
+    restaurant: {
+      home: RESTAURANT_LANDING.path,
+      blurb: `${TAGLINE}. Set up, sent and watched by us, for independent restaurants.`,
+      invite:
+        'Run a restaurant? Write to us and we’ll come to you. Every account is one we create.',
+      madeFor: 'Made for independent restaurants.',
+      columns: [
+        {
+          title: 'Product',
+          links: [...sectionLinks(RESTAURANT_LANDING), { title: 'Try the demo', href: '/demo' }]
+        },
+        {
+          title: 'Account',
+          links: [
+            { title: 'Sign in', href: '/login' },
+            { title: 'Contact', href: '/contact' },
+            ...legal
+          ]
         }
-      : {
-          blurb: `${TAGLINE}. Set up, sent and watched by us, for independent restaurants.`,
-          invite:
-            'Run a restaurant? Write to us and we’ll come to you. Every account is one we create.',
-          madeFor: 'Made for independent restaurants.'
-        }
-  );
-
-  const columns = $derived([
-    {
-      title: practice ? 'For practices' : 'Product',
-      links: [
-        ...landing.sections.map(({ id, title }) => ({ title, href: `${landing.path}#${id}` })),
-        practice
-          ? { title: 'For restaurants', href: RESTAURANT_LANDING.path }
-          : { title: 'Try the demo', href: '/demo' }
       ]
     },
-    {
-      // Sign-in is the restaurant product's, so the practice footer leaves it out.
-      title: practice ? 'Company' : 'Account',
-      links: [
-        ...(practice ? [] : [{ title: 'Sign in', href: '/login' }]),
-        { title: 'Contact', href: practice ? PRACTICE_LANDING.contact : '/contact' },
-        { title: 'Privacy', href: '/privacy' },
-        { title: 'Terms', href: '/terms' }
+    practice: {
+      home: PRACTICE_LANDING.path,
+      blurb:
+        'A finished website, a current Google profile and a monthly report, for medical practices about to open.',
+      invite: 'Opening a practice? Write to us. Every site is one we build ourselves.',
+      madeFor: 'Made for new medical practices.',
+      columns: [
+        {
+          title: 'For practices',
+          links: [
+            ...sectionLinks(PRACTICE_LANDING),
+            { title: 'For restaurants', href: RESTAURANT_LANDING.path }
+          ]
+        },
+        {
+          title: 'Company',
+          links: [{ title: 'Contact', href: PRACTICE_LANDING.contact }, ...legal]
+        }
       ]
     }
-  ]);
+  };
+  const footer = $derived(FOOTERS[practice ? 'practice' : 'restaurant']);
 </script>
 
 {#if app}
@@ -69,7 +78,7 @@
       <p>&copy; {year} {SITE_NAME}</p>
       <nav aria-label="Legal and contact">
         <ul class="flex items-center gap-2">
-          {#each appLinks as { title, href }, i (href)}
+          {#each [...legal, { title: 'Contact', href: '/contact' }] as { title, href }, i (href)}
             <li class="flex items-center gap-2">
               {#if i > 0}
                 <span aria-hidden="true">&middot;</span>
@@ -88,16 +97,16 @@
     <div class="mx-auto w-full max-w-6xl border-t-2 border-border pt-8">
       <div class="grid gap-8 lg:grid-cols-[1.5fr_1fr_1fr_1.3fr]">
         <div class="flex flex-col items-start gap-3">
-          <a class="flex items-center gap-2 font-display text-lg" href={landing.path}>
+          <a class="flex items-center gap-2 font-display text-lg" href={footer.home}>
             <span class="flex" aria-hidden="true"><Logo class="size-6 text-foreground" /></span>
             {SITE_NAME}
           </a>
           <p class="max-w-xs text-caption leading-relaxed text-muted-foreground">
-            {copy.blurb}
+            {footer.blurb}
           </p>
         </div>
 
-        {#each columns as { title, links } (title)}
+        {#each footer.columns as { title, links } (title)}
           <!-- Column heads are h2: the footer follows each page's own h1 and h2s. -->
           <nav class="flex flex-col gap-2.5" aria-label={title}>
             <h2 class="text-sm font-bold">{title}</h2>
@@ -121,7 +130,7 @@
             {CONTACT_EMAIL}
           </a>
           <p class="text-caption leading-relaxed text-muted-foreground">
-            {copy.invite}
+            {footer.invite}
           </p>
           <p class="text-caption leading-relaxed text-muted-foreground">Belmont, Massachusetts</p>
         </div>
@@ -131,7 +140,7 @@
         class="mt-8 flex flex-col justify-between gap-2 border-t border-border pt-5 text-caption text-muted-foreground sm:flex-row"
       >
         <p>&copy; {year} {SITE_NAME}</p>
-        <p>{copy.madeFor}</p>
+        <p>{footer.madeFor}</p>
       </div>
     </div>
   </footer>

@@ -94,11 +94,12 @@
   --chart-5: oklch(0.58 0.14 55); /* 3.57:1 */
 }
 
-/* The practice landing (the home page) in its own palette: light blue as a fill
-   and a tint, navy as the ink. Scoped to a class the site layout puts on its
-   wrapper and on the document, so no other page sees it. Only the tokens that
-   page draws with are re-declared; `layout.spec.ts` measures these too. */
-.practice {
+/* The practice landing's pages in their own palette: light blue as a fill and a
+   tint, navy as the ink. The site layout marks its wrapper `.practice` on those
+   pages, and `:has` carries that to the document, so the portalled menus and
+   the body's own ground follow from the server's first paint. Only the tokens
+   those pages draw with are re-declared; `layout.spec.ts` measures these too. */
+:root:has(.practice) {
   --background: oklch(0.98 0.008 240);
   --foreground: oklch(0.27 0.06 255);
   --card: oklch(1 0 0);
@@ -122,12 +123,9 @@
   --ring-base: oklch(0.5 0.13 250);
   --ring: var(--ring-base);
   --ring-on-foreground: oklch(0.8 0.1 235);
-  /* The wrapper paints its own ground: the body's is resolved outside the scope. */
-  background-color: var(--background);
-  color: var(--foreground);
 }
 
-.practice:is(.dark, .dark *) {
+.dark:has(.practice) {
   --background: oklch(0.2 0.035 255);
   --foreground: oklch(0.96 0.012 240);
   --card: oklch(0.26 0.04 255);

@@ -11,11 +11,7 @@
   ];
 </script>
 
-<!--
-  The problem in the practice's own words, on the page's one field of the brand
-  blue, with the two moments it belongs to ruled off beneath. Every line is
-  the navy the palette pairs with that blue: grey would wash out on it.
--->
+<!-- Every line on the blue is the navy the palette pairs with it: grey would wash out. -->
 <section class="px-4 sm:px-6 lg:px-10">
   <div
     class="mx-auto flex w-full max-w-7xl flex-col gap-12 rounded-4xl bg-primary px-6 py-12 text-primary-foreground sm:px-10 sm:py-16 lg:gap-16 lg:px-16 lg:py-20"

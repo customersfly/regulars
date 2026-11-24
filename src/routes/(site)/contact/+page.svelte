@@ -1,6 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
+  import { page } from '$app/state';
   import Seo from '#lib/components/seo.svelte';
+  import { PRACTICE_LANDING, isPractice } from '#lib/components/landing/sections.js';
   import { CONTACT_EMAIL, CONTACT_MESSAGE_MAX } from '#lib/constants.js';
   import { fieldIssue, formIssue } from '#lib/remote-forms.js';
   import { Button } from '#lib/components/ui/button/index.js';
@@ -32,6 +34,14 @@
       copy: 'We agree what you need and when, then get to work.'
     }
   ];
+
+  // The receipt's way on: the demo is the restaurant product's, so a visitor
+  // the practice landing sent goes back there instead.
+  const onward = $derived(
+    isPractice('/contact', page.url.searchParams)
+      ? { href: PRACTICE_LANDING.path, label: 'Back to the home page' }
+      : { href: '/demo', label: 'Try the restaurant demo' }
+  );
 
   // An instance of the form, released when the page is left: the module's own
   // would keep its receipt for the whole visit, and a second message with it.
@@ -129,8 +139,8 @@
               </a>
               and it lands in the same place.
             </p>
-            <Button href="/demo" variant="cta" size="cta-sm" class="mt-1">
-              Try the restaurant demo
+            <Button href={onward.href} variant="cta" size="cta-sm" class="mt-1">
+              {onward.label}
               <ArrowRightIcon />
             </Button>
           </div>

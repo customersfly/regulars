@@ -274,7 +274,8 @@ prices. It is a pitch and a contact path only: nothing else in the app serves pr
 wears its own light blue palette, and the header and footer there list its sections and "For
 restaurants" in place of the restaurant product's links. Its buttons open `/contact?for=practice`,
 which keeps that palette, header and footer around the same form. The restaurant landing page is
-at `/restaurants`; the wordmark on every other public page goes there.
+at `/restaurants`; the wordmark on every other public page, the sign-in page included, goes
+there. The 404 page's "Back to home" goes to `/`.
 
 `/demo` walks through signup, messages, offer use and sample results, tracked by the
 `cf_demo_offer` cookie. Welcome messages use real providers when configured; follow-ups are
@@ -296,6 +297,6 @@ guest page, signed-in screen or other route loads it, and a link away from those
 page load.
 
 `/sitemap.xml` lists the indexable public pages (home, restaurants, demo, contact and the legal
-pages) on
-`SITE_URL`, and `robots.txt` points to it. Restaurant signup pages and noindex pages are left out;
-the demo's dashboard, messages and ordering pages are noindex, so search lands on `/demo`.
+pages) on `SITE_URL`, and `robots.txt` points to it. Restaurant signup pages and noindex pages
+are left out; the demo's dashboard, messages and ordering pages are noindex, so search lands on
+`/demo`.

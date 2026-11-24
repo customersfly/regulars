@@ -7,20 +7,19 @@
 </script>
 
 <!--
-  The promise, who it is for and the one way out, beside the thing itself: the
-  practice's site, finished. Where the panel is wide enough (a container query,
-  since its width depends on the column and not only the window) it is the site
-  in a browser with its phone view standing in front, hung past the panel's
-  corner. The browser keeps that corner clear (`site-mock.svelte`), so the
-  phone covers none of its text. Narrower, the phone view stands alone.
+  Beside the copy, the practice's site, finished. Where its panel is wide
+  enough (a container query: the width depends on the column, not only the
+  window) that is the site in a browser with its phone view in front, hung past
+  the panel's corner; the browser keeps that corner clear (`site-mock.svelte`),
+  so the phone covers none of its text. Narrower, the phone view stands alone.
 -->
 <section class="px-4 pt-8 pb-16 sm:px-6 sm:pb-24 lg:px-10 lg:pt-14">
   <div
-    class="mx-auto grid w-full max-w-7xl grid-cols-[minmax(0,1fr)] items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-16"
+    class="mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] items-center gap-12 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] xl:gap-16"
   >
     <div class="flex flex-col items-start gap-6">
       <h1
-        class="text-[clamp(2.5rem,4.8vw,4.25rem)] leading-[1.05] font-semibold tracking-tight text-balance"
+        class="text-[clamp(2.5rem,4.8vw,4rem)] leading-[1.05] font-semibold tracking-tight text-balance"
       >
         Open with your website already finished.
       </h1>
@@ -42,7 +41,7 @@
       </div>
     </div>
 
-    <div class="@container max-lg:max-w-2xl">
+    <div class="@container">
       <div class="relative rounded-4xl bg-accent p-8 @[35rem]:mb-14">
         <SiteMock class="@max-[35rem]:hidden" />
         <PhoneMock

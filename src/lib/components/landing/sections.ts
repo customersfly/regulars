@@ -14,10 +14,21 @@ export const RESTAURANT_LANDING = {
 
 export const PRACTICE_LANDING = {
   path: '/',
-  /** The page's one call to action. The site layout reads `for`, so /contact keeps the practice chrome. */
+  /** The page's one call to action: /contact, told who is asking (`isPractice`). */
   contact: '/contact?for=practice',
   sections: [
     { id: 'what-you-get', title: 'What you get' },
     { id: 'how-it-works', title: 'How it works' }
   ]
 };
+
+/**
+ * Whether a page belongs to the practice landing and wears its palette, header
+ * and footer: the landing itself, and /contact when its call to action sent
+ * the visitor. `route` is the address pattern (`routePattern`).
+ */
+export function isPractice(route: string, query: Pick<URLSearchParams, 'get'>): boolean {
+  return (
+    route === PRACTICE_LANDING.path || (route === '/contact' && query.get('for') === 'practice')
+  );
+}

@@ -8,8 +8,8 @@
     { label: 'Profile views', value: '1,280' }
   ];
   const updates = [
-    { date: 'Oct 14', what: 'Friday hours changed to 8:00 to 3:00' },
-    { date: 'Oct 2', what: 'New clinician added to the team page' }
+    { date: 'Oct 14', what: 'Friday now closes at 3 pm' },
+    { date: 'Oct 2', what: 'New clinician on team page' }
   ];
 </script>
 
@@ -39,10 +39,10 @@
     </div>
     <div class="flex flex-1 flex-col gap-1.5">
       <!-- The latest week takes the ink, which stays apart from the blue in both modes. -->
-      <div class="flex h-16 items-end gap-1.5">
+      <div class="flex h-16 items-end justify-around border-b border-input">
         {#each weeks as height, i (i)}
           <span
-            class={['flex-1 rounded-sm', i === weeks.length - 1 ? 'bg-foreground' : 'bg-primary']}
+            class={['w-5 rounded-t-sm', i === weeks.length - 1 ? 'bg-foreground' : 'bg-primary']}
             style:height="{height}%"
           ></span>
         {/each}

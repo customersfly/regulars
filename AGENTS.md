@@ -17,16 +17,17 @@ and `.env.example` when affected; a new variable is also declared in `src/env.ts
 
 ## Copy and design
 
-The home page (`/`, the practice landing in `components/practice/`) is the one exception to the
-look below: light blue fills and tints with navy ink (`.practice` in `layout.css`, which the site
-layout scopes to that route), Rubik 600 headings, pill buttons, ruled lists and a timeline rather
-than boxes, and drawings of one sample practice (`practice/sample.ts`) filled with what its site,
-profile and report would really say. Blue is a fill there and `--primary-ink` the only blue text.
-Keep it free of the stock shapes of a template page: no chip or kicker above a heading, no icon
-tiles, no row of equal cards, no numbered section labels, no gradient, glow or blur, no grey bars
-or shapes standing in for content. Text there uses the token pairs `layout.spec.ts` measures (no
-opacity-tinted text), and its copy follows the copy rules below. Nothing else uses that palette or treatment; every other page,
-`/restaurants` included, follows the rest of this section.
+The practice landing (`/`, in `components/practice/`) and the contact page its buttons open are
+the exception to the look below: light blue fills and tints with navy ink (`.practice` in
+`layout.css`, which the site layout sets on the pages `isPractice` names), Rubik 600 headings,
+pill buttons, ruled lists and a timeline rather than boxes, and drawings of one sample practice
+(`practice/sample.ts`) filled with what its site, profile and report would really say. Blue is a
+fill there and `--primary-ink` the only blue text. Keep it free of the stock shapes of a template
+page: no chip or kicker above a heading, no icon tiles, no row of equal cards, no numbered
+section labels, no gradient, glow or blur, no grey bars or shapes standing in for content. Text
+there uses the token pairs `layout.spec.ts` measures (no opacity-tinted text), and its copy
+follows the copy rules below. Every other page, `/restaurants` included, follows the rest of
+this section.
 
 - No em dashes in user-facing copy, fixtures, errors, emails, texts, the handbook or pitch deck.
   Use a full stop, comma, colon or parentheses, or `·` between two labels. Code comments may
@@ -38,7 +39,8 @@ opacity-tinted text), and its copy follows the copy rules below. Nothing else us
   on charcoal blocks, status dots, the current step, progress bars, a lit tile, the 404's disc) are
   part of the character and stay. Text on amber is the charcoal foreground; amber as text is
   `--primary-ink` only. The site header and phone menu show the wordmark as a charcoal pill (the
-  favicon's charcoal, the plane in the lamp, cream type) in both modes. Elsewhere the mark takes
+  favicon's charcoal, the plane in the lamp, cream type) in both modes; on the practice pages the
+  same tokens make it navy with the plane in light blue. Elsewhere the mark takes
   `currentColor`: the lamp on charcoal, the ink on light grounds.
 - Simplify UI, not design: cut controls and information that repeat or serve no one, but keep the
   look, decoration, icons and tone. Compare with the current screen before restyling one.
@@ -141,8 +143,8 @@ sets `SEND_ONLY_TO` on every preview, so one emails `@customersfly.com` and nobo
   errors show beside each field and in a focused summary, and a refused signup URL returns to step 1.
 - **Landing:** `/` is the practice landing (`components/practice/`) and `/restaurants` the
   restaurant one (`components/landing/`). `landing/sections.ts` names each page's section ids for
-  the header, phone menu and footer (`meta.spec.ts` checks each id is on its page). The practice page
-  offers a website, a Google profile and listings kept current, and a monthly report, with
+  the header, phone menu and footer (`meta.spec.ts` checks each id is on its page). The practice
+  page offers a website, a Google profile and listings kept current, and a monthly report, with
   `/contact` as its one call to action (`PRACTICE_LANDING.contact`, whose `?for=practice` keeps
   the practice chrome on that page): no prices, no inquiry follow-up, patient messaging or
   recall, no legal or compliance claims. `/contact` serves both audiences and sends email only,

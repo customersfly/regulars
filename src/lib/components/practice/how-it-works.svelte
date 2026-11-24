@@ -29,7 +29,7 @@
   from `lg` and down the side below, where the steps stack.
 -->
 <section id="how-it-works" class="px-4 pb-20 sm:px-6 sm:pb-28 lg:px-10">
-  <div class="mx-auto flex w-full max-w-7xl flex-col gap-12">
+  <div class="mx-auto flex w-full max-w-6xl flex-col gap-12">
     <h2
       class="text-[clamp(2rem,4.6vw,3.5rem)] leading-[1.08] font-semibold tracking-tight text-balance"
     >

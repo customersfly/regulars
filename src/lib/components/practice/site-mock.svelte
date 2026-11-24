@@ -5,18 +5,17 @@
 </script>
 
 <!--
-  The sample practice's website in a browser frame: drawn, not photographed, so
-  it stays sharp at any width and follows the theme. One image to a screen
+  The sample practice's website in a browser frame. One image to a screen
   reader; the copy beside it says what it shows.
 -->
 <div
-  class={['overflow-hidden rounded-2xl bg-card text-card-foreground', className]}
+  class={['@container overflow-hidden rounded-2xl bg-card text-card-foreground', className]}
   role="img"
   aria-label="A sample practice website: {practice.name}, with its opening hours, address and phone number."
 >
   <div class="flex items-center gap-1.5 bg-secondary px-4 py-3">
     {#each [0, 1, 2] as dot (dot)}
-      <span class="size-2.5 rounded-full bg-border"></span>
+      <span class="size-2.5 rounded-full bg-input"></span>
     {/each}
     <p class="mx-auto rounded-full bg-card px-4 py-1 text-xs text-muted-foreground">
       {practice.site}
@@ -39,9 +38,11 @@
     </p>
   </div>
 
-  <!-- The right padding is the phone view's footprint: the hero stands it on that corner. -->
-  <div class="p-6 pr-44">
-    <div class="flex max-w-[23rem] flex-col items-start gap-4">
+  <!-- The right padding is the phone view's footprint: the hero stands it on
+       that corner. A wide browser has room between the two for what the
+       practice treats; a narrow one shows the first column alone. -->
+  <div class="flex gap-12 p-6 pr-44">
+    <div class="flex w-full max-w-[23rem] flex-col items-start gap-4">
       <p class="text-[1.625rem] leading-[1.15] font-semibold tracking-tight text-balance">
         {practice.headline}
       </p>
@@ -59,6 +60,15 @@
           </div>
         {/each}
       </dl>
+    </div>
+
+    <div class="flex flex-col gap-3 text-xs @max-[46rem]:hidden">
+      <p class="text-sm font-semibold">Care</p>
+      <ul class="flex flex-col gap-2 text-muted-foreground">
+        {#each practice.care as service (service)}
+          <li class="border-t pt-2">{service}</li>
+        {/each}
+      </ul>
     </div>
   </div>
 </div>

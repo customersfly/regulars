@@ -27,13 +27,14 @@
   let {
     app,
     landing,
-    practice,
+    talk,
     user,
     onsignout
   }: {
     app: boolean;
     landing: { path: string; sections: { id: string; title: string }[] };
-    practice: boolean;
+    /** Whether the practice chrome shows its one button (the header decides). */
+    talk: boolean;
     user: { name: string; email: string; image?: string | null; role?: string | null } | undefined;
     onsignout: () => void;
   } = $props();
@@ -43,6 +44,9 @@
   const TOP_ROW = 'flex h-14 shrink-0 items-center justify-between px-3';
 
   let open = $state(false);
+  // The practice chrome: the page's own type weight for the links, and no disc,
+  // which is the restaurant product's lamp and means nothing in blue.
+  let practice = $derived(landing === PRACTICE_LANDING);
   let links = $derived(accountLinks(user?.role));
   // The page rail is a scroll away on a phone; the menu repeats it.
   let sections = $derived(
@@ -87,7 +91,10 @@
           <nav class="flex flex-col gap-2" aria-label="Sections">
             {#each landing.sections as { id, title } (id)}
               <a
-                class="flex min-h-14 items-center font-display text-[2rem] leading-none active:opacity-60"
+                class={[
+                  'flex min-h-14 items-center text-[2rem] leading-none active:opacity-60',
+                  practice ? 'font-semibold tracking-tight' : 'font-display'
+                ]}
                 href="{landing.path}#{id}"
                 onclick={close}
               >
@@ -129,9 +136,11 @@
              disc is as wide as the band is tall, so a short phone shrinks it (and
              finally carries it off the edge) instead of sliding it under a link. -->
         <div class="relative min-h-0 flex-1" aria-hidden="true">
-          <div
-            class="pointer-events-none absolute top-1/2 -right-20 aspect-square h-full max-h-56 -translate-y-1/2 rounded-full bg-primary"
-          ></div>
+          {#if !practice}
+            <div
+              class="pointer-events-none absolute top-1/2 -right-20 aspect-square h-full max-h-56 -translate-y-1/2 rounded-full bg-primary"
+            ></div>
+          {/if}
         </div>
 
         <div class="flex flex-col gap-6">
@@ -176,7 +185,7 @@
                 {/snippet}
               </Item.Root>
             </Item.Group>
-          {:else if practice}
+          {:else if talk}
             <Button
               href={PRACTICE_LANDING.contact}
               variant="cta"
@@ -187,7 +196,7 @@
               Talk to us
               <ArrowRightIcon />
             </Button>
-          {:else if !app}
+          {:else if !app && !practice}
             <!-- Equal doors side by side; stacked below 360px, where two do not fit. -->
             <div class="grid gap-2 min-[22.5rem]:grid-cols-2">
               <Button href="/demo" variant="cta" size="cta" class="px-4" onclick={close}>

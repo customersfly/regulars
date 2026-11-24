@@ -23,9 +23,9 @@ function tokens(selector: string): Record<string, string> {
 const light = tokens('.light');
 const dark = { ...light, ...tokens('.dark') };
 // The practice landing re-declares some tokens and inherits the rest.
-const scoped = tokens('.practice');
+const scoped = tokens(':root:has(.practice)');
 const practice = { ...light, ...scoped };
-const practiceDark = { ...dark, ...scoped, ...tokens('.practice:is(.dark, .dark *)') };
+const practiceDark = { ...dark, ...scoped, ...tokens('.dark:has(.practice)') };
 
 describe.each([
   ['light', light],

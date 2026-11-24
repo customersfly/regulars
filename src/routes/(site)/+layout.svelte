@@ -4,6 +4,7 @@
   import { Toaster } from '#lib/components/ui/sonner/index.js';
   import Header from '#lib/components/header/header.svelte';
   import Footer from '#lib/components/footer.svelte';
+  import { isPractice } from '#lib/components/landing/sections.js';
   import { routePattern } from '#lib/route-pattern.js';
 
   let { children } = $props();
@@ -18,18 +19,9 @@
   // The signed-in surfaces get the slim chrome.
   const app = $derived(route.startsWith('/dashboard') || route.startsWith('/admin'));
 
-  // The home page is the practice landing, in its own palette (`.practice` in
-  // layout.css), and /contact keeps it for a visitor that page sent. The
-  // wrapper carries it from the first paint; the document carries it for the
-  // menus, which are portalled past the wrapper.
-  const practice = $derived(
-    route === '/' || (route === '/contact' && page.url.searchParams.get('for') === 'practice')
-  );
-  $effect(() => {
-    if (!practice) return;
-    document.documentElement.classList.add('practice');
-    return () => document.documentElement.classList.remove('practice');
-  });
+  // The practice landing's pages wear its palette: `layout.css` re-declares
+  // the tokens for a document that holds this wrapper's class.
+  const practice = $derived(isPractice(route, page.url.searchParams));
 </script>
 
 <ModeWatcher defaultMode="light" />

@@ -25,7 +25,7 @@
 -->
 <section id="what-you-get" class="px-4 py-20 sm:px-6 sm:py-28 lg:px-10">
   <div
-    class="mx-auto grid w-full max-w-7xl gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start lg:gap-16"
+    class="mx-auto grid w-full max-w-6xl gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start lg:gap-16"
   >
     <div class="flex flex-col gap-10">
       <h2

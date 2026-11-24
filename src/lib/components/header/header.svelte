@@ -33,6 +33,9 @@
   let scrolled = $derived(scrollY > 0);
   // The landing page the bar belongs to: its sections, and where the wordmark goes.
   let landing = $derived(practice ? PRACTICE_LANDING : RESTAURANT_LANDING);
+  // The practice chrome's one button, left off /contact itself: a link there
+  // is a full load (the root layout's measured pages), and would empty the form.
+  let talk = $derived(practice && page.url.pathname !== '/contact');
   // The section the scroll-spy last reported, shown only on that landing page.
   let onLanding = $derived(!app && page.url.pathname === landing.path);
   let seen = $state('');
@@ -178,7 +181,7 @@
               </DropdownMenu.Item>
             </DropdownMenu.Content>
           </DropdownMenu.Root>
-        {:else if practice}
+        {:else if talk}
           <Button
             href={PRACTICE_LANDING.contact}
             variant="cta-charcoal"
@@ -188,7 +191,7 @@
             Talk to us
             <ArrowRightIcon />
           </Button>
-        {:else if !app}
+        {:else if !app && !practice}
           <Button href="/login" variant="cta-outline" size="cta-sm">Sign in</Button>
           <Button href="/demo" variant="cta-charcoal" size="cta-sm">
             Try the demo
@@ -197,7 +200,7 @@
         {/if}
       </div>
 
-      <MobileMenu {app} {landing} {practice} {user} onsignout={() => (signOutDialogOpen = true)} />
+      <MobileMenu {app} {landing} {talk} {user} onsignout={() => (signOutDialogOpen = true)} />
     </div>
   </div>
 </header>

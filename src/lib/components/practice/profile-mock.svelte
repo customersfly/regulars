@@ -8,7 +8,7 @@
   let { class: className }: { class?: string } = $props();
 
   const rows = [
-    { icon: ClockIcon, text: 'Open, closes 5:00' },
+    { icon: ClockIcon, text: 'Open, closes 5 pm' },
     { icon: MapPinIcon, text: practice.address },
     { icon: PhoneIcon, text: practice.phone }
   ];
