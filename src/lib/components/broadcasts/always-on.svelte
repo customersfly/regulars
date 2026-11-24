@@ -89,8 +89,10 @@
           <Card.Title level={3} class="min-w-0 flex-1">
             <a
               href="{basePath}/automations/{type}"
-              class="outline-none after:absolute after:inset-0">{title}</a
+              class="outline-none after:absolute after:inset-0"
             >
+              {title}
+            </a>
           </Card.Title>
 
           <Badge variant={status.tone} lit={status.tone === 'ink'}>{status.label}</Badge>

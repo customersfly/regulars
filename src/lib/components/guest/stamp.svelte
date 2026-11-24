@@ -25,8 +25,9 @@
   {#if detail}
     <span
       class="mt-1 border-t border-primary-ink pt-0.5 text-[10px] font-bold tracking-[0.14em] whitespace-nowrap uppercase tabular-nums"
-      >{detail}</span
     >
+      {detail}
+    </span>
   {/if}
 </p>
 

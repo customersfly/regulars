@@ -35,8 +35,10 @@
   >
     {parts.before}{#if parts.url}<a
         href={parts.url}
-        class="break-all text-primary-ink underline underline-offset-2">{parts.url}</a
-      >{/if}{parts.after}
+        class="break-all text-primary-ink underline underline-offset-2"
+      >
+        {parts.url}
+      </a>{/if}{parts.after}
   </div>
 </div>
 {#if segments !== undefined}

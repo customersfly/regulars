@@ -47,8 +47,10 @@
         </Button>
         <a
           class="px-2 font-display text-lede underline decoration-2 underline-offset-[5px] hover:decoration-primary"
-          href="#how-it-works">See the loop</a
+          href="#how-it-works"
         >
+          See the loop
+        </a>
       </div>
     </div>
   </div>

@@ -98,8 +98,10 @@
       {:else}
         <span
           class="rounded px-7 py-0.5 align-middle text-transparent"
-          style="background-color: {PAPER_SHADE}">offer</span
+          style="background-color: {PAPER_SHADE}"
         >
+          offer
+        </span>
       {/if}, plus the occasional treat, only for VIPs.
     </p>
 

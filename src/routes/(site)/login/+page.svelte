@@ -251,9 +251,9 @@
             {#if form?.message && form.step === 'code'}
               {#if codeInvalid}
                 <!-- Tied to the slots by id; focus returns to them, so it is read there. -->
-                <Field.FieldError id="login-code-error" class="-mt-3"
-                  >{form.message}</Field.FieldError
-                >
+                <Field.FieldError id="login-code-error" class="-mt-3">
+                  {form.message}
+                </Field.FieldError>
               {:else}
                 <Alert.Root variant="destructive">
                   <CircleAlertIcon />
@@ -350,9 +350,9 @@
 
           <p class="mt-8 text-sm text-muted-foreground">
             Not a client yet?
-            <a href="/demo" class="font-medium text-primary-ink underline underline-offset-4"
-              >Try the demo</a
-            >. Three minutes, no account.
+            <a href="/demo" class="font-medium text-primary-ink underline underline-offset-4">
+              Try the demo
+            </a>. Three minutes, no account.
           </p>
         {/if}
       </div>

@@ -70,8 +70,9 @@
                 <a
                   href="/contact"
                   class="font-medium text-foreground underline underline-offset-4 hover:decoration-2"
-                  >Ask us</a
                 >
+                  Ask us
+                </a>
               </span>
             {/if}
           </div>

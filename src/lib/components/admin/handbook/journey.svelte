@@ -172,9 +172,9 @@
                     {door.title}
                   </span>
                 {/each}
-                <span class="text-muted-foreground"
-                  >Not for {missing(node).join(' or ')} guests.</span
-                >
+                <span class="text-muted-foreground">
+                  Not for {missing(node).join(' or ')} guests.
+                </span>
               </p>
             {/if}
             {#if node.channels}

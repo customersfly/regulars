@@ -129,8 +129,8 @@
     <p class="mt-4 text-xs leading-relaxed text-pretty text-muted-foreground">
       Neither follow-up is actually sent during the demo. Both follow-ups are previewed on the
       <a href="/demo/messages" class="underline underline-offset-2 hover:text-foreground">
-        messages page</a
-      >.
+        messages page
+      </a>.
     </p>
   </section>
 

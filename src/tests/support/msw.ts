@@ -15,7 +15,7 @@ export const server = setupServer();
 
 /** Runs `server` for the calling spec file, dropping each test's handlers after it. */
 export function interceptRequests(): void {
-  beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+  beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
   afterEach(() => server.resetHandlers());
   afterAll(() => server.close());
 }

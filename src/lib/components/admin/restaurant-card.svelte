@@ -59,8 +59,10 @@
       <Card.Title class="flex">
         <a
           href="/admin/restaurants/{r.id}"
-          class="min-w-0 truncate underline-offset-4 hover:underline">{r.name}</a
+          class="min-w-0 truncate underline-offset-4 hover:underline"
         >
+          {r.name}
+        </a>
       </Card.Title>
       <!-- Under the name, so a long name never pushes the chips around. -->
       <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
@@ -88,8 +90,9 @@
     <div class="flex min-w-0 flex-col-reverse gap-1.5 px-4 first:pl-0">
       <dt class="text-caption text-muted-foreground">Last 7 days</dt>
       <dd class="flex items-end gap-2">
-        <span class="font-display text-2xl leading-none tabular-nums">{formatCount(weekTotal)}</span
-        >
+        <span class="font-display text-2xl leading-none tabular-nums">
+          {formatCount(weekTotal)}
+        </span>
         {#if showLine}
           <!-- aria-hidden inside; the figure beside it states the total. -->
           <span class="block h-6 w-full max-w-14 min-w-0 [&>svg]:h-full">
