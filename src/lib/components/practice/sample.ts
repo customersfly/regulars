@@ -10,7 +10,7 @@ export const SAMPLE_PRACTICE = {
   site: 'alderlanefamilymedicine.com',
   headline: 'Primary care for the whole family.',
   care: ['Annual checkups', 'Sick visits', 'Vaccinations', 'Long-term conditions'],
-  address: '214 Harbor Road',
+  address: '12 Alder Lane',
   phone: '(617) 555-0142',
   hours: [
     { days: 'Mon to Thu', open: '8 am to 5 pm' },

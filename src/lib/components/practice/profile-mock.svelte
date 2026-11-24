@@ -35,6 +35,6 @@
   </ul>
   <p class="flex items-center gap-2 border-t pt-3 text-xs font-semibold text-primary-ink">
     <CheckIcon class="size-3.5 shrink-0" />
-    Matches your site
+    Matches the website
   </p>
 </div>

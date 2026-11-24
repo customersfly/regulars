@@ -19,11 +19,11 @@
 
   /**
    * The phone menu: the landing sections (or, signed in, the pages of the
-   * restaurant or console on screen), the account or the two ways in, and the
+   * restaurant or console on screen), the account or the ways in, and the
    * theme. A card in the page's own mode that fades in over the page. Its top row
    * repeats the header bar's box, so the mark and the close button sit
-   * exactly where the mark and the menu button were. One flat amber disc, clear
-   * of every line of text.
+   * exactly where the mark and the menu button were. One flat amber disc, or
+   * the plane mark on the practice pages, clear of every line of text.
    */
   let {
     app,

@@ -14,6 +14,11 @@
   imageAlt="CustomersFly: open with your website already finished."
 />
 
+<!-- The drawings quote a sample phone number: keep iOS from making it a link that dials. -->
+<svelte:head>
+  <meta name="format-detection" content="telephone=no" />
+</svelte:head>
+
 <Hero />
 <Problem />
 <WhatYouGet />

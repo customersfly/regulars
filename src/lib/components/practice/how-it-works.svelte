@@ -27,7 +27,7 @@
   The line goes across from `lg`, with each step's moment written on it beside
   the dot, and down the side below, where the steps stack.
 -->
-<section id="how-it-works" class="px-4 pb-20 sm:px-6 sm:pb-28 lg:px-10">
+<section id="how-it-works" class="scroll-mt-10 px-4 pb-20 sm:px-6 sm:pb-28 lg:px-10">
   <div class="mx-auto flex w-full max-w-6xl flex-col gap-12">
     <h2 class="text-[clamp(1.75rem,3.2vw,2.5rem)] font-heading">How it works.</h2>
 

@@ -13,13 +13,8 @@
   role="img"
   aria-label="A sample practice website: {practice.name}, with its opening hours, address and phone number."
 >
-  <div class="flex items-center gap-1.5 bg-secondary px-4 py-3">
-    {#each [0, 1, 2] as dot (dot)}
-      <span class="size-2.5 rounded-full bg-input"></span>
-    {/each}
-    <p class="mx-auto rounded-full bg-card px-4 py-1 text-xs text-muted-foreground">
-      {practice.site}
-    </p>
+  <div class="flex justify-center bg-secondary px-4 py-3">
+    <p class="rounded-full bg-card px-4 py-1 text-xs text-muted-foreground">{practice.site}</p>
   </div>
 
   <div class="flex items-center justify-between gap-4 border-b px-6 py-4 text-xs">

@@ -55,7 +55,7 @@
           <Logo class="size-7 text-primary" />
           CustomersFly
         </a>
-        <p>{TAGLINE} &middot; customersfly.com</p>
+        <p>{TAGLINE} &middot; customersfly.com/restaurants</p>
       </div>
     </div>
   </div>
