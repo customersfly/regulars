@@ -1,11 +1,6 @@
 {
   "name": "customersfly",
-  // No `main` or `assets`: the adapter writes both into the config it generates
-  // beside the build, and wrangler deploys from that one.
   "compatibility_date": "2026-11-24",
-  // SvelteKit's request store (getRequestEvent, remote functions) runs on
-  // AsyncLocalStorage. Previews take this from here, with the date.
-  "compatibility_flags": ["nodejs_als"],
   "observability": { "enabled": true },
 
   "r2_buckets": [
