@@ -174,8 +174,10 @@
                   <Card.Title level={3} class="min-w-0 truncate">
                     <a
                       href="/dashboard/{rest.slug}"
-                      class="outline-none after:absolute after:inset-0">{rest.name}</a
+                      class="outline-none after:absolute after:inset-0"
                     >
+                      {rest.name}
+                    </a>
                   </Card.Title>
                   <!-- The band's own chip, so a restaurant's state reads the same everywhere. -->
                   {@render statusBadge(
@@ -209,9 +211,9 @@
                   <p class="font-medium">No signups yet</p>
                   <p class="text-caption break-words text-muted-foreground">
                     {#if data.admin}
-                      Guests join from <span class="font-mono break-all"
-                        >{signupPath(rest.slug)}</span
-                      >
+                      Guests join from <span class="font-mono break-all">
+                        {signupPath(rest.slug)}
+                      </span>
                     {:else}
                       Guests join from your signup code.
                     {/if}

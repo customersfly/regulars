@@ -38,8 +38,10 @@
       </Button>
       <a
         class="px-2 font-display text-lede underline decoration-2 underline-offset-[5px] hover:decoration-primary"
-        href="/demo">Or try the demo</a
+        href="/demo"
       >
+        Or try the demo
+      </a>
     </div>
   </div>
 </section>

@@ -160,9 +160,9 @@
             </Table.Cell>
             <!-- The partner code they scanned; blank for the restaurant's own tables. -->
             <Table.Cell>
-              {#if guest.partnerName}{guest.partnerName}{:else}<span class="sr-only"
-                  >{DIRECT_SOURCE}</span
-                >{/if}
+              {#if guest.partnerName}{guest.partnerName}{:else}<span class="sr-only">
+                  {DIRECT_SOURCE}
+                </span>{/if}
             </Table.Cell>
             <Table.Cell class="text-right">
               {@render used(guest)}

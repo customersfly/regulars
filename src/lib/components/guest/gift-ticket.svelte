@@ -259,8 +259,10 @@
       'block text-[11px] leading-none font-bold tracking-[0.14em] uppercase',
       tone === 'muted' && 'text-muted-foreground',
       tone === 'ink' && 'text-primary-ink'
-    ]}>{text}</span
+    ]}
   >
+    {text}
+  </span>
 {/snippet}
 
 <!-- The sheet's small ticket prints the code on a stub; a gift without one has no stub. -->
@@ -300,9 +302,9 @@
             class="flex max-w-full flex-col items-center gap-1.5 rounded-xl bg-primary-foreground px-5 pt-2.5 pb-2 text-primary"
           >
             <span class="text-[11px] leading-none font-bold tracking-[0.14em] uppercase">Code</span>
-            <span class="min-w-0 font-display text-2xl tracking-[0.08em] [overflow-wrap:anywhere]"
-              >{code}</span
-            >
+            <span class="min-w-0 font-display text-2xl tracking-[0.08em] [overflow-wrap:anywhere]">
+              {code}
+            </span>
           </p>
         {/if}
       </div>
@@ -538,13 +540,13 @@
                   <AlertDialog.Header
                     class="place-items-center gap-1.5 pt-1 text-center sm:place-items-start sm:text-left"
                   >
-                    <AlertDialog.Title class="text-3xl text-balance"
-                      >Redeem this gift in store?</AlertDialog.Title
-                    >
+                    <AlertDialog.Title class="text-3xl text-balance">
+                      Redeem this gift in store?
+                    </AlertDialog.Title>
                     <AlertDialog.Description class="leading-[1.45] text-pretty">
-                      Only do this <span class="font-semibold text-foreground"
-                        >in front of a member of staff</span
-                      >. It uses this one-time gift for good and can’t be undone. You’ll have
+                      Only do this <span class="font-semibold text-foreground">
+                        in front of a member of staff
+                      </span>. It uses this one-time gift for good and can’t be undone. You’ll have
                       ten&nbsp;minutes on screen to show them.
                     </AlertDialog.Description>
                   </AlertDialog.Header>

@@ -73,9 +73,9 @@
           )}
         >
           <span>
-            {tab.label}{#if tab.count}<span class="tabular-nums"
-                >&nbsp;· {formatCount(tab.count)}</span
-              >{/if}
+            {tab.label}{#if tab.count}<span class="tabular-nums">
+                &nbsp;· {formatCount(tab.count)}
+              </span>{/if}
           </span>
           {#if tab.external}
             <ArrowUpRightIcon class="size-3.5 text-muted-foreground" aria-hidden="true" />

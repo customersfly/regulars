@@ -189,8 +189,9 @@
               </AlertDialog.Description>
             </AlertDialog.Header>
             <AlertDialog.Footer>
-              <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Keep it on</AlertDialog.Cancel
-              >
+              <AlertDialog.Cancel variant="cta-outline" size="cta-sm">
+                Keep it on
+              </AlertDialog.Cancel>
               <form {...forms.toggle.enhance(announce(`${copy.title} turned off.`))}>
                 <input {...forms.toggle.fields.on.as('hidden', 'false')} />
                 <AlertDialog.Action

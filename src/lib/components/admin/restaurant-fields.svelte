@@ -265,9 +265,9 @@
         The link opens the ordering site directly, with nothing for staff to do; with a phone for
         orders it opens a page with the doors instead.
       {:else if values.redemption === 'in-store'}
-        The link opens a page where the guest taps <strong class="font-medium"
-          >Redeem in store</strong
-        > in front of staff; no ordering site needed.
+        The link opens a page where the guest taps <strong class="font-medium">
+          Redeem in store
+        </strong> in front of staff; no ordering site needed.
       {:else}
         The link opens a page with a door per way to use it: order online, call (with a phone for
         orders), or redeem in store in front of staff.

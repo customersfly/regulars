@@ -124,8 +124,9 @@
               <a
                 href="/contact"
                 class="font-bold text-background underline decoration-2 underline-offset-4 hover:decoration-primary"
-                >Ask us</a
               >
+                Ask us
+              </a>
             </p>
           {/if}
         </div>
@@ -137,9 +138,9 @@
     <Card.Root class="mt-4 gap-3">
       <Card.Header>
         <Card.Title>What will appear here</Card.Title>
-        <Card.Description class="text-pretty"
-          >From the first signup, this page shows:</Card.Description
-        >
+        <Card.Description class="text-pretty">
+          From the first signup, this page shows:
+        </Card.Description>
       </Card.Header>
       <Card.Content>
         <ul class="grid gap-x-6 gap-y-4 md:grid-cols-3">
@@ -153,9 +154,9 @@
               </span>
               <span class="min-w-0 pt-0.5">
                 <span class="block font-medium">{item.title}</span>
-                <span class="block text-caption leading-snug text-pretty text-muted-foreground"
-                  >{item.detail}</span
-                >
+                <span class="block text-caption leading-snug text-pretty text-muted-foreground">
+                  {item.detail}
+                </span>
               </span>
             </li>
           {/each}
@@ -227,8 +228,9 @@
             card, <a
               href="/contact"
               class="font-medium text-foreground underline underline-offset-4 hover:decoration-2"
-              >ask us</a
-            >.
+            >
+              ask us
+            </a>.
           </p>
         </div>
       </Card.Content>

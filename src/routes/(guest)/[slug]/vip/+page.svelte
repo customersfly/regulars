@@ -175,8 +175,9 @@
 {#snippet caps(text: string)}
   <span
     class="block text-[11px] leading-none font-bold tracking-[0.14em] text-muted-foreground uppercase"
-    >{text}</span
   >
+    {text}
+  </span>
 {/snippet}
 
 <GuestPage accent={data.restaurant.accent}>
@@ -283,12 +284,12 @@
                   index > 0 && 'border-t border-border'
                 ]}
               >
-                <span class="font-display text-xl text-primary-ink" aria-hidden="true"
-                  >{index + 1}</span
-                >
-                <span class="text-lede leading-snug font-bold -tracking-[0.01em] text-pretty"
-                  >{description}</span
-                >
+                <span class="font-display text-xl text-primary-ink" aria-hidden="true">
+                  {index + 1}
+                </span>
+                <span class="text-lede leading-snug font-bold -tracking-[0.01em] text-pretty">
+                  {description}
+                </span>
               </li>
             {/each}
           </ol>
@@ -459,8 +460,10 @@
                 data rates may apply. Reply STOP to opt out, HELP for help. Unsubscribe anytime. See our
                 <a
                   class="relative z-10 underline underline-offset-2 hover:text-foreground"
-                  href="/privacy">Privacy Policy</a
-                >.
+                  href="/privacy"
+                >
+                  Privacy Policy
+                </a>.
               </Field.FieldDescription>
             </Field.FieldContent>
           </Field.Field>

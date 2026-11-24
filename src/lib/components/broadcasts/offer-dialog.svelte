@@ -166,10 +166,9 @@
           </Field.FieldDescription>
         </Field.Field>
         <Field.Field>
-          <Field.FieldLabel for="{id}-code"
-            >Promo code <span class="font-normal text-muted-foreground">(optional)</span
-            ></Field.FieldLabel
-          >
+          <Field.FieldLabel for="{id}-code">
+            Promo code <span class="font-normal text-muted-foreground">(optional)</span>
+          </Field.FieldLabel>
           <Input
             id="{id}-code"
             {...form.fields.promoCode.as('text', offer?.promoCode ?? '')}
@@ -184,10 +183,9 @@
         </Field.Field>
         {#if redeemsOnline(redemption)}
           <Field.Field>
-            <Field.FieldLabel for="{id}-link"
-              >Link <span class="font-normal text-muted-foreground">(optional)</span
-              ></Field.FieldLabel
-            >
+            <Field.FieldLabel for="{id}-link">
+              Link <span class="font-normal text-muted-foreground">(optional)</span>
+            </Field.FieldLabel>
             <Input
               id="{id}-link"
               {...form.fields.orderingUrl.as('url', offer?.orderingUrl ?? '')}

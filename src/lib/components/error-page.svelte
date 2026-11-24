@@ -77,8 +77,10 @@
       Still stuck? Email
       <a
         class="font-medium text-foreground underline underline-offset-4"
-        href="mailto:{CONTACT_EMAIL}">{CONTACT_EMAIL}</a
-      >.
+        href="mailto:{CONTACT_EMAIL}"
+      >
+        {CONTACT_EMAIL}
+      </a>.
     </p>
   </div>
 </section>

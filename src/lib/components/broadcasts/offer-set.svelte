@@ -312,9 +312,9 @@
               <div class="min-w-0 flex-1">
                 <span class="block truncate line-through">{offer.description}</span>
                 {#if formIssue(restore)}
-                  <Field.FieldError role="alert" class="mt-1.5"
-                    >{formIssue(restore)}</Field.FieldError
-                  >
+                  <Field.FieldError role="alert" class="mt-1.5">
+                    {formIssue(restore)}
+                  </Field.FieldError>
                 {/if}
               </div>
               <form {...restore.enhance(toastOn('Offer restored.'))}>

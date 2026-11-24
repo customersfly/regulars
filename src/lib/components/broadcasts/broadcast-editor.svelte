@@ -334,9 +334,9 @@
             <Field.Field>
               <Field.FieldLabel for="name">Name</Field.FieldLabel>
               <Input id="name" {...named(draft.name)} bind:value={values.name} required />
-              <Field.FieldDescription class="text-caption leading-snug"
-                >Yours, for finding it later.</Field.FieldDescription
-              >
+              <Field.FieldDescription class="text-caption leading-snug">
+                Yours, for finding it later.
+              </Field.FieldDescription>
             </Field.Field>
 
             <Field.Field>

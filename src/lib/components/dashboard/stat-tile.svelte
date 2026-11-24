@@ -125,9 +125,9 @@
     {/if}
     {#if sub}
       <!-- Paired, it is said to a screen reader only on a phone, like the change, to keep the tiles even. -->
-      <span class={['text-caption leading-snug text-pretty', paired && 'max-sm:sr-only', quiet]}
-        >{sub}</span
-      >
+      <span class={['text-caption leading-snug text-pretty', paired && 'max-sm:sr-only', quiet]}>
+        {sub}
+      </span>
     {/if}
   </span>
 

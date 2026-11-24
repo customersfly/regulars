@@ -403,9 +403,9 @@
         <li class="flex gap-2">
           <CheckIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
           <span>
-            The signup page goes live at <span class="font-mono"
-              >{signupPath(values.slug || '…')}</span
-            >.
+            The signup page goes live at <span class="font-mono">
+              {signupPath(values.slug || '…')}
+            </span>.
           </span>
         </li>
         <li class="flex gap-2">
