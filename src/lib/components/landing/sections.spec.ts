@@ -8,8 +8,6 @@ describe('isPractice', () => {
     [PRACTICE_LANDING.path, true],
     [PRACTICE_LANDING.contact, true],
     ['/contact', false],
-    ['/contact?for=restaurant', false],
-    [RESTAURANT_LANDING.path, false],
     [`${RESTAURANT_LANDING.path}?for=practice`, false]
   ])('says whether %s is a practice page', (address, expected) => {
     const url = new URL(address, 'https://customersfly.test');

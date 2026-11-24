@@ -18,7 +18,9 @@
     class="mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] items-center gap-12 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] xl:gap-16"
   >
     <div class="flex flex-col items-start gap-6">
-      <h1 class="text-[clamp(2.5rem,4.8vw,4rem)] font-heading">
+      <h1
+        class="text-[clamp(2.25rem,10.6vw,2.5rem)] font-heading sm:text-[clamp(2.5rem,4.8vw,4rem)]"
+      >
         Open with your website already finished.
       </h1>
       <p class="max-w-[46ch] text-lg leading-relaxed text-pretty text-muted-foreground">

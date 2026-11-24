@@ -36,7 +36,7 @@
         </p>
       {/each}
     </div>
-    <div class="flex flex-1 flex-col gap-1.5">
+    <div class="flex max-w-44 flex-1 flex-col gap-1.5">
       <!-- The latest week takes the ink, which stays apart from the blue in both modes. -->
       <div class="flex h-16 items-end justify-around border-b border-input">
         {#each weeks as height, i (i)}

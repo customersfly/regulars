@@ -102,7 +102,7 @@
             <span class="flex" aria-hidden="true"><Logo class="size-6 text-foreground" /></span>
             {SITE_NAME}
           </a>
-          <p class="max-w-xs text-caption leading-relaxed text-muted-foreground">
+          <p class="max-w-xs text-caption leading-relaxed text-pretty text-muted-foreground">
             {footer.blurb}
           </p>
         </div>

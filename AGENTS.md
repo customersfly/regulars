@@ -148,9 +148,10 @@ sets `SEND_ONLY_TO` on every preview, so one emails `@customersfly.com` and nobo
   The practice page offers a website, a Google profile and listings kept current, and a monthly
   report, with `/contact` as its one call to action (`PRACTICE_LANDING.contact`, whose
   `?for=practice` keeps the practice chrome on that page): no prices, no inquiry follow-up,
-  patient messaging or recall, no legal or compliance claims. `/contact` serves both audiences and sends email only,
-  with no automatic reply. Google Analytics is rendered by the root layout into the document of
-  the two landing pages, `/contact` and `/demo` only, never in `app.html` (see the decision).
+  patient messaging or recall, no legal or compliance claims. `/contact` serves both audiences
+  and sends email only, with no automatic reply. Google Analytics is rendered by the root layout
+  into the document of the two landing pages, `/contact` and `/demo` only, never in `app.html`
+  (see the decision).
 - **Seed:** development only, plain Node. Replacing `bella-vista-kitchen` requires its
   `seed-fixture` marker; a database with other restaurants is refused unless `SEED_FORCE=1`.
 

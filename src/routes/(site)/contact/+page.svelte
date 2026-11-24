@@ -326,7 +326,9 @@
               </span>
               <div class="min-w-0">
                 <p class="font-bold">{title}</p>
-                <p class="mt-1 text-caption leading-relaxed text-muted-foreground">{copy}</p>
+                <p class="mt-1 text-caption leading-relaxed text-pretty text-muted-foreground">
+                  {copy}
+                </p>
               </div>
             </li>
           {/each}

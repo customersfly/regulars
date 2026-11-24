@@ -43,12 +43,14 @@
   let user = $derived(page.data.user);
   let links = $derived(accountLinks(user?.role));
 
-  // Scroll-spy over the landing sections, on a thin band across the middle of the viewport.
+  // Scroll-spy over the landing sections, on a thin band a quarter of the way
+  // down: low enough to sit inside a short section an anchor has just brought
+  // under the header, however tall the window.
   $effect(() => {
     if (!onLanding) return;
     return spyOn(
       landing.sections.map(({ id }) => id),
-      '-45% 0px -50% 0px',
+      '-25% 0px -70% 0px',
       (id) => (seen = id)
     );
   });
