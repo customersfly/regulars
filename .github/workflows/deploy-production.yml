@@ -67,3 +67,7 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: workers/cron
+          # Named outright: the app's build leaves `.wrangler/deploy/config.json`
+          # at the repository root, and wrangler, searching upward from here,
+          # refuses to choose between that redirect and this Worker's config.
+          command: deploy --config wrangler.jsonc
