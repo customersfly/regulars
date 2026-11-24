@@ -1,20 +1,23 @@
 <script lang="ts">
+  import Logo from '#lib/assets/logo.svelte';
   import { Button } from '#lib/components/ui/button/index.js';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
 </script>
 
 <!--
-  The last block and the page's one door, again: /contact. Navy with the light
-  blue button, and one ring in the corner no line of text reaches.
+  The last block and the page's one door, again: /contact. Navy, with the mark
+  itself in light blue flying out of the corner no line of text reaches.
 -->
 <section class="px-4 pb-12 sm:px-6 lg:px-10">
   <div
     class="relative mx-auto flex w-full max-w-7xl flex-col items-start gap-8 overflow-hidden rounded-4xl bg-foreground px-6 py-14 text-background sm:px-10 sm:py-16 lg:px-16 lg:py-20"
   >
-    <div
-      class="pointer-events-none absolute -right-20 -bottom-28 size-48 rounded-full border-[2rem] border-primary sm:-right-24 sm:-bottom-32 sm:size-72 sm:border-[3rem] lg:-right-16 lg:size-96"
+    <span
+      class="pointer-events-none absolute -right-10 -bottom-16 max-sm:hidden lg:right-6 lg:-bottom-20"
       aria-hidden="true"
-    ></div>
+    >
+      <Logo class="size-72 text-primary lg:size-96" />
+    </span>
 
     <div class="relative flex max-w-2xl flex-col gap-4">
       <h2

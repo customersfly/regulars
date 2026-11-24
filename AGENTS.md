@@ -19,10 +19,14 @@ and `.env.example` when affected; a new variable is also declared in `src/env.ts
 
 The home page (`/`, the practice landing in `components/practice/`) is the one exception to the
 look below: light blue fills and tints with navy ink (`.practice` in `layout.css`, which the site
-layout scopes to that route), Rubik 600 headings, pill buttons, bordered cards and drawn mockups.
-Blue is a fill there and `--primary-ink` the only blue text. Its palette is measured by
-`layout.spec.ts` and its copy follows the copy rules below. Nothing else uses that palette or
-treatment; every other page, `/restaurants` included, follows the rest of this section.
+layout scopes to that route), Rubik 600 headings, pill buttons, ruled lists and a timeline rather
+than boxes, and drawings of one sample practice (`practice/sample.ts`) filled with what its site,
+profile and report would really say. Blue is a fill there and `--primary-ink` the only blue text.
+Keep it free of the stock shapes of generated pages: no chip or kicker above a heading, no icon
+tiles, no row of equal cards, no numbered section labels, no gradient, glow or blur, no grey bars
+or shapes standing in for content. Its palette is measured by `layout.spec.ts` and its copy
+follows the copy rules below. Nothing else uses that palette or treatment; every other page,
+`/restaurants` included, follows the rest of this section.
 
 - No em dashes in user-facing copy, fixtures, errors, emails, texts, the handbook or pitch deck.
   Use a full stop, comma, colon or parentheses, or `·` between two labels. Code comments may
