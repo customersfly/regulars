@@ -11,15 +11,13 @@
   ];
 </script>
 
-<!-- Every line on the blue is the navy the palette pairs with it: grey would wash out. -->
+<!-- All navy on the blue: `muted-foreground` is not measured against `primary`. -->
 <section class="px-4 sm:px-6 lg:px-10">
   <div
     class="mx-auto flex w-full max-w-7xl flex-col gap-12 rounded-4xl bg-primary px-6 py-12 text-primary-foreground sm:px-10 sm:py-16 lg:gap-16 lg:px-16 lg:py-20"
   >
     <div class="flex max-w-3xl flex-col gap-5">
-      <h2
-        class="text-[clamp(2rem,4.6vw,3.5rem)] leading-[1.08] font-semibold tracking-tight text-balance"
-      >
+      <h2 class="text-[clamp(2rem,4.6vw,3.5rem)] font-heading">
         Your site is not finished, and you open in a few weeks.
       </h2>
       <p class="max-w-[50ch] text-lg leading-relaxed text-pretty">

@@ -17,17 +17,18 @@ and `.env.example` when affected; a new variable is also declared in `src/env.ts
 
 ## Copy and design
 
-The practice landing (`/`, in `components/practice/`) and the contact page its buttons open are
-the exception to the look below: light blue fills and tints with navy ink (`.practice` in
-`layout.css`, which the site layout sets on the pages `isPractice` names), Rubik 600 headings,
-pill buttons, ruled lists and a timeline rather than boxes, and drawings of one sample practice
-(`practice/sample.ts`) filled with what its site, profile and report would really say. Blue is a
-fill there and `--primary-ink` the only blue text. Keep it free of the stock shapes of a template
-page: no chip or kicker above a heading, no icon tiles, no row of equal cards, no numbered
-section labels, no gradient, glow or blur, no grey bars or shapes standing in for content. Text
-there uses the token pairs `layout.spec.ts` measures (no opacity-tinted text), and its copy
-follows the copy rules below. Every other page, `/restaurants` included, follows the rest of
-this section.
+The practice landing (`/`, in `components/practice/`) is the exception to the look below: light
+blue fills and tints with navy ink (`.practice` in `layout.css`, which the site layout sets on
+the pages `isPractice` names), Rubik 600 headings (`font-heading`), pill buttons, ruled lists and
+a timeline rather than boxes, and drawings of one sample practice (`practice/sample.ts`) filled
+with what its site, profile and report would really say. Blue is a fill there and `--primary-ink`
+the only blue text. Keep it free of the stock shapes of a template page: no chip or kicker above
+a heading, no icon tiles, no row of equal cards, no numbered section labels, no gradient, glow,
+blur or soft shadow, no grey bars or shapes standing in for content. Text there uses the token
+pairs `layout.spec.ts` measures (no opacity-tinted text), and its copy follows the copy rules
+below. The contact page its buttons open keeps that palette, header and footer and is otherwise
+the shared `/contact`. Every other page, `/restaurants` included, follows the rest of this
+section.
 
 - No em dashes in user-facing copy, fixtures, errors, emails, texts, the handbook or pitch deck.
   Use a full stop, comma, colon or parentheses, or `·` between two labels. Code comments may

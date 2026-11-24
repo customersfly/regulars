@@ -243,6 +243,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Headings on the practice pages: Rubik at 600, where `font-display` is 800.
+   The size is the caller's. */
+@utility font-heading {
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
 /* The one shadow: a 2px hard drop in the line colour under tiles on the light
    ground. Dark mode has none; its tiles are lighter than the ground. */
 @utility shadow-hard {

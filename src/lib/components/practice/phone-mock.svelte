@@ -4,11 +4,11 @@
   let { class: className }: { class?: string } = $props();
 </script>
 
-<!-- The same site on a phone, where most patients will open it. The frame is the ink, so it stays visible in the dark. -->
+<!-- The frame is the ink, so it stays visible in the dark. -->
 <div
   class={['rounded-[2rem] bg-foreground p-1.5', className]}
   role="img"
-  aria-label="The sample practice website on a phone, with the same opening hours and phone number."
+  aria-label="The sample practice website on a phone, with the same opening hours, address and phone number."
 >
   <div class="flex flex-col gap-4 rounded-[1.625rem] bg-card p-4 py-5 text-card-foreground">
     <p class="flex items-center gap-2 text-xs font-semibold">
@@ -35,5 +35,6 @@
         </div>
       {/each}
     </dl>
+    <p class="text-xs text-muted-foreground">{practice.address}</p>
   </div>
 </div>

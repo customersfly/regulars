@@ -18,21 +18,13 @@
   ];
 </script>
 
-<!--
-  The three things as a ruled list, beside the two that go on after opening
-  day: the profile and the report. The site itself is the hero's drawing. The
-  two cards sit side by side only where the panel has the width for both.
--->
+<!-- The two cards sit side by side only where the panel has the width for both. -->
 <section id="what-you-get" class="px-4 py-20 sm:px-6 sm:py-28 lg:px-10">
   <div
     class="mx-auto grid w-full max-w-6xl gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start lg:gap-16"
   >
     <div class="flex flex-col gap-10">
-      <h2
-        class="text-[clamp(2rem,4.6vw,3.5rem)] leading-[1.08] font-semibold tracking-tight text-balance"
-      >
-        What you get.
-      </h2>
+      <h2 class="text-[clamp(1.75rem,3.2vw,2.5rem)] font-heading">What you get.</h2>
       <ul class="flex flex-col">
         {#each items as { title, copy } (title)}
           <li class="flex flex-col gap-2 border-t py-6 last:pb-0">

@@ -24,17 +24,12 @@
 </script>
 
 <!--
-  A timeline: each step hangs from a line that runs toward opening day and past
-  it, with its moment written on the line beside its dot. The line goes across
-  from `lg` and down the side below, where the steps stack.
+  The line goes across from `lg`, with each step's moment written on it beside
+  the dot, and down the side below, where the steps stack.
 -->
 <section id="how-it-works" class="px-4 pb-20 sm:px-6 sm:pb-28 lg:px-10">
   <div class="mx-auto flex w-full max-w-6xl flex-col gap-12">
-    <h2
-      class="text-[clamp(2rem,4.6vw,3.5rem)] leading-[1.08] font-semibold tracking-tight text-balance"
-    >
-      How it works.
-    </h2>
+    <h2 class="text-[clamp(1.75rem,3.2vw,2.5rem)] font-heading">How it works.</h2>
 
     <ol class="grid lg:grid-cols-3">
       {#each steps as { when, title, copy, open } (when)}
@@ -53,7 +48,7 @@
           >
             {when}
           </p>
-          <h3 class="text-2xl leading-snug font-semibold tracking-tight">{title}</h3>
+          <h3 class="text-xl leading-snug font-semibold tracking-tight">{title}</h3>
           <p class="max-w-[42ch] leading-relaxed text-pretty text-muted-foreground">{copy}</p>
         </li>
       {/each}

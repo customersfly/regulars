@@ -60,9 +60,10 @@
           </div>
         {/each}
       </dl>
+      <p class="text-xs text-muted-foreground">{practice.address}</p>
     </div>
 
-    <div class="flex flex-col gap-3 text-xs @max-[46rem]:hidden">
+    <div class="flex flex-1 flex-col gap-3 text-xs @max-[46rem]:hidden">
       <p class="text-sm font-semibold">Care</p>
       <ul class="flex flex-col gap-2 text-muted-foreground">
         {#each practice.care as service (service)}

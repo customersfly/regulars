@@ -11,6 +11,7 @@
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
   import LogOutIcon from '@lucide/svelte/icons/log-out';
   import XIcon from '@lucide/svelte/icons/x';
+  import Logo from '#lib/assets/logo.svelte';
   import Wordmark from './wordmark.svelte';
   import AccountAvatar from './account-avatar.svelte';
   import { PRACTICE_LANDING } from '#lib/components/landing/sections.js';
@@ -27,14 +28,13 @@
   let {
     app,
     landing,
-    talk,
+    practice,
     user,
     onsignout
   }: {
     app: boolean;
     landing: { path: string; sections: { id: string; title: string }[] };
-    /** Whether the practice chrome shows its one button (the header decides). */
-    talk: boolean;
+    practice: boolean;
     user: { name: string; email: string; image?: string | null; role?: string | null } | undefined;
     onsignout: () => void;
   } = $props();
@@ -44,9 +44,6 @@
   const TOP_ROW = 'flex h-14 shrink-0 items-center justify-between px-3';
 
   let open = $state(false);
-  // The practice chrome: the page's own type weight for the links, and no disc,
-  // which is the restaurant product's lamp and means nothing in blue.
-  let practice = $derived(landing === PRACTICE_LANDING);
   let links = $derived(accountLinks(user?.role));
   // The page rail is a scroll away on a phone; the menu repeats it.
   let sections = $derived(
@@ -93,7 +90,7 @@
               <a
                 class={[
                   'flex min-h-14 items-center text-[2rem] leading-none active:opacity-60',
-                  practice ? 'font-semibold tracking-tight' : 'font-display'
+                  practice ? 'font-heading' : 'font-display'
                 ]}
                 href="{landing.path}#{id}"
                 onclick={close}
@@ -136,7 +133,11 @@
              disc is as wide as the band is tall, so a short phone shrinks it (and
              finally carries it off the edge) instead of sliding it under a link. -->
         <div class="relative min-h-0 flex-1" aria-hidden="true">
-          {#if !practice}
+          {#if practice}
+            <Logo
+              class="pointer-events-none absolute top-1/2 -right-6 aspect-square h-full max-h-56 -translate-y-1/2 text-primary"
+            />
+          {:else}
             <div
               class="pointer-events-none absolute top-1/2 -right-20 aspect-square h-full max-h-56 -translate-y-1/2 rounded-full bg-primary"
             ></div>
@@ -185,7 +186,7 @@
                 {/snippet}
               </Item.Root>
             </Item.Group>
-          {:else if talk}
+          {:else if practice && page.url.pathname === landing.path}
             <Button
               href={PRACTICE_LANDING.contact}
               variant="cta"

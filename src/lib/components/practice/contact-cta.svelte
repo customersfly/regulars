@@ -15,9 +15,7 @@
     </span>
 
     <div class="relative flex max-w-3xl flex-col gap-5">
-      <h2
-        class="text-[clamp(2rem,4.6vw,3.5rem)] leading-[1.08] font-semibold tracking-tight text-balance"
-      >
+      <h2 class="text-[clamp(2rem,4.6vw,3.5rem)] font-heading">
         Opening soon? <span class="sm:block">Let’s get your site finished.</span>
       </h2>
       <p class="max-w-[44ch] text-lg leading-relaxed text-pretty">

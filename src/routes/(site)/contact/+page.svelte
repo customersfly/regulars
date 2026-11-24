@@ -88,8 +88,8 @@
       </h1>
 
       <p class="max-w-[44ch] text-lg leading-relaxed text-pretty text-muted-foreground">
-        Nobody signs themselves up for CustomersFly. Every account is one we build by hand for one
-        business. So the first step is a conversation. Tell us about the place and we’ll tell you,
+        Nobody signs themselves up for CustomersFly. We set everything up by hand, one business at a
+        time. So the first step is a conversation. Tell us about the place and we’ll tell you,
         plainly, whether this is worth your time.
       </p>
     </div>

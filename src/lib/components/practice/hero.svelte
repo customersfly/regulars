@@ -7,20 +7,18 @@
 </script>
 
 <!--
-  Beside the copy, the practice's site, finished. Where its panel is wide
-  enough (a container query: the width depends on the column, not only the
-  window) that is the site in a browser with its phone view in front, hung past
-  the panel's corner; the browser keeps that corner clear (`site-mock.svelte`),
-  so the phone covers none of its text. Narrower, the phone view stands alone.
+  Where the drawing's panel is wide enough (a container query: its width
+  depends on the column, not only the window) it holds the site in a browser
+  with the phone view in front, hung past the panel's corner. The browser keeps
+  that corner clear (`site-mock.svelte`), so the phone covers none of its text.
+  Narrower, the phone view stands alone.
 -->
 <section class="px-4 pt-8 pb-16 sm:px-6 sm:pb-24 lg:px-10 lg:pt-14">
   <div
     class="mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] items-center gap-12 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] xl:gap-16"
   >
     <div class="flex flex-col items-start gap-6">
-      <h1
-        class="text-[clamp(2.5rem,4.8vw,4rem)] leading-[1.05] font-semibold tracking-tight text-balance"
-      >
+      <h1 class="text-[clamp(2.5rem,4.8vw,4rem)] font-heading">
         Open with your website already finished.
       </h1>
       <p class="max-w-[46ch] text-lg leading-relaxed text-pretty text-muted-foreground">
@@ -41,13 +39,15 @@
       </div>
     </div>
 
-    <div class="@container">
-      <div class="relative rounded-4xl bg-accent p-8 @[35rem]:mb-14">
+    <div class="@container flex flex-col gap-3">
+      <div class="relative rounded-4xl bg-accent p-8">
         <SiteMock class="@max-[35rem]:hidden" />
         <PhoneMock
-          class="mx-auto w-56 shadow-xl shadow-primary-foreground/15 @[35rem]:absolute @[35rem]:-right-4 @[35rem]:-bottom-14 @[35rem]:w-48"
+          class="mx-auto w-56 @[35rem]:absolute @[35rem]:-right-4 @[35rem]:-bottom-14 @[35rem]:w-48"
         />
       </div>
+      <!-- The bottom padding is the room the phone hangs into. -->
+      <p class="px-1 text-sm text-muted-foreground @[35rem]:pb-6">A sample practice.</p>
     </div>
   </div>
 </section>
