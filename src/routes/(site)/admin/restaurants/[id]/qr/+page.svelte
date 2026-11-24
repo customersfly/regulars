@@ -175,8 +175,9 @@
                 <div class="flex flex-wrap items-center gap-2">
                   <code
                     class="min-w-0 truncate rounded-lg bg-card px-2.5 py-1.5 font-mono text-caption"
-                    >?via={partner.key}</code
                   >
+                    ?via={partner.key}
+                  </code>
                   <CopyButton value={partner.url} />
                 </div>
 
@@ -194,9 +195,9 @@
                   <!-- Retired, not deleted, and reversible, so no confirmation. -->
                   <form {...toggle.enhance(toggled)}>
                     <Button type="submit" variant="ghost" size="cta-sm" class="font-bold">
-                      {partner.retired ? 'Restore' : 'Retire'}<span class="sr-only"
-                        >: {partner.name}</span
-                      >
+                      {partner.retired ? 'Restore' : 'Retire'}<span class="sr-only">
+                        : {partner.name}
+                      </span>
                     </Button>
                   </form>
                 </div>
@@ -241,9 +242,9 @@
             placeholder="Main Street Barber"
             required
           />
-          <Field.FieldDescription
-            >What you and the owner see. Guests never do.</Field.FieldDescription
-          >
+          <Field.FieldDescription>
+            What you and the owner see. Guests never do.
+          </Field.FieldDescription>
         </Field.Field>
         <Field.Field>
           <Field.FieldLabel for="partner-key">Code name</Field.FieldLabel>
@@ -255,9 +256,9 @@
             required
           />
           <Field.FieldDescription>
-            The code opens <code class="break-all"
-              >{signupPath(data.restaurant.slug)}?via={key || '…'}</code
-            >, and cannot change once printed.
+            The code opens <code class="break-all">
+              {signupPath(data.restaurant.slug)}?via={key || '…'}
+            </code>, and cannot change once printed.
           </Field.FieldDescription>
         </Field.Field>
         {#if addError}

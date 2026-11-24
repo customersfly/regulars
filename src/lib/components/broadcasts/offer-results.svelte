@@ -74,8 +74,8 @@
               {:else}
                 <span class="font-bold">{formatPercent(offer.rate)}</span>
                 <span class="text-muted-foreground">
-                  used, {formatCount(offer.used)} of {formatCount(offer.issued)}</span
-                >
+                  used, {formatCount(offer.used)} of {formatCount(offer.issued)}
+                </span>
               {/if}
             </p>
           </div>
@@ -131,11 +131,12 @@
               <Table.Cell class="text-right tabular-nums">{formatCount(offer.issued)}</Table.Cell>
               <Table.Cell class="text-right tabular-nums">{formatCount(offer.picked)}</Table.Cell>
               {#if bothDoors}
-                <Table.Cell class="text-right tabular-nums">{formatCount(offer.clicked)}</Table.Cell
-                >
-                <Table.Cell class="text-right tabular-nums"
-                  >{formatCount(offer.redeemed)}</Table.Cell
-                >
+                <Table.Cell class="text-right tabular-nums">
+                  {formatCount(offer.clicked)}
+                </Table.Cell>
+                <Table.Cell class="text-right tabular-nums">
+                  {formatCount(offer.redeemed)}
+                </Table.Cell>
               {/if}
               <Table.Cell>
                 {#if offer.rate === null}

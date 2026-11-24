@@ -209,9 +209,9 @@
           tabindex="0"
         >
           <Table.Root class="text-xs tabular-nums">
-            <Table.Caption id="{uid}-caption" class="sr-only"
-              >{title}, {seriesLabel} by period</Table.Caption
-            >
+            <Table.Caption id="{uid}-caption" class="sr-only">
+              {title}, {seriesLabel} by period
+            </Table.Caption>
             <Table.Header class="sticky top-0 bg-card [&_tr]:border-muted">
               <Table.Row>
                 <Table.Head class="px-0 py-1">Period</Table.Head>
@@ -227,9 +227,9 @@
                   >
                     {labels.full(bucket.start)}
                   </Table.Head>
-                  <Table.Cell class="px-0 py-1 text-end align-middle"
-                    >{formatCount(bucket.value)}</Table.Cell
-                  >
+                  <Table.Cell class="px-0 py-1 text-end align-middle">
+                    {formatCount(bucket.value)}
+                  </Table.Cell>
                 </Table.Row>
               {/each}
             </Table.Body>

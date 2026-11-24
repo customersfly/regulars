@@ -1,17 +1,20 @@
 import { clsx, type ClassValue } from 'clsx';
 import { extendTailwindMerge } from 'tailwind-merge';
-import { createTV } from 'tailwind-variants';
+import { createTV } from 'tailwind-variants/lite';
 
 /**
  * The type sizes `layout.css` adds to Tailwind's scale. Without them the merge
  * reads `text-caption` as a colour and drops it beside `text-muted-foreground`.
  */
-const twMergeConfig = { extend: { theme: { text: ['caption', 'small', 'lede'] } } };
+const twMerge = extendTailwindMerge({
+  extend: { theme: { text: ['caption', 'small', 'lede'] } }
+});
 
-const twMerge = extendTailwindMerge(twMergeConfig);
-
-/** `tailwind-variants` with the same merge rules as `cn`. */
-export const tv = createTV({ twMergeConfig });
+/**
+ * `tailwind-variants` with the same merge rules as `cn`: the lite entry has no
+ * merger of its own and calls ours, so the bundle carries one.
+ */
+export const tv = createTV({ twMerge });
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));

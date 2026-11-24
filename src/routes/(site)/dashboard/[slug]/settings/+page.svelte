@@ -494,9 +494,9 @@
                       </AlertDialog.Description>
                     </AlertDialog.Header>
                     <AlertDialog.Footer>
-                      <AlertDialog.Cancel variant="cta-outline" size="cta-sm"
-                        >Keep it</AlertDialog.Cancel
-                      >
+                      <AlertDialog.Cancel variant="cta-outline" size="cta-sm">
+                        Keep it
+                      </AlertDialog.Cancel>
                       <!-- `formnovalidate`: the file input is `required`, and this is not an upload. -->
                       <AlertDialog.Action
                         {...forms.logo.fields.action.as('submit', 'remove')}

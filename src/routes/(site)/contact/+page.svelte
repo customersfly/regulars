@@ -123,8 +123,10 @@
               Forgot something? Send it to
               <a
                 class="font-medium text-primary-ink underline underline-offset-4"
-                href="mailto:{CONTACT_EMAIL}">{CONTACT_EMAIL}</a
+                href="mailto:{CONTACT_EMAIL}"
               >
+                {CONTACT_EMAIL}
+              </a>
               and it lands in the same place.
             </p>
             <Button href="/demo" variant="cta" size="cta-sm" class="mt-1">
@@ -276,9 +278,9 @@
       <p class="px-1 text-sm leading-relaxed text-pretty text-muted-foreground">
         Your message comes to us by email, and your address is used to answer you and nothing else.
         Read the
-        <a class="font-medium text-foreground underline underline-offset-4" href="/privacy"
-          >privacy policy</a
-        >.
+        <a class="font-medium text-foreground underline underline-offset-4" href="/privacy">
+          privacy policy
+        </a>.
       </p>
     </div>
 
@@ -310,9 +312,9 @@
         <ol class="mt-1 flex flex-col">
           {#each next as { title, copy }, i (title)}
             <li class="grid grid-cols-[2.75rem_minmax(0,1fr)] gap-3.5 border-t border-border py-4">
-              <span class="font-display text-[1.75rem] leading-none" aria-hidden="true"
-                >{i + 1}</span
-              >
+              <span class="font-display text-[1.75rem] leading-none" aria-hidden="true">
+                {i + 1}
+              </span>
               <div class="min-w-0">
                 <p class="font-bold">{title}</p>
                 <p class="mt-1 text-caption leading-relaxed text-muted-foreground">{copy}</p>
