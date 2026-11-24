@@ -20,13 +20,13 @@ permissions:
 
 jobs:
   preview:
-    # Pinned: `ubuntu-latest` moves to 26.04 during October 2026. Bump on purpose.
-    runs-on: ubuntu-24.04
+    # Pinned: `ubuntu-latest` moves to the next LTS on GitHub's schedule. Bump on purpose.
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
       - run: npm ci --no-audit --no-fund
       # Prettier's content cache: a hit skips files that have not changed since

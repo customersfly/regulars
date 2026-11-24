@@ -32,7 +32,7 @@ receive offers, and use them online or in store. Owners see signups and offer ac
 
 ## Local development
 
-Use Node 24, matching CI.
+Use Node 26, matching CI.
 
 ```sh
 npm ci
