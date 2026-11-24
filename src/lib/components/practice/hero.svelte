@@ -43,7 +43,7 @@
       <div class="relative rounded-4xl bg-accent p-8">
         <SiteMock class="@max-[35rem]:hidden" />
         <PhoneMock
-          class="mx-auto w-56 @[35rem]:absolute @[35rem]:-right-4 @[35rem]:-bottom-14 @[35rem]:w-48"
+          class="mx-auto w-56 @[35rem]:absolute @[35rem]:right-0 @[35rem]:-bottom-14 @[35rem]:w-48 lg:@[35rem]:-right-4"
         />
       </div>
       <!-- The bottom padding is the room the phone hangs into. -->

@@ -50,19 +50,20 @@
       home: PRACTICE_LANDING.path,
       blurb:
         'A finished website, a current Google profile and a monthly report, for medical practices about to open.',
-      invite: 'Opening a practice? Write to us. Every site is one we build ourselves.',
+      invite: 'Opening a practice? Write to us.',
       madeFor: 'Made for new medical practices.',
       columns: [
         {
           title: 'For practices',
-          links: [
-            ...sectionLinks(PRACTICE_LANDING),
-            { title: 'For restaurants', href: RESTAURANT_LANDING.path }
-          ]
+          links: sectionLinks(PRACTICE_LANDING)
         },
         {
           title: 'Company',
-          links: [{ title: 'Contact', href: PRACTICE_LANDING.contact }, ...legal]
+          links: [
+            { title: 'Contact', href: PRACTICE_LANDING.contact },
+            { title: 'For restaurants', href: RESTAURANT_LANDING.path },
+            ...legal
+          ]
         }
       ]
     }

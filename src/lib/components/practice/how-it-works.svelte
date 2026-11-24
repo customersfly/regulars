@@ -17,7 +17,7 @@
     {
       when: 'From opening day',
       title: 'We keep it current',
-      copy: 'Hours, people and details change. We update them and send your report each month.',
+      copy: 'Hours and people change. We update them and send your report each month.',
       open: true
     }
   ];
