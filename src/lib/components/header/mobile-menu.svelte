@@ -6,12 +6,14 @@
   import { userPrefersMode } from 'mode-watcher';
   import { page } from '$app/state';
   import { routePattern } from '#lib/route-pattern.js';
+  import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
   import LogOutIcon from '@lucide/svelte/icons/log-out';
   import XIcon from '@lucide/svelte/icons/x';
   import Wordmark from './wordmark.svelte';
   import AccountAvatar from './account-avatar.svelte';
+  import { PRACTICE_LANDING } from '#lib/components/landing/sections.js';
   import { THEMES, accountLinks, appSections, type Theme } from './menus';
 
   /**
@@ -175,8 +177,15 @@
               </Item.Root>
             </Item.Group>
           {:else if practice}
-            <Button href="/contact" variant="cta" size="cta" class="rounded-full" onclick={close}>
+            <Button
+              href={PRACTICE_LANDING.contact}
+              variant="cta"
+              size="cta"
+              class="rounded-full"
+              onclick={close}
+            >
               Talk to us
+              <ArrowRightIcon />
             </Button>
           {:else if !app}
             <!-- Equal doors side by side; stacked below 360px, where two do not fit. -->

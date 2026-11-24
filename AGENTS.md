@@ -22,10 +22,10 @@ look below: light blue fills and tints with navy ink (`.practice` in `layout.css
 layout scopes to that route), Rubik 600 headings, pill buttons, ruled lists and a timeline rather
 than boxes, and drawings of one sample practice (`practice/sample.ts`) filled with what its site,
 profile and report would really say. Blue is a fill there and `--primary-ink` the only blue text.
-Keep it free of the stock shapes of generated pages: no chip or kicker above a heading, no icon
+Keep it free of the stock shapes of a template page: no chip or kicker above a heading, no icon
 tiles, no row of equal cards, no numbered section labels, no gradient, glow or blur, no grey bars
-or shapes standing in for content. Its palette is measured by `layout.spec.ts` and its copy
-follows the copy rules below. Nothing else uses that palette or treatment; every other page,
+or shapes standing in for content. Text there uses the token pairs `layout.spec.ts` measures (no
+opacity-tinted text), and its copy follows the copy rules below. Nothing else uses that palette or treatment; every other page,
 `/restaurants` included, follows the rest of this section.
 
 - No em dashes in user-facing copy, fixtures, errors, emails, texts, the handbook or pitch deck.
@@ -141,9 +141,10 @@ sets `SEND_ONLY_TO` on every preview, so one emails `@customersfly.com` and nobo
   errors show beside each field and in a focused summary, and a refused signup URL returns to step 1.
 - **Landing:** `/` is the practice landing (`components/practice/`) and `/restaurants` the
   restaurant one (`components/landing/`). `landing/sections.ts` names each page's section ids for
-  the header, phone menu and footer: keep them in step with the sections. The practice page
+  the header, phone menu and footer (`meta.spec.ts` checks each id is on its page). The practice page
   offers a website, a Google profile and listings kept current, and a monthly report, with
-  `/contact` as its one call to action: no prices, no inquiry follow-up, patient messaging or
+  `/contact` as its one call to action (`PRACTICE_LANDING.contact`, whose `?for=practice` keeps
+  the practice chrome on that page): no prices, no inquiry follow-up, patient messaging or
   recall, no legal or compliance claims. `/contact` serves both audiences and sends email only,
   with no automatic reply. Google Analytics is rendered by the root layout into the document of
   the two landing pages, `/contact` and `/demo` only, never in `app.html` (see the decision).

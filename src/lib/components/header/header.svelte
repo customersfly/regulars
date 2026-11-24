@@ -21,7 +21,7 @@
 
   // `app` is the chrome for the signed-in surfaces (/dashboard, /admin): no
   // landing nav, "Sign in" or demo CTA, and the wordmark goes to the dashboard.
-  // `practice` is the home page: its own sections and one way out, to /contact.
+  // `practice` is the practice landing's chrome: its sections and one way out, to /contact.
   let { app = false, practice = false }: { app?: boolean; practice?: boolean } = $props();
 
   const AVATAR_FALLBACK = 'bg-foreground font-display text-sm text-background';
@@ -31,8 +31,7 @@
   // Any scroll at all: the hero's disc sits right under the bar, and a transparent bar
   // over it would set the header's buttons on amber.
   let scrolled = $derived(scrollY > 0);
-  // The landing page whose sections the bar lists: the restaurant product's on
-  // every page but the practice one.
+  // The landing page the bar belongs to: its sections, and where the wordmark goes.
   let landing = $derived(practice ? PRACTICE_LANDING : RESTAURANT_LANDING);
   // The section the scroll-spy last reported, shown only on that landing page.
   let onLanding = $derived(!app && page.url.pathname === landing.path);
@@ -80,7 +79,7 @@
     <div class="flex items-center gap-7">
       <a
         class="rounded-full"
-        href={app && user ? '/dashboard' : '/'}
+        href={app && user ? '/dashboard' : landing.path}
         aria-label={app && user ? 'CustomersFly dashboard' : 'CustomersFly home'}
       >
         <Wordmark />
@@ -180,7 +179,12 @@
             </DropdownMenu.Content>
           </DropdownMenu.Root>
         {:else if practice}
-          <Button href="/contact" variant="cta-charcoal" size="cta-sm" class="rounded-full">
+          <Button
+            href={PRACTICE_LANDING.contact}
+            variant="cta-charcoal"
+            size="cta-sm"
+            class="rounded-full"
+          >
             Talk to us
             <ArrowRightIcon />
           </Button>

@@ -20,8 +20,8 @@
 
 <!--
   The three things as a ruled list, beside the two that go on after opening
-  day: the profile and the report. The site itself is the hero's drawing, so it
-  is not drawn a second time here.
+  day: the profile and the report. The site itself is the hero's drawing. The
+  two cards sit side by side only where the panel has the width for both.
 -->
 <section id="what-you-get" class="px-4 py-20 sm:px-6 sm:py-28 lg:px-10">
   <div
@@ -36,23 +36,21 @@
       <ul class="flex flex-col">
         {#each items as { title, copy } (title)}
           <li class="flex flex-col gap-2 border-t py-6 last:pb-0">
-            <h3 class="text-xl leading-snug font-semibold tracking-tight">{title}</h3>
+            <h3 class="text-xl leading-snug font-semibold tracking-tight text-balance">{title}</h3>
             <p class="max-w-[46ch] leading-relaxed text-pretty text-muted-foreground">{copy}</p>
           </li>
         {/each}
       </ul>
     </div>
 
-    <div class="flex flex-col gap-3">
+    <div class="@container flex flex-col gap-3">
       <div
-        class="grid gap-4 rounded-4xl bg-accent p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] sm:items-start sm:p-8 lg:p-10"
+        class="grid gap-4 rounded-4xl bg-accent p-4 sm:p-8 @[35rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] @[35rem]:items-start"
       >
         <ProfileMock />
-        <ReportMock class="sm:mt-16" />
+        <ReportMock class="@[35rem]:mt-16" />
       </div>
-      <p class="px-1 text-sm text-muted-foreground">
-        Drawn from a sample practice, not a client’s.
-      </p>
+      <p class="px-1 text-sm text-muted-foreground">A sample practice.</p>
     </div>
   </div>
 </section>

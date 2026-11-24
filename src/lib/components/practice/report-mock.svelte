@@ -1,8 +1,8 @@
 <script lang="ts">
   let { class: className }: { class?: string } = $props();
 
-  // Fixed figures, so the drawing is the same on the server as after hydration.
-  const weeks = [38, 52, 47, 64, 71, 88];
+  // October's four full weeks of site visits, as a share of the tallest bar's room.
+  const weeks = [46, 58, 71, 88];
   const figures = [
     { label: 'Site visits', value: '412' },
     { label: 'Profile views', value: '1,280' }
@@ -13,11 +13,11 @@
   ];
 </script>
 
-<!-- One month's report. The figures are a sample's, and the line under the section says so. -->
+<!-- One month's report for the sample practice. -->
 <div
   class={['flex flex-col gap-4 rounded-2xl bg-card p-5 text-card-foreground', className]}
   role="img"
-  aria-label="A sample monthly report: site visits and profile views for October, and the two updates made that month."
+  aria-label="A sample monthly report: site visits and profile views for October, visits by week, and the two updates made that month."
 >
   <div class="flex items-baseline justify-between gap-3 text-xs">
     <p class="font-medium text-muted-foreground">Monthly report</p>
@@ -37,13 +37,17 @@
         </p>
       {/each}
     </div>
-    <div class="flex h-20 flex-1 items-end gap-1.5">
-      {#each weeks as height, i (i)}
-        <span
-          class={['flex-1 rounded-sm', i === weeks.length - 1 ? 'bg-primary-ink' : 'bg-primary']}
-          style:height="{height}%"
-        ></span>
-      {/each}
+    <div class="flex flex-1 flex-col gap-1.5">
+      <!-- The latest week takes the ink, which stays apart from the blue in both modes. -->
+      <div class="flex h-16 items-end gap-1.5">
+        {#each weeks as height, i (i)}
+          <span
+            class={['flex-1 rounded-sm', i === weeks.length - 1 ? 'bg-foreground' : 'bg-primary']}
+            style:height="{height}%"
+          ></span>
+        {/each}
+      </div>
+      <p class="text-xs text-muted-foreground">Site visits by week</p>
     </div>
   </div>
 

@@ -29,7 +29,7 @@
     },
     {
       title: 'If it fits, we set it up',
-      copy: 'We do the setup ourselves. There is nothing for you to install or learn.'
+      copy: 'We agree what you need and when, then get to work.'
     }
   ];
 

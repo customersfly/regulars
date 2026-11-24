@@ -19,9 +19,12 @@
   const app = $derived(route.startsWith('/dashboard') || route.startsWith('/admin'));
 
   // The home page is the practice landing, in its own palette (`.practice` in
-  // layout.css). The wrapper carries it from the first paint; the document
-  // carries it for the menus, which are portalled past the wrapper.
-  const practice = $derived(route === '/');
+  // layout.css), and /contact keeps it for a visitor that page sent. The
+  // wrapper carries it from the first paint; the document carries it for the
+  // menus, which are portalled past the wrapper.
+  const practice = $derived(
+    route === '/' || (route === '/contact' && page.url.searchParams.get('for') === 'practice')
+  );
   $effect(() => {
     if (!practice) return;
     document.documentElement.classList.add('practice');

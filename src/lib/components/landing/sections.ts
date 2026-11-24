@@ -14,6 +14,8 @@ export const RESTAURANT_LANDING = {
 
 export const PRACTICE_LANDING = {
   path: '/',
+  /** The page's one call to action. The site layout reads `for`, so /contact keeps the practice chrome. */
+  contact: '/contact?for=practice',
   sections: [
     { id: 'what-you-get', title: 'What you get' },
     { id: 'how-it-works', title: 'How it works' }

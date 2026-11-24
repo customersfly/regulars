@@ -225,7 +225,8 @@ not appear. The plane mark takes `currentColor`.
 **The practice landing has its own palette, scoped by a class.** The home page sells to medical
 practices in light blue and navy, and no other page may change colour, so `.practice` in
 `layout.css` re-declares the tokens and the site layout puts the class on its wrapper when the
-route is `/`. The wrapper alone would leave the phone menu and the theme menu amber, since they
+route is `/`, or `/contact?for=practice` (the page's call to action, so a practice does not land
+on the restaurant product's chrome). The wrapper alone would leave the phone menu and the theme menu amber, since they
 are portalled to the body, so an effect puts the same class on the document; the document alone
 would paint amber until hydration. The header and footer stay one component each and take
 `practice` for their links and copy.

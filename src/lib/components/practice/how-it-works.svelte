@@ -5,7 +5,7 @@
     {
       when: 'Before you open',
       title: 'Tell us about the practice',
-      copy: 'One conversation: who you are, what you treat and when you open.',
+      copy: 'One conversation about the practice, your patients and your opening date.',
       open: false
     },
     {
@@ -24,9 +24,9 @@
 </script>
 
 <!--
-  A timeline rather than three boxes: each step hangs from a line that runs
-  toward opening day and past it. The line goes across from `lg` and down the
-  side below, where the steps stack.
+  A timeline: each step hangs from a line that runs toward opening day and past
+  it, with its moment written on the line beside its dot. The line goes across
+  from `lg` and down the side below, where the steps stack.
 -->
 <section id="how-it-works" class="px-4 pb-20 sm:px-6 sm:pb-28 lg:px-10">
   <div class="mx-auto flex w-full max-w-7xl flex-col gap-12">
@@ -40,7 +40,7 @@
       {#each steps as { when, title, copy, open } (when)}
         <li
           class={[
-            'relative flex flex-col gap-3 border-l-2 pb-10 pl-6 last:pb-0 lg:border-t-2 lg:border-l-0 lg:pt-8 lg:pr-10 lg:pb-0 lg:pl-0',
+            'relative flex flex-col gap-3 border-l-2 pb-10 pl-6 last:pb-0 lg:border-t-2 lg:border-l-0 lg:pt-9 lg:pr-10 lg:pb-0 lg:pl-0',
             open ? 'border-primary-ink' : 'border-dashed border-input'
           ]}
         >
@@ -48,7 +48,11 @@
             class="absolute top-0 -left-[7px] size-3 rounded-full bg-primary-ink lg:-top-[7px] lg:left-0"
             aria-hidden="true"
           ></span>
-          <p class="text-small leading-none font-semibold text-primary-ink">{when}</p>
+          <p
+            class="text-small leading-none font-semibold text-primary-ink lg:absolute lg:-top-2 lg:left-5 lg:bg-background lg:px-2"
+          >
+            {when}
+          </p>
           <h3 class="text-2xl leading-snug font-semibold tracking-tight">{title}</h3>
           <p class="max-w-[42ch] leading-relaxed text-pretty text-muted-foreground">{copy}</p>
         </li>

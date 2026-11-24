@@ -1,23 +1,26 @@
 <script lang="ts">
   import { Button } from '#lib/components/ui/button/index.js';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
+  import { PRACTICE_LANDING } from '#lib/components/landing/sections.js';
   import PhoneMock from './phone-mock.svelte';
   import SiteMock from './site-mock.svelte';
 </script>
 
 <!--
   The promise, who it is for and the one way out, beside the thing itself: the
-  practice's site, finished. From `sm` it is the site in a browser with its
-  phone view standing in front, hung past the panel's lower edge; narrow, a
-  browser would be too small to read, so the phone view stands alone.
+  practice's site, finished. Where the panel is wide enough (a container query,
+  since its width depends on the column and not only the window) it is the site
+  in a browser with its phone view standing in front, hung past the panel's
+  corner. The browser keeps that corner clear (`site-mock.svelte`), so the
+  phone covers none of its text. Narrower, the phone view stands alone.
 -->
 <section class="px-4 pt-8 pb-16 sm:px-6 sm:pb-24 lg:px-10 lg:pt-14">
   <div
-    class="mx-auto grid w-full max-w-7xl items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-16"
+    class="mx-auto grid w-full max-w-7xl grid-cols-[minmax(0,1fr)] items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-16"
   >
     <div class="flex flex-col items-start gap-6">
       <h1
-        class="text-[clamp(2.5rem,6vw,4.25rem)] leading-[1.05] font-semibold tracking-tight text-balance"
+        class="text-[clamp(2.5rem,4.8vw,4.25rem)] leading-[1.05] font-semibold tracking-tight text-balance"
       >
         Open with your website already finished.
       </h1>
@@ -26,7 +29,7 @@
         keep your Google profile and listings current, and send you a report every month.
       </p>
       <div class="mt-2 flex flex-wrap items-center gap-x-6 gap-y-4">
-        <Button href="/contact" variant="cta" size="cta" class="rounded-full">
+        <Button href={PRACTICE_LANDING.contact} variant="cta" size="cta" class="rounded-full">
           Talk to us
           <ArrowRightIcon />
         </Button>
@@ -39,11 +42,13 @@
       </div>
     </div>
 
-    <div class="relative rounded-4xl bg-accent p-8 sm:mb-14 lg:p-10">
-      <SiteMock class="max-sm:hidden" />
-      <PhoneMock
-        class="mx-auto w-56 shadow-xl shadow-primary-foreground/15 sm:absolute sm:right-12 sm:-bottom-14 sm:w-48 lg:right-14"
-      />
+    <div class="@container max-lg:max-w-2xl">
+      <div class="relative rounded-4xl bg-accent p-8 @[35rem]:mb-14">
+        <SiteMock class="@max-[35rem]:hidden" />
+        <PhoneMock
+          class="mx-auto w-56 shadow-xl shadow-primary-foreground/15 @[35rem]:absolute @[35rem]:-right-4 @[35rem]:-bottom-14 @[35rem]:w-48"
+        />
+      </div>
     </div>
   </div>
 </section>

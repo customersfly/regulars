@@ -267,12 +267,14 @@ export times use the restaurant's timezone; customer and lead timestamps use UTC
 
 ## Public pages
 
-`/` is the landing page for newly opened medical practices: who it is for, the problem, what they
-get (a finished website, a Google profile and listings kept current, a monthly report) and how it
-works, with `/contact` as its one call to action and no prices. It is a pitch and a contact path
-only: nothing else in the app serves practices. The page wears its own light blue palette, and the
-header and footer there list its sections and "For restaurants" in place of the restaurant
-product's links. The restaurant landing page is at `/restaurants`.
+`/` is the landing page for medical practices that have just registered or are about to open: who
+it is for, the problem, what they get (a finished website, a Google profile and listings kept
+current, a monthly report) and how it works, with `/contact` as its one call to action and no
+prices. It is a pitch and a contact path only: nothing else in the app serves practices. The page
+wears its own light blue palette, and the header and footer there list its sections and "For
+restaurants" in place of the restaurant product's links. Its buttons open `/contact?for=practice`,
+which keeps that palette, header and footer around the same form. The restaurant landing page is
+at `/restaurants`; the wordmark on every other public page goes there.
 
 `/demo` walks through signup, messages, offer use and sample results, tracked by the
 `cf_demo_offer` cookie. Welcome messages use real providers when configured; follow-ups are

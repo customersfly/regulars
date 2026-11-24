@@ -27,7 +27,7 @@
       ? {
           blurb:
             'A finished website, a current Google profile and a monthly report, for medical practices about to open.',
-          invite: 'Opening a practice? Write to us. Every account is one we set up ourselves.',
+          invite: 'Opening a practice? Write to us. Every site is one we build ourselves.',
           madeFor: 'Made for new medical practices.'
         }
       : {
@@ -49,10 +49,11 @@
       ]
     },
     {
-      title: 'Account',
+      // Sign-in is the restaurant product's, so the practice footer leaves it out.
+      title: practice ? 'Company' : 'Account',
       links: [
-        { title: 'Sign in', href: '/login' },
-        { title: 'Contact', href: '/contact' },
+        ...(practice ? [] : [{ title: 'Sign in', href: '/login' }]),
+        { title: 'Contact', href: practice ? PRACTICE_LANDING.contact : '/contact' },
         { title: 'Privacy', href: '/privacy' },
         { title: 'Terms', href: '/terms' }
       ]
@@ -87,7 +88,7 @@
     <div class="mx-auto w-full max-w-6xl border-t-2 border-border pt-8">
       <div class="grid gap-8 lg:grid-cols-[1.5fr_1fr_1fr_1.3fr]">
         <div class="flex flex-col items-start gap-3">
-          <a class="flex items-center gap-2 font-display text-lg" href="/">
+          <a class="flex items-center gap-2 font-display text-lg" href={landing.path}>
             <span class="flex" aria-hidden="true"><Logo class="size-6 text-foreground" /></span>
             {SITE_NAME}
           </a>

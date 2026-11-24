@@ -6,9 +6,8 @@
 
 <!--
   The sample practice's website in a browser frame: drawn, not photographed, so
-  it stays sharp at any width and follows the theme, and filled with what such
-  a site says rather than with grey bars. One image to a screen reader; the
-  copy beside it says what it shows.
+  it stays sharp at any width and follows the theme. One image to a screen
+  reader; the copy beside it says what it shows.
 -->
 <div
   class={['overflow-hidden rounded-2xl bg-card text-card-foreground', className]}
@@ -40,24 +39,26 @@
     </p>
   </div>
 
-  <!-- The right of the page is left clear: the hero stands the phone view there. -->
-  <div class="flex max-w-[23rem] flex-col items-start gap-4 p-6">
-    <p class="text-[1.625rem] leading-[1.15] font-semibold tracking-tight text-balance">
-      {practice.headline}
-    </p>
-    <p class="text-xs leading-relaxed text-muted-foreground">
-      Checkups, sick visits and long-term care for adults and children. New patients welcome.
-    </p>
-    <p class="rounded-full bg-foreground px-3.5 py-2 text-xs font-semibold text-background">
-      Call {practice.phone}
-    </p>
-    <dl class="mt-1 flex w-full flex-col gap-1.5 border-t pt-4 text-xs">
-      {#each practice.hours as { days, open } (days)}
-        <div class="flex justify-between gap-3">
-          <dt class="text-muted-foreground">{days}</dt>
-          <dd class="font-medium tabular-nums">{open}</dd>
-        </div>
-      {/each}
-    </dl>
+  <!-- The right padding is the phone view's footprint: the hero stands it on that corner. -->
+  <div class="p-6 pr-44">
+    <div class="flex max-w-[23rem] flex-col items-start gap-4">
+      <p class="text-[1.625rem] leading-[1.15] font-semibold tracking-tight text-balance">
+        {practice.headline}
+      </p>
+      <p class="text-xs leading-relaxed text-muted-foreground">
+        Checkups, sick visits and long-term care for adults and children. New patients welcome.
+      </p>
+      <p class="rounded-full bg-foreground px-3.5 py-2 text-xs font-semibold text-background">
+        Call {practice.phone}
+      </p>
+      <dl class="mt-1 flex w-full flex-col gap-1.5 border-t pt-4 text-xs">
+        {#each practice.hours as { days, open } (days)}
+          <div class="flex justify-between gap-3">
+            <dt class="text-muted-foreground">{days}</dt>
+            <dd class="font-medium tabular-nums">{open}</dd>
+          </div>
+        {/each}
+      </dl>
+    </div>
   </div>
 </div>

@@ -13,8 +13,8 @@
 
 <!--
   The problem in the practice's own words, on the page's one field of the brand
-  blue, with the two moments it belongs to ruled off beneath. Navy on the blue
-  throughout, at 80% for the supporting lines (5.5:1): grey would wash out on it.
+  blue, with the two moments it belongs to ruled off beneath. Every line is
+  the navy the palette pairs with that blue: grey would wash out on it.
 -->
 <section class="px-4 sm:px-6 lg:px-10">
   <div
@@ -26,7 +26,7 @@
       >
         Your site is not finished, and you open in a few weeks.
       </h2>
-      <p class="max-w-[50ch] text-lg leading-relaxed text-pretty text-primary-foreground/80">
+      <p class="max-w-[50ch] text-lg leading-relaxed text-pretty">
         Opening a practice is a long list, and the website keeps slipping down it. We take it off
         the list.
       </p>
@@ -36,9 +36,7 @@
       {#each audiences as { title, copy } (title)}
         <div class="flex flex-col gap-2 border-t-2 border-primary-foreground pt-5">
           <dt class="text-xl leading-snug font-semibold tracking-tight">{title}</dt>
-          <dd class="max-w-[40ch] leading-relaxed text-pretty text-primary-foreground/80">
-            {copy}
-          </dd>
+          <dd class="max-w-[40ch] leading-relaxed text-pretty">{copy}</dd>
         </div>
       {/each}
     </dl>

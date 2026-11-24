@@ -61,9 +61,10 @@
   <use xlink:href="#mark" transform="translate(779.25, 23.06) scale(0.44074)" />
 
   <!-- headline -->
-  <text x="78" y="400" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="600" font-size="100" letter-spacing="-3" fill="#102743">Open with your website</text>
-  <text x="78" y="515" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="600" font-size="100" letter-spacing="-3" fill="#102743">already finished.</text>
+  <text x="78" y="330" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="600" font-size="92" letter-spacing="-2.5" fill="#102743">Open with your</text>
+  <text x="78" y="430" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="600" font-size="92" letter-spacing="-2.5" fill="#102743">website already</text>
+  <text x="78" y="530" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="600" font-size="92" letter-spacing="-2.5" fill="#102743">finished.</text>
 
   <!-- domain -->
-  <text x="80" y="580" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="500" font-size="26" fill="#516277">customersfly.com</text>
+  <text x="80" y="590" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="500" font-size="26" fill="#516277">customersfly.com</text>
 </svg>
