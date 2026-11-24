@@ -19,6 +19,7 @@
     { title: 'Privacy', href: '/privacy' },
     { title: 'Terms', href: '/terms' }
   ];
+  const appLinks = [...legal, { title: 'Contact', href: '/contact' }];
   const sectionLinks = (landing: typeof RESTAURANT_LANDING) =>
     landing.sections.map(({ id, title }) => ({ title, href: `${landing.path}#${id}` }));
 
@@ -79,7 +80,7 @@
       <p>&copy; {year} {SITE_NAME}</p>
       <nav aria-label="Legal and contact">
         <ul class="flex items-center gap-2">
-          {#each [...legal, { title: 'Contact', href: '/contact' }] as { title, href }, i (href)}
+          {#each appLinks as { title, href }, i (href)}
             <li class="flex items-center gap-2">
               {#if i > 0}
                 <span aria-hidden="true">&middot;</span>

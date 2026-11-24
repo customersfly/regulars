@@ -39,7 +39,7 @@
   // the practice landing sent goes back there instead.
   const onward = $derived(
     isPractice('/contact', page.url.searchParams)
-      ? { href: PRACTICE_LANDING.path, label: 'Back to the home page' }
+      ? { href: PRACTICE_LANDING.path, label: 'Go to the home page' }
       : { href: '/demo', label: 'Try the restaurant demo' }
   );
 

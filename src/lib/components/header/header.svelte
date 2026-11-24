@@ -44,8 +44,9 @@
   let links = $derived(accountLinks(user?.role));
 
   // Scroll-spy over the landing sections, on a thin band a quarter of the way
-  // down: low enough to sit inside a short section an anchor has just brought
-  // under the header, however tall the window.
+  // down, so it sits inside a short section an anchor has just brought under
+  // the header. In a window taller than about 1,600px the page ends before its
+  // last section reaches the band, and the one above stays marked.
   $effect(() => {
     if (!onLanding) return;
     return spyOn(

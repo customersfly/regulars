@@ -5,12 +5,12 @@
   import { PRACTICE_LANDING } from '#lib/components/landing/sections.js';
 </script>
 
-<!-- The mark shows from `lg`, where the corner it takes is clear of the text. -->
+<!-- The mark shows from `xl`, where the corner it takes is well clear of the text. -->
 <section class="px-4 pb-12 sm:px-6 lg:px-10">
   <div
     class="relative mx-auto flex w-full max-w-7xl flex-col items-start gap-8 overflow-hidden rounded-4xl bg-foreground px-6 py-14 text-background sm:px-10 sm:py-16 lg:px-16 lg:py-20"
   >
-    <span class="pointer-events-none absolute right-6 -bottom-20 max-lg:hidden" aria-hidden="true">
+    <span class="pointer-events-none absolute right-6 -bottom-20 max-xl:hidden" aria-hidden="true">
       <Logo class="size-96 text-primary" />
     </span>
 
