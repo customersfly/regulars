@@ -4,6 +4,7 @@
   import { Toaster } from '#lib/components/ui/sonner/index.js';
   import Header from '#lib/components/header/header.svelte';
   import Footer from '#lib/components/footer.svelte';
+  import { isPractice } from '#lib/components/landing/sections.js';
   import { routePattern } from '#lib/route-pattern.js';
 
   let { children } = $props();
@@ -17,13 +18,17 @@
 
   // The signed-in surfaces get the slim chrome.
   const app = $derived(route.startsWith('/dashboard') || route.startsWith('/admin'));
+
+  // The practice landing's pages wear its palette: `layout.css` re-declares
+  // the tokens for a document that holds this wrapper's class.
+  const practice = $derived(isPractice(route, page.url.searchParams));
 </script>
 
 <ModeWatcher defaultMode="light" />
 
 <Toaster />
 
-<div class="flex min-h-svh flex-col">
+<div class={['flex min-h-svh flex-col', practice && 'practice']}>
   {#if !bare}
     <!-- The first stop for a keyboard: past the header to the page. Shown only when focused. -->
     <a
@@ -32,7 +37,7 @@
     >
       Skip to content
     </a>
-    <Header {app} />
+    <Header {app} {practice} />
   {/if}
 
   <!-- pt matches the fixed header's height (12px offset + 56px pill). `tabindex` lets
@@ -42,6 +47,6 @@
   </main>
 
   {#if !bare}
-    <Footer {app} />
+    <Footer {app} {practice} />
   {/if}
 </div>

@@ -24,7 +24,7 @@ const CONTACT_LOST = `That didn’t send. Please email ${CONTACT_EMAIL} directly
 const Contact = v.object({
   name: text,
   email: text,
-  restaurant: text,
+  business: text,
   phone: text,
   message: text,
   // Honeypot, off-screen on the page.
@@ -45,8 +45,8 @@ export const sendMessage = form(Contact, async (input, issue) => {
     issues.push(issue.email('Please enter an email address we can reply to.'));
   }
   // Each over-long field is named under itself, not blamed on the message.
-  if (input.restaurant.length > FIELD_MAX) {
-    issues.push(issue.restaurant('That restaurant name is longer than the form takes.'));
+  if (input.business.length > FIELD_MAX) {
+    issues.push(issue.business('That name is longer than the form takes.'));
   }
   if (input.phone.length > FIELD_MAX) {
     issues.push(issue.phone('That number is longer than the form takes.'));
@@ -83,7 +83,7 @@ export const sendMessage = form(Contact, async (input, issue) => {
   const alert = contactMessageEmail({
     name: input.name,
     email,
-    restaurant: input.restaurant || null,
+    business: input.business || null,
     // Normalized when it parses; as typed otherwise, since nothing texts it.
     phone: toE164(input.phone) ?? (input.phone || null),
     message: input.message

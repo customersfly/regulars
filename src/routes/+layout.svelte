@@ -13,7 +13,7 @@
   // because gtag reports every later history change itself. So a measured
   // document's links are full loads, and the tag never outlives the page. The
   // attribute goes on the body: the menus are portalled there, past any wrapper.
-  const MEASURED_ROUTES = new Set(['/', '/contact', '/demo']);
+  const MEASURED_ROUTES = new Set(['/', '/restaurants', '/contact', '/demo']);
   const measured = MEASURED_ROUTES.has(routePattern(page.route.id));
   $effect(() => {
     if (measured) document.body.dataset.sveltekitReload = '';

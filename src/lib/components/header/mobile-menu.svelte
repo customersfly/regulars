@@ -6,29 +6,35 @@
   import { userPrefersMode } from 'mode-watcher';
   import { page } from '$app/state';
   import { routePattern } from '#lib/route-pattern.js';
+  import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
   import LogOutIcon from '@lucide/svelte/icons/log-out';
   import XIcon from '@lucide/svelte/icons/x';
+  import Logo from '#lib/assets/logo.svelte';
   import Wordmark from './wordmark.svelte';
-  import { LANDING_SECTIONS } from '#lib/components/landing/sections.js';
   import AccountAvatar from './account-avatar.svelte';
+  import { PRACTICE_LANDING } from '#lib/components/landing/sections.js';
   import { THEMES, accountLinks, appSections, type Theme } from './menus';
 
   /**
    * The phone menu: the landing sections (or, signed in, the pages of the
-   * restaurant or console on screen), the account or the two ways in, and the
+   * restaurant or console on screen), the account or the ways in, and the
    * theme. A card in the page's own mode that fades in over the page. Its top row
    * repeats the header bar's box, so the mark and the close button sit
-   * exactly where the mark and the menu button were. One flat amber disc, clear
-   * of every line of text.
+   * exactly where the mark and the menu button were. One flat amber disc, or
+   * the plane mark on the practice pages, clear of every line of text.
    */
   let {
     app,
+    landing,
+    practice,
     user,
     onsignout
   }: {
     app: boolean;
+    landing: { path: string; sections: { id: string; title: string }[] };
+    practice: boolean;
     user: { name: string; email: string; image?: string | null; role?: string | null } | undefined;
     onsignout: () => void;
   } = $props();
@@ -80,10 +86,13 @@
              target is a comfortable thumb rather than one line of text. -->
         {#if !app}
           <nav class="flex flex-col gap-2" aria-label="Sections">
-            {#each LANDING_SECTIONS as { id, title } (id)}
+            {#each landing.sections as { id, title } (id)}
               <a
-                class="flex min-h-14 items-center font-display text-[2rem] leading-none active:opacity-60"
-                href="/#{id}"
+                class={[
+                  'flex min-h-14 items-center text-[2rem] leading-none active:opacity-60',
+                  practice ? 'font-heading' : 'font-display'
+                ]}
+                href="{landing.path}#{id}"
                 onclick={close}
               >
                 {title}
@@ -124,9 +133,15 @@
              disc is as wide as the band is tall, so a short phone shrinks it (and
              finally carries it off the edge) instead of sliding it under a link. -->
         <div class="relative min-h-0 flex-1" aria-hidden="true">
-          <div
-            class="pointer-events-none absolute top-1/2 -right-20 aspect-square h-full max-h-56 -translate-y-1/2 rounded-full bg-primary"
-          ></div>
+          {#if practice}
+            <Logo
+              class="pointer-events-none absolute top-1/2 -right-6 aspect-square h-full max-h-56 -translate-y-1/2 text-primary"
+            />
+          {:else}
+            <div
+              class="pointer-events-none absolute top-1/2 -right-20 aspect-square h-full max-h-56 -translate-y-1/2 rounded-full bg-primary"
+            ></div>
+          {/if}
         </div>
 
         <div class="flex flex-col gap-6">
@@ -171,7 +186,18 @@
                 {/snippet}
               </Item.Root>
             </Item.Group>
-          {:else if !app}
+          {:else if practice && page.url.pathname === landing.path}
+            <Button
+              href={PRACTICE_LANDING.contact}
+              variant="cta"
+              size="cta"
+              class="rounded-full"
+              onclick={close}
+            >
+              Talk to us
+              <ArrowRightIcon />
+            </Button>
+          {:else if !app && !practice}
             <!-- Equal doors side by side; stacked below 360px, where two do not fit. -->
             <div class="grid gap-2 min-[22.5rem]:grid-cols-2">
               <Button href="/demo" variant="cta" size="cta" class="px-4" onclick={close}>

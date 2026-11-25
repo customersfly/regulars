@@ -21,6 +21,10 @@ Each restaurant represents one location; an owner can access several restaurants
 lets prospects try the guest experience and a sample dashboard. There is no self-service account
 creation.
 
+The home page offers a second managed service, to medical practices that are about to open: a
+finished website, a Google profile and listings kept current, and a monthly report. In this
+codebase it is a landing page and the contact form; the service itself is delivered by hand.
+
 Win-back campaigns, per-restaurant text senders, a guest preference centre, SMS delivery tracking,
 automated monthly summaries and multi-location brands are not implemented. These are possible
 extensions, not a delivery plan.

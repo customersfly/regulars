@@ -31,7 +31,7 @@
 
   <!-- The header is gone on this route, so the wordmark is the way back out. -->
   <a
-    href="/"
+    href="/restaurants"
     class="group relative inline-flex w-fit items-center gap-2.5 py-1 transition-opacity hover:opacity-80"
   >
     <span class="flex" aria-hidden="true"><Logo class="size-7 text-primary sm:size-8" /></span>

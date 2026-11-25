@@ -21,7 +21,7 @@ function post(over: Record<string, string> = {}, ip = `203.0.113.${++n}`) {
     {
       name: 'Dana Marsh',
       email: 'Dana@Restaurant.test',
-      restaurant: 'The Oak Room',
+      business: 'The Oak Room',
       phone: '(212) 555-2368',
       message: MESSAGE,
       ...over
