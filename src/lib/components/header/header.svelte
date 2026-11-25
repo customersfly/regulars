@@ -14,14 +14,15 @@
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import Wordmark from './wordmark.svelte';
   import { spyOn } from '#lib/actions/scroll-spy.js';
-  import { LANDING_SECTIONS } from '#lib/components/landing/sections.js';
+  import { PRACTICE_LANDING, RESTAURANT_LANDING } from '#lib/components/landing/sections.js';
   import AccountAvatar from './account-avatar.svelte';
   import MobileMenu from './mobile-menu.svelte';
   import { THEMES, accountLinks } from './menus';
 
   // `app` is the chrome for the signed-in surfaces (/dashboard, /admin): no
   // landing nav, "Sign in" or demo CTA, and the wordmark goes to the dashboard.
-  let { app = false }: { app?: boolean } = $props();
+  // `practice` is the practice landing's chrome: its sections and one way out, to /contact.
+  let { app = false, practice = false }: { app?: boolean; practice?: boolean } = $props();
 
   const AVATAR_FALLBACK = 'bg-foreground font-display text-sm text-background';
 
@@ -30,8 +31,10 @@
   // Any scroll at all: the hero's disc sits right under the bar, and a transparent bar
   // over it would set the header's buttons on amber.
   let scrolled = $derived(scrollY > 0);
-  // The landing section the scroll-spy last reported, shown only on the landing page.
-  let onLanding = $derived(!app && page.url.pathname === '/');
+  // The landing page the bar belongs to: its sections, and where the wordmark goes.
+  let landing = $derived(practice ? PRACTICE_LANDING : RESTAURANT_LANDING);
+  // The section the scroll-spy last reported, shown only on that landing page.
+  let onLanding = $derived(!app && page.url.pathname === landing.path);
   let seen = $state('');
   let activeSection = $derived(onLanding ? seen : '');
 
@@ -40,12 +43,15 @@
   let user = $derived(page.data.user);
   let links = $derived(accountLinks(user?.role));
 
-  // Scroll-spy over the landing sections, on a thin band across the middle of the viewport.
+  // Scroll-spy over the landing sections, on a thin band a quarter of the way
+  // down, so it sits inside a short section an anchor has just brought under
+  // the header. In a window taller than about 1,600px the page ends before its
+  // last section reaches the band, and the one above stays marked.
   $effect(() => {
     if (!onLanding) return;
     return spyOn(
-      LANDING_SECTIONS.map(({ id }) => id),
-      '-45% 0px -50% 0px',
+      landing.sections.map(({ id }) => id),
+      '-25% 0px -70% 0px',
       (id) => (seen = id)
     );
   });
@@ -76,7 +82,7 @@
     <div class="flex items-center gap-7">
       <a
         class="rounded-full"
-        href={app && user ? '/dashboard' : '/'}
+        href={app && user ? '/dashboard' : landing.path}
         aria-label={app && user ? 'CustomersFly dashboard' : 'CustomersFly home'}
       >
         <Wordmark />
@@ -85,7 +91,7 @@
       {#if !app}
         <NavigationMenu.Root class="max-lg:hidden">
           <NavigationMenu.List class="gap-1">
-            {#each LANDING_SECTIONS as { id, title } (id)}
+            {#each landing.sections as { id, title } (id)}
               {@const isCurrent = activeSection === id}
               <NavigationMenu.Item>
                 <NavigationMenu.Link>
@@ -98,7 +104,7 @@
                           : 'text-muted-foreground hover:text-foreground'
                       ]}
                       aria-current={isCurrent ? 'true' : undefined}
-                      href="/#{id}"
+                      href="{landing.path}#{id}"
                     >
                       <!-- The scroll-spy dot marks the current section only. -->
                       {#if isCurrent}
@@ -175,7 +181,19 @@
               </DropdownMenu.Item>
             </DropdownMenu.Content>
           </DropdownMenu.Root>
-        {:else if !app}
+        {:else if practice && onLanding}
+          <!-- Not on /contact itself: a link there is a full load (the root
+               layout's measured pages), and would empty the form. -->
+          <Button
+            href={PRACTICE_LANDING.contact}
+            variant="cta-charcoal"
+            size="cta-sm"
+            class="rounded-full"
+          >
+            Talk to us
+            <ArrowRightIcon />
+          </Button>
+        {:else if !app && !practice}
           <Button href="/login" variant="cta-outline" size="cta-sm">Sign in</Button>
           <Button href="/demo" variant="cta-charcoal" size="cta-sm">
             Try the demo
@@ -184,7 +202,7 @@
         {/if}
       </div>
 
-      <MobileMenu {app} {user} onsignout={() => (signOutDialogOpen = true)} />
+      <MobileMenu {app} {landing} {practice} {user} onsignout={() => (signOutDialogOpen = true)} />
     </div>
   </div>
 </header>

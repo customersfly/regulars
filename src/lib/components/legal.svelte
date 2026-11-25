@@ -34,12 +34,15 @@
   const wide = new MediaQuery('min-width: 64rem', false);
   let open = $derived(wide.current);
 
-  // A thin band a fifth of the way down.
+  // A thin band a fifth of the way down. Past the last section the list keeps
+  // it marked, so a report of none is left out.
   $effect(() =>
     spyOn(
       sections.map(({ id }) => id),
       '-20% 0px -70% 0px',
-      (id) => (seen = id)
+      (id) => {
+        if (id) seen = id;
+      }
     )
   );
 </script>

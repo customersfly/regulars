@@ -94,6 +94,56 @@
   --chart-5: oklch(0.58 0.14 55); /* 3.57:1 */
 }
 
+/* The practice landing's pages in their own palette: light blue as a fill and a
+   tint, navy as the ink. The site layout marks its wrapper `.practice` on those
+   pages, and `:has` carries that to the document, so the portalled menus and
+   the body's own ground follow from the server's first paint. Only the tokens
+   those pages draw with are re-declared; `layout.spec.ts` measures these too. */
+:root:has(.practice) {
+  --background: oklch(0.98 0.008 240);
+  --foreground: oklch(0.27 0.06 255);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.27 0.06 255);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.27 0.06 255);
+  /* Light blue is the fill, never the text: navy on it is 8.22:1, and it is
+     1.7:1 on the ground. */
+  --primary: oklch(0.8 0.1 235);
+  --primary-foreground: oklch(0.27 0.06 255);
+  /* Blue as text: 5.67:1 on the ground, 6:1 on a card. */
+  --primary-ink: oklch(0.5 0.13 250);
+  --secondary: oklch(0.95 0.022 240);
+  --secondary-foreground: oklch(0.33 0.06 255);
+  --muted: oklch(0.95 0.022 240);
+  --muted-foreground: oklch(0.49 0.04 255);
+  --accent: oklch(0.92 0.045 238);
+  --accent-foreground: oklch(0.27 0.06 255);
+  --border: oklch(0.9 0.025 240);
+  --input: oklch(0.62 0.04 250);
+  --ring-base: oklch(0.5 0.13 250);
+  --ring-on-foreground: oklch(0.8 0.1 235);
+}
+
+.dark:has(.practice) {
+  --background: oklch(0.2 0.035 255);
+  --foreground: oklch(0.96 0.012 240);
+  --card: oklch(0.26 0.04 255);
+  --card-foreground: oklch(0.96 0.012 240);
+  --popover: oklch(0.26 0.04 255);
+  --popover-foreground: oklch(0.96 0.012 240);
+  --primary-ink: oklch(0.8 0.1 235);
+  --secondary: oklch(0.31 0.045 255);
+  --secondary-foreground: oklch(0.96 0.012 240);
+  --muted: oklch(0.31 0.045 255);
+  --muted-foreground: oklch(0.74 0.035 245);
+  --accent: oklch(0.34 0.055 250);
+  --accent-foreground: oklch(0.96 0.012 240);
+  --border: oklch(0.34 0.04 255);
+  --input: oklch(0.58 0.04 250);
+  --ring-base: oklch(0.8 0.1 235);
+  --ring-on-foreground: oklch(0.5 0.13 250);
+}
+
 @theme inline {
   /* One family, two ends of it: Rubik 400 for reading, Rubik 800 for display. */
   --font-sans: 'Rubik Variable', ui-sans-serif, system-ui, sans-serif;
@@ -190,6 +240,15 @@
   line-height: 0.95;
   /* Display figures are counts: tabular. */
   font-variant-numeric: tabular-nums;
+}
+
+/* Headings on the practice pages: Rubik at 600, where `font-display` is 800.
+   The size is the caller's. */
+@utility font-heading {
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+  text-wrap: balance;
 }
 
 /* The one shadow: a 2px hard drop in the line colour under tiles on the light

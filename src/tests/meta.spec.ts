@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { PRACTICE_LANDING, RESTAURANT_LANDING } from '#lib/components/landing/sections.js';
 import { CONTACT_EMAIL } from '#lib/constants.js';
 import { SLUG_RE } from '#lib/input-shapes.js';
 import { isReservedSlug } from '#lib/server/validation.js';
@@ -277,6 +278,21 @@ describe('the routes', () => {
 
     expect(routes.length).toBeGreaterThan(10);
     expect(routes.filter((route) => !isReservedSlug(route))).toEqual([]);
+  });
+});
+
+describe('the landing pages', () => {
+  // The header, phone menu and footer link to these ids: a renamed section
+  // would leave them pointing at nothing, and nothing else would say so.
+  it.each([
+    ['restaurant', RESTAURANT_LANDING, 'src/lib/components/landing'],
+    ['practice', PRACTICE_LANDING, 'src/lib/components/practice']
+  ] as const)('carry every section id the %s chrome links to', (_name, landing, dir) => {
+    const markup = sources(dir)
+      .map(({ code }) => code)
+      .join('\n');
+
+    for (const { id } of landing.sections) expect(markup, id).toContain(`id="${id}"`);
   });
 });
 
