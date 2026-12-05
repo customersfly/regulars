@@ -324,7 +324,7 @@ function emailShell(opts: {
     : [
         ...(reason ? [small(escapeHtml(reason), '0 0 8px')] : []),
         small(
-          `Sent by <a href="${SITE_URL}/restaurants" style="color:${PALETTE.muted};font-weight:600;text-decoration:underline;">${SITE_NAME}</a> on behalf of ${escapeHtml(brandName)}<br />${address}`
+          `Sent by <a href="${SITE_URL}" style="color:${PALETTE.muted};font-weight:600;text-decoration:underline;">${SITE_NAME}</a> on behalf of ${escapeHtml(brandName)}<br />${address}`
         ),
         ...(unsubscribeUrl
           ? [

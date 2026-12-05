@@ -8,14 +8,7 @@ import type { RequestHandler } from './$types';
  * at `/demo`; its later steps are noindex. `server.spec.ts` checks every path
  * is a page that does not ask for noindex.
  */
-export const _SITEMAP_PATHS = [
-  '/',
-  '/restaurants',
-  '/demo',
-  '/contact',
-  '/privacy',
-  '/terms'
-] as const;
+export const _SITEMAP_PATHS = ['/', '/demo', '/contact', '/privacy', '/terms'] as const;
 
 export const GET: RequestHandler = () => {
   const urls = _SITEMAP_PATHS.map((path) => `  <url><loc>${SITE_URL}${path}</loc></url>`);

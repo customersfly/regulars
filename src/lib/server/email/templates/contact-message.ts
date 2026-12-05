@@ -14,14 +14,14 @@ export interface ContactMessageData {
   name: string;
   email: string;
   /** Optional on the form; the row is omitted rather than shown blank. */
-  business: string | null;
+  restaurant: string | null;
   phone: string | null;
   message: string;
 }
 
 /**
  * The /contact form, delivered to LEAD_NOTIFY_EMAIL — the same inbox the demo
- * lead alert lands in, since both are "an owner to call".
+ * lead alert lands in, since both are "a restaurant owner to call".
  *
  * Two things it deliberately is not. It is not sent to the person who wrote
  * it: nothing on this path mails a stranger, so the form cannot be used to
@@ -30,13 +30,13 @@ export interface ContactMessageData {
  * send-only, and hitting Reply on this alert is the whole point of it.
  */
 export function contactMessageEmail(data: ContactMessageData): EmailMessage {
-  const who = data.business ? `${data.name} (${data.business})` : data.name;
+  const who = data.restaurant ? `${data.name} (${data.restaurant})` : data.name;
   const subject = `Contact form: ${who}`;
   const rows: [string, string][] = [
     ['Name', escapeHtml(data.name)],
     ['Email', contactLink('mailto', data.email)],
     ...(data.phone ? [['Phone', contactLink('tel', data.phone)] as [string, string]] : []),
-    ...(data.business ? [['Business', escapeHtml(data.business)] as [string, string]] : [])
+    ...(data.restaurant ? [['Restaurant', escapeHtml(data.restaurant)] as [string, string]] : [])
   ];
   const html = platformShell({
     subject,
@@ -53,7 +53,7 @@ Reply to this email and it goes straight back to them.
 
 Name: ${data.name}
 Email: ${data.email}
-${data.phone ? `Phone: ${data.phone}\n` : ''}${data.business ? `Business: ${data.business}\n` : ''}
+${data.phone ? `Phone: ${data.phone}\n` : ''}${data.restaurant ? `Restaurant: ${data.restaurant}\n` : ''}
 What they wrote:
 
 ${data.message}

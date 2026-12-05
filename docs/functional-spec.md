@@ -265,17 +265,7 @@ outage prevents these checks too. The sequence also reports sends that aged out 
 Customer and offer CSVs exclude the demo and never contain offer or unsubscribe tokens. Offer
 export times use the restaurant's timezone; customer and lead timestamps use UTC.
 
-## Public pages
-
-`/` is the landing page for medical practices that have just registered or are about to open: who
-it is for, the problem, what they get (a finished website, a Google profile and listings kept
-current, a monthly report) and how it works, with `/contact` as its one call to action and no
-prices. It is a pitch and a contact path only: nothing else in the app serves practices. The page
-wears its own light blue palette, and the header and footer there list its sections and "For
-restaurants" in place of the restaurant product's links. Its buttons open `/contact?for=practice`,
-which keeps that palette, header and footer around the same form. The restaurant landing page is
-at `/restaurants`; the wordmark on every other public page, the sign-in page included, goes
-there. The 404 page's "Back to home" goes to `/`.
+## Demo and contact
 
 `/demo` walks through signup, messages, offer use and sample results, tracked by the
 `cf_demo_offer` cookie. Welcome messages use real providers when configured; follow-ups are
@@ -284,19 +274,16 @@ ordering destination. Its dashboard combines sample figures with the visitor's a
 
 Signup and sending are rate-limited. Demo customer data is purged about a week after signup;
 opted-in sales leads are stored separately and retained, with internal email alerts.
-`/contact` serves both audiences. It emails the internal notification list, stores no message and
-sends no automatic reply. It reports every missing or invalid field in one answer, with a summary
-when there are several.
+`/contact` emails the internal notification list, stores no message and sends no automatic reply.
+It reports every missing or invalid field in one answer, with a summary when there are several.
 The demo ends on "Talk to us about your restaurant" (`/contact`).
 
 `/pitch` is a chrome-free, noindex slide deck reached from the admin rail. `?for=<slug>` selects
 an optional public-facts profile from `pitch/prospects.ts`.
 
-Google Analytics counts visits to the home page, `/restaurants`, `/demo` and `/contact` only. No
-guest page, signed-in screen or other route loads it, and a link away from those four is a full
-page load.
+Google Analytics counts visits to the home page, `/demo` and `/contact` only. No guest page,
+signed-in screen or other route loads it, and a link away from those three is a full page load.
 
-`/sitemap.xml` lists the indexable public pages (home, restaurants, demo, contact and the legal
-pages) on `SITE_URL`, and `robots.txt` points to it. Restaurant signup pages and noindex pages
-are left out; the demo's dashboard, messages and ordering pages are noindex, so search lands on
-`/demo`.
+`/sitemap.xml` lists the indexable public pages (home, demo, contact and the legal pages) on
+`SITE_URL`, and `robots.txt` points to it. Restaurant signup pages and noindex pages are left out;
+the demo's dashboard, messages and ordering pages are noindex, so search lands on `/demo`.
