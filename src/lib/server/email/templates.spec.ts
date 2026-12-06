@@ -198,7 +198,7 @@ describe('the internal alerts', () => {
     contactMessageEmail({
       name: 'Dana Marsh',
       email: 'dana@restaurant.test',
-      business: 'The Oak Room',
+      restaurant: 'The Oak Room',
       phone: '+12125552368',
       message: 'First line.\nSecond line.',
       ...over
@@ -209,7 +209,7 @@ describe('the internal alerts', () => {
     const { html } = contact({
       name: '<img/src=x/onerror="alert(1)">',
       message: hostile,
-      business: hostile
+      restaurant: hostile
     });
     expect(html).not.toContain('<img');
     expect(html).toContain(escapeHtml(hostile));
@@ -232,9 +232,9 @@ describe('the internal alerts', () => {
     expect(full.subject).toBe('Contact form: Dana Marsh (The Oak Room)');
     expect(full.html).toContain('First line.<br />Second line.');
     expect(full.text).toContain('First line.\nSecond line.');
-    const blank = contact({ business: null, phone: null });
+    const blank = contact({ restaurant: null, phone: null });
     expect(blank.subject).toBe('Contact form: Dana Marsh');
-    expect(blank.html).not.toContain('Business');
+    expect(blank.html).not.toContain('Restaurant');
     expect(blank.html).not.toContain('tel:');
     expect(blank.text).not.toContain('Phone:');
   });

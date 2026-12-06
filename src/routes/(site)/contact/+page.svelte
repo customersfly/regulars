@@ -1,8 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { page } from '$app/state';
   import Seo from '#lib/components/seo.svelte';
-  import { PRACTICE_LANDING, isPractice } from '#lib/components/landing/sections.js';
   import { CONTACT_EMAIL, CONTACT_MESSAGE_MAX } from '#lib/constants.js';
   import { fieldIssue, formIssue } from '#lib/remote-forms.js';
   import { Button } from '#lib/components/ui/button/index.js';
@@ -31,17 +29,9 @@
     },
     {
       title: 'If it fits, we set it up',
-      copy: 'We agree what you need and when, then get to work.'
+      copy: 'Your offer, your codes, your printed table cards.'
     }
   ];
-
-  // The receipt's way on: the demo is the restaurant product's, so a visitor
-  // the practice landing sent goes back there instead.
-  const onward = $derived(
-    isPractice('/contact', page.url.searchParams)
-      ? { href: PRACTICE_LANDING.path, label: 'Go to the home page' }
-      : { href: '/demo', label: 'Try the restaurant demo' }
-  );
 
   // An instance of the form, released when the page is left: the module's own
   // would keep its receipt for the whole visit, and a second message with it.
@@ -49,7 +39,7 @@
   const { fields } = form;
 
   /** The fields the form can refuse, in the order it shows them. */
-  const WRONG = ['name', 'email', 'business', 'phone', 'message'] as const;
+  const WRONG = ['name', 'email', 'restaurant', 'phone', 'message'] as const;
   type Wrong = (typeof WRONG)[number];
 
   // The receipt greets by first name; the form keeps whatever was typed.
@@ -71,7 +61,7 @@
 
 <Seo
   title="Contact"
-  description="Talk to the people who build CustomersFly. Tell us about your practice or restaurant and we’ll tell you honestly whether we can help."
+  description="Talk to the people who build CustomersFly. Tell us about your restaurant and we’ll tell you honestly whether the repeat-customer system is worth your time."
 />
 
 <!-- One grid, three blocks, in reading order: the intro, the form, then the
@@ -88,8 +78,8 @@
       </h1>
 
       <p class="max-w-[44ch] text-lg leading-relaxed text-pretty text-muted-foreground">
-        Nobody signs themselves up for CustomersFly. We set everything up by hand, one business at a
-        time. So the first step is a conversation. Tell us about the place and we’ll tell you,
+        Nobody signs themselves up for CustomersFly. Every account is one we build by hand for one
+        restaurant. So the first step is a conversation. Tell us about the place and we’ll tell you,
         plainly, whether this is worth your time.
       </p>
     </div>
@@ -139,8 +129,8 @@
               </a>
               and it lands in the same place.
             </p>
-            <Button href={onward.href} variant="cta" size="cta-sm" class="mt-1">
-              {onward.label}
+            <Button href="/demo" variant="cta" size="cta-sm" class="mt-1">
+              Try the demo
               <ArrowRightIcon />
             </Button>
           </div>
@@ -204,19 +194,20 @@
               </div>
 
               <div class="grid gap-3.5 sm:grid-cols-2">
-                <Field.Field data-invalid={invalid('business')}>
-                  <Field.FieldLabel for="contact-business">
-                    Business or practice <span class="font-normal text-muted-foreground">
-                      (optional)
-                    </span>
+                <Field.Field data-invalid={invalid('restaurant')}>
+                  <Field.FieldLabel for="contact-restaurant">
+                    Restaurant <span class="font-normal text-muted-foreground">(optional)</span>
                   </Field.FieldLabel>
                   <Input
-                    id="contact-business"
-                    {...fields.business.as('text')}
+                    id="contact-restaurant"
+                    {...fields.restaurant.as('text')}
                     autocomplete="organization"
-                    aria-describedby={invalid('business') && 'contact-business-error'}
+                    aria-describedby={invalid('restaurant') && 'contact-restaurant-error'}
                   />
-                  <Field.FieldError id="contact-business-error" errors={fields.business.issues()} />
+                  <Field.FieldError
+                    id="contact-restaurant-error"
+                    errors={fields.restaurant.issues()}
+                  />
                 </Field.Field>
                 <Field.Field data-invalid={invalid('phone')}>
                   <Field.FieldLabel for="contact-phone">
@@ -244,7 +235,7 @@
                   class="min-h-44"
                   required
                   maxlength={CONTACT_MESSAGE_MAX}
-                  placeholder="The kind of place you run, where things stand today, and what you’re hoping to fix."
+                  placeholder="The kind of place you run, how guests order today, and what you’re hoping to fix."
                   aria-describedby={invalid('message') && 'contact-message-error'}
                 />
                 <Field.FieldError id="contact-message-error" errors={fields.message.issues()} />
@@ -326,9 +317,7 @@
               </span>
               <div class="min-w-0">
                 <p class="font-bold">{title}</p>
-                <p class="mt-1 text-caption leading-relaxed text-pretty text-muted-foreground">
-                  {copy}
-                </p>
+                <p class="mt-1 text-caption leading-relaxed text-muted-foreground">{copy}</p>
               </div>
             </li>
           {/each}
