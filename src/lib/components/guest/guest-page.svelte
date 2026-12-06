@@ -60,7 +60,7 @@
     >
       <!-- The word names the link; the mark beside it is decoration. -->
       <span class="contents" aria-hidden="true">
-        <Logo class="size-3.5 text-muted-foreground" />
+        <Logo mono class="size-3.5 text-muted-foreground" />
       </span>
       <span class="font-display text-[10px] leading-none">CustomersFly</span>
     </a>

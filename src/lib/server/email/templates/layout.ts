@@ -65,7 +65,7 @@ export const INK: Record<GuestAccentKey, EmailInk> = {
 
 /**
  * The lamp, for the single button on CustomersFly's own mail, which knows no
- * restaurant: everything else there prints in charcoal (the wordmark pill, the
+ * restaurant: everything else there prints in charcoal (the wordmark, the
  * code block).
  */
 const LAMP: EmailInk = { fill: PALETTE.amber, onFill: PALETTE.onAmber };
@@ -259,12 +259,13 @@ export function monogram(name: string, ink: EmailInk = emailInk()): string {
 }
 
 /**
- * The site header's wordmark: a charcoal pill with cream type, in HTML so it
- * survives image blocking. CustomersFly's own mail wears it in place of a logo.
+ * The site header's wordmark as type alone: the name in the ink, straight on the
+ * card, in HTML so it survives image blocking. CustomersFly's own mail wears it
+ * in place of a logo.
  */
 function wordmark(): string {
   return `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto;"><tr>
-<td bgcolor="${PALETTE.ink}" style="border-radius:9999px;background:${PALETTE.ink};padding:8px 18px;font-family:${FONT_DISPLAY};font-size:18px;line-height:1.2;font-weight:800;letter-spacing:-0.01em;color:${CREAM};">${SITE_NAME}</td>
+<td style="font-family:${FONT_DISPLAY};font-size:22px;line-height:1.2;font-weight:800;letter-spacing:-0.02em;color:${PALETTE.ink};">${SITE_NAME}</td>
 </tr></table>`;
 }
 
@@ -296,7 +297,7 @@ function emailShell(opts: {
   logoUrl?: string;
   /** Why a guest is getting this, the footer's first line. Platform mail has none. */
   reason?: string;
-  /** CustomersFly's own mail: the wordmark pill, and no "on behalf of". */
+  /** CustomersFly's own mail: the wordmark, and no "on behalf of". */
   platform?: boolean;
   /**
    * The restaurant's ink, from `emailInk(restaurant.accent)`, for the masthead
@@ -407,7 +408,7 @@ export interface GuestLetterhead {
   accent?: string | null;
 }
 
-/** The shell for CustomersFly's own mail: the wordmark pill, our address, no unsubscribe link. */
+/** The shell for CustomersFly's own mail: the wordmark, our address, no unsubscribe link. */
 export function platformShell(opts: {
   subject: string;
   preheader: string;

@@ -27,7 +27,7 @@
   <!-- No restaurant to print in its ink, so the mark sits in a plain grey disc. -->
   <section class="flex flex-col items-center gap-4 pt-16 text-center">
     <div class="flex size-30 items-center justify-center rounded-full bg-muted">
-      <Logo class="size-14 text-muted-foreground" />
+      <Logo mono class="size-14 text-muted-foreground" />
     </div>
     <h1 class="font-display text-[2.25rem] text-balance">{heading}</h1>
     <p class="text-base leading-relaxed text-pretty text-muted-foreground">
