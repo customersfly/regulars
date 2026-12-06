@@ -1,0 +1,72 @@
+import { error } from '@sveltejs/kit';
+import { eq } from 'drizzle-orm';
+import { db } from '#lib/server/db/index.js';
+import { restaurant } from '#lib/server/db/schema.js';
+import { getUpload, uploadResponse } from '#lib/server/uploads.js';
+import type { RequestHandler } from './$types';
+
+/**
+ * A restaurant's current logo at an address that never changes: the URL emails carry, since
+ * mail outlives the `/logos/<key>` object. `no-cache`, so a replaced logo is not served stale.
+ * A removed logo is a transparent pixel rather than a 404: sent mail still carries the `<img>`.
+ */
+
+// A 1×1 transparent PNG, hand-encoded: no raster library runs on workerd.
+// prettier-ignore
+const TRANSPARENT_PNG = new Uint8Array([
+	0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+	0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+	0x89, 0x00, 0x00, 0x00, 0x0b, 0x49, 0x44, 0x41, 0x54, 0x78, 0xda, 0x63, 0x60, 0x00, 0x02, 0x00,
+	0x00, 0x05, 0x00, 0x01, 0xe9, 0xfa, 0xdc, 0xd8, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44,
+	0xae, 0x42, 0x60, 0x82
+]);
+
+const CACHE = 'public, no-cache';
+
+const pixel = () =>
+	new Response(TRANSPARENT_PNG, {
+		headers: {
+			'content-type': 'image/png',
+			'cache-control': CACHE,
+			'x-content-type-options': 'nosniff'
+		}
+	});
+
+/** undefined: no such restaurant; null: one with no logo. */
+async function currentKey(slug: string): Promise<string | null | undefined> {
+	const [row] = await db()
+		.select({ logoKey: restaurant.logoKey })
+		.from(restaurant)
+		.where(eq(restaurant.slug, slug))
+		.limit(1);
+	return row ? row.logoKey : undefined;
+}
+
+export const GET: RequestHandler = async ({ params, request }) => {
+	let key = await currentKey(params.slug);
+	if (key === undefined) error(404, 'Not found');
+	if (!key) return pixel();
+
+	// `etagDoesNotMatch` wants the bare etag: no quotes, no weak `W/`.
+	const inm = request.headers.get('if-none-match');
+	const options = inm
+		? { onlyIf: { etagDoesNotMatch: inm.replace(/^W\//, '').replaceAll('"', '') } }
+		: undefined;
+
+	let object = await getUpload(key, options);
+	if (!object) {
+		// A replace (store new, point the row, delete old) can land between the two reads:
+		// read the row once more and follow it.
+		const fresh = await currentKey(params.slug);
+		if (fresh === undefined) error(404, 'Not found');
+		if (!fresh) return pixel();
+		if (fresh === key) error(404, 'Not found');
+		key = fresh;
+		object = await getUpload(key, options);
+		if (!object) error(404, 'Not found');
+	}
+
+	const headers = { 'cache-control': CACHE, etag: object.httpEtag };
+	if (!object.body) return new Response(null, { status: 304, headers });
+	return uploadResponse(object, headers);
+};

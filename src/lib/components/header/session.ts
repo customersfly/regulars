@@ -1,5 +1,6 @@
-import { refreshAll } from '$app/navigation';
+import { goto } from '$app/navigation';
 import { toast } from 'svelte-sonner';
+import { signOut as endSession } from '#lib/auth-client.js';
 
 /** Who the root layout says is signed in. */
 export interface HeaderUser {
@@ -10,16 +11,14 @@ export interface HeaderUser {
 	image?: string | null;
 }
 
-/** Ends the session through Better Auth's sign-out endpoint, then reloads every layout's data. */
+/** Ends the session, then goes home with every layout's data reloaded. */
 export async function signOut() {
-	const response = await fetch('/api/auth/sign-out', {
-		method: 'POST',
-		headers: { 'content-type': 'application/json' },
-		body: '{}'
-	}).catch(() => null);
-	if (!response?.ok) {
+	try {
+		await endSession();
+	} catch {
 		toast.error('You’re still signed in. Check your connection and try again.');
 		return;
 	}
-	await refreshAll();
+	// Home, not a reload: a signed-in page would only bounce to sign in.
+	await goto('/', { invalidateAll: true });
 }

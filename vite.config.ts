@@ -46,6 +46,9 @@ export default defineConfig({
 		// server graph for every spec costs more than the tests. So specs never call vi.mock;
 		// every module swap lives in setup.ts.
 		isolate: false,
+		// A worker's first database test also boots and migrates its PGlite, which takes several
+		// seconds when every core does it at once.
+		testTimeout: 20_000,
 		forceRerunTriggers: [...configDefaults.forceRerunTriggers, '**/drizzle/**', '**/.env.test']
 	}
 });

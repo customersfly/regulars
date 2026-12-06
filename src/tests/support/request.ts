@@ -64,7 +64,8 @@ export async function asRequest<T>(
 	fn: () => T | Promise<T>
 ): Promise<T> {
 	const inside = 'cookieJar' in event ? event : fakeEvent(event);
-	return runInStore({ event: inside, state: {} }, fn);
+	// `remote` is the request's query cache, so a remote `query` can be called in a spec too.
+	return runInStore({ event: inside, state: { remote: {} } }, fn);
 }
 
 function cookies(jar: Map<string, string>): Cookies {

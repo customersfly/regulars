@@ -15,8 +15,9 @@ const NOT_FOUND = 'That restaurant was not found.';
 
 /** The signed-in user. Signed out, a page goes to sign in and a remote call gets a 401. */
 export function requireUser(): SessionUser {
-	const { locals, url, isRemoteRequest } = getRequestEvent();
-	return signedIn(locals.user, { url, isRemoteRequest });
+	// The event itself, not `url` destructured: inside a remote query reading `url` throws.
+	const event = getRequestEvent();
+	return signedIn(event.locals.user, event);
 }
 
 /** The signed-in admin; anyone else signed in gets a 403. */

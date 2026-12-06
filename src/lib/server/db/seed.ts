@@ -4,6 +4,7 @@ import {
 	campaign,
 	campaignRun,
 	customer,
+	demoLead,
 	message,
 	offer,
 	offerItem,
@@ -318,6 +319,24 @@ export async function seed(db: Db): Promise<boolean> {
 		});
 	}
 	await db.insert(reviewCountEntry).values(readings);
+
+	// Two owners who tried the demo, one whose alert never went out, for the console's leads page.
+	await db.insert(demoLead).values([
+		{
+			name: 'Rosa Delgado',
+			email: 'rosa@example.com',
+			phone: '+16175550142',
+			createdAt: daysAgo(3),
+			notifiedAt: daysAgo(3)
+		},
+		{
+			name: 'Sam Okafor',
+			email: 'sam@example.com',
+			phone: null,
+			createdAt: daysAgo(12),
+			notifiedAt: null
+		}
+	]);
 	return true;
 }
 

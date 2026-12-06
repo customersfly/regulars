@@ -140,7 +140,12 @@ function signOut(): Promise<void>;
   hour per IP, 5 per address, 500 a day overall). The email-OTP plugin's HTTP endpoints are
   switched off, an unknown address is sent nothing and answers the same, and codes are stored
   hashed and work once.
-- _Planned:_ `src/routes/login/` (two-step form, `safeNext` on `?next=`).
+- `(site)/login/`: two remote `form`s in `login.remote.ts` (`requestCode`, `verifyCode`) that work
+  without JavaScript; a good code goes to `safeNext(?next)` or `/dashboard`. The header signs out
+  through `signOut` in `auth-client.ts`.
+- `src/lib/server/contact.ts`: the `/contact` form's checks and send (`contactProblems`,
+  `sendContactMessage`), to `LEAD_NOTIFY_EMAIL` or else `brand.contactEmail`. Stores nothing.
+- `/sitemap.xml` and `/robots.txt` are routes on the request's origin, so no domain is configured.
 
 ### Limits: `src/lib/server/rate-limit.ts`
 
@@ -208,16 +213,124 @@ function signInCodeEmail(to: string, code: string, expiresMinutes: number): Emai
 These are the only two modules that call a provider. Unconfigured, they call nothing, return
 `unconfigured`, and in dev print the message to the terminal.
 
-_Planned_, with these names:
+#### Composing: `src/lib/server/messages.ts`
 
-- `src/lib/server/messages.ts`: `compose(...)`, every guest message's text in one place.
-- `src/lib/server/delivery.ts`: `deliver(...)`, the only writer of `message` rows. Claim a
-  `pending` row (the unique index) and commit before the provider call; release on a definite
-  throttle or `unconfigured`; a timeout settles `failed`; 21610 opts the guest out and settles
-  `skipped`.
-- `src/lib/server/email/templates/`: guest mail layout (`color-scheme: light`, why they got it,
-  unsubscribe link and `List-Unsubscribe` header, postal address from the restaurant or `brand`).
-- `src/routes/api/resend/+server.ts`: webhook verified with `resend.webhooks.verify`.
+```ts
+interface Gift {
+	description: string;
+	promoCode: string | null;
+	orderingUrl?: string | null;
+}
+type GuestMessage =
+	// `kind` is the `message.kind` that records it
+	| { kind: 'welcome' | 'reminder'; token: string; gifts: Gift[] } // the pick alone once made
+	| { kind: 'birthday'; token: string; gift: Gift }
+	| { kind: 'review-request'; token: string } // needs restaurant.googleReviewUrl
+	| { kind: 'referral-invite'; referralCode: string; reward: string; cap: number }
+	| { kind: 'referral-reward'; token: string; gift: Gift; friendName: string }
+	| { kind: 'broadcast'; copy: { subject; body; smsBody }; offer: { token; gift } | null };
+// Sender: a restaurant row (name, slug, logoKey, accent, contactEmail, address, redemption,
+// orderingUrl, orderingPhone, googleReviewUrl).
+type Recipient = Pick<Customer, 'name' | 'unsubscribeToken'>; // a customer row
+interface Composed {
+	email(): GuestEmail;
+	sms(): string;
+} // rendered lazily
+function compose(message: GuestMessage, from: Sender, to: Recipient, origin: string): Composed;
+function previewMessage(message, from, origin, opts?: { texts?: boolean; to?: Recipient }): Preview;
+function letterhead(from: Sender, origin: string): Omit<Letterhead, 'unsubscribeUrl'>;
+const DEFAULT_REWARD_CAP = 5; // `campaign.reward_cap` when null
+```
+
+`origin` is the request's public origin; every link comes from `#lib/guest-links` (`signupUrl`,
+`offerUrl`, `reviewUrl`, `referralUrl`, `unsubscribeUrl`, `resubscribeUrl`, `logoUrl`), the only
+place those paths are spelled. Guest email layout is `email/templates/layout.ts`: the `markup`
+tagged template escapes every value but `Html` (named so prettier does not reformat the markup),
+`guestEmail` adds the reason, "Sent by {brand.name} on behalf of ...", the restaurant's postal
+address (else `brand.postalAddress`), the unsubscribe link, `List-Unsubscribe` and
+`color-scheme: light`. Operator mail uses `operationalEmail({ to, subject, heading, paragraphs,
+action?, preheader?, replyTo? })`, with `codeBlock`, `detailRows`, `quoteBlock`, `linkBlock` as
+paragraphs. Texts are `sms/templates.ts` over `#lib/sms`: GSM-7, one segment, the restaurant's
+name (24 characters) first, the code, link and "Reply STOP to opt out" never trimmed.
+
+#### Who may be sent what: `src/lib/server/eligibility.ts`, `src/lib/server/use-rule.ts`
+
+```ts
+// eligibility.ts: row predicates and the same rules as SQL over customer/restaurant/offer
+function canEmail(r: { pausedAt }, c: { emailOptedOutAt }): boolean;
+function canSms(r: { pausedAt }, c: { smsConsentAt; smsOptedOutAt }): boolean;
+function sendsAutomations(r: { pausedAt; isDemo }): boolean; // follow-ups, birthdays, broadcasts
+function emailReachable(): SQL;
+function smsReachable(): SQL;
+function reachableOn(channels: Channels): SQL;
+function restaurantSends(): SQL;
+function restaurantAutomates(): SQL; // not paused / and not demo
+type NotReached = (channel: Channel) => SQL;
+function notSentInRun(runId: string | SQLWrapper): NotReached; // a run's claim
+function notSentForOffer(kind: MessageKind): NotReached; // a stage's claim; any status blocks
+function owedOn(channels: Channels | SQLWrapper, notReached: NotReached, open?: OpenChannels): SQL;
+function owedColumns(channels, notReached): { owesEmail: SQL<boolean>; owesSms: SQL<boolean> };
+function configuredChannels(): OpenChannels; // { email, sms } with a provider configured
+function offerBlocksSend(kind, stamps): 'offer-used' | 'offer-unused' | null;
+function offerAwaits(kind): SQL;
+function canRequestReview(r: { pausedAt; googleReviewUrl }): boolean;
+
+// use-rule.ts: "used" by redemption mode; `isUsed` and `USE_WORDING` live in `#lib/redemption`
+function usedWhere(mode: Redemption): SQL; // over `offer`
+function countUsed(mode: Redemption): SQL<number>;
+function qualifiedAt(): SQL<Date | null>; // per row's restaurant; needs `restaurant` joined
+function firstUsedAt(): SQL<Date | null>;
+function welcomeOfferJoin(welcomeCampaignId: string): SQL;
+function useRate({ used, issued }): number | null;
+```
+
+#### Sending: `src/lib/server/delivery.ts`
+
+```ts
+interface Leg {
+	channel: Channel;
+	kind: MessageKind;
+	restaurant: Pick<Restaurant, 'id' | 'isDemo'>;
+	customer: Pick<Customer, 'id' | 'email' | 'phone'>;
+	campaignId: string;
+	offerId: string | null;
+	runId?: string | null;
+	message: Composed;
+	recheck?: () => Promise<boolean>; // after the claim, before the call
+}
+type DeliveryOutcome =
+	| { status: 'sent'; messageId; providerId }
+	| { status: 'failed'; messageId; error }
+	| { status: 'skipped'; messageId; reason: 'opted-out' | 'undialable' | 'ineligible' }
+	| { status: 'unsent'; reason: 'throttled' | 'unconfigured' | 'capped' } // claim released
+	| { status: 'claimed-elsewhere' };
+function deliver(leg: Leg): Promise<DeliveryOutcome>;
+function sendAgain(
+	restaurantId: string,
+	messageId: string,
+	origin: string
+): Promise<SendAgainOutcome>;
+function sweepStaleClaims(olderThanMinutes = 15): Promise<number>;
+const SMS_DAILY_CAP = { restaurant: 500, demo: 100, global: 1500 };
+```
+
+- Every kind but the welcome inserts a `pending` row against `message_offer_claim_uq` or
+  `message_run_claim_uq` and commits before the provider call; a conflict is
+  `claimed-elsewhere`. The welcome has no claim index and records its row after the send.
+- Settles `sent` (provider id), `failed` (ambiguous, bounded error) or `skipped` (re-check
+  refused, undialable number, or Twilio 21610, which also stamps `customer.sms_opted_out_at`).
+  A definite throttle, `unconfigured` or a daily text cap deletes the claim (still owed); for the
+  welcome a throttle or cap is recorded `failed`.
+- Email carries `idempotencyKey: 'message/' + id` and a `message_id` tag. Texts count against
+  `sms:day:{restaurantId}` then `sms:day:all`, no refunds.
+- `sendAgain` re-checks consent, pause, a stopped campaign or run and the offer, rebuilds the
+  message from the row, then moves `failed` to `pending` with one conditional UPDATE.
+- `email-preference.ts`: `subscriptionFor(token)`, `unsubscribe(token)`, `resubscribe(token)`,
+  `confirmResubscribe(guest, restaurant, origin): Promise<boolean>` (operational, no row).
+- `src/routes/api/resend/+server.ts` calls `receiveResendWebhook(body, headers)`
+  (`email/webhook.ts`): verified with `resend.webhooks.verify` (401 when bad or unconfigured);
+  bounce, failure and suppression mark the row `failed`; a complaint opts the guest out of email
+  only if newer than their consent; unknown ids answer 200.
 
 ### Jobs (_planned_)
 
@@ -226,6 +339,59 @@ _Planned_, with these names:
 - `src/routes/api/jobs/*`: the hourly follow-ups (and due scheduled campaigns and stale claims),
   and one broadcast batch per call. Each run writes its `job_run` row (`last_started_at`,
   `last_succeeded_at`, `last_error`), shown on `/admin`.
+
+### Operator console
+
+```ts
+// src/lib/validation.ts (shared with the browser: the create form checks each step with it)
+function restaurantProblems(input: Partial<RestaurantInput>): [RestaurantField, string][]; // checks only the keys given
+function slugProblem(slug: string): string | null; // shape and RESERVED_SLUGS
+
+// src/lib/server/restaurants.ts
+function createRestaurant(input: RestaurantInput, logo?: File): Promise<{ id } | Problems>;
+function updateRestaurant(id: string, input: RestaurantSettings): Promise<{ saved: true } | Problems>;
+function setPaused(id: string, paused: boolean): Promise<void>; // the wanted state; keeps the instant
+function setupGaps(r, hasOwner: boolean): SetupCheck[] | null; // null for the demo
+function restaurantCards(): Promise<RestaurantCardData[]>; // gaps and activity, unsorted
+function attention(card): number; // failed sends, then gaps, then the rest, the demo last
+
+// src/lib/server/automations.ts
+function ensureAutomations(restaurantId: string, { welcome?, tx? }?): Promise<void>;
+
+// src/lib/server/members.ts, admin-lists.ts, partners.ts, qr.ts, places.ts, upload-rules.ts, csv.ts
+function inviteOwner(r, { name, email }, origin): Promise<InviteOutcome>; // account + membership + email
+function removeOwner(restaurantId: string, userId: string): Promise<string | null>; // membership only
+function listCustomers(restaurantId, query?, page?); function listOffers(restaurantId, { query, page, filter });
+function customerCsv(restaurantId): Promise<string[][]>; function offerCsv(r); function leadCsv();
+function addPartner(restaurantId, { name, key }); function setPartnerRetired(restaurantId, id, retired);
+function findPartner(restaurantId, key): Promise<Partner | undefined>; // unknown key: join as direct
+function qrDownload(target, name, 'png' | 'svg'): Promise<Response>; function cardDownload(r, p?);
+function storeCard(card: Card, oldKey, file?): Promise<{ stored: true } | { problem }>;
+function readLogo(file?): Checked; function readCardPdf(file?): Promise<Checked>;
+```
+
+- `restaurants.ts` and its neighbours return `[field, message]` problems; a remote form hands
+  them to `refuse(issue, problems)` (`src/lib/server/refuse.ts`), which turns each into
+  `invalid(...)` on its field, `'form'` as the form's own message.
+- A new restaurant is one transaction: the row (the unique slug refuses a taken one, answered on
+  the slug field), then `ensureAutomations` with the welcome text: welcome and birthday active
+  (the birthday on the welcome's words, no code), Refer a friend a draft at "$5 off $15", cap 5.
+  The partial unique indexes on `campaign.type` keep a second call from adding any.
+- An online door needs an ordering site or a phone, on create and on save (`orderingUrl`'s
+  field). The slug is never in the settings form.
+- Lists page 25 at a time; a query that looks like a phone also matches by its digits. Column
+  lists are explicit, so no export or page carries `offer.token` or `customer.unsubscribe_token`.
+  The demo has no exports. Guest times are UTC; offer times are in the restaurant's zone.
+- QR codes: `qrSvg` on screen, `qrPng` (hand-encoded, 300 DPI) for downloads, both under
+  `/admin/restaurants/[id]/qr/download` and `/qr/card` (`?partner=key`). One upload and removal
+  form for every card (`src/lib/components/admin/cards.remote.ts`, keyed by the card's owner).
+- Places lookups are remote `command`s (`src/lib/components/admin/places.remote.ts`), never
+  queries: a cached query would replay keystrokes outside their billing session. Only what the
+  operator sees in the form is stored.
+- Logos: `/logos/[key]` (immutable, `logo-*` keys only) for screens, `/[slug]/logo` (no-cache, a
+  transparent pixel once removed) for email.
+- Seams: the failed-sends counts are an empty map in `admin.remote.ts` and `failedSends: 0` in
+  the restaurant layout; `/admin/restaurants/[id]/sends` is the sending work's.
 
 ### Routes
 
