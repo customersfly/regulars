@@ -79,10 +79,9 @@
       share sees yours.
     </p>
     <p>
-      Our own pages about the service (the home page, the restaurants page, the demo and the contact
-      page) use Google Analytics to count visits. It is not loaded on a restaurant's signup page, on
-      the links in your messages or on the unsubscribe pages, so it never sees what you give a
-      restaurant.
+      Our own pages about the service (the home page, the demo and the contact page) use Google
+      Analytics to count visits. It is not loaded on a restaurant's signup page, on the links in
+      your messages or on the unsubscribe pages, so it never sees what you give a restaurant.
     </p>
   </section>
 

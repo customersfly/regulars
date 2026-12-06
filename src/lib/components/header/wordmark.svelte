@@ -3,10 +3,8 @@
 
   /**
    * The site's wordmark: the favicon's charcoal with the lamp's plane and cream
-   * type, the same in both modes (it is the brand, not page chrome). It is drawn
-   * with the tokens, so the practice pages show it navy with a light blue plane.
-   * The header and the phone menu share it, so the open menu's mark lands on the
-   * closed one.
+   * type, the same in both modes (it is the brand, not page chrome). The header
+   * and the phone menu share it, so the open menu's mark lands on the closed one.
    */
   let { class: className }: { class?: string } = $props();
 </script>
