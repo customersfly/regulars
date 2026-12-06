@@ -52,7 +52,7 @@
 
       <div use:reveal={260} class="mt-4 flex flex-col gap-2 text-sm text-card/70">
         <a class="flex items-center gap-2.5 font-display text-lg text-card" href="/">
-          <Logo class="size-7 text-primary" />
+          <Logo mono class="size-7 text-primary" />
           CustomersFly
         </a>
         <p>{TAGLINE} &middot; customersfly.com</p>

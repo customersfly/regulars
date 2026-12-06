@@ -47,14 +47,20 @@
       </g>
     </g>
 
+    <!-- the lamp inside the mark: its two open panels, stroked so the amber runs under the linework -->
+    <g id="lit" transform="translate(0,648) scale(0.1,-0.1)" fill="#ffc921" stroke="#ffc921" stroke-width="80" stroke-linejoin="round">
+      <path d="M 7250 4389 c 10 -17 -2 -47 -76 -197 -48 -97 -123 -251 -167 -342 -44 -91 -109 -223 -144 -295 -63 -130 -98 -212 -135 -315 -48 -138 -187 -420 -226 -462 -45 -48 -135 -23 -317 89 -22 14 -83 50 -135 80 -52 31 -108 67 -125 81 -130 109 -251 102 -395 -24 -178 -155 -220 -134 -220 112 0 181 10 200 150 269 41 21 106 57 145 80 38 23 97 56 130 73 33 16 98 54 145 82 47 29 112 67 145 85 33 17 92 51 130 75 39 23 95 57 125 75 30 18 114 69 185 115 206 131 286 180 349 212 32 16 95 53 140 82 73 47 158 97 226 133 36 18 58 16 70 -8 z m -1005 -150 c 12 -19 -38 -59 -132 -105 -52 -26 -126 -67 -166 -93 -40 -25 -106 -66 -147 -90 -41 -24 -97 -57 -125 -74 -27 -17 -109 -63 -182 -102 -72 -40 -144 -81 -160 -93 -91 -65 -179 -63 -281 7 -31 21 -79 50 -107 64 -108 54 -109 91 -4 118 35 9 145 43 244 76 276 92 435 142 490 153 28 6 95 26 151 45 56 19 112 35 125 35 13 0 69 16 124 35 103 35 159 43 170 24 z" />
+    </g>
+
   </defs>
 
   <rect width="1200" height="630" fill="#f0ece6" />
   <!-- one flat amber disc, with the plane sitting on it -->
   <circle cx="1040" cy="150" r="270" fill="#ffc921" />
 
-  <!-- wordmark -->
-  <use xlink:href="#mark" transform="translate(66.07, 25.67) scale(0.10363)" />
+  <!-- wordmark: on the ground the mark is lit from inside; on the disc below it needs no fill -->
+  <use xlink:href="#lit" transform="translate(66.07, 25.67) scale(0.10363)" />
+  <use xlink:href="#mark"transform="translate(66.07, 25.67) scale(0.10363)" />
   <text x="168" y="77" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="800" font-size="36" fill="#241e1a">CustomersFly</text>
 
   <!-- the plane -->

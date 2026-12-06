@@ -220,7 +220,15 @@ draws a series there. Recompute contrast before changing `--chart-*`.
 **Amber is light, used as character.** One amber call to action leads each screen, and amber
 accents around it (discs, dots, steps, bars) are deliberate. Text on amber is the charcoal
 foreground; grey never sits on it. On guest pages the restaurant's ink plays the part and ours does
-not appear. The plane mark takes `currentColor`.
+not appear.
+
+**The mark is lit from inside.** The plane is ink linework with the lamp filling its two panels,
+set straight on a light ground. It replaced a charcoal pill behind an amber plane, which read as a
+dark slab in the header. Amber lines alone are 1.5:1 on cream, so the light form keeps the ink for
+the drawing and uses amber only as the fill. In dark mode the lines are the lamp and the fill is
+dropped: amber inside pale lines turns the plane into a blob. `mono` is for grounds that are not
+the page's (a charcoal block in either theme, a guest page's grey). Platform mail prints the name
+as type alone, since the plane needs an image and that mail carries none.
 
 **Printed objects keep their palette across themes.** Signup previews, sign-in art and the pitch
 deck represent paper. Guest inks are a measured set for legibility on cream; free colour input

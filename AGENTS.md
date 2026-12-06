@@ -26,9 +26,11 @@ and `.env.example` when affected; a new variable is also declared in `src/env.ts
 - Amber is the brand's light. A screen has one main amber call to action; amber accents (discs
   on charcoal blocks, status dots, the current step, progress bars, a lit tile, the 404's disc) are
   part of the character and stay. Text on amber is the charcoal foreground; amber as text is
-  `--primary-ink` only. The site header and phone menu show the wordmark as a charcoal pill (the
-  favicon's charcoal, the plane in the lamp, cream type) in both modes. Elsewhere the mark takes
-  `currentColor`: the lamp on charcoal, the ink on light grounds.
+  `--primary-ink` only. The mark (`logo.svelte`) is the plane drawn in the ink with the lamp
+  inside, on a light ground with no plate behind it; that is the default everywhere, the favicon
+  and share images included. In dark mode its linework is the lamp and nothing fills it. `mono`
+  hands it one `currentColor` for a ground that is not the page's: the lamp on a charcoal block,
+  grey on a guest page.
 - Simplify UI, not design: cut controls and information that repeat or serve no one, but keep the
   look, decoration, icons and tone. Compare with the current screen before restyling one.
 - One family, two ends: `font-display` is Rubik 800 with tight tracking for section titles and

@@ -36,7 +36,7 @@
         class="flex items-center gap-3 self-start font-display text-[1.8rem] leading-none"
         href="/"
       >
-        <Logo class="size-10 text-primary" />
+        <Logo mono class="size-10 text-primary" />
         CustomersFly
       </a>
 
