@@ -1,0 +1,21 @@
+<svg width="1200" height="630" viewBox="0 0 1200 630" role="img" xmlns="http://www.w3.org/2000/svg">
+  <title>regulars: Turn first-time guests into regulars</title>
+  <desc>Social share image: the regulars wordmark and the headline "Turn first-time guests into regulars" on the warm grey ground, with the lamp as one flat amber disc.</desc>
+  <!-- social-preview.png is this file rendered at 1200x630 with Rubik 500 and 800. Render it
+       again whenever this file changes. -->
+
+  <rect width="1200" height="630" fill="#f0ece6" />
+  <!-- the lamp: one flat amber disc, bleeding off the top right -->
+  <circle cx="1040" cy="150" r="270" fill="#ffc921" />
+
+  <!-- wordmark: on the ground the mark is lit from inside an ink ring -->
+  <circle cx="98" cy="66" r="19" fill="#ffc921" stroke="#241e1a" stroke-width="3.5" />
+  <text x="130" y="78" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="800" font-size="38" letter-spacing="-1.1" fill="#241e1a">regulars</text>
+
+  <!-- headline -->
+  <text x="78" y="400" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="800" font-size="100" letter-spacing="-3" fill="#241e1a">Turn first-time guests</text>
+  <text x="78" y="515" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="800" font-size="100" letter-spacing="-3" fill="#241e1a">into regulars.</text>
+
+  <!-- what it is -->
+  <text x="80" y="580" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="500" font-size="26" fill="#635c55">Open-source guest retention for restaurants</text>
+</svg>

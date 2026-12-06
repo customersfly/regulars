@@ -1,0 +1,13 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "regulars",
+	// From 2026-08-04 this date also turns on nodejs_compat, which `pg` and SvelteKit need.
+	"compatibility_date": "2026-12-01",
+	"observability": { "enabled": true },
+
+	"r2_buckets": [{ "binding": "UPLOADS", "bucket_name": "regulars-uploads" }]
+
+	// Optional: pool Postgres connections near the Worker. With this binding the app
+	// connects through Hyperdrive and ignores DATABASE_URL.
+	// "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<your Hyperdrive config id>" }]
+}

@@ -1,8 +1,13 @@
+import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import { enhancedImages } from '@sveltejs/enhanced-img';
-import adapter from '@sveltejs/adapter-auto';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vite';
+import { configDefaults, defineConfig } from 'vitest/config';
+
+const testing = Boolean(process.env.VITEST);
+
+// The adapter starts wrangler's platform emulation, which a test run never needs.
+const adapter = testing ? undefined : (await import('@sveltejs/adapter-cloudflare')).default();
 
 export default defineConfig({
 	plugins: [
@@ -11,15 +16,36 @@ export default defineConfig({
 		sveltekit({
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
-				runes: ({ filename }) => filename.split(/[/\\]/).includes('node_modules') ? undefined : true,
+				runes: ({ filename }) =>
+					filename.split(/[/\\]/).includes('node_modules') ? undefined : true,
 				experimental: { async: true }
 			},
-
-			// adapter-auto only supports some environments, see https://svelte.dev/docs/kit/adapter-auto for a list.
-			// If your environment is not supported, or you settled on a specific environment, switch out the adapter.
-			// See https://svelte.dev/docs/kit/adapters for more information about adapters.
-			adapter: adapter(),
-			experimental: { remoteFunctions: true }
+			adapter,
+			experimental: { remoteFunctions: true },
+			// Kit writes `.env.test` into its generated env module; a dev server sharing the
+			// directory would pick those values up.
+			outDir: testing ? '.svelte-kit/test' : undefined
 		})
-	]
+	],
+	resolve: {
+		alias: testing
+			? {
+					'cloudflare:workers': fileURLToPath(
+						new URL('./src/tests/support/cloudflare-workers.ts', import.meta.url)
+					)
+				}
+			: {}
+	},
+	test: {
+		environment: 'node',
+		include: ['src/**/*.spec.ts'],
+		setupFiles: ['./src/tests/support/setup.ts'],
+		expect: { requireAssertions: true },
+		pool: 'threads',
+		// One module graph and one PGlite per worker instead of per file: re-importing the
+		// server graph for every spec costs more than the tests. So specs never call vi.mock;
+		// every module swap lives in setup.ts.
+		isolate: false,
+		forceRerunTriggers: [...configDefaults.forceRerunTriggers, '**/drizzle/**', '**/.env.test']
+	}
 });

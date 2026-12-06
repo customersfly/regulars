@@ -1,0 +1,10 @@
+package-lock.json
+skills-lock.json
+.agents/
+.claude/
+.data/
+.svelte-kit/
+.wrangler/
+build/
+drizzle/
+static/

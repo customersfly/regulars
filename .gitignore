@@ -9,6 +9,10 @@ node_modules
 /.svelte-kit
 /build
 
+# The accountless dev database (PGlite) and wrangler's local state
+/.data
+.dev.vars*
+
 # OS
 .DS_Store
 Thumbs.db

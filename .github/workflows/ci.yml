@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    # Pinned: `ubuntu-latest` moves to the next LTS on GitHub's schedule. Bump on purpose.
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Lint
+        run: npm run lint
+      - name: Type-check
+        run: npm run check
+      - name: Test
+        run: npm test
+      # A schema edit without its migration, or auth options without their tables, fails here.
+      - name: Schema drift
+        run: |
+          npx drizzle-kit generate
+          npm run auth:schema
+          if [ -n "$(git status --porcelain drizzle src/lib/server/db/auth.schema.ts)" ]; then
+            git status --porcelain drizzle src/lib/server/db/auth.schema.ts
+            echo "::error::The schema changed without its migration. Run npm run db:generate (and npm run auth:schema) and commit the result."
+            exit 1
+          fi
+      - name: Build
+        run: npm run build
