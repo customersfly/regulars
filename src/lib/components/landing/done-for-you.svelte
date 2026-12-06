@@ -51,7 +51,7 @@
         class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b-2 border-dashed border-border px-5 pt-5 pb-4 text-caption font-bold tracking-[0.14em] text-muted-foreground uppercase sm:px-8"
       >
         <p class="flex items-center gap-2 text-foreground">
-          <span class="flex" aria-hidden="true"><Logo class="size-6" /></span>
+          <span class="flex" aria-hidden="true"><Logo class="size-6 translate-y-px" /></span>
           Service sheet
         </p>
         <p>Included in every account</p>
