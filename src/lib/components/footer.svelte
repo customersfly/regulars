@@ -67,7 +67,7 @@
       <div class="grid gap-8 lg:grid-cols-[1.5fr_1fr_1fr_1.3fr]">
         <div class="flex flex-col items-start gap-3">
           <a class="flex items-center gap-2 font-display text-lg" href="/">
-            <span class="flex" aria-hidden="true"><Logo class="size-6" /></span>
+            <span class="flex" aria-hidden="true"><Logo class="size-9" /></span>
             {SITE_NAME}
           </a>
           <p class="max-w-xs text-caption leading-relaxed text-muted-foreground">

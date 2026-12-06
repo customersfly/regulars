@@ -10,6 +10,6 @@
 </script>
 
 <span class={['inline-flex items-center gap-2 px-1.5 py-1.5 font-display text-lg', className]}>
-  <Logo class="size-6" />
+  <Logo class="size-9" />
   CustomersFly
 </span>
