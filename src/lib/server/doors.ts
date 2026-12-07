@@ -157,7 +157,7 @@ export async function openOffer(
 		if (answer) {
 			const to = destinationOf(answer, row);
 			if (!to) return { kind: 'gone' };
-			if (!prefetch) await stamp(row.id, answer.id, 'click');
+			if (!prefetch) await stampOrGoOn(row.id, answer.id, 'click');
 			return { kind: 'redirect', to };
 		}
 		// A choice with nowhere to go on any gift is a dead end.
@@ -208,6 +208,21 @@ async function stamp(offerId: string, itemId: string, door: Door) {
 
 const chosenElsewhere = (): Refused => ({ kind: 'refused', reason: 'chosen', message: CHOSEN });
 
+/**
+ * A click or a call that cannot be written must not strand the guest on the way to their order:
+ * tried twice, then they go on unstamped. True unless the pick refused it.
+ */
+async function stampOrGoOn(offerId: string, itemId: string, door: 'click' | 'call') {
+	for (let tries = 0; tries < 2; tries++) {
+		try {
+			return (await stamp(offerId, itemId, door)) !== undefined;
+		} catch (e) {
+			if (tries === 1) console.error(`doors: the ${door} on offer ${offerId} was not recorded:`, e);
+		}
+	}
+	return true;
+}
+
 /** The online door on one gift: picks it, stamps the first click, and says where to send the guest. */
 export async function stampClick(
 	token: string,
@@ -218,7 +233,9 @@ export async function stampClick(
 	if (!row || !item || !redeemsOnline(row.restaurant.redemption)) return { kind: 'gone' };
 	const to = destinationOf(item, row);
 	if (!to) return { kind: 'gone' };
-	return (await stamp(row.id, item.id, 'click')) ? { kind: 'redirect', to } : chosenElsewhere();
+	return (await stampOrGoOn(row.id, item.id, 'click'))
+		? { kind: 'redirect', to }
+		: chosenElsewhere();
 }
 
 /**
@@ -232,7 +249,7 @@ export async function stampCall(
 	const row = await find(token);
 	const item = row?.items.find((i) => i.id === itemId);
 	if (!row || !item || !callPhoneOf(row)) return { kind: 'gone' };
-	return (await stamp(row.id, item.id, 'call')) ? { kind: 'called' } : chosenElsewhere();
+	return (await stampOrGoOn(row.id, item.id, 'call')) ? { kind: 'called' } : chosenElsewhere();
 }
 
 /**

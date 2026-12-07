@@ -296,3 +296,22 @@ test('send caps count the address on file, before anything is written', async ({
 	expect(email.sendEmail).toHaveBeenCalledTimes(5);
 	expect(await guestsOf(r)).toHaveLength(1);
 });
+
+test('one address can have few numbers texted an hour: the rest join and get the email alone', async ({
+	email,
+	sms
+}) => {
+	const { r } = await scene();
+
+	const outcomes = [];
+	for (let n = 0; n < 6; n++) {
+		outcomes.push(
+			await enroll(r, input({ email: `guest-${n}@example.com`, phone: `+1617555010${n}` }), CONTEXT)
+		);
+	}
+
+	expect(outcomes.map((o) => o.status)).toEqual(Array(6).fill('new'));
+	expect(email.sendEmail).toHaveBeenCalledTimes(6);
+	expect(sms.sendSms).toHaveBeenCalledTimes(5);
+	expect(outcomes.at(-1)).toMatchObject({ emailSent: true, smsSent: false });
+});

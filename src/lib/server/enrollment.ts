@@ -185,15 +185,21 @@ export async function enroll(
 		offerId: offer.id,
 		message
 	} as const;
-	const [emailed, texted] = await Promise.all([
+	// One after the other: each send settles in its own transaction, and a request's one
+	// connection cannot hold two at once.
+	const emailed =
 		sendsEmail(welcome.channels) && canEmail(r, guest)
-			? deliver({ ...leg, channel: 'email' })
-			: null,
-		// A new guest only: for one already on the list nobody proved the number is theirs.
+			? await attempt(() => deliver({ ...leg, channel: 'email' }))
+			: null;
+	// A new guest only: for one already on the list nobody proved the number is theirs.
+	const texted =
 		!existing && sendsSms(welcome.channels) && canSms(r, guest)
-			? deliver({ ...leg, channel: 'sms' })
-			: null
-	]);
+			? await attempt(async () =>
+					(await mayText(guest.phone, context.clientAddress))
+						? deliver({ ...leg, channel: 'sms' })
+						: null
+				)
+			: null;
 
 	return {
 		status: existing ? 'resent' : 'new',
@@ -204,6 +210,30 @@ export async function enroll(
 }
 
 const sent = (outcome: DeliveryOutcome | null) => outcome?.status === 'sent';
+
+/** A send that throws is not a failed signup: the guest and their gift are already saved. */
+async function attempt(
+	send: () => Promise<DeliveryOutcome | null>
+): Promise<DeliveryOutcome | null> {
+	try {
+		return await send();
+	} catch (e) {
+		console.error('enrollment: a welcome send failed:', e);
+		return null;
+	}
+}
+
+/**
+ * The welcome text's own limits, on top of the signup caps: a public form picks the number, so
+ * one number gets few texts an hour whatever the restaurant, and one address cannot fan texts
+ * out to many numbers. A refusal skips the text; the email still goes.
+ */
+async function mayText(phone: string, clientAddress: string): Promise<boolean> {
+	return (
+		(await consumeRateLimit(`welcome-text:phone:${phone}`, 3, 3600)) &&
+		(await consumeRateLimit(`welcome-text:ip:${clientAddress}`, 5, 3600))
+	);
+}
 
 /** The guest already on this list: by email, then by number where the policy matches numbers. */
 async function match(
