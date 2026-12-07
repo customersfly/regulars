@@ -605,6 +605,46 @@ function readLogo(file?): Checked; function readCardPdf(file?): Promise<Checked>
 - Seams: the failed-sends counts are an empty map in `admin.remote.ts` and `failedSends: 0` in
   the restaurant layout; `/admin/restaurants/[id]/sends` is the sending work's.
 
+### Operator sends and local development
+
+```ts
+// src/lib/server/failed-sends.ts
+function listFailedSends(restaurantId, { query?, page? }?); // newest first, 25 a page, rows carry `reason`
+function failedSendCounts(): Promise<Map<string, number>>; // per restaurant, one grouped query
+function failedSendCount(restaurantId: string): Promise<number>; // the rail's badge
+function plainError(error: string | null): string; // a row's provider error for an operator
+function sendAgainReport(restaurantId, messageId, origin): Promise<{ result: 'sent' | 'failed' | 'gone'; message }>;
+
+// src/lib/server/console-transport.ts (development builds only)
+function consoleBlock(channel: 'email' | 'text', to, text, subject?): string;
+function printEmail(to, subject, text): { status: 'sent'; id: `dev-${string}` };
+function printText(to, body): { status: 'sent'; id: `dev-${string}` };
+```
+
+- **The console transport.** In a development build (`import.meta.env.DEV`) with a provider's
+  key unset, `sendEmail` / `sendSms` print the message to the terminal (recipient, subject, the
+  text, then every link on its own line) and answer `sent` with a `dev-` provider id, and
+  `isEmailConfigured` / `isSmsConfigured` (so `configuredChannels()`) report the channel open.
+  The ledger row is an ordinary `sent` row; its `dev-` id says it was a local print. The check
+  is written inline in `send.ts` so a build, where Vite makes `DEV` false, drops the branch and
+  the module: a deployment without keys stays `unconfigured`. The suite swaps both modules for
+  doubles; `email/send.spec.ts` checks the real ones on both sides (`vi.stubEnv('DEV', false)`).
+- **Failed sends** (`/admin/restaurants/[id]/sends`, `sends.remote.ts`): the restaurant's
+  `failed` rows newest first, searchable by guest, each with "Send again" (a remote `form` keyed
+  by the row, the restaurant in a hidden field, guarded by `requireRestaurantById`). It calls
+  `sendAgain`, the normal claim path; a refusal nobody can undo (campaign stopped, guest opted
+  out, gift used or not, nothing left to send) settles the row `skipped` there, so it leaves the
+  list. A pause or a missing review link leaves it failed. The console's cards and the
+  restaurant's rail count the same rows.
+- **The seed** (`db/seed.ts`, plain Node, rows not app functions, batched by table): admin and
+  owner accounts; Hearth & Barley (both doors, New York, 120 days): guests by own code, two
+  partners and friends' links, every follow-up stage (reminders, review requests, referral
+  invites), referral rewards with their offers, birthday runs on the guests' real birthdays, a
+  sent campaign with its finished run, a scheduled one and a draft, seven failed sends with real
+  provider errors, weekly review readings; Juniper Noodle Bar (in store, Los Angeles, 45 days,
+  same owner, referral programme a draft); two demo leads. Stages whose time has not come are
+  left owed, so the hourly job has work. No table-card PDF (that needs an R2 object).
+
 ### Owner dashboard
 
 ```ts
@@ -643,6 +683,76 @@ function removeLogo(r): Promise<boolean>;
   cleared. The redemption mode is read-only here.
 - Downloads `qr` (PNG) and `qr/card` (PDF), with `?partner=key` for an active partner code,
   are private and `no-store`, guarded by `requireRestaurant(slug)`.
+
+### Campaign screens
+
+```ts
+// src/routes/(site)/dashboard/[slug]/campaigns/campaigns.remote.ts
+query getCampaigns(slug); // automations, one-off campaigns with live progress, gift library, audience
+
+// .../campaigns/previews.server.ts: previewMessage and STAGE_TIMING in the owner's words
+function automationPreviews(r, automation, origin): StagePreview[];
+function broadcastPreview(r, copy, gift, origin): { email; sms };
+
+// .../campaigns/automations/[type]/automation.remote.ts
+query getAutomation({ slug, type }), getTextSwitchCount({ slug, type, column });
+form switchOn, switchText, saveRewardCap;
+
+// .../campaigns/[campaignId]/campaign.remote.ts ('new' is the id of a campaign not yet saved)
+query getComposer({ slug, id }), previewCampaign({ slug, ...copy });
+form saveCampaign, sendCampaign, scheduleCampaign, cancelCampaign, deleteCampaign;
+
+// src/lib/components/campaigns/gifts.remote.ts, keyed by campaign id or LIBRARY
+form addGift, editGift, moveGift, retireGift, restoreGift;
+```
+
+- `/dashboard/[slug]/campaigns`: the one-off campaigns newest first (`broadcast-list.svelte`), the
+  three automations (`automation-cards.svelte`) and the gift library (`gift-set.svelte` with
+  `LIBRARY`). The query refreshes every four seconds while a campaign is sending.
+- `/campaigns/automations/[type]`: the on/off switch (the welcome has none), the gift set within
+  `GIFT_LIMIT`, the text switches (`text-switch.svelte` reads `textSwitchCount` into its
+  confirmation before turning one on), the figures, and every stage's email and text through
+  `previewMessage` (`message-previews.svelte`). Referral adds the reward cap, `referralFunnel`
+  and the partner codes with their QR and card downloads.
+- `/campaigns/[campaignId]`: `composer.svelte` while a campaign is a draft or scheduled, with a
+  septet count from `#lib/sms.js` against `smsBodyBudget` and a debounced `previewCampaign`;
+  `campaign-record.svelte` once it has started, refreshed every three seconds while it sends.
+  Send and Schedule start the saved campaign, so they wait until the screen matches it. The page
+  keys the composer to the loaded campaign, not the URL, so a new draft's redirect reseeds it.
+- Every form is keyed with `.for(id)`; a switch posts the state asked for. Refusals are the
+  server's words, on their field or as the form's message.
+
+### Demo
+
+```ts
+// src/lib/server/demo.ts
+function ensureDemoRestaurant(): Promise<Restaurant>; // Trattoria Sole, built once; also called by the seed
+function demoVisit(cookies): Promise<{ restaurant; visitor: DemoVisitor | null }>; // ensure, purge, read the cookie
+function demoMessages(r, visitor, origin); // the real welcome, then labelled previews of later messages
+function demoResults(r, visitor, now?): Promise<{ stats; activity }>; // real rows over the sample
+function captureLead(input, ip): Promise<'saved' | 'limited'>; // demo_lead, LEAD_NOTIFY_EMAIL once
+function startOver(restaurantId, token): Promise<void>; // deletes the visitor's demo guest
+function purgeDemo(now: Date): Promise<{ guests: number }>; // demo guests older than seven days
+
+// src/lib/server/demo-baseline.ts (pure): sampleHistory(today), withSample(live), SAMPLE_ACTIVITY
+// src/lib/components/demo/steps.ts (browser-safe): DEMO_STEPS, demoProgress, resumeStep, stepHref
+```
+
+- The demo runs on the real guest pages: `/[slug]/vip` and `/go/[token]` render
+  `demo-stepper.svelte` in GuestPage's `stepper` slot when `restaurant.isDemo`. Nothing else in
+  shared code knows about the demo; the welcome is really sent, through `deliver`.
+- `ensureDemoRestaurant` inserts on the slug with `onConflictDoNothing` in one transaction, so a
+  second caller waits on the index and reads the first's restaurant. It refuses a slug held by a
+  real restaurant. The online door opens `/demo/ordering`, the stand-in ordering site.
+- The cookie `regulars_demo_offer` holds the visitor's offer token. `demoVisit` reads it only
+  inside the demo restaurant, so a real guest's token is ignored, and drops a cookie that finds
+  nobody. Progress (`none`, `joined`, `used`) picks the hub's resume step.
+- The dashboard is `results.svelte` over `withSample(dashboardStats(r))`: a deterministic baseline
+  of 180 days whose clicks and walk-ins never exceed the day's signups, plus the restaurant's
+  real rows. Activity is the visitor's own events, then the sample's, never other visitors'.
+- `purgeDemo` runs hourly (`demo-purge` in `jobs.ts`) and lazily in `demoVisit`, since the schedule
+  may be off. Leads stay. Lead capture is a remote form at the end of the dashboard, prefilled
+  from the visitor, five an hour per address and 200 a day, and never gates a step.
 
 ### Routes
 

@@ -32,7 +32,7 @@ import {
 
 export const PER_PAGE = 25;
 
-const offsetOf = (page: number) => (Math.max(1, page) - 1) * PER_PAGE;
+export const offsetOf = (page: number) => (Math.max(1, page) - 1) * PER_PAGE;
 
 /** Only what a typed phone number is made of, with at least three digits. */
 const PHONE_LIKE = /^(?=(?:\D*\d){3})[\d\s()+.-]+$/;
@@ -41,7 +41,7 @@ const PHONE_LIKE = /^(?=(?:\D*\d){3})[\d\s()+.-]+$/;
  * Name, email or phone containing the query, any case; blank matches everyone. A query that
  * looks like a phone number also matches by its digits, so "(617) 555-1933" finds +16175551933.
  */
-function guestMatches(query: string): SQL | undefined {
+export function guestMatches(query: string): SQL | undefined {
 	const q = query.trim();
 	if (!q) return undefined;
 	const pattern = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;

@@ -42,9 +42,10 @@ describe('the hourly endpoint', () => {
 			'scheduled-campaigns',
 			'birthdays',
 			'follow-ups',
-			'review-counts'
+			'review-counts',
+			'demo-purge'
 		]);
-		expect(await db().select({ job: jobRun.job }).from(jobRun)).toHaveLength(5);
+		expect(await db().select({ job: jobRun.job }).from(jobRun)).toHaveLength(6);
 	});
 });
 

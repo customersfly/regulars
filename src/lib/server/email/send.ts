@@ -1,7 +1,7 @@
-import { dev } from '$app/env';
 import { EMAIL_FROM, RESEND_API_KEY } from '$app/env/private';
 import { Resend } from 'resend';
 import { brand } from '#lib/brand.js';
+import { printEmail } from '#lib/server/console-transport.js';
 
 export interface Email {
 	to: string | string[];
@@ -36,14 +36,19 @@ const THROTTLES = new Set([
 // Generous: a send cut short is reported failed though the mail may well arrive.
 const TIMEOUT_MS = 8_000;
 
+const hasResend = () => Boolean(RESEND_API_KEY && EMAIL_FROM);
+
+/** Whether a send can go out: through Resend, or printed by a development build. */
 export function isEmailConfigured(): boolean {
-	return Boolean(RESEND_API_KEY && EMAIL_FROM);
+	return hasResend() || import.meta.env.DEV;
 }
 
-/** Sends one email through Resend. Never throws. */
+/** Sends one email through Resend, or prints it in development without a key. Never throws. */
 export async function sendEmail(email: Email): Promise<EmailOutcome> {
-	if (!isEmailConfigured()) {
-		logUnsent(email);
+	// Spelled inline: a build makes `DEV` false and drops this branch and the console module.
+	if (import.meta.env.DEV && !hasResend()) return printEmail(email.to, email.subject, email.text);
+	if (!hasResend()) {
+		console.warn(`email: RESEND_API_KEY or EMAIL_FROM is not set; "${email.subject}" not sent`);
 		return { status: 'unconfigured' };
 	}
 	// JSON.stringify quotes the name, so a restaurant called `A, B <c>` cannot break the header.
@@ -74,15 +79,4 @@ export async function sendEmail(email: Email): Promise<EmailOutcome> {
 		console.error(`email: "${email.subject}" failed: ${message}`);
 		return { status: 'failed', error: message };
 	}
-}
-
-/** In dev the whole message goes to the terminal, sign-in codes included; never in production. */
-function logUnsent(email: Email): void {
-	if (!dev) {
-		console.warn(`email: RESEND_API_KEY or EMAIL_FROM is not set; "${email.subject}" not sent`);
-		return;
-	}
-	console.log(
-		`\n--- email (not sent: no RESEND_API_KEY) ---\nTo: ${email.to}\nSubject: ${email.subject}\n\n${email.text}\n---\n`
-	);
 }

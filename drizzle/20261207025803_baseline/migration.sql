@@ -68,8 +68,10 @@ CREATE TABLE "demo_lead" (
 CREATE TABLE "job_run" (
 	"job" text PRIMARY KEY,
 	"last_started_at" timestamp with time zone,
+	"last_finished_at" timestamp with time zone,
 	"last_succeeded_at" timestamp with time zone,
-	"last_error" text
+	"last_error" text,
+	"last_counts" jsonb
 );
 --> statement-breakpoint
 CREATE TABLE "message" (

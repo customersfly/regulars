@@ -7,7 +7,6 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
 	import { getConsole } from './admin.remote';
 
@@ -25,7 +24,15 @@
 		minute: '2-digit',
 		hourCycle: 'h23'
 	});
-	const when = (date: Date | null) => (date ? `${stamp.format(date)} UTC` : 'Never');
+	const when = (date: Date) => `${stamp.format(date)} UTC`;
+
+	let lastRun = $derived(
+		jobs
+			.map((job) => job.lastStartedAt)
+			.filter((date): date is Date => date !== null)
+			.sort((a, b) => b.getTime() - a.getTime())[0]
+	);
+	let failing = $derived(jobs.filter((job) => job.lastError).length);
 </script>
 
 <Seo title="Restaurants" description="Restaurant administration." noindex />
@@ -73,37 +80,15 @@
 	</Card.Root>
 {/if}
 
-<section aria-labelledby="jobs-heading" class="mt-10">
-	<Card.Root class="gap-4 p-6">
-		<Card.Title id="jobs-heading">Scheduled jobs</Card.Title>
-		<p class="text-small text-pretty text-muted-foreground">
-			Schedules are off until they are turned on in <code class="font-mono">
-				workers/jobs/wrangler.jsonc
-			</code>. Each job writes a line here when it runs.
-		</p>
-		{#if jobs.length}
-			<Table.Root>
-				<Table.Header>
-					<Table.Row>
-						<Table.Head>Job</Table.Head>
-						<Table.Head>Last started</Table.Head>
-						<Table.Head>Last succeeded</Table.Head>
-						<Table.Head>Last error</Table.Head>
-					</Table.Row>
-				</Table.Header>
-				<Table.Body>
-					{#each jobs as job (job.job)}
-						<Table.Row>
-							<Table.Cell class="font-medium">{job.job}</Table.Cell>
-							<Table.Cell class="tabular-nums">{when(job.lastStartedAt)}</Table.Cell>
-							<Table.Cell class="tabular-nums">{when(job.lastSucceededAt)}</Table.Cell>
-							<Table.Cell class="whitespace-normal">{job.lastError ?? 'None'}</Table.Cell>
-						</Table.Row>
-					{/each}
-				</Table.Body>
-			</Table.Root>
-		{:else}
-			<p class="text-small font-medium">Never ran: no job has written a line yet.</p>
-		{/if}
-	</Card.Root>
-</section>
+<!-- /admin/jobs owns the table; here only the last run and whether anything failed. -->
+<p class="mt-10 text-small text-pretty text-muted-foreground">
+	{#if lastRun}
+		The jobs last ran {when(lastRun)}.
+		{#if failing}{countOf(failing, 'job')} failed last time.{/if}
+	{:else}
+		No job has run yet. Follow-ups run from the hourly job.
+	{/if}
+	<a href="/admin/jobs" class="font-medium text-foreground underline underline-offset-[3px]">
+		See the jobs
+	</a>
+</p>

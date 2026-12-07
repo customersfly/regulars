@@ -6,6 +6,7 @@
 	import Masthead from '#lib/components/guest/masthead.svelte';
 	import Ticket from '#lib/components/guest/ticket.svelte';
 	import Stamp from '#lib/components/guest/stamp.svelte';
+	import DemoStepper from '#lib/components/demo/demo-stepper.svelte';
 	import { offerPath } from '#lib/guest-links.js';
 	import { signupSchema } from '#lib/signup.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -169,6 +170,12 @@
 
 <!-- The demo walkthrough passes its stepper here (`stepper` on GuestPage). -->
 <GuestPage accent={data.restaurant.accent}>
+	{#snippet stepper()}
+		{#if data.restaurant.isDemo}
+			<DemoStepper current="join" done={token ? 1 : 0} {token} next={Boolean(token)} tone="paper" />
+		{/if}
+	{/snippet}
+
 	{#if data.restaurant.isDemo && !outcome}
 		<p class="mb-6 text-center text-sm text-muted-foreground">
 			This is what your guests see after scanning the table QR code.

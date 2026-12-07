@@ -6,6 +6,7 @@ import { startDueBroadcasts } from '#lib/server/broadcasts.js';
 import { db } from '#lib/server/db/index.js';
 import { jobRun } from '#lib/server/db/schema.js';
 import { sweepStaleClaims } from '#lib/server/delivery.js';
+import { purgeDemo } from '#lib/server/demo.js';
 import { queueBound } from '#lib/server/queue.js';
 import { snapshotReviewCounts } from '#lib/server/reviews.js';
 import { runFollowUps } from '#lib/server/sequence.js';
@@ -26,6 +27,7 @@ export const JOBS = {
 	birthdays: 'Sends birthday offers from 9am in each restaurant’s time zone.',
 	'follow-ups': 'Referral rewards and invites, review requests and reminders.',
 	'review-counts': 'Reads each restaurant’s Google review count once a day.',
+	'demo-purge': 'Deletes demo guests a week after they joined.',
 	'send-batch': 'One batch of a campaign, delivered by the queue.'
 } as const;
 
@@ -104,7 +106,8 @@ export async function runHourly({
 		),
 		birthdays: await runJob('birthdays', () => runBirthdays({ now, origin, deadline })),
 		'follow-ups': await runJob('follow-ups', () => runFollowUps({ now, origin, deadline })),
-		'review-counts': await runJob('review-counts', () => snapshotReviewCounts(now))
+		'review-counts': await runJob('review-counts', () => snapshotReviewCounts(now)),
+		'demo-purge': await runJob('demo-purge', () => purgeDemo(now))
 	};
 }
 

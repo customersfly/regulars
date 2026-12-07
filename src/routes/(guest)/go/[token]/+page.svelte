@@ -10,6 +10,7 @@
 	import Masthead from '#lib/components/guest/masthead.svelte';
 	import GiftTicket, { type Door } from '#lib/components/guest/gift-ticket.svelte';
 	import ReferFriend from '#lib/components/guest/refer-friend.svelte';
+	import DemoStepper from '#lib/components/demo/demo-stepper.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
@@ -132,6 +133,18 @@
 
 <!-- The demo walkthrough passes its stepper here (`stepper` on GuestPage). -->
 <GuestPage accent={data.accent}>
+	{#snippet stepper()}
+		{#if data.isDemo}
+			<DemoStepper
+				current="gift"
+				done={redeemed ? 3 : 2}
+				token={page.params.token ?? null}
+				next={redeemed}
+				tone="paper"
+			/>
+		{/if}
+	{/snippet}
+
 	{#if data.isDemo}
 		<p class="mb-6 text-center text-sm text-muted-foreground">
 			This is the page your guest’s link opens, from the text, the email, or the signup screen.

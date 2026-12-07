@@ -1,10 +1,10 @@
-import { dev } from '$app/env';
 import {
 	TWILIO_ACCOUNT_SID,
 	TWILIO_API_KEY_SECRET,
 	TWILIO_API_KEY_SID,
 	TWILIO_MESSAGING_SERVICE_SID
 } from '$app/env/private';
+import { printText } from '#lib/server/console-transport.js';
 
 /**
  * What became of a text, in the same shape as `EmailOutcome`. `throttled`: Twilio declined on
@@ -19,22 +19,27 @@ export type SmsOutcome =
 
 const TIMEOUT_MS = 8_000;
 
-export function isSmsConfigured(): boolean {
-	return Boolean(
+const hasTwilio = () =>
+	Boolean(
 		TWILIO_ACCOUNT_SID &&
 		TWILIO_API_KEY_SID &&
 		TWILIO_API_KEY_SECRET &&
 		TWILIO_MESSAGING_SERVICE_SID
 	);
+
+/** Whether a text can go out: through Twilio, or printed by a development build. */
+export function isSmsConfigured(): boolean {
+	return hasTwilio() || import.meta.env.DEV;
 }
 
-/** Sends one text through the Twilio Messaging Service. `to` is E.164. Never throws. */
+/**
+ * Sends one text through the Twilio Messaging Service, or prints it in development without
+ * Twilio. `to` is E.164. Never throws.
+ */
 export async function sendSms(to: string, body: string): Promise<SmsOutcome> {
-	if (!isSmsConfigured()) {
-		if (dev)
-			console.log(`\n--- text (not sent: Twilio not configured) ---\nTo: ${to}\n\n${body}\n---\n`);
-		return { status: 'unconfigured' };
-	}
+	// Spelled inline: a build makes `DEV` false and drops this branch and the console module.
+	if (import.meta.env.DEV && !hasTwilio()) return printText(to, body);
+	if (!hasTwilio()) return { status: 'unconfigured' };
 	try {
 		// The account SID is in the path; the API key is the Basic auth pair.
 		const response = await fetch(

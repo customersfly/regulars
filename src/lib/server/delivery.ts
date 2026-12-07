@@ -276,6 +276,23 @@ export type SendAgainRefusal =
 export type SendAgainOutcome = DeliveryOutcome | { status: 'refused'; reason: SendAgainRefusal };
 
 /**
+ * Refusals nobody can undo: the row is settled `skipped` so it leaves the failed list. A pause
+ * or a missing review link can be fixed, so those rows stay failed.
+ */
+const NO_LONGER_OWED: Partial<Record<SendAgainRefusal, string>> = {
+	stopped: 'Its campaign or run was stopped',
+	'opted-out': 'The guest opted out of this channel',
+	'offer-used': 'The guest already used the gift',
+	'offer-unused': 'The guest has not used the gift',
+	'nothing-to-send': 'Nothing left to send'
+};
+
+/** Whether "Send again" settled the row because the guest is no longer owed it. */
+export function noLongerOwed(reason: SendAgainRefusal): boolean {
+	return reason in NO_LONGER_OWED;
+}
+
+/**
  * Sends a failed row again, as the same row. Re-checks what could have changed (consent, the
  * pause, a stopped campaign or run, the offer's state), then moves it `failed` to `pending`
  * with one conditional UPDATE, so two clicks make one send. The caller has authorised the
@@ -303,9 +320,18 @@ export async function sendAgain(
 		.leftJoin(campaignRun, eq(message.runId, campaignRun.id))
 		.where(and(eq(message.id, messageId), eq(message.restaurantId, restaurantId)))
 		.limit(1);
-	const refuse = (reason: SendAgainRefusal) => ({ status: 'refused', reason }) as const;
-	if (!row) return refuse('not-found');
+	if (!row) return { status: 'refused', reason: 'not-found' };
 	const { message: sent, customer: guest, restaurant: from } = row;
+	const refuse = async (reason: SendAgainRefusal) => {
+		const why = NO_LONGER_OWED[reason];
+		if (why) {
+			await db()
+				.update(message)
+				.set({ status: 'skipped', error: why })
+				.where(and(eq(message.id, sent.id), eq(message.status, 'failed')));
+		}
+		return { status: 'refused', reason } as const;
+	};
 	if (sent.status !== 'failed') return refuse('not-failed');
 	if (['draft', 'cancelled'].includes(row.campaign.status) || row.runStatus === 'cancelled') {
 		return refuse('stopped');

@@ -2,7 +2,7 @@
   "type": "base",
   "version": "10",
   "dialect": "postgres",
-  "id": "d2ef14a8-36c2-483b-bb29-285921828ed6",
+  "id": "f04c77e4-ab5d-4412-a349-d96378f592da",
   "prevIds": [
     "00000000-0000-0000-0000-000000000000"
   ],
@@ -2717,6 +2717,19 @@
     {
       "schema": "public",
       "table": "job_run",
+      "name": "last_finished_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "job_run",
       "name": "last_succeeded_at",
       "type": "timestamp with time zone",
       "typeSchema": null,
@@ -2732,6 +2745,19 @@
       "table": "job_run",
       "name": "last_error",
       "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "job_run",
+      "name": "last_counts",
+      "type": "jsonb",
       "typeSchema": null,
       "notNull": false,
       "dimensions": 0,

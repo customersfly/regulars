@@ -25,7 +25,9 @@ npm install
 npm run dev
 ```
 
-The first start creates a Postgres database in `.data/` (PGlite, in-process), migrates it and fills it with a sample restaurant. Sign in as `admin@example.com` (the operator) or `owner@example.com` (a restaurant owner): with no Resend key, the six-digit sign-in code is printed in the terminal.
+The first start creates a Postgres database in `.data/` (PGlite, in-process), migrates it and fills it with two sample restaurants and four months of history. Sign in as `admin@example.com` (the operator) or `owner@example.com` (the owner of both restaurants).
+
+With no Resend or Twilio keys, `npm run dev` prints every email and text in the terminal instead of sending it, sign-in codes included, with each link on its own line to click, and counts it as sent. So the whole product works locally: guest signups get their welcome, campaigns send, and the hourly job (run it from **/admin/jobs**) sends follow-ups. Add a provider's keys to `.env` to send for real; a production build never prints, and without keys it sends nothing.
 
 To start over, stop the dev server and delete `.data/`. To use a real Postgres instead, copy `.env.example` to `.env`, set `DATABASE_URL`, then run `npm run db:migrate` and `npm run db:seed`.
 
