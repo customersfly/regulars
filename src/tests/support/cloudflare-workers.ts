@@ -1,8 +1,10 @@
+import type { SendBatchMessage, SendsQueue } from '#lib/server/queue.js';
 import type { ReadOptions, StoredUpload, UploadBucket } from '#lib/server/uploads.js';
 
 /**
- * The suite's `cloudflare:workers` (aliased in vite.config.ts): an in-memory R2 bucket and a
- * `waitUntil` that keeps what it is given. Both start empty before every test (setup.ts).
+ * The suite's `cloudflare:workers` (aliased in vite.config.ts): an in-memory R2 bucket, an
+ * optional queue and a `waitUntil` that keeps what it is given. All start empty before every
+ * test (setup.ts); a spec binds the queue with `env.SENDS = new MemoryQueue()`.
  */
 
 interface Stored {
@@ -38,7 +40,20 @@ export class MemoryBucket implements UploadBucket {
 	}
 }
 
-export const env: { UPLOADS: MemoryBucket; HYPERDRIVE?: { connectionString: string } } = {
+/** A `SENDS` queue that keeps what it is sent; nothing consumes it. */
+export class MemoryQueue implements SendsQueue {
+	readonly sent: { body: SendBatchMessage; delaySeconds?: number }[] = [];
+
+	async send(body: SendBatchMessage, options?: { delaySeconds?: number }): Promise<void> {
+		this.sent.push({ body, delaySeconds: options?.delaySeconds });
+	}
+}
+
+export const env: {
+	UPLOADS: MemoryBucket;
+	HYPERDRIVE?: { connectionString: string };
+	SENDS?: MemoryQueue;
+} = {
 	UPLOADS: new MemoryBucket()
 };
 
@@ -52,5 +67,6 @@ export function waitUntil(promise: Promise<unknown>): void {
 export function resetBindings(): void {
 	env.UPLOADS = new MemoryBucket();
 	delete env.HYPERDRIVE;
+	delete env.SENDS;
 	waited.length = 0;
 }

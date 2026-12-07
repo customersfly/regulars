@@ -52,3 +52,11 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # After the app: its service binding names the app Worker. `--config` is required, or
+      # wrangler follows the build's redirect in .wrangler/deploy and deploys the app again.
+      - name: Deploy the jobs Worker
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy --config workers/jobs/wrangler.jsonc

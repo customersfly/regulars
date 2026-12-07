@@ -5,7 +5,12 @@
 	"compatibility_date": "2026-12-01",
 	"observability": { "enabled": true },
 
-	"r2_buckets": [{ "binding": "UPLOADS", "bucket_name": "regulars-uploads" }]
+	"r2_buckets": [{ "binding": "UPLOADS", "bucket_name": "regulars-uploads" }],
+
+	// Campaign batches (`src/lib/server/queue.ts`); the jobs Worker in workers/jobs consumes
+	// them. Create it with `npx wrangler queues create regulars-sends`, or delete this block
+	// and campaigns send inline instead. No cron triggers here: they live in workers/jobs.
+	"queues": { "producers": [{ "binding": "SENDS", "queue": "regulars-sends" }] }
 
 	// Optional: pool Postgres connections near the Worker. With this binding the app
 	// connects through Hyperdrive and ignores DATABASE_URL.

@@ -5,6 +5,7 @@ declare module 'cloudflare:workers' {
 	export const env: {
 		UPLOADS: import('#lib/server/uploads.js').UploadBucket;
 		HYPERDRIVE?: { connectionString: string };
+		SENDS?: import('#lib/server/queue.js').SendsQueue;
 	};
 	export function waitUntil(promise: Promise<unknown>): void;
 }

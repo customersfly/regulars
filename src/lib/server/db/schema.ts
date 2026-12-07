@@ -7,6 +7,7 @@ import {
 	foreignKey,
 	index,
 	integer,
+	jsonb,
 	pgTable,
 	real,
 	text,
@@ -562,9 +563,13 @@ export const rateLimit = pgTable('rate_limit', {
 export const jobRun = pgTable('job_run', {
 	job: text('job').primaryKey(),
 	lastStartedAt: ts('last_started_at'),
+	// Set when the last run ended, well or not; null while it is still running.
+	lastFinishedAt: ts('last_finished_at'),
 	lastSucceededAt: ts('last_succeeded_at'),
 	// The last failure's message, cleared by the next success.
-	lastError: text('last_error')
+	lastError: text('last_error'),
+	// What the last run counted (sent, failed, swept...), as the job reported it.
+	lastCounts: jsonb('last_counts').$type<Record<string, number>>()
 });
 
 export * from './auth.schema.ts';

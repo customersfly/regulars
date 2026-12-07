@@ -47,9 +47,13 @@ To start over, stop the dev server and delete `.data/`. To use a real Postgres i
 
 ## Deploying
 
-1. Create a Postgres database (Neon works well) and an R2 bucket named `regulars-uploads` (or change `wrangler.jsonc`).
+1. Create a Postgres database (Neon works well), an R2 bucket named `regulars-uploads` and a queue named `regulars-sends` (`npx wrangler queues create regulars-sends`), or change the names in `wrangler.jsonc`.
 2. Set the Worker's secrets: `npx wrangler secret put DATABASE_URL`, then `ORIGIN`, `BETTER_AUTH_SECRET`, and the email, SMS and Places keys you use (`.env.example` explains each).
 3. In GitHub, add the repository secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `DATABASE_URL`. Every push to `main` then tests, migrates and deploys. Without the token the deploy workflow is skipped.
+
+### Follow-up jobs
+
+Reminders, review requests, referral invites and rewards, birthdays and scheduled campaigns run from an hourly job, and one-off campaigns send in batches through a Cloudflare Queue. Both are driven by a second small Worker in [`workers/jobs/`](workers/jobs/README.md), deployed with the app. **Its schedule ships switched off**: set `JOBS_SECRET` on both Workers, then set `"crons": ["0 * * * *"]` in `workers/jobs/wrangler.jsonc`. Until then, run the hourly job from **/admin/jobs**, which is also how follow-ups run under `npm run dev`. The jobs README covers the secrets, the queue and running a job by hand.
 
 Edit `src/lib/brand.ts` to make it your own: it holds the name, contact email and postal address shown across the site and in emails.
 

@@ -1,0 +1,81 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "43cc316b-dcee-4a30-926a-41a82691a393",
+  "prevIds": [
+    "d2ef14a8-36c2-483b-bb29-285921828ed6"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "job_run",
+        "last_finished_at"
+      ],
+      "writes": [
+        "s|col|public.job_run.last_finished_at",
+        "n|col|public.job_run.last_finished_at",
+        "e|col|public.job_run.last_finished_at"
+      ],
+      "reads": [
+        "n|tbl|public.job_run",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "job_run",
+        "last_counts"
+      ],
+      "writes": [
+        "s|col|public.job_run.last_counts",
+        "n|col|public.job_run.last_counts",
+        "e|col|public.job_run.last_counts"
+      ],
+      "reads": [
+        "n|tbl|public.job_run",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "job_run",
+        "name": "last_finished_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "job_run",
+        "name": "last_counts",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

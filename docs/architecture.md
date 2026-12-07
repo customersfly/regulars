@@ -392,6 +392,158 @@ function shareableReferral(r, guest): Promise<{ code; reward } | null>; // progr
 - Seams: the demo's stepper goes into `GuestPage`'s `stepper` snippet on `/[slug]/vip` and
   `/go/[token]`; demo hub links (messages, dashboard) are the demo's.
 
+### Follow-ups
+
+```ts
+// src/lib/stages.ts (shared with the browser: the handbook figure, the campaign screens)
+type StageKind = 'reminder' | 'review-request' | 'referral-invite';
+const STAGE_TIMING: Record<StageKind, { after: 'issue' | 'use'; opens; closes; hours }>; // ms
+const STAGE_ORDER: StageKind[]; // invite, review request, reminder
+const REWARD_LOOKBACK_DAYS = 30;
+
+// src/lib/server/stages.ts
+const STAGES: Record<StageKind, Stage>; // follows, textSwitch, applies, message(row), ledgeredUnder(row)
+function stageOfSwitch(type: CampaignType, column: ChannelColumn): StageKind | null;
+function dueFor(kind: StageKind, now: Date, open: OpenChannels): Promise<StageRow[]>; // every restaurant, one query
+function countOwedTexts(kind, { restaurantId, campaignId? }, now?): Promise<number>;
+
+// src/lib/server/sequence.ts (the hourly job's entry point)
+function runFollowUps({ now, origin, deadline }): Promise<Record<string, number>>;
+// { due, sent, failed, skipped, unsent, rewards, errors, stopped }
+
+// src/lib/server/referral-rewards.ts
+function dueRewards(now: Date, open?: OpenChannels): Promise<DueReward[]>;
+function claimReward(row): Promise<{ offerId } | null>; // reward row + offer, one transaction
+function referralFunnel(restaurantId: string): Promise<{ invited; joined; qualified; rewarded }>;
+
+// src/lib/server/reviews.ts (the hourly job's other entry point)
+function snapshotReviewCounts(now: Date): Promise<Record<string, number>>; // { due, written, missing, errors, unconfigured }
+const REVIEW_WINDOW: StageTiming;
+function canRequestReview(r: { pausedAt; googleReviewUrl }): boolean; // re-exported
+
+// src/lib/server/automations.ts (the owner's automation screens)
+function listAutomations(restaurantId: string): Promise<AutomationState[]>; // welcome, birthday, referral
+function switchAutomation(restaurantId, type, on: boolean): Promise<SwitchResult>; // the welcome is always on
+function switchTexts(restaurantId, type, column: ChannelColumn, on: boolean): Promise<TextSwitchResult>;
+function textSwitchCount(restaurantId, type, column, now?): Promise<number>; // who the next run would text
+function setRewardCap(restaurantId: string, cap: number): Promise<boolean>; // 1 to REWARD_CAP_MAX (50)
+```
+
+- **Stages.** The reminder follows welcome, birthday and reward offers 4 to 7 days after issue
+  while unused, on the issuing campaign's `reminder_channels`. The review request follows a
+  welcome offer 1 to 3 days after first use (`least(clicked_at, redeemed_at)`) when the
+  restaurant has a Google review URL, on the welcome's `review_channels`. The referral invite
+  follows a welcome offer 1 hour to 1 day after first use, for a guest with no partner, while
+  the programme is active and has a live gift, 09:00 to 21:00 restaurant-local, on the
+  programme's `channels`. Windows are `now - closes < clock <= now - opens` and the invite
+  closes where the review request opens. Demo and paused restaurants get none.
+- **A run** pays rewards, then each stage in `STAGE_ORDER`: one selection per stage across
+  restaurants (at most `STAGE_BATCH` rows, the rest an hour later), then a leg per owed
+  channel through `deliver`, each its own claim (`message_offer_claim_uq`; a row in any status
+  blocks) and re-checked after the claim (offer state, pause, reachability). No new leg starts
+  after `deadline`. A throttle or missing provider closes that channel for the rest of the run,
+  a daily text cap closes texts at that restaurant; those guests stay owed. A selection that
+  throws costs only its stage.
+- **Ledger.** Reminders and review requests go under the offer's campaign; the invite under the
+  referral campaign with `offerId` the guest's welcome offer; a reward under the referral
+  campaign with `offerId` the reward's own offer.
+- **Rewards.** A friend qualifies when their welcome offer counts as used by the restaurant's
+  doors (`qualifiedAt`) within `REWARD_LOOKBACK_DAYS`, at the same restaurant as the referrer
+  (never themselves). `claimReward` locks the referrer's row, inserts the `referral_reward` (one
+  per friend by `referral_reward_friend_uq`, refused at the cap, default 5) and issues the offer
+  from the programme's first live gift with `issueOffer({ rewardId })`, in one transaction. A
+  reward is claimed only when a leg can go now, so an unreachable referrer spends no slot; a
+  claimed reward whose message was given back is sent on a later run.
+- **Review counts.** One `review_count_entry` per restaurant-local day for each restaurant
+  with a place id, only with `GOOGLE_PLACES_API_KEY`, through `placeReviewStats`; a reading
+  without a count writes nothing. Daily ceiling: 1,000 readings (`places:readings`).
+
+### Runs, campaigns and jobs
+
+```ts
+// src/lib/server/runs.ts: a campaign_run (a broadcast, or a day's birthdays) worked in batches
+const BATCH_SIZE = 20; const BATCH_BUDGET_MS = 20_000; const BATCH_DELAY_SECONDS = 2;
+type BatchStatus = 'more' | 'closed' | 'stopped' | 'stalled';
+interface BatchResult { status; sent; failed; skipped; unsent; errors } // legs
+function openRun(campaignId: string, plannedRecipients: number): Promise<Run>; // the live run, shared
+function openDayRun(campaignId, localDate: string, planned: () => Promise<number>): Promise<Run | null>;
+function runAudience(run, campaign): { where: SQL; notReached: NotReached }; // over `customer`
+function sendBatch(runId: string, { origin, deadline }): Promise<BatchResult>; // one batch; closes when done
+function driveRun(runId, { origin, deadline }): Promise<BatchCounts & { status: BatchStatus | 'queued' }>;
+function stepRun(runId: string, origin: string): Promise<BatchResult>; // the queue's: a batch, then the next queued
+function runCounts(runIds: string[]): Promise<Map<string, { reached; sent; failed; skipped; pending }>>;
+function owedCount(runId: string): Promise<number>; // a running run's countdown
+
+// src/lib/server/queue.ts (the one module reading `SENDS`; ignored under `npm run dev`)
+function queueBound(): boolean;
+function enqueueBatch(runId: string, delaySeconds = 0): Promise<boolean>; // false: send inline
+
+// src/lib/server/broadcasts.ts (every function takes the restaurant first)
+const SENDS_PER_DAY = 10; const MAX_RECIPIENTS = 20_000;
+function saveBroadcast(r, input: BroadcastInput, origin, campaignId?): Promise<{ id } | Problems>;
+function deleteDraft(restaurantId, campaignId): Promise<boolean>;
+function audienceSize(restaurantId: string, channels: Channels): Promise<number>;
+function scheduleBroadcast(r: Restaurant, campaignId, when: string /* datetime-local */, now?): Promise<StartOutcome>;
+function sendNow(r: Restaurant, campaignId, { origin, deadline }): Promise<StartOutcome>;
+function cancelBroadcast(restaurantId, campaignId): Promise<boolean>; // scheduled or sending, with its run
+function startDueBroadcasts({ now, origin, deadline }): Promise<Record<string, number>>; // the hourly job's
+const START_MESSAGES: Record<StartRefusal, string>;
+
+// src/lib/server/birthdays.ts
+const BIRTHDAY_SEND_HOUR = 9;
+function runBirthdays({ now, origin, deadline }): Promise<Record<string, number>>;
+
+// src/lib/server/campaigns.ts (the owner's campaign screens)
+function listCampaigns(r: { id; redemption }): Promise<CampaignSummary[]>; // automations, then broadcasts newest first
+function getCampaign(r, campaignId): Promise<CampaignDetail | undefined>; // runs (newest 30) and gifts with figures
+const GIFT_LIMIT = { welcome: 5, birthday: 1, referral: 1 };
+function listGifts(restaurantId, campaignId: string | null, { retired? }?); // null: the library
+function addGift(restaurantId, campaignId: string | null, input: GiftInput): Promise<{ id } | GiftProblems>;
+function editGift(restaurantId, templateId, input): Promise<{ saved: true } | GiftProblems>;
+function moveGift(restaurantId, templateId, 'up' | 'down'): Promise<boolean>;
+function retireGift(restaurantId, templateId): Promise<{ retired: true } | GiftProblems>;
+function restoreGift(restaurantId, templateId): Promise<{ restored: true } | GiftProblems>;
+
+// src/lib/server/jobs.ts
+function runJob(name: JobName, work: () => Promise<Record<string, number>>): Promise<JobOutcome>; // never throws
+function runHourly({ now?, origin, budgetMs? }): Promise<Record<string, JobOutcome>>;
+function authorizeJobRequest(request: Request): Promise<void>; // 404 without JOBS_SECRET, 401 wrong bearer
+function jobOrigin(url: URL): string; // ORIGIN, else the request's
+function jobsPanel(): Promise<{ jobs: JobPanelRow[]; secretConfigured; queueBound }>;
+```
+
+- **A run's batch** selects up to `BATCH_SIZE` guests the run owes on a channel that has a
+  provider (`owedOn` with the run's `notReached`), issues each one's offer with
+  `issueOffer({ runId })` before the claim (an interrupted batch's offer is adopted), and sends
+  each leg through `deliver`, whose `message_run_claim_uq` claim makes a redelivered or
+  overlapping batch send nothing twice. A refusal that would repeat (`unsent`) closes that
+  channel for the rest of the batch. The batch that finds nobody owed and no claim pending
+  closes the run, and a broadcast's campaign `sending` to `sent`, in one statement. A batch that
+  sent nothing (a throttle, the day's text cap) is `stalled` and is not re-queued.
+- **Audiences.** A broadcast's is the list at the run's `started_at`, reachable on a channel it
+  uses; a birthday's is the restaurant's guests born on the run's `local_date` (so Feb 29 only
+  in a leap year), each reached once a year per channel across the automation's runs.
+- **Two drivers.** With `SENDS` bound, `driveRun` queues the first batch and the jobs Worker
+  posts each message to `/api/jobs/send-batch`, whose `stepRun` sends one batch and queues the
+  next. Unbound (dev, tests, a deployment without the queue), `driveRun` loops `sendBatch`
+  until the run is done, stuck or past `deadline`. Birthdays always run inline in the hourly job.
+- **Broadcasts.** Draft, then scheduled (a local time, in the future) or straight to `sending`.
+  A start re-checks the campaign is still a draft or schedule, the restaurant is neither paused
+  nor the demo, the gift is a live library gift, a channel has a provider, and 1 to 20,000
+  guests; leaving draft spends one of 10 starts a day (`broadcast:day:{id}`, no refund). The
+  move to `sending` and the run's insert are one transaction. Editing is allowed only while
+  draft or scheduled, checked in the UPDATE. The hourly job starts due schedules and drives
+  every sending run with no message for 10 minutes (a lost message, the text cap, a pause).
+- **Gifts.** An automation's set holds `GIFT_LIMIT` live gifts and never loses its last; the
+  library (`campaign_id` null) holds the gifts broadcasts attach. Retire and restore, never
+  delete; positions are rewritten in one statement.
+- **Jobs.** `/api/jobs/hourly` runs `stale-claims`, `scheduled-campaigns` (half the remaining
+  clock), `birthdays`, `follow-ups`, `review-counts` through `runJob` under one five-minute
+  deadline; each writes `job_run` (`last_started_at`, `last_finished_at`, `last_succeeded_at`,
+  `last_error`, `last_counts`). `/api/jobs/send-batch` records each batch as `send-batch`. The
+  bearer is compared over SHA-256 digests. `/admin/jobs` shows the rows and runs the hourly job
+  inline (`jobs.remote.ts`).
+
 ### Jobs (_planned_)
 
 - `workers/jobs/`: a second small Worker with the cron triggers (shipped as `[]`) and the queue

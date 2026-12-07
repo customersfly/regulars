@@ -91,6 +91,7 @@ export const APP_FOOTER_LINKS: readonly { title: string; href: string }[] = [
 const CONSOLE = [
 	{ href: '/admin', label: 'Restaurants' },
 	{ href: '/admin/leads', label: 'Demo leads' },
+	{ href: '/admin/jobs', label: 'Jobs' },
 	// The public deck, not a page under /admin: a second copy would be a second to keep in step.
 	{ href: '/pitch', label: 'Pitch deck', external: true },
 	{ href: '/admin/handbook', label: 'Handbook' }
