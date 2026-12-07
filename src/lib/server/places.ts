@@ -1,4 +1,5 @@
 import { GOOGLE_PLACES_API_KEY } from '$app/env/private';
+import { clientKey } from '#lib/server/client-address.js';
 import { consumeRateLimit } from '#lib/server/rate-limit.js';
 
 /**
@@ -20,7 +21,7 @@ export function isPlacesConfigured(): boolean {
  */
 export async function placesLookupAllowed(ip: string): Promise<boolean> {
 	return (
-		(await consumeRateLimit(`places:ip:${ip}`, 300, 3600)) &&
+		(await consumeRateLimit(`places:ip:${clientKey(ip)}`, 300, 3600)) &&
 		(await consumeRateLimit('places:global', 2000, 86_400))
 	);
 }

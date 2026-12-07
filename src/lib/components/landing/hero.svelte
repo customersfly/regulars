@@ -31,8 +31,8 @@
 
 		<div class="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-end lg:gap-12">
 			<p class="max-w-[38ch] text-lg leading-relaxed text-pretty opacity-85 sm:text-xl">
-				A code on the table signs the guest up. A welcome offer by email and text brings them back.
-				The code that runs it is open source, and yours to run and change.
+				A QR code on the table signs the guest up. A welcome offer by email and text brings them
+				back. The software is open source: take it, run it and make it yours.
 			</p>
 
 			<div class="flex shrink-0 flex-wrap items-center gap-4">
@@ -44,7 +44,7 @@
 					class="px-2 font-display text-lede underline decoration-2 underline-offset-[5px] hover:decoration-primary"
 					href={brand.repoUrl}
 				>
-					Get the code
+					Get the source
 				</a>
 			</div>
 		</div>

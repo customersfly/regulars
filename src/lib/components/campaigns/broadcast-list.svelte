@@ -77,11 +77,12 @@
 	function figures(b: Broadcast): string | null {
 		if (b.status === 'sending' && b.progress) {
 			const reached = Math.max(b.progress.planned - b.progress.owed, 0);
-			return `${formatCount(reached)} of ${formatCount(b.progress.planned)} reached so far`;
+			return `${formatCount(reached)} of ${countOf(b.progress.planned, 'guest')} reached so far`;
 		}
 		if (b.sent === 0 && b.failed === 0) return null;
-		const parts = [`${formatCount(b.sent)} sent`];
-		if (b.failed) parts.push(`${formatCount(b.failed)} failed`);
+		// Messages, not guests: one guest can get an email and a text, so this outruns the audience.
+		const parts = [`${countOf(b.sent, 'message')} sent`];
+		if (b.failed) parts.push(`${formatCount(b.failed)} not delivered`);
 		if (b.issued) parts.push(`${formatCount(b.used)} ${USE_WORDING[redemption].counted}`);
 		return parts.join(' · ');
 	}

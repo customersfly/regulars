@@ -1,9 +1,17 @@
-import { describe, expect } from 'vitest';
+import { sql } from 'drizzle-orm';
+import { describe, expect, it } from 'vitest';
+import { waited } from '../../tests/support/cloudflare-workers.ts';
 import { emailsTo } from '../../tests/support/providers.ts';
 import { asRequest, fakeEvent } from '../../tests/support/request.ts';
 import { makeUser } from '../../tests/support/rows.ts';
 import { test } from '../../tests/support/test.ts';
-import { requestSignInCode, sessionUser, verifySignInCode } from './auth.ts';
+import {
+	authConfigProblem,
+	authHandler,
+	requestSignInCode,
+	sessionUser,
+	verifySignInCode
+} from './auth.ts';
 import { db } from './db/index.ts';
 import { verification } from './db/schema.ts';
 
@@ -55,13 +63,43 @@ describe('signing in with an emailed code', () => {
 		email.sendEmail.mockResolvedValueOnce({ status: 'failed', error: 'down' });
 		expect(await requestSignInCode(owner.email, '198.51.100.7')).toBe('sent');
 	});
+
+	test('answers before the code email is sent, as for an unknown address', async ({
+		owner,
+		email
+	}) => {
+		email.sendEmail.mockReturnValueOnce(new Promise(() => {}));
+		expect(await requestSignInCode(owner.email, '198.51.100.7')).toBe('sent');
+		expect(waited, 'the send is left to the platform').toHaveLength(1);
+	});
 });
 
 describe('rate limits', () => {
-	test('five codes an hour per address', async ({ owner }) => {
+	test('five codes an hour per address from one client, twenty from all', async ({ owner }) => {
 		const ask = (ip: string) => requestSignInCode(owner.email, ip);
-		for (let i = 0; i < 5; i++) expect(await ask(`198.51.100.${i}`)).toBe('sent');
+		for (let i = 0; i < 5; i++) expect(await ask('198.51.100.1')).toBe('sent');
+		expect(await ask('198.51.100.1'), 'one client cannot lock the address').toBe('limited');
+		for (let i = 0; i < 15; i++) expect(await ask(`198.51.100.${10 + i}`)).toBe('sent');
 		expect(await ask('198.51.100.99')).toBe('limited');
+	});
+
+	test('one IPv6 client is one client across its /64', async ({ owner }) => {
+		const ask = (n: number) => requestSignInCode(owner.email, `2001:db8:1:2::${n}`);
+		for (let i = 0; i < 5; i++) await ask(i);
+		expect(await ask(99)).toBe('limited');
+	});
+
+	test('only a code that is sent spends the shared day, and a spent day refuses everyone alike', async ({
+		owner
+	}) => {
+		await requestSignInCode('stranger@example.com', '198.51.100.1');
+		await requestSignInCode(owner.email, '198.51.100.2');
+		const day = sql`select count from rate_limit where key = 'signin:global'`;
+		expect(await db().execute<{ count: number }>(day, 'objects')).toEqual([{ count: 1 }]);
+
+		await db().execute(sql`update rate_limit set count = 500 where key = 'signin:global'`);
+		expect(await requestSignInCode('stranger@example.com', '198.51.100.3')).toBe('limited');
+		expect(await requestSignInCode(owner.email, '198.51.100.4')).toBe('limited');
 	});
 
 	test('ten requests an hour per address of origin', async ({ db: _db, email }) => {
@@ -75,4 +113,29 @@ describe('rate limits', () => {
 
 test('no cookie, no session and no query', async ({ db: _db }) => {
 	expect(await sessionUser(new Headers())).toBeNull();
+});
+
+describe('a deployment', () => {
+	const secret = 'x'.repeat(32);
+	it.each([
+		['with no secret', '', 'https://regulars.example', /BETTER_AUTH_SECRET/],
+		['with a short secret', 'x'.repeat(31), 'https://regulars.example', /BETTER_AUTH_SECRET/],
+		['with no origin', secret, '', /ORIGIN/]
+	])('%s refuses to start sessions', (_, value, origin, named) => {
+		expect(authConfigProblem(value, origin)).toMatch(named);
+	});
+
+	it('with both starts them', () => {
+		expect(authConfigProblem(secret, 'https://regulars.example')).toBeNull();
+	});
+});
+
+describe('/api/auth', () => {
+	it.each(['/api/auth/verify-email?token=x', '/api/auth/update-user', '/api/auth/ok'])(
+		'answers 404 for %s, which the app never calls',
+		async (path) => {
+			const response = await authHandler(new Request(`http://localhost:5173${path}`));
+			expect(response.status).toBe(404);
+		}
+	);
 });

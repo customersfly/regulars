@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:workers';
+import { errorCode } from '#lib/server/error-code.js';
 
 /**
  * Uploaded files (logos, printable table cards) in the R2 bucket bound as UPLOADS. `npm run
@@ -65,13 +66,13 @@ export async function replaceUpload(
 		const bytes = upload.body instanceof Blob ? await upload.body.arrayBuffer() : upload.body;
 		await env.UPLOADS.put(upload.key, bytes, { httpMetadata: { contentType: upload.contentType } });
 	} catch (e) {
-		console.error(`uploads: storing ${upload.key} failed: ${(e as Error).message}`);
+		console.error(`uploads: storing ${upload.key} failed: ${errorCode(e)}`);
 		return 'store';
 	}
 	try {
 		await point();
 	} catch (e) {
-		console.error(`uploads: pointing at ${upload.key} failed: ${(e as Error).message}`);
+		console.error(`uploads: pointing at ${upload.key} failed: ${errorCode(e)}`);
 		await deleteQuietly(upload.key);
 		return 'point';
 	}
@@ -84,7 +85,7 @@ export async function removeUpload(key: string, clear: () => Promise<unknown>): 
 	try {
 		await clear();
 	} catch (e) {
-		console.error(`uploads: unlinking ${key} failed: ${(e as Error).message}`);
+		console.error(`uploads: unlinking ${key} failed: ${errorCode(e)}`);
 		return false;
 	}
 	await deleteQuietly(key);
@@ -96,6 +97,6 @@ async function deleteQuietly(key: string): Promise<void> {
 	try {
 		await env.UPLOADS.delete(key);
 	} catch (e) {
-		console.error(`uploads: deleting ${key} failed: ${(e as Error).message}`);
+		console.error(`uploads: deleting ${key} failed: ${errorCode(e)}`);
 	}
 }

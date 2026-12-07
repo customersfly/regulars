@@ -19,7 +19,7 @@ import { failedSendCounts, sendAgainReport } from './failed-sends.ts';
 const ORIGIN = 'https://regulars.example';
 
 /** A restaurant with one guest whose reminder failed. */
-async function failedReminder(error = 'bounced: Permanent/General') {
+async function failedReminder(error = 'bounced: Transient/General') {
 	const restaurant = await makeRestaurant();
 	const welcome = await makeCampaign(restaurant);
 	const guest = await makeCustomer(restaurant);
@@ -51,7 +51,11 @@ test('lists only that restaurant’s failures, in plain words, to an admin and n
 	const { sends } = await read(admin);
 	expect(sends.total).toBe(1);
 	expect(sends.rows).toMatchObject([
-		{ id: here.failed.id, reason: 'The address does not exist or refuses mail (a hard bounce).' }
+		{
+			id: here.failed.id,
+			reason: 'The inbox turned it away for now (a soft bounce).',
+			retry: 'safe'
+		}
 	]);
 	await expect(read(owner)).rejects.toMatchObject({ status: 403 });
 	expect(await failedSendCounts()).toEqual(
@@ -99,6 +103,33 @@ test('"Send again" from another restaurant finds nothing and changes nothing', a
 	const s = await failedReminder();
 	const other = await makeRestaurant();
 	expect(await sendAgainReport(other.id, s.failed.id, ORIGIN)).toMatchObject({ result: 'failed' });
+	expect(email.sendEmail).not.toHaveBeenCalled();
+	expect(await statusOf(s.failed.id)).toBe('failed');
+});
+
+test.for([
+	['bounced: Permanent/General', 'futile'],
+	['suppressed', 'futile'],
+	['Twilio 21614: not a mobile number', 'futile'],
+	['Request timed out', 'may-duplicate'],
+	['No answer from the provider was recorded. Check before sending again.', 'may-duplicate']
+] as const)('reads "%s" as a send again that is %s', async ([error, retry], { admin }) => {
+	const s = await failedReminder(error);
+	const { sends } = await asRequest({ user: admin, isRemoteRequest: true }, () =>
+		getSends({ id: s.restaurant.id })
+	);
+	expect(sends.rows[0].retry).toBe(retry);
+});
+
+test('"Send again" on a send that cannot succeed is refused before any provider call', async ({
+	email
+}) => {
+	const s = await failedReminder('bounced: Permanent/General');
+	expect(await sendAgainReport(s.restaurant.id, s.failed.id, ORIGIN)).toEqual({
+		result: 'failed',
+		message:
+			'Not sent: it would fail the same way. Only a new email address from the guest would help.'
+	});
 	expect(email.sendEmail).not.toHaveBeenCalled();
 	expect(await statusOf(s.failed.id)).toBe('failed');
 });

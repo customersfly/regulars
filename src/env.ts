@@ -24,8 +24,10 @@ export const variables = defineEnvVars({
 	TWILIO_API_KEY_SID: optional('Twilio API key SID (SK...).'),
 	TWILIO_API_KEY_SECRET: optional('Twilio API key secret.'),
 	TWILIO_MESSAGING_SERVICE_SID: optional('Twilio Messaging Service SID (MG...).'),
+	SMS_COUNTRY_CODES: optional('Calling codes texts may go to, comma-separated. Blank is 1.'),
 
 	GOOGLE_PLACES_API_KEY: optional('Google Places key for place search and review counts.'),
 
-	JOBS_SECRET: optional('Bearer secret the jobs Worker sends to /api/jobs/*.')
+	JOBS_SECRET: optional('Bearer secret the jobs Worker sends to /api/jobs/*.'),
+	SENDS_PER_REQUEST: optional('Provider calls one request may make. Blank is 40 (Workers Free).')
 });

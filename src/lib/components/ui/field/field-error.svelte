@@ -1,3 +1,46 @@
+<script lang="ts" module>
+	import { tick } from 'svelte';
+
+	// The form a person just submitted, until they type again: the errors it brings back take
+	// focus once. Tracked here so every form gets it without wiring, and never on page load
+	// or while typing, when moving focus would only get in the way.
+	let submitted: HTMLFormElement | null = null;
+	if (typeof document !== 'undefined') {
+		document.addEventListener(
+			'submit',
+			(event) => (submitted = event.target as HTMLFormElement),
+			true
+		);
+		document.addEventListener('input', () => (submitted = null), true);
+	}
+
+	const CONTROL =
+		'[aria-invalid="true"], button[data-invalid], input:not([type="hidden"]), textarea, select, [role="combobox"], [role="radio"]';
+
+	/**
+	 * After a refused submit, the first error's control takes focus, so a screen reader reads
+	 * the field and its error (the control is described by it). One per submit, for the form.
+	 */
+	async function focusFirstError(form: HTMLFormElement) {
+		if (submitted !== form) return;
+		submitted = null;
+		// Let the field register this error on its control before focus reads it out.
+		await tick();
+		// A summary (more than one problem) or a field the form chose itself already has focus.
+		if (form.contains(document.activeElement) && !document.activeElement?.matches('button')) {
+			return;
+		}
+		for (const error of form.querySelectorAll('[data-slot="field-error"]')) {
+			const control = error.closest('[data-slot="field"]')?.querySelector<HTMLElement>(CONTROL);
+			if (control) {
+				control.scrollIntoView({ block: 'center' });
+				control.focus({ preventScroll: true });
+				return;
+			}
+		}
+	}
+</script>
+
 <script lang="ts">
 	import { cn, type WithElementRef } from '#lib/utils.js';
 	import type { HTMLAttributes } from 'svelte/elements';
@@ -40,15 +83,22 @@
 		if (hasContent) return field?.describe(ownId);
 	});
 
+	$effect(() => {
+		const form = hasContent ? ref?.closest('form') : null;
+		if (form) void focusFirstError(form);
+	});
+
 	const isMultipleErrors = $derived(errors && errors.length > 1);
 	const singleErrorMessage = $derived(errors && errors.length === 1 && errors[0]?.message);
 </script>
 
 {#if hasContent}
+	<!-- With no control of its own to take focus, the error is announced as it appears. -->
 	<div
 		bind:this={ref}
 		id={ownId}
 		data-slot="field-error"
+		role={field ? undefined : 'alert'}
 		class={cn(
 			'grid grid-cols-[auto_1fr] items-start gap-x-1.5 text-sm font-normal text-destructive',
 			className

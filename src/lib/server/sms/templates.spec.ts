@@ -34,6 +34,8 @@ interface Input {
 	friendName: string;
 	offerDescription: string;
 	reward: string;
+	/** The owner's broadcast copy, which the composer has already held to its budget. */
+	broadcast: string;
 	promoCode: string | null;
 	origin: string;
 }
@@ -44,6 +46,7 @@ const ORDINARY: Input = {
 	friendName: 'Alex Friend',
 	offerDescription: 'A free starter',
 	reward: '$5 off $15',
+	broadcast: 'Half price wings tonight.',
 	promoCode: 'SWEET',
 	origin: SITE_URL
 };
@@ -91,7 +94,7 @@ function everyText(input: Input): Text[] {
 			label: 'birthday',
 			body: birthdaySms({ ...offer, name: input.guestName }),
 			tail: offerTail,
-			whole: ['Happy birthday, Nadia!', ...described],
+			whole: ['Happy birthday, Nadia.', ...described],
 			never: ['Rahman']
 		},
 		{
@@ -123,11 +126,11 @@ function everyText(input: Input): Text[] {
 			label: 'broadcast',
 			body: broadcastSms({
 				restaurantName: input.restaurantName,
-				body: input.offerDescription,
+				body: input.broadcast,
 				offer: { promoCode: input.promoCode, url }
 			}),
 			tail: offerTail,
-			whole: described,
+			whole: [gsm7(input.broadcast)],
 			never: []
 		}
 	];
@@ -167,7 +170,8 @@ describe('every guest text', () => {
 				restaurantName: `Café Zoë ${EM_DASH} “Tiramisù”`,
 				guestName: 'Zoë',
 				offerDescription: `“Tiramisù” ${EM_DASH} on us… 🎂`,
-				reward: `Free café crème ${EM_DASH} on us`
+				reward: `Free café crème ${EM_DASH} on us`,
+				broadcast: `“Wings” ${EM_DASH} half price… 🍗`
 			},
 			(text) => {
 				expect(gsm7(text.body), text.label).toBe(text.body);
@@ -226,7 +230,18 @@ describe('what gives way', () => {
 				name: 'Maximilianoooooo',
 				offerUrl: at(PREVIEW_ORIGIN)
 			}),
-			{ keeps: ['Happy birthday!', 'Code: BOGOPIZZA'], drops: ['Maximiliano'] }
+			{ keeps: ['Happy birthday.', 'Code: BOGOPIZZA'], drops: ['Maximiliano'] }
+		],
+		[
+			'a description that has to shorten ends on a whole word and a full stop, never mid-phrase',
+			birthdaySms({
+				...offer,
+				restaurantName: 'Trattoria Sole',
+				name: 'Rita Moreno',
+				offerDescription: 'A complimentary dessert to celebrate your birthday',
+				promoCode: 'BDAY'
+			}),
+			{ keeps: ['Happy birthday, Rita. A complimentary dessert. Code: BDAY'], drops: ['celebrate'] }
 		],
 		[
 			'an ask gives way to a shorter one, never the link',
@@ -240,7 +255,7 @@ describe('what gives way', () => {
 				reward: LONG_OFFER,
 				referralUrl: referralUrl(SITE_URL, 'a1b2c3d4e5f6')
 			}),
-			{ keeps: [referralUrl(SITE_URL, 'a1b2c3d4e5f6')], drops: [LONG_OFFER] }
+			{ keeps: [referralUrl(SITE_URL, 'a1b2c3d4e5f6')], drops: ['A completely'] }
 		],
 		[
 			'the reward says "a friend" when the friend has since left the list',
@@ -306,5 +321,16 @@ describe('smsBodyBudget', () => {
 			});
 			expect(septets(body), JSON.stringify(opts)).toBe(SMS_LIMIT);
 		}
+	});
+
+	it('sends a saved draft whole when the budget has moved under it, never cutting the owner’s words', () => {
+		const words = 'Quiet Tuesdays are back: house wine with any main, all evening long.';
+		const body = broadcastSms({
+			restaurantName: LONG_NAME,
+			body: words,
+			offer: { promoCode: LONG_CODE, url: offerUrl(PREVIEW_ORIGIN, TOKEN) }
+		});
+		expect(body).toContain(words);
+		expect(segments(body)).toBe(2);
 	});
 });

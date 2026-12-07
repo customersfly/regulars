@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { RANGES, DEFAULT_RANGE, type RangeKey } from '#lib/dashboard/series.js';
+	import { listAnd } from '#lib/format.js';
 	import Seo from '#lib/components/seo.svelte';
 	import RestaurantBand from '#lib/components/restaurant-band.svelte';
 	import type { RailTab } from '#lib/components/tab-rail.svelte';
@@ -24,11 +25,11 @@
 	let counted = $derived.by(() => {
 		const v = data.visitor;
 		if (!v) return null;
-		const doors = [v.clicked && 'your link tap', v.redeemed && 'your in-store redemption'].filter(
-			Boolean
+		const doors = [v.clicked && 'link tap', v.redeemed && 'in-store redemption'].filter(
+			(door) => typeof door === 'string'
 		);
 		return doors.length
-			? `Your signup and ${doors.join(' and ')} are counted below, on top of months of sample history. Find them in recent activity.`
+			? `Your ${listAnd(['signup', ...doors])} are counted below, on top of months of sample history. Find them in recent activity.`
 			: 'Your signup is counted below, on top of months of sample history. Use your gift, online or in store, and its tile moves too.';
 	});
 </script>

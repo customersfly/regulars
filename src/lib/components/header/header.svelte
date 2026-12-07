@@ -1,7 +1,6 @@
 <script lang="ts">
 	import * as NavigationMenu from '#lib/components/ui/navigation-menu/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import { page } from '$app/state';
 	import { userPrefersMode } from 'mode-watcher';
@@ -9,6 +8,8 @@
 	import MoonIcon from '@lucide/svelte/icons/moon';
 	import LogOutIcon from '@lucide/svelte/icons/log-out';
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
+	import ChartNoAxesColumnIcon from '@lucide/svelte/icons/chart-no-axes-column';
+	import ShieldIcon from '@lucide/svelte/icons/shield';
 	import { brand } from '#lib/brand.js';
 	import { scrollSpy } from '#lib/attachments/scroll-spy.js';
 	import { LANDING_SECTIONS, THEMES, accountLinks } from '#lib/navigation.js';
@@ -23,7 +24,6 @@
 	 */
 	let { app = false }: { app?: boolean } = $props();
 
-	let signOutDialogOpen = $state(false);
 	let scrollY = $state(0);
 	// Any scroll at all: a transparent bar over the hero's disc would set the buttons on amber.
 	let scrolled = $derived(scrollY > 0);
@@ -34,6 +34,14 @@
 	// Layout data is the only source of truth for who is signed in.
 	let user: HeaderUser | null = $derived(page.data.user ?? null);
 	let links = $derived(accountLinks(user?.role));
+	// An admin moves between the console and the owners' dashboards often, so the other one is
+	// a link in the bar, not only in the account menu.
+	let crossing = $derived.by(() => {
+		if (!app || user?.role !== 'admin') return null;
+		return page.url.pathname.startsWith('/admin')
+			? { href: '/dashboard', label: 'Restaurant dashboards', icon: ChartNoAxesColumnIcon }
+			: { href: '/admin', label: 'Admin console', icon: ShieldIcon };
+	});
 </script>
 
 <svelte:window bind:scrollY />
@@ -99,6 +107,12 @@
 
 		<div class="flex items-center gap-2">
 			<div class="flex items-center gap-2 max-lg:hidden">
+				{#if crossing}
+					<Button href={crossing.href} variant="ghost" class="h-10 px-3 font-medium">
+						<crossing.icon data-icon="inline-start" />
+						{crossing.label}
+					</Button>
+				{/if}
 				<DropdownMenu.Root>
 					<DropdownMenu.Trigger
 						class={[
@@ -151,7 +165,8 @@
 									{/snippet}
 								</DropdownMenu.Item>
 							{/each}
-							<DropdownMenu.Item variant="destructive" onSelect={() => (signOutDialogOpen = true)}>
+							<!-- At once, unconfirmed: signing back in is one emailed code, and nothing is lost. -->
+							<DropdownMenu.Item variant="destructive" onSelect={signOut}>
 								<LogOutIcon />
 								Sign out
 							</DropdownMenu.Item>
@@ -166,30 +181,7 @@
 				{/if}
 			</div>
 
-			<MobileMenu {app} {user} onsignout={() => (signOutDialogOpen = true)} />
+			<MobileMenu {app} {user} onsignout={signOut} />
 		</div>
 	</div>
 </header>
-
-<AlertDialog.Root bind:open={signOutDialogOpen}>
-	<AlertDialog.Content>
-		<AlertDialog.Header>
-			<AlertDialog.Title>Sign out?</AlertDialog.Title>
-			<AlertDialog.Description>
-				You’ll need a new sign-in code to come back to your account.
-			</AlertDialog.Description>
-		</AlertDialog.Header>
-		<AlertDialog.Footer>
-			<AlertDialog.Cancel>Stay signed in</AlertDialog.Cancel>
-			<AlertDialog.Action
-				variant="destructive"
-				onclick={() => {
-					signOutDialogOpen = false;
-					signOut();
-				}}
-			>
-				Sign out
-			</AlertDialog.Action>
-		</AlertDialog.Footer>
-	</AlertDialog.Content>
-</AlertDialog.Root>

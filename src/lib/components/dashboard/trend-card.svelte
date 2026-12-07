@@ -206,7 +206,7 @@
 				>
 					<Table.Root class="text-xs tabular-nums">
 						<Table.Caption id="{uid}-caption" class="sr-only">
-							{title}, {seriesLabel.toLowerCase()} by {grain}
+							{title}
 						</Table.Caption>
 						<Table.Header class="sticky top-0 bg-card [&_tr]:border-muted">
 							<Table.Row>

@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { command, getRequestEvent } from '$app/server';
 import * as v from 'valibot';
+import { errorCode } from '#lib/server/error-code.js';
 import { requireAdmin } from '#lib/server/guards.js';
 import * as places from '#lib/server/places.js';
 
@@ -26,7 +27,7 @@ export const suggestPlaces = command(
 		try {
 			return await places.suggestPlaces(typed, sessionToken);
 		} catch (e) {
-			console.error(`places: suggest failed: ${(e as Error).message}`);
+			console.error(`places: suggest failed: ${errorCode(e)}`);
 			error(502, 'Place search is unavailable right now. Fill in the fields by hand.');
 		}
 	}
@@ -40,7 +41,7 @@ export const placeDetails = command(
 		try {
 			return await places.placeDetails(placeId, sessionToken);
 		} catch (e) {
-			console.error(`places: details failed: ${(e as Error).message}`);
+			console.error(`places: details failed: ${errorCode(e)}`);
 			error(502, 'That place could not be loaded just now. Fill in the fields by hand.');
 		}
 	}

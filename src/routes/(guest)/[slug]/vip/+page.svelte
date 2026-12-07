@@ -8,6 +8,8 @@
 	import Stamp from '#lib/components/guest/stamp.svelte';
 	import DemoStepper from '#lib/components/demo/demo-stepper.svelte';
 	import { offerPath } from '#lib/guest-links.js';
+	import { numberWord } from '#lib/offer-text.js';
+	import { stepHref } from '#lib/components/demo/steps.js';
 	import { signupSchema } from '#lib/signup.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -100,7 +102,7 @@
 	let opening = $derived(data.invitedBy ? `${data.invitedBy} invited you. Join` : 'Join');
 	let intro = $derived(
 		data.gifts.length > 1
-			? `${opening} the VIP club for free and pick one of ${data.gifts.length} welcome gifts.`
+			? `${opening} the VIP club for free and pick one of ${numberWord(data.gifts.length)} welcome gifts.`
 			: `${opening} the VIP club for free and get a welcome gift.`
 	);
 
@@ -125,7 +127,7 @@
 		if (anySent) return null;
 		if (outcome.status === 'new') {
 			return token
-				? 'We couldn’t send your gift just now. Open it right here instead.'
+				? 'We couldn’t send your welcome just now. The next page shows it as it would arrive.'
 				: 'We couldn’t send your gift just now. Please try again in a few minutes.';
 		}
 		return 'We couldn’t re-send your gift just now. Please try again in a few minutes.';
@@ -142,7 +144,7 @@
 			gift: resent
 				? 'Your welcome gift'
 				: count > 1
-					? `${count} gifts to pick from`
+					? `A choice of ${numberWord(count)} gifts`
 					: (data.gifts[0] ?? 'Your welcome gift'),
 			where: anySent ? `On its way to ${inbox}` : 'Saved and waiting below'
 		};
@@ -225,23 +227,29 @@
 				</Ticket>
 			{/if}
 
+			<!-- Only the demo hands back a token. Its next step is the welcome, as the stepper says;
+			     the gift stays a tap away for a visitor who wants it first. -->
 			{#if token}
 				<div class="flex w-full flex-col items-center gap-3">
-					{#if anySent && data.restaurant.isDemo}
+					{#if anySent}
 						<p class="text-sm text-pretty text-muted-foreground">
-							In real life your guest opens the message on their phone. To keep the demo moving,
-							continue right here.
+							In real life your guest reads the welcome on their phone. Here, read it on the next
+							page, then open the gift from there.
 						</p>
 					{/if}
+					<Button href={stepHref('welcome', token)} size="guest" class="w-full">
+						Read your welcome
+						<ArrowRightIcon data-icon="inline-end" />
+					</Button>
 					<!-- The same link the message carries. Not preloaded: opening it can stamp a click. -->
 					<Button
 						href={offerPath(token)}
 						size="guest"
+						variant="guest-outline"
 						class="w-full"
 						data-sveltekit-preload-data={false}
 					>
-						Open your gift
-						<ArrowRightIcon data-icon="inline-end" />
+						Open your gift now
 					</Button>
 				</div>
 			{/if}

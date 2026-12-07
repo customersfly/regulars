@@ -92,7 +92,7 @@ export async function saveLogo(
 	r: Pick<Restaurant, 'id' | 'logoKey'>,
 	file: File | undefined
 ): Promise<{ saved: true } | { problem: string }> {
-	const checked = readLogo(file);
+	const checked = await readLogo(file);
 	if ('none' in checked) return { problem: 'Choose an image first.' };
 	if ('problem' in checked) return checked;
 	const failed = await replaceUpload(

@@ -22,6 +22,23 @@ export default defineConfig({
 			},
 			adapter,
 			experimental: { remoteFunctions: true },
+			// Scripts only from this origin or carrying the response's nonce (Kit's own, and the
+			// theme script in app.html). Styles allow inline: components, charts and the guest
+			// page's ink set style attributes and <style> tags, and an email preview's `srcdoc`
+			// inherits this policy with its inline styles. Other headers are set in hooks.server.ts.
+			csp: {
+				mode: 'auto',
+				directives: {
+					'default-src': ['self'],
+					'script-src': ['self'],
+					'style-src': ['self', 'unsafe-inline'],
+					'img-src': ['self', 'data:', 'blob:'],
+					'font-src': ['self', 'data:'],
+					'object-src': ['none'],
+					'base-uri': ['self'],
+					'frame-ancestors': ['none']
+				}
+			},
 			// Kit writes `.env.test` into its generated env module; a dev server sharing the
 			// directory would pick those values up.
 			outDir: testing ? '.svelte-kit/test' : undefined

@@ -10,6 +10,7 @@
 	import MessagePreviews from '#lib/components/campaigns/message-previews.svelte';
 	import PartnerCodes from '#lib/components/campaigns/partner-codes.svelte';
 	import TextSwitch from '#lib/components/campaigns/text-switch.svelte';
+	import UndeliveredNotice from '#lib/components/campaigns/undelivered-notice.svelte';
 	import { fieldIssues, formIssue } from '#lib/components/admin/issues.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -402,9 +403,7 @@
 		/>
 	</div>
 	{#if a.figures.failed > 0}
-		<p class="text-caption text-destructive">
-			{countOf(a.figures.failed, 'message')} could not be delivered. Your operator can send them again.
-		</p>
+		<UndeliveredNotice failed={a.figures.failed} />
 	{/if}
 
 	{#if a.partners.length}

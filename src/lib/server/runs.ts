@@ -12,7 +12,8 @@ import {
 	type Channel,
 	type Restaurant
 } from '#lib/server/db/schema.js';
-import { deliver, type DeliveryOutcome } from '#lib/server/delivery.js';
+import { deliver, sendBudget, type SendBudget } from '#lib/server/delivery.js';
+import { errorCode } from '#lib/server/error-code.js';
 import {
 	configuredChannels,
 	notSentInRun,
@@ -38,8 +39,8 @@ import { enqueueBatch } from '#lib/server/queue.js';
  */
 
 /**
- * Guests per batch. A Worker on the Free plan may make 50 subrequests per request, and a guest
- * on both channels is two provider calls, so 20 guests stay under it with room to spare.
+ * Guests per batch. A guest on both channels is two provider calls, so a batch is at most 40:
+ * the default `SENDS_PER_REQUEST`, under the Free plan's 50 subrequests a request.
  */
 export const BATCH_SIZE = 20;
 /**
@@ -49,6 +50,12 @@ export const BATCH_SIZE = 20;
 export const BATCH_BUDGET_MS = 20_000;
 /** The pause before a queued run's next batch, so other runs' batches interleave. */
 export const BATCH_DELAY_SECONDS = 2;
+/**
+ * A queued run that stalled (a throttle, the day's text cap, no provider) tries again after 15
+ * minutes, since the hourly schedule ships off; once it has sent nothing for a day it stops
+ * trying and is left to the hourly job and the operator.
+ */
+export const STALLED_DELAY_SECONDS = 900;
 
 export type Run = typeof campaignRun.$inferSelect;
 
@@ -62,10 +69,10 @@ export interface BatchCounts {
 }
 
 /**
- * `more`: it sent and guests remain. `closed`: nobody is owed and the run is done (or was
- * already). `stopped`: the campaign, run or restaurant may no longer send. `stalled`: guests
- * remain but nothing went out (a throttle, the day's text cap, no provider): the hourly job
- * picks the run up again later rather than spinning on it.
+ * `more`: it sent and guests remain (or the request's time or calls ran out). `closed`: nobody
+ * is owed and the run is done (or was already). `stopped`: the campaign, run or restaurant may
+ * no longer send. `stalled`: guests remain but nothing could go out on any channel (a throttle,
+ * the day's text cap, no provider): the run is tried again later rather than spun on.
  */
 export type BatchStatus = 'more' | 'closed' | 'stopped' | 'stalled';
 
@@ -246,14 +253,26 @@ async function plannedGift(c: Campaign): Promise<GiftTemplate | null | undefined
 }
 
 /**
- * Sends one batch of a run, until `deadline` at the latest. Never throws for one guest: their
- * error is counted and the rest go on. Deliver's claim is what makes a batch safe to repeat, so
- * a redelivered queue message or two overlapping drivers send each leg once.
+ * What a request lends the batches it runs: the links' origin, its clock, its provider calls,
+ * and the channels it found closed (a throttle, the day's text cap), which the request's later
+ * batches leave alone.
  */
-export async function sendBatch(
-	runId: string,
-	{ origin, deadline }: { origin: string; deadline: number }
-): Promise<BatchResult> {
+export interface Pass {
+	origin: string;
+	deadline: number;
+	budget?: SendBudget;
+	closed?: Set<Channel>;
+}
+
+/**
+ * Sends one batch of a run, until `deadline` or the budget at the latest. Never throws for one
+ * guest: their error is counted and the rest go on. Deliver's claim is what makes a batch safe
+ * to repeat, so a redelivered queue message or two overlapping drivers send each leg once.
+ */
+export async function sendBatch(runId: string, pass: Pass): Promise<BatchResult> {
+	const { origin, deadline } = pass;
+	const budget = pass.budget ?? sendBudget();
+	const closed = pass.closed ?? new Set<Channel>();
 	const counts = noCounts();
 	const context = await loadRun(runId);
 	if (!context || context.run.status !== 'running') return { status: 'closed', ...counts };
@@ -261,90 +280,97 @@ export async function sendBatch(
 	const { run, campaign: c, restaurant: r } = context;
 
 	const open = openFor(c.channels);
+	for (const channel of closed) open[channel] = false;
 	const audience = runAudience(run, c);
 	const gift = await plannedGift(c);
 	// A birthday with every gift retired has nothing to give; it waits for the owner.
-	if (gift === undefined || (!open.email && !open.sms)) return { status: 'stalled', ...counts };
+	if (gift === undefined) return { status: 'stalled', ...counts };
+	const copy = { subject: c.subject ?? '', body: c.body ?? '', smsBody: c.smsBody ?? '' };
 
-	const rows = await db()
-		.select({
-			id: customer.id,
-			name: customer.name,
-			email: customer.email,
-			phone: customer.phone,
-			unsubscribeToken: customer.unsubscribeToken,
-			...owedColumns(c.channels, audience.notReached)
-		})
-		.from(customer)
-		.where(and(audience.where, owedOn(c.channels, audience.notReached, open)))
-		.orderBy(asc(customer.createdAt), asc(customer.id))
-		.limit(BATCH_SIZE);
+	let room = BATCH_SIZE;
+	// Selected again once a channel closes, so guests owed only that channel cannot hold back
+	// the guests behind them who are owed the other.
+	selecting: while (room > 0 && (open.email || open.sms)) {
+		const before = { ...open };
+		const rows = await db()
+			.select({
+				id: customer.id,
+				name: customer.name,
+				email: customer.email,
+				phone: customer.phone,
+				unsubscribeToken: customer.unsubscribeToken,
+				...owedColumns(c.channels, audience.notReached)
+			})
+			.from(customer)
+			.where(and(audience.where, owedOn(c.channels, audience.notReached, open)))
+			.orderBy(asc(customer.createdAt), asc(customer.id))
+			.limit(room);
 
-	for (const guest of rows) {
-		if (Date.now() >= deadline) break;
-		const legs = (['email', 'sms'] as const).filter((channel) =>
-			channel === 'email' ? open.email && guest.owesEmail : open.sms && guest.owesSms
-		);
-		if (legs.length === 0) continue;
-		try {
-			// Issued before the claim: a crash between the two leaves an offer the next batch adopts.
-			let offerId: string | null = null;
-			let said: GuestMessage;
-			const copy = { subject: c.subject ?? '', body: c.body ?? '', smsBody: c.smsBody ?? '' };
-			if (gift) {
-				const { offer } = await issueOffer(db(), {
-					restaurantId: r.id,
-					customerId: guest.id,
-					campaignId: c.id,
-					runId: run.id,
-					templates: [gift]
-				});
-				offerId = offer.id;
-				// The offer's own snapshot: an adopted offer keeps the words it was issued with.
-				const [issued] = await giftsOf(offer.id);
-				said =
-					c.type === 'birthday'
-						? { kind: 'birthday', token: offer.token, gift: issued }
-						: { kind: 'broadcast', copy, offer: { token: offer.token, gift: issued } };
-			} else {
-				said = { kind: 'broadcast', copy, offer: null };
+		for (const guest of rows) {
+			if (Date.now() >= deadline || budget.left <= 0) break selecting;
+			const legs = (['email', 'sms'] as const).filter(
+				(channel) => open[channel] && (channel === 'email' ? guest.owesEmail : guest.owesSms)
+			);
+			// Owed only on a channel that closed since the select: no offer, no claim.
+			if (legs.length === 0) continue;
+			room -= 1;
+			try {
+				// Issued before the claim: a crash between the two leaves an offer the next batch adopts.
+				let offerId: string | null = null;
+				let said: GuestMessage;
+				if (gift) {
+					const { offer } = await issueOffer(db(), {
+						restaurantId: r.id,
+						customerId: guest.id,
+						campaignId: c.id,
+						runId: run.id,
+						templates: [gift]
+					});
+					offerId = offer.id;
+					// The offer's own snapshot: an adopted offer keeps the words it was issued with.
+					const [issued] = await giftsOf(offer.id);
+					said =
+						c.type === 'birthday'
+							? { kind: 'birthday', token: offer.token, gift: issued }
+							: { kind: 'broadcast', copy, offer: { token: offer.token, gift: issued } };
+				} else {
+					said = { kind: 'broadcast', copy, offer: null };
+				}
+				const composed = compose(said, r, guest, origin);
+				for (const channel of legs) {
+					if (!open[channel] || budget.left <= 0) continue;
+					const outcome = await deliver(
+						{
+							channel,
+							kind: said.kind,
+							restaurant: r,
+							customer: guest,
+							campaignId: c.id,
+							offerId,
+							runId: run.id,
+							message: composed
+						},
+						budget
+					);
+					if (outcome.status === 'claimed-elsewhere') continue;
+					counts[outcome.status] += 1;
+					// A refusal that would repeat closes the channel for the rest of the request.
+					if (outcome.status === 'unsent') {
+						open[channel] = false;
+						closed.add(channel);
+					}
+				}
+			} catch (e) {
+				counts.errors += 1;
+				console.error(`runs: ${run.id}/${guest.id} failed: ${errorCode(e)}`);
 			}
-			const composed = compose(said, r, guest, origin);
-			for (const channel of legs) {
-				if (channel === 'sms' && !open.sms) continue;
-				const outcome = await deliver({
-					channel,
-					kind: said.kind,
-					restaurant: r,
-					customer: guest,
-					campaignId: c.id,
-					offerId,
-					runId: run.id,
-					message: composed
-				});
-				tally(counts, open, channel, outcome);
-			}
-		} catch (e) {
-			counts.errors += 1;
-			console.error(`runs: ${run.id}/${guest.id} failed:`, e);
 		}
+		if (open.email === before.email && open.sms === before.sms) break;
 	}
 
 	if (await closeRun(context, audience)) return { status: 'closed', ...counts };
 	const progressed = counts.sent + counts.failed + counts.skipped > 0;
 	return { status: progressed ? 'more' : 'stalled', ...counts };
-}
-
-/** Counts a leg and closes its channel for the rest of the batch on a refusal that would repeat. */
-function tally(
-	counts: BatchCounts,
-	open: OpenChannels,
-	channel: Channel,
-	outcome: DeliveryOutcome
-) {
-	if (outcome.status === 'claimed-elsewhere') return;
-	counts[outcome.status] += 1;
-	if (outcome.status === 'unsent') open[channel] = false;
 }
 
 /**
@@ -384,7 +410,7 @@ async function closeRun({ run, campaign: c }: RunContext, audience: RunAudience)
 	return row.n > 0;
 }
 
-/** A run's progress, all queued or as far as `deadline` allowed when sent inline. */
+/** A run's progress, all queued or as far as `deadline` and the budget allowed when sent inline. */
 export interface DriveResult extends BatchCounts {
 	status: BatchStatus | 'queued';
 }
@@ -392,28 +418,78 @@ export interface DriveResult extends BatchCounts {
 /**
  * Starts a run moving: with the `SENDS` queue, its first batch is queued and the consumer
  * carries it from there; without, batches run here until the run is done, stuck or out of
- * time, and the hourly job carries on with what is left.
+ * time or calls, and the hourly job carries on with what is left.
  */
-export async function driveRun(
-	runId: string,
-	{ origin, deadline }: { origin: string; deadline: number }
-): Promise<DriveResult> {
+export async function driveRun(runId: string, pass: Pass): Promise<DriveResult> {
 	if (await enqueueBatch(runId)) return { status: 'queued', ...noCounts() };
+	const { origin, deadline, budget = sendBudget(), closed = new Set<Channel>() } = pass;
 	const totals = noCounts();
 	let status: BatchStatus = 'more';
-	while (status === 'more' && Date.now() < deadline) {
-		const batch = await sendBatch(runId, { origin, deadline });
+	while (status === 'more' && Date.now() < deadline && budget.left > 0) {
+		const batch = await sendBatch(runId, { origin, deadline, budget, closed });
 		add(totals, batch);
 		status = batch.status;
 	}
 	return { status, ...totals };
 }
 
-/** The queue consumer's step: one batch, then the next queued if guests remain. */
+/**
+ * The queue consumer's step: one batch, then the next queued if guests remain. A stalled run
+ * is queued again after `STALLED_DELAY_SECONDS` while it has sent within the last day.
+ */
 export async function stepRun(runId: string, origin: string): Promise<BatchResult> {
 	const batch = await sendBatch(runId, { origin, deadline: Date.now() + BATCH_BUDGET_MS });
 	if (batch.status === 'more') await enqueueBatch(runId, BATCH_DELAY_SECONDS);
+	else if (batch.status === 'stalled' && (await movedToday(runId))) {
+		await enqueueBatch(runId, STALLED_DELAY_SECONDS);
+	}
 	return batch;
+}
+
+/** Whether a running run sent anything, or started, within the last day. */
+async function movedToday(runId: string): Promise<boolean> {
+	const [row] = await db()
+		.select({ id: campaignRun.id })
+		.from(campaignRun)
+		.where(
+			and(
+				eq(campaignRun.id, runId),
+				eq(campaignRun.status, 'running'),
+				sql`coalesce((select max(${message.createdAt}) from ${message} where ${message.runId} = ${campaignRun.id}), ${campaignRun.startedAt}) > now() - interval '1 day'`
+			)
+		)
+		.limit(1);
+	return row !== undefined;
+}
+
+/**
+ * Drives a restaurant's sending broadcasts again once it is resumed: a pause stopped their
+ * batches, and nothing else restarts them before the hourly job. Returns how many it drove.
+ */
+export async function resumeRuns(
+	restaurantId: string,
+	{ origin, deadline }: { origin: string; deadline: number }
+): Promise<number> {
+	const live = await db()
+		.select({ id: campaignRun.id })
+		.from(campaignRun)
+		.innerJoin(campaign, eq(campaign.id, campaignRun.campaignId))
+		.where(
+			and(
+				eq(campaign.restaurantId, restaurantId),
+				eq(campaign.type, 'broadcast'),
+				eq(campaign.status, 'sending'),
+				eq(campaignRun.status, 'running')
+			)
+		);
+	const budget = sendBudget();
+	let driven = 0;
+	for (const { id } of live) {
+		if (Date.now() >= deadline || budget.left <= 0) break;
+		await driveRun(id, { origin, deadline, budget });
+		driven += 1;
+	}
+	return driven;
 }
 
 /** A run as the campaign screens show it, from the ledger. Message counts, both channels. */

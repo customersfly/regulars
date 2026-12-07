@@ -42,14 +42,14 @@
 		{
 			id: 'identity',
 			title: 'The restaurant',
-			blurb: 'Name, timezone and the address in every guest email’s footer.'
+			blurb: 'Name, time zone and the address in every guest email’s footer.'
 		},
 		{
 			id: 'ordering',
 			title: 'How guests redeem',
 			blurb: 'What an offer link opens, and the ordering site or phone behind it.'
 		},
-		{ id: 'reviews', title: 'Reviews', blurb: 'Without a review link, no review request is sent.' }
+		{ id: 'reviews', title: 'Reviews', blurb: 'The link a review request opens.' }
 	];
 
 	/** The stored restaurant, in the shape the form edits it in. */

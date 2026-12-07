@@ -15,8 +15,10 @@ import {
 /**
  * Every guest text, each fitted to one GSM-7 segment: the restaurant's name leads (one shared
  * number sends for every restaurant, so it is the only sender identification), and the tail
- * (code, link, STOP) is never trimmed. What sits between gives way in steps, longest first,
- * because a link on a longer origin costs septets. Each returns the text's body.
+ * (code, link, STOP) is never trimmed. What sits between gives way in steps, and a description
+ * that has to shorten does so through `asSentence`, so no text stops mid-phrase. The owner's
+ * broadcast copy is the exception: it is sent whole (see `broadcastSms`). Each returns the
+ * text's body.
  */
 
 /** What every text carrying an offer is built from. */
@@ -40,9 +42,37 @@ function textMessage(label: string, parts: string[]): string {
 const roomBetween = (lead: string, tail: string, spaces = 2) =>
 	SMS_LIMIT - septets(lead) - septets(tail) - spaces;
 
-/** The description clamped into `room`, or nothing when a fragment would read as a glitch. */
-const described = (description: string, room: number) =>
-	room >= MIN_DESCRIPTION ? clamp(gsm7(description), room) : '';
+/** Words a shortened description must not end on: they promise more than is left. */
+const DANGLING = new Set(
+	(
+		'a an the and or but nor of to for with without on in at by from into off as per plus ' +
+		'your our their his her its my any every each some this that these those including when if until'
+	).split(' ')
+);
+
+/** Ends a fragment cleanly: no trailing separator, then a full stop unless it has its own. */
+function closed(text: string): string {
+	const bare = text.replace(/[\s,;:&+(-]+$/, '');
+	return /[.!?]$/.test(bare) ? bare : `${bare}.`;
+}
+
+const dangles = (word: string) => DANGLING.has(word.toLowerCase().replace(/[^a-z]/g, ''));
+
+/**
+ * A description fitted to `room` septets as a sentence of its own, full stop included: whole
+ * when it fits; otherwise cut at a word boundary and shed of the words that would leave it
+ * hanging ("your", "with"). Nothing when what is left would read as a glitch.
+ */
+function asSentence(description: string, room: number): string {
+	const whole = gsm7(description).trim();
+	if (!whole) return '';
+	if (septets(closed(whole)) <= room) return closed(whole);
+	const words = whole.split(/\s+/);
+	while (words.length && septets(closed(words.join(' '))) > room) words.pop();
+	while (words.length && dangles(words[words.length - 1])) words.pop();
+	const cut = closed(words.join(' '));
+	return septets(cut) > MIN_DESCRIPTION ? cut : '';
+}
 
 /** The welcome: " VIP" is the first thing to give up, then the description. */
 export function welcomeOfferSms(data: OfferSmsData): string {
@@ -52,11 +82,11 @@ export function welcomeOfferSms(data: OfferSmsData): string {
 	const withVip = `${brand} VIP:`;
 	const lead = septets(`${withVip} ${tail}`) <= SMS_LIMIT ? withVip : `${brand}:`;
 
-	// One septet more is kept back for the full stop.
-	const trimmed = described(data.offerDescription, roomBetween(lead, tail) - 1);
-	const description = trimmed && !/[.!?]$/.test(trimmed) ? `${trimmed}.` : trimmed;
-
-	return textMessage('welcome offer', [lead, description, tail]);
+	return textMessage('welcome offer', [
+		lead,
+		asSentence(data.offerDescription, roomBetween(lead, tail)),
+		tail
+	]);
 }
 
 /** The reminder: the description gives way first, then the nudge itself. */
@@ -72,7 +102,7 @@ export function reminderSms(data: OfferSmsData): string {
 	return textMessage('reminder', [
 		lead,
 		withNudge,
-		described(data.offerDescription, room - 1),
+		asSentence(data.offerDescription, room - 1),
 		tail
 	]);
 }
@@ -86,11 +116,11 @@ export function birthdaySms(data: OfferSmsData & { name: string }): string {
 	const lead = brandLead(data.restaurantName);
 	const tail = smsTail(data.offerUrl, data.promoCode);
 
-	const named = `Happy birthday, ${clamp(gsm7(firstName(data.name)), 16)}!`;
-	const greeting = septets(`${lead} ${named} ${tail}`) <= SMS_LIMIT ? named : 'Happy birthday!';
+	const named = `Happy birthday, ${clamp(gsm7(firstName(data.name)), 16)}.`;
+	const greeting = septets(`${lead} ${named} ${tail}`) <= SMS_LIMIT ? named : 'Happy birthday.';
 	const room = SMS_LIMIT - septets(`${lead} ${greeting} ${tail}`) - 1;
 
-	return textMessage('birthday', [lead, greeting, described(data.offerDescription, room), tail]);
+	return textMessage('birthday', [lead, greeting, asSentence(data.offerDescription, room), tail]);
 }
 
 /**
@@ -99,8 +129,9 @@ export function birthdaySms(data: OfferSmsData & { name: string }): string {
  */
 export function reviewRequestSms(data: { restaurantName: string; reviewUrl: string }): string {
 	const asks = [
-		'Thanks for coming in! Would you leave us a quick review?',
-		'Thanks for coming in! Leave us a review?',
+		'Thanks for coming in. Would you leave us a quick review?',
+		'Thanks for coming in. Would you leave us a review?',
+		'Would you leave us a review?',
 		'Leave us a review?'
 	];
 	return textMessage('review request', fitAsk(data.restaurantName, data.reviewUrl, asks));
@@ -109,17 +140,27 @@ export function reviewRequestSms(data: { restaurantName: string; reviewUrl: stri
 /** A reward longer than this is a sentence, and the ask already is one. */
 const REWARD_MAX = 24;
 
-/** The referral invite. `reward` is the owner's wording; the promise is spent when affordable. */
+/**
+ * The referral invite. `reward` is the owner's wording, quoted whole when it is short and the
+ * room allows, never cut: a clipped reward would promise something else.
+ */
 export function referralInviteSms(data: {
 	restaurantName: string;
 	reward: string;
 	/** The guest's `/r/{code}` link. */
 	referralUrl: string;
 }): string {
-	const reward = clamp(gsm7(data.reward), REWARD_MAX);
+	const reward = gsm7(data.reward)
+		.trim()
+		.replace(/[\s.,;:!]+$/, '');
+	const quoted = reward && septets(reward) <= REWARD_MAX;
 	const asks = [
-		`Share your link. When a friend uses their welcome gift, you get ${reward}:`,
-		`When a friend you invite uses their gift, you get ${reward}:`,
+		...(quoted
+			? [
+					`Share your link. When a friend uses their welcome gift, you get ${reward}:`,
+					`When a friend you invite uses their gift, you get ${reward}:`
+				]
+			: []),
 		'Share your link with a friend and earn a reward:',
 		'Refer a friend:'
 	];
@@ -157,7 +198,7 @@ export function referralRewardSms(data: OfferSmsData & { friendName: string }): 
 	return textMessage('referral reward', [
 		lead,
 		greeting,
-		described(data.offerDescription, roomAfter(greeting)),
+		asSentence(data.offerDescription, roomAfter(greeting)),
 		tail
 	]);
 }
@@ -180,8 +221,10 @@ export function smsBodyBudget(opts: {
 
 /**
  * A broadcast's text: the owner's own short copy, never the email cut down, with the offer's
- * code and link on an offer drop and STOP either way. Clamped as a last resort: the budget can
- * move under a saved draft.
+ * code and link on an offer drop and STOP either way. The owner's words are sent whole, never
+ * cut: the composer refuses a draft past `smsBodyBudget`, and when the budget moves under a
+ * saved draft (a renamed restaurant, a longer code) the text runs to a second segment, which
+ * the preview's count shows the owner, rather than ending mid-sentence.
  */
 export function broadcastSms(data: {
 	restaurantName: string;
@@ -190,6 +233,5 @@ export function broadcastSms(data: {
 }): string {
 	const lead = brandLead(data.restaurantName);
 	const tail = smsTail(data.offer?.url, data.offer?.promoCode);
-	const body = clamp(gsm7(data.body), Math.max(roomBetween(lead, tail), 0));
-	return textMessage('broadcast', [lead, body, tail]);
+	return textMessage('broadcast', [lead, gsm7(data.body).trim(), tail]);
 }

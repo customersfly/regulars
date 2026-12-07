@@ -32,7 +32,8 @@ read the installed source in `node_modules` or the official docs. Do not guess.
   return; refusals with `invalid(...)`. Reads on signed-in surfaces are `query` (a layout's own
   data and the `/dashboard` chooser are `+layout.server.ts` / `+page.server.ts` loads), writes
   `form`, `command` only where there is no form (the Places lookups).
-- **Access:** the hook only resolves `locals.user`. Every load, endpoint and remote function on
+- **Access:** the hook resolves `locals.user` and sets the security headers; it authorizes
+  nothing. Every load, endpoint and remote function on
   the signed-in surfaces (`/admin`, `/dashboard`) calls `requireUser()`, `requireAdmin()`,
   `requireRestaurant(slug)` or `requireRestaurantById(id)` from `guards.ts` first; `/api/jobs/*`
   calls `authorizeJobRequest`. In a remote function the slug or id is a validated argument, never
@@ -45,7 +46,13 @@ read the installed source in `node_modules` or the official docs. Do not guess.
 db:generate`, commit the migration. Never edit `auth.schema.ts`; run `npm run auth:schema`.
 - **Sending:** only `email/send.ts` and `sms/send.ts` call the email and text providers; in a
   development build without keys they print instead (`console-transport.ts`). Guest messages are
-  composed in `compose` and sent through `deliver`, the only writer of `message` rows.
+  composed in `compose` and sent through `deliver`, the only writer of `message` rows. A loop
+  that sends checks its `SendBudget` before each new leg and passes it to `deliver`.
+- **Limits and logs:** rate-limit keys take a client address through `clientKey` and an email or
+  number only through `contactKey`. Logs name a failure through `errorCode(e)` or `scrub(text)`
+  (`error-code.ts`), never an error object, a provider's message or a subject whole.
+- **Content security policy** (Kit's `csp` in `vite.config.ts`): scripts only from this origin
+  or with the nonce, so no inline script or third-party origin without changing the policy.
 - **Config:** the operator's identity is in `src/lib/brand.ts`; never write a site name, email or
   address as a literal elsewhere. Bindings are read from `cloudflare:workers` in one module each.
 - **Guest routes** (`(guest)` group) carry no site chrome, errors included, and work without

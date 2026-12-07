@@ -38,6 +38,19 @@ it('breaks signups down when a partner code exists or a referral landed in the r
 	]);
 });
 
+it('lists the sources with the most signups in the range first', () => {
+	const busy = source('partner', '2026-07-29', {
+		id: 'busy',
+		signups: [{ day: '2026-07-29', value: 5 }]
+	});
+	const rows = sourceRows(
+		[source('direct', '2026-07-29'), source('partner', null), busy],
+		TODAY,
+		range
+	);
+	expect(rows.map((r) => r.key)).toEqual(['busy', 'direct', 'partner']);
+});
+
 it('leaves out a retired partner with no signups in the range', () => {
 	const retired = source('partner', '2026-05-01', { retired: true });
 	expect(sourceRows([source('direct', '2026-07-29'), retired], TODAY, range)).toEqual([]);

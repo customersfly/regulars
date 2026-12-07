@@ -44,7 +44,7 @@ export async function listFailedSends(restaurantId: string, { query = '', page =
 			.where(where)
 	]);
 	return {
-		rows: rows.map((row) => ({ ...row, reason: plainError(row.error) })),
+		rows: rows.map(({ error, ...row }) => ({ ...row, ...readError(error) })),
 		total,
 		page,
 		perPage: PER_PAGE
@@ -70,25 +70,85 @@ export async function failedSendCount(restaurantId: string): Promise<number> {
 	return total;
 }
 
-// What the providers and the ledger write, said for an operator. Unmatched text shows as is.
-const PLAIN: [RegExp, string][] = [
-	[/^bounced: ?permanent/i, 'The address does not exist or refuses mail (a hard bounce).'],
-	[/^bounced/i, 'The inbox turned it away for now (a soft bounce).'],
-	[/^suppressed/i, 'Resend will not mail this address: it bounced or complained before.'],
-	[/^complained/i, 'The guest marked it as spam.'],
-	[/(21211|not a valid phone number)/i, 'The number is not a valid phone number.'],
+/**
+ * Whether "Send again" can help: `safe` may well work this time, `may-duplicate` may already
+ * have reached the guest (asked first), `futile` will fail the same way (no button).
+ */
+export type Retry = 'safe' | 'may-duplicate' | 'futile';
+
+interface Reading {
+	/** The error in plain words for the operator. */
+	reason: string;
+	retry: Retry;
+	/** What would help instead, for a send that cannot succeed. */
+	next?: string;
+}
+
+const NEW_ADDRESS = 'Only a new email address from the guest would help.';
+const NEW_NUMBER = 'Only a new mobile number from the guest would help.';
+
+// What the providers and the ledger write, read for an operator. Unmatched text shows as is.
+const READINGS: [RegExp, Reading][] = [
+	[
+		/^bounced: ?permanent/i,
+		{
+			reason: 'The address does not exist or refuses mail (a hard bounce).',
+			retry: 'futile',
+			next: NEW_ADDRESS
+		}
+	],
+	[/^bounced/i, { reason: 'The inbox turned it away for now (a soft bounce).', retry: 'safe' }],
+	[
+		/^suppressed/i,
+		{
+			reason: 'Resend will not mail this address: it bounced or complained before.',
+			retry: 'futile',
+			next: NEW_ADDRESS
+		}
+	],
+	[
+		/^complained/i,
+		{
+			reason: 'The guest marked it as spam.',
+			retry: 'futile',
+			next: 'Mail them nothing more unless they ask for it.'
+		}
+	],
+	[
+		/(21211|not a valid phone number)/i,
+		{ reason: 'The number is not a valid phone number.', retry: 'futile', next: NEW_NUMBER }
+	],
 	[
 		/(21614|not a (valid )?mobile|landline)/i,
-		'The number cannot receive texts, likely a landline.'
+		{
+			reason: 'The number cannot receive texts, likely a landline.',
+			retry: 'futile',
+			next: NEW_NUMBER
+		}
 	],
-	[/(21408|21612|cannot be routed|permission to send)/i, 'Texts cannot reach that number.'],
-	[/(timeout|timed out|aborted)/i, 'The provider did not answer in time. It may have gone out.']
+	[
+		/(21408|21612|cannot be routed|permission to send)/i,
+		{ reason: 'Texts cannot reach that number.', retry: 'safe' }
+	],
+	[
+		// The second is the stale-claim sweep's: a send whose provider call never came back.
+		/(timeout|timed out|aborted|no answer from the provider)/i,
+		{
+			reason: 'The provider did not answer in time. It may have gone out.',
+			retry: 'may-duplicate'
+		}
+	]
 ];
+
+/** A row's error for the operator: in plain words, and whether sending again can help. */
+export function readError(error: string | null): Reading {
+	if (!error) return { reason: 'No reason was recorded.', retry: 'safe' };
+	return READINGS.find(([pattern]) => pattern.test(error))?.[1] ?? { reason: error, retry: 'safe' };
+}
 
 /** A row's error in plain words for the operator. */
 export function plainError(error: string | null): string {
-	if (!error) return 'No reason was recorded.';
-	return PLAIN.find(([pattern]) => pattern.test(error))?.[1] ?? error;
+	return readError(error).reason;
 }
 
 const REFUSED: Record<SendAgainRefusal, string> = {
@@ -121,6 +181,17 @@ export async function sendAgainReport(
 	messageId: string,
 	origin: string
 ): Promise<SendAgainReport> {
+	// Refused before any provider call: a send that cannot succeed would only fail again, and
+	// mailing a suppressed or complaining address harms every restaurant's sending.
+	const [row] = await db()
+		.select({ error: message.error })
+		.from(message)
+		.where(and(eq(message.id, messageId), failed(restaurantId)))
+		.limit(1);
+	const reading = row ? readError(row.error) : null;
+	if (reading?.retry === 'futile') {
+		return { result: 'failed', message: `Not sent: it would fail the same way. ${reading.next}` };
+	}
 	const outcome = await sendAgain(restaurantId, messageId, origin);
 	switch (outcome.status) {
 		case 'sent':

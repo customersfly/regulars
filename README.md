@@ -27,8 +27,11 @@ Deliberately left out:
 - **No delivery callbacks for texts.** "Sent" means Twilio accepted it. Email bounces and complaints do come back through the Resend webhook.
 - **No billing, no self-serve sign-up.** Restaurants and owners are created by an admin; the only accounts are the ones you add.
 - **No revenue figures.** The order happens on the restaurant's own site or till, which this code never sees.
+- **Texts stay at home.** Guests are texted only in the countries `SMS_COUNTRY_CODES` lists (blank is +1: the US, Canada and the Caribbean countries that share it); signup refuses any other number.
 
-What needs paid plans or approval: texting US numbers needs Twilio A2P 10DLC registration (or a verified toll-free number) before carriers deliver, and every text costs money. Sending email needs a domain verified in Resend. The Cloudflare Workers Free plan runs it, but its 10 ms of CPU a request is tight for a batch of emails; the Paid plan is comfortable. Google review counts need a Places API key with billing on.
+Not yet proven in production: the tests and local runs use stand-ins for Resend, Twilio and Google Places, and the code has not been run against live accounts. The content security policy has been checked on the built Worker for the public pages and under `npm run dev` for the signed-in ones, not on a deployment.
+
+What needs paid plans or approval: texting US numbers needs Twilio A2P 10DLC registration (or a verified toll-free number) before carriers deliver, and every text costs money. Sending email needs a domain verified in Resend. The Cloudflare Workers Free plan runs it, but its 10 ms of CPU a request is tight for a batch of emails; the Paid plan is comfortable. Each deployed request makes at most `SENDS_PER_REQUEST` provider calls (default 40, under the Free plan's 50 subrequests; the rest wait for the next batch or run); raise it on the Paid plan. Google review counts need a Places API key with billing on.
 
 ## Getting Started
 
@@ -41,7 +44,7 @@ npm run dev
 
 `npm install` takes about a minute. npm 12 skips dependencies' install scripts unless they are allowed; `allowScripts` in `package.json` allows the two this needs (`workerd` and `esbuild`), so it needs no flags.
 
-Open http://localhost:5173. The first request takes about 20 seconds: it creates a Postgres database in `.data/` (PGlite, in-process), migrates it and fills it with two sample restaurants and four months of history. Later requests are fast. The terminal also shows a Better Auth warning that the base URL is not set; that is expected locally (set `ORIGIN` to silence it).
+Open http://localhost:5173. The first request takes about 20 seconds: it creates a Postgres database in `.data/` (PGlite, in-process), migrates it and fills it with two sample restaurants and four months of history. Later requests are fast.
 
 With no Resend or Twilio keys, `npm run dev` prints every email and text in the terminal instead of sending it, with each link on its own line, and records it as sent. So the whole product works locally:
 
@@ -50,34 +53,34 @@ With no Resend or Twilio keys, `npm run dev` prints every email and text in the 
 3. **Run the follow-ups** from **/admin/jobs** with **Run the hourly job now**. The seed leaves follow-ups owed that come due over the following days, so right after a fresh seed the job may find nothing to send. Campaigns from an owner's **Campaigns** page send straight away.
 4. **Try the demo** at `/demo`, which builds its own restaurant on the first visit.
 
-To start over, stop the dev server and delete `.data/`. To use a real Postgres instead, copy `.env.example` to `.env`, set `DATABASE_URL`, then run `npm run db:migrate` and `npm run db:seed`.
+To start over, stop the dev server and delete `.data/`. To use a real Postgres instead, copy `.env.example` to `.env`, set `DATABASE_URL`, then run `npm run db:migrate` and `npm run db:seed` (`npm run db:seed -- --remote` for a database on another machine, such as a Neon branch).
 
 ## Commands
 
-| Command                           | What it does                                                                                                                                                          |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run dev`                     | Dev server on PGlite (or `DATABASE_URL`), at http://localhost:5173.                                                                                                   |
-| `npm run build`                   | Production build for Cloudflare Workers.                                                                                                                              |
-| `npm run preview`                 | Builds, then runs the built Worker locally with `wrangler dev`. It needs `DATABASE_URL` in `.dev.vars`.                                                               |
-| `npm run check`                   | Type-checks Svelte and TypeScript.                                                                                                                                    |
-| `npm test` / `npm run test:watch` | Runs the tests once / on change. No network, secrets or database needed.                                                                                              |
-| `npm run lint` / `npm run format` | Checks / fixes formatting (Prettier).                                                                                                                                 |
-| `npm run db:generate`             | Writes a migration for your schema changes into `drizzle/`.                                                                                                           |
-| `npm run db:migrate`              | Applies migrations to `DATABASE_URL`, or to the dev PGlite file when it is unset (stop the dev server first: PGlite allows one process).                              |
-| `npm run db:studio`               | Opens Drizzle Studio on the same database.                                                                                                                            |
-| `npm run db:seed`                 | Writes the sample data into a database with no users (migrate it first). Without `DATABASE_URL` it migrates and seeds the dev PGlite file; stop the dev server first. |
-| `npm run auth:schema`             | Regenerates Better Auth's tables after changing its options in `src/lib/server/auth.ts`.                                                                              |
+| Command                           | What it does                                                                                                                                                                                                             |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm run dev`                     | Dev server on PGlite (or `DATABASE_URL`), at http://localhost:5173.                                                                                                                                                      |
+| `npm run build`                   | Production build for Cloudflare Workers.                                                                                                                                                                                 |
+| `npm run preview`                 | Builds, then runs the built Worker locally with `wrangler dev`. It needs `DATABASE_URL`, `ORIGIN` and `BETTER_AUTH_SECRET` in `.dev.vars`.                                                                               |
+| `npm run check` / `check:watch`   | Type-checks Svelte and TypeScript, once / on change.                                                                                                                                                                     |
+| `npm test` / `npm run test:watch` | Runs the tests once / on change. No network, secrets or database needed.                                                                                                                                                 |
+| `npm run lint` / `npm run format` | Checks / fixes formatting (Prettier).                                                                                                                                                                                    |
+| `npm run db:generate`             | Writes a migration for your schema changes into `drizzle/`.                                                                                                                                                              |
+| `npm run db:migrate`              | Applies migrations to `DATABASE_URL`, or to the dev PGlite file when it is unset (stop the dev server first: PGlite allows one process).                                                                                 |
+| `npm run db:studio`               | Opens Drizzle Studio on the same database.                                                                                                                                                                               |
+| `npm run db:seed`                 | Writes the sample data into a database with no users (migrate it first). Without `DATABASE_URL` it migrates and seeds the dev PGlite file; stop the dev server first. A database on another machine needs `-- --remote`. |
+| `npm run admin:create -- EMAIL`   | Makes `EMAIL` an admin of the database at `DATABASE_URL`, adding the account if needed. Safe to run twice.                                                                                                               |
+| `npm run auth:schema`             | Regenerates Better Auth's tables after changing its options in `src/lib/server/auth.ts`.                                                                                                                                 |
 
 ## Deploying
 
 1. **Create the pieces.** A Postgres database (Neon works well), an R2 bucket (`npx wrangler r2 bucket create regulars-uploads`) and a queue (`npx wrangler queues create regulars-sends`). Other names go in `wrangler.jsonc` and `workers/jobs/wrangler.jsonc`.
-2. **Set the app's secrets** with `npx wrangler secret put NAME`: `DATABASE_URL`, `ORIGIN` (your public URL), `BETTER_AUTH_SECRET` (`openssl rand -hex 32`), `JOBS_SECRET`, and the keys you use: `RESEND_API_KEY` and `EMAIL_FROM`, `RESEND_WEBHOOK_SECRET`, `LEAD_NOTIFY_EMAIL`, the four `TWILIO_*` values, `GOOGLE_PLACES_API_KEY`. `.env.example` explains each.
+2. **Set the app's secrets** with `npx wrangler secret put NAME`: `DATABASE_URL`, `ORIGIN` (your public URL), `BETTER_AUTH_SECRET` (`openssl rand -hex 32`), `JOBS_SECRET`, and the keys you use: `RESEND_API_KEY` and `EMAIL_FROM`, `RESEND_WEBHOOK_SECRET`, `LEAD_NOTIFY_EMAIL`, the four `TWILIO_*` values, `SMS_COUNTRY_CODES` if you text beyond +1, `GOOGLE_PLACES_API_KEY`, and `SENDS_PER_REQUEST` on the Workers Paid plan. `.env.example` explains each. Without `ORIGIN` or a 32-character `BETTER_AUTH_SECRET` the app refuses to start sessions, so nobody can sign in; without `ORIGIN` the jobs endpoints also answer 500 and send nothing, and campaigns send inline instead of through the queue.
 3. **Deploy.** In GitHub, add the repository secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `DATABASE_URL`. Every push to `main` then tests, builds, migrates and deploys both Workers; without the token the deploy workflow is skipped. By hand: `DATABASE_URL=... npm run db:migrate`, `npm run build`, `npx wrangler deploy`, then `npx wrangler deploy --config workers/jobs/wrangler.jsonc` (always pass `--config` for the jobs Worker).
-4. **Add yourself as the first admin.** There is no sign-up and the seed's accounts are for development, so insert your account once in the production database, then sign in at `/login` with a code sent to that address:
+4. **Add yourself as the first admin.** There is no sign-up and the seed's accounts are for development (`npm run db:seed` refuses a database on another machine), so make your own account an admin, then sign in at `/login` with a code sent to that address:
 
-   ```sql
-   insert into "user" (id, name, email, email_verified, role)
-   values (gen_random_uuid()::text, 'Your Name', 'you@yourdomain.com', true, 'admin');
+   ```sh
+   DATABASE_URL=... npm run admin:create -- you@yourdomain.com "Your Name"
    ```
 
    Restaurants and their owners are then created from the console; owners get their own invitation email.
@@ -86,7 +89,7 @@ To start over, stop the dev server and delete `.data/`. To use a real Postgres i
 
 ### Follow-up jobs
 
-Reminders, review requests, referral invites and rewards, birthdays, scheduled campaigns and the daily Google review count run from an hourly job, and campaigns sent now go out in batches through the queue. Both are driven by a second small Worker in [`workers/jobs/`](workers/jobs/README.md), deployed with the app. **Its schedule ships switched off**: set `JOBS_SECRET` on both Workers (`npx wrangler secret put JOBS_SECRET --config workers/jobs/wrangler.jsonc` for the second), then set `"crons": ["0 * * * *"]` in `workers/jobs/wrangler.jsonc` and deploy. Until then, run the hourly job from **/admin/jobs**, which is also how follow-ups run under `npm run dev`. The jobs README covers the secrets, the queue and running a job by hand.
+Reminders, review requests, referral invites and rewards, birthdays, scheduled campaigns, the daily Google review count and the clean-up of spent rate limits run from an hourly job, and campaigns sent now go out in batches through the queue. Both are driven by a second small Worker in [`workers/jobs/`](workers/jobs/README.md), deployed with the app. **Its schedule ships switched off**: set `ORIGIN` on the app (job links come from it alone) and `JOBS_SECRET` on both Workers (`npx wrangler secret put JOBS_SECRET --config workers/jobs/wrangler.jsonc` for the second), then set `"crons": ["0 * * * *"]` in `workers/jobs/wrangler.jsonc` and deploy. Until then, run the hourly job from **/admin/jobs**, which is also how follow-ups run under `npm run dev`. The jobs README covers the secrets, the queue and running a job by hand.
 
 ## Make it yours
 

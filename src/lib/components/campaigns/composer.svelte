@@ -31,7 +31,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { countOf } from '#lib/format.js';
+	import { countOf, zoneLabel } from '#lib/format.js';
 	import { gsm7, segments, septets, sendsEmail, sendsSms } from '#lib/sms.js';
 	import { dateTimeLocalInZone, zonedDateFormat } from '#lib/wall-clock.js';
 	import Segmented from '#lib/components/segmented.svelte';
@@ -47,6 +47,7 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+	import MailIcon from '@lucide/svelte/icons/mail';
 	import type { Snippet } from 'svelte';
 	import type { RemoteForm } from '$app/server';
 
@@ -95,6 +96,19 @@
 			schedule: Form<Keyed & { when: string }>;
 			cancel: Form<Keyed>;
 			remove: Form<Keyed>;
+			test: Omit<
+				RemoteForm<
+					{
+						slug: string;
+						channels: Channels;
+						subject?: string;
+						body?: string;
+						templateId?: string;
+					},
+					{ to: string }
+				>,
+				'for'
+			>;
 		};
 		/** The preview, given what the composer holds; rendered beside the form. */
 		preview: Snippet<
@@ -185,6 +199,7 @@
 	let startRefusal = $derived(formIssue(timing === 'later' ? forms.schedule : forms.send));
 	let whenIssue = $derived(fieldIssues(forms.schedule).when);
 	let sendOpen = $state(false);
+	let refocusWhen = false;
 	let stopOpen = $state(false);
 	let removeOpen = $state(false);
 	let starting = $derived(forms.send.pending + forms.schedule.pending > 0);
@@ -237,7 +252,7 @@
 								id="name"
 								name={fieldName(forms.save, 'name')}
 								bind:value={values.name}
-								placeholder="Slow Tuesday"
+								placeholder="For example: Slow Tuesday"
 								aria-invalid={saveIssues.name ? true : undefined}
 							/>
 							<Field.FieldDescription>
@@ -470,7 +485,9 @@
 							class="tabular-nums"
 							aria-invalid={whenIssue ? true : undefined}
 						/>
-						<Field.FieldDescription>Your restaurant’s time ({timezone}).</Field.FieldDescription>
+						<Field.FieldDescription>
+							On your restaurant’s clock: {zoneLabel(timezone)}.
+						</Field.FieldDescription>
 						{#if whenIssue}<Field.FieldError>{whenIssue}</Field.FieldError>{/if}
 					</Field.Field>
 				{/if}
@@ -498,7 +515,15 @@
 							</Button>
 						{/snippet}
 					</AlertDialog.Trigger>
-					<AlertDialog.Content>
+					<AlertDialog.Content
+						onCloseAutoFocus={(event) => {
+							// A refused time is fixed in the field, not on the button that opened this.
+							if (!refocusWhen) return;
+							refocusWhen = false;
+							event.preventDefault();
+							document.getElementById('when')?.focus();
+						}}
+					>
 						<AlertDialog.Header>
 							<AlertDialog.Title class="text-balance">
 								{later && timing === 'later'
@@ -524,7 +549,7 @@
 								'Gift',
 								savedGift ? `${savedGift.name} · ${savedGift.description}` : 'None, just news'
 							],
-							['When', timing === 'later' && later ? `${later} (${timezone})` : 'Now'],
+							['When', timing === 'later' && later ? `${later}, ${zoneLabel(timezone)}` : 'Now'],
 							[
 								'To',
 								timing === 'later'
@@ -538,6 +563,7 @@
 								<form
 									{...forms.schedule.enhance(async ({ submit }) => {
 										const done = await submit();
+										refocusWhen = !done && Boolean(fieldIssues(forms.schedule).when);
 										sendOpen = false;
 										if (done) toast.success(`Scheduled for ${later}.`);
 									})}
@@ -632,7 +658,52 @@
 					As a guest gets it, rendered by the code that sends it. The name and link are stand-ins.
 				</Card.Description>
 			</Card.Header>
-			<Card.Content>
+			<Card.Content class="flex flex-col gap-4">
+				{#if email}
+					<!-- What is on screen, saved or not; never the lamp, which is Send. -->
+					<form
+						class="flex flex-col items-start gap-2"
+						{...forms.test.enhance(async ({ submit }) => {
+							const withGift = Boolean(values.templateId);
+							if (await submit()) {
+								const sample = withGift ? ' Its gift link is a sample and opens nothing.' : '';
+								toast.success(`Test sent to ${forms.test.result?.to}.${sample}`);
+							}
+						})}
+					>
+						<input {...forms.test.fields.slug.as('hidden', slug)} />
+						<input type="hidden" name={fieldName(forms.test, 'channels')} value={values.channels} />
+						<input type="hidden" name={fieldName(forms.test, 'subject')} value={values.subject} />
+						<input type="hidden" name={fieldName(forms.test, 'body')} value={values.body} />
+						<input
+							type="hidden"
+							name={fieldName(forms.test, 'templateId')}
+							value={values.templateId}
+						/>
+						<Button
+							type="submit"
+							variant="cta-outline"
+							size="cta-sm"
+							pending={forms.test.pending > 0}
+						>
+							{#if forms.test.pending > 0}
+								<Spinner data-icon="inline-start" />
+							{:else}
+								<MailIcon data-icon="inline-start" />
+							{/if}
+							Send me a test
+						</Button>
+						<p class="text-caption leading-snug text-muted-foreground">
+							Emails this to you as it stands, unsaved changes included.
+						</p>
+						{#if formIssue(forms.test)}
+							<Alert.Root variant="destructive">
+								<CircleAlertIcon />
+								<Alert.Description>{formIssue(forms.test)}</Alert.Description>
+							</Alert.Root>
+						{/if}
+					</form>
+				{/if}
 				{@render preview(previewed)}
 			</Card.Content>
 		</Card.Root>

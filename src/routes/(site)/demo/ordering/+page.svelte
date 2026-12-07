@@ -42,7 +42,13 @@
 <!-- Bare in the site layout: the restaurant's online door opens here, as its own site would. -->
 <GuestPage accent={data.accent}>
 	{#snippet stepper()}
-		<DemoStepper current="gift" done={STEPS_DONE[data.progress]} token={data.token} tone="paper" />
+		<DemoStepper
+			current="gift"
+			done={STEPS_DONE[data.progress]}
+			token={data.token}
+			next
+			tone="paper"
+		/>
 	{/snippet}
 
 	<p

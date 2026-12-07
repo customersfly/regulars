@@ -8,15 +8,18 @@ import {
 	type Customer,
 	type Restaurant
 } from '#lib/server/db/schema.js';
+import { clientKey } from '#lib/server/client-address.js';
 import { generateToken } from '#lib/server/codes.js';
-import { deliver, type DeliveryOutcome } from '#lib/server/delivery.js';
+import { deliver, SMS_DAILY_CAP, type DeliveryOutcome } from '#lib/server/delivery.js';
 import { canEmail, canSms, sendsEmail, sendsSms } from '#lib/server/eligibility.js';
+import { errorCode } from '#lib/server/error-code.js';
 import { confirmResubscribe } from '#lib/server/email-preference.js';
 import { compose } from '#lib/server/messages.js';
 import { campaignGifts, giftsOf, issueOffer, topUpOffer } from '#lib/server/offers.js';
 import { findPartner, type Partner } from '#lib/server/partners.js';
-import { consumeRateLimit } from '#lib/server/rate-limit.js';
+import { consumeRateLimit, contactKey } from '#lib/server/rate-limit.js';
 import { findReferrer, type Referrer } from '#lib/server/referrals.js';
+import { textable, untextableMessage } from '#lib/server/sms-countries.js';
 
 /**
  * A guest joining a restaurant's list: who they are, what a public form may change about a
@@ -120,6 +123,8 @@ export type EnrollOutcome =
 	| { status: 'new' | 'resent'; token: string | null; emailSent: boolean; smsSent: boolean }
 	/** A cap refused: try again in an hour. */
 	| { status: 'limited' }
+	/** A number in a country this deployment does not text: `message` goes under the field. */
+	| { status: 'untextable'; message: string }
 	/** A double submit lost the race to create the guest. */
 	| { status: 'conflict' }
 	/** The restaurant has no welcome gift to give. */
@@ -135,6 +140,8 @@ export async function enroll(
 	input: SignupInput,
 	context: SignupContext
 ): Promise<EnrollOutcome> {
+	// Refused before anything is read or written, so no number we cannot text is stored.
+	if (!textable(input.phone)) return { status: 'untextable', message: untextableMessage() };
 	const policy = signupPolicy(r);
 	const welcome = await welcomeOf(r.id);
 	const templates = welcome ? await campaignGifts(welcome.id) : [];
@@ -144,11 +151,13 @@ export async function enroll(
 
 	// The address on file, never the one typed: a phone match must not let a form fan sends
 	// out to whatever addresses it is given. Every path mails, so the caps come before writes.
-	const inbox = existing?.email ?? input.email;
+	// The client first: one over its cap must not add a row for every address it types.
+	const inbox = await contactKey(existing?.email ?? input.email);
 	const { scope, perInbox, perAddress, perDay } = policy.caps;
+	const client = clientKey(context.clientAddress);
 	const allowed =
+		(await consumeRateLimit(`signup:${scope}:ip:${client}`, perAddress, 3600)) &&
 		(await consumeRateLimit(`signup:${scope}:email:${inbox}`, perInbox, 3600)) &&
-		(await consumeRateLimit(`signup:${scope}:ip:${context.clientAddress}`, perAddress, 3600)) &&
 		(await consumeRateLimit(`signup:${scope}:day`, perDay, 86_400));
 	if (!allowed) return { status: 'limited' };
 
@@ -218,20 +227,29 @@ async function attempt(
 	try {
 		return await send();
 	} catch (e) {
-		console.error('enrollment: a welcome send failed:', e);
+		console.error(`enrollment: a welcome send failed: ${errorCode(e)}`);
 		return null;
 	}
 }
 
 /**
+ * Welcome texts a day from every signup together: a third of the day's texts, so public
+ * signups cannot spend the ones campaigns and birthdays need.
+ */
+export const WELCOME_TEXTS_PER_DAY = Math.floor(SMS_DAILY_CAP.global / 3);
+
+/**
  * The welcome text's own limits, on top of the signup caps: a public form picks the number, so
- * one number gets few texts an hour whatever the restaurant, and one address cannot fan texts
- * out to many numbers. A refusal skips the text; the email still goes.
+ * one number gets few texts an hour and a day whatever the restaurant, and one address cannot
+ * fan texts out to many numbers. A refusal skips the text; the email still goes.
  */
 async function mayText(phone: string, clientAddress: string): Promise<boolean> {
+	const number = await contactKey(phone);
 	return (
-		(await consumeRateLimit(`welcome-text:phone:${phone}`, 3, 3600)) &&
-		(await consumeRateLimit(`welcome-text:ip:${clientAddress}`, 5, 3600))
+		(await consumeRateLimit(`welcome-text:ip:${clientKey(clientAddress)}`, 5, 3600)) &&
+		(await consumeRateLimit(`welcome-text:phone:${number}`, 3, 3600)) &&
+		(await consumeRateLimit(`welcome-text:phone-day:${number}`, 5, 86_400)) &&
+		(await consumeRateLimit('welcome-text:day', WELCOME_TEXTS_PER_DAY, 86_400))
 	);
 }
 

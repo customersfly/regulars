@@ -598,7 +598,7 @@ async function broadcasts(db: Db, h: History, guests: Guest[]): Promise<void> {
 				channels: 'both',
 				subject: 'Quiet Tuesdays are back',
 				body: 'Tuesday evenings are calm again, so we are pouring a glass of house wine with any main.',
-				smsBody: 'Quiet Tuesdays are back: house wine with any main.',
+				smsBody: 'Quiet Tuesdays are back: house wine with a main.',
 				status: 'sent',
 				sentAt: finishedAt,
 				createdAt: daysAgo(20)

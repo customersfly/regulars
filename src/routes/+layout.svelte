@@ -1,11 +1,22 @@
 <script lang="ts">
 	import './layout.css';
+	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { navigating } from '$app/state';
 	import type { LayoutProps } from './$types';
 
 	// What every document gets. The header, footer, theme and toasts belong to `(site)`; a
 	// guest page sits in `(guest)` and downloads none of them.
 	let { children }: LayoutProps = $props();
+
+	// Smooth scrolling is for a link within the page. Going to another page lands at its top at
+	// once: animated, the jump shows the old scroll position sliding away under the new page.
+	beforeNavigate(({ from, to }) => {
+		const samePage = from?.url.pathname === to?.url.pathname && from?.url.search === to?.url.search;
+		if (!samePage) document.documentElement.style.scrollBehavior = 'auto';
+	});
+	afterNavigate(() => {
+		document.documentElement.style.scrollBehavior = '';
+	});
 
 	// Navigation progress, held back 150ms so a fast navigation never flashes it.
 	let loading = $state(false);

@@ -42,8 +42,10 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import ImageUpIcon from '@lucide/svelte/icons/image-up';
 	import type { PlaceDetails } from '#lib/server/places.js';
 	import PlaceSearch from './place-search.svelte';
+	import TimezonePicker from './timezone-picker.svelte';
 
 	/**
 	 * One section of the restaurant form, shared by the create and settings pages. Plain `name`d
@@ -121,7 +123,7 @@
 	{#if placesEnabled && !settings}
 		{@render placeSearch(
 			'Find on Google',
-			'Fills in the name, address, review link and timezone, all still editable.'
+			'Fills in the name, address, review link and time zone, all still editable.'
 		)}
 	{/if}
 
@@ -181,24 +183,18 @@
 	</Field.Field>
 
 	<Field.Field>
-		<Field.FieldLabel for="timezone">Timezone</Field.FieldLabel>
-		<Input
+		<Field.FieldLabel for="timezone">Time zone</Field.FieldLabel>
+		<TimezonePicker
 			id="timezone"
 			name={named('timezone')}
-			list="timezones"
 			bind:value={values.timezone}
-			required
-			aria-invalid={errors.timezone ? true : undefined}
-			class="sm:max-w-xs"
+			zones={timezones}
+			invalid={Boolean(errors.timezone)}
 		/>
-		<datalist id="timezones">
-			{#each timezones as tz (tz)}
-				<option value={tz}></option>
-			{/each}
-		</datalist>
 		{@render problem('timezone')}
 		<Field.FieldDescription>
-			How every date and send time reads to this restaurant.
+			How every date and send time reads to this restaurant. Its owner sees it as a city, such as
+			New York time.
 		</Field.FieldDescription>
 	</Field.Field>
 
@@ -206,14 +202,15 @@
 		<Field.FieldLabel for="address">Postal address {@render optional()}</Field.FieldLabel>
 		<Input id="address" name={named('address')} bind:value={values.address} class="sm:max-w-md" />
 		<Field.FieldDescription>
-			Printed in every guest email’s footer, as the law requires; ours if left blank.
+			Printed in every guest email’s footer, as the law requires. Leave it empty to use the
+			operator’s address.
 		</Field.FieldDescription>
 	</Field.Field>
 
 	{#if placesEnabled && settings}
 		{@render placeSearch(
 			'Re-sync from Google',
-			'Refreshes the address, review link and timezone above; nothing changes until you save.'
+			'Refreshes the address, review link and time zone above; nothing changes until you save.'
 		)}
 	{/if}
 
@@ -325,7 +322,6 @@
 				id="welcomePromoCode"
 				name={named('welcomePromoCode')}
 				maxlength={16}
-				placeholder="BOGOPIZZA"
 				class="w-48 uppercase"
 				autocapitalize="characters"
 				spellcheck={false}
@@ -334,47 +330,51 @@
 			/>
 			{@render problem('welcomePromoCode')}
 			<Field.FieldDescription>
-				Printed beside the offer for the guest to give or staff to key in; leave it empty to send
-				the link alone.
+				Printed beside the offer for the guest to give or staff to key in, such as PIZZA2. Leave it
+				empty to send the link alone.
 			</Field.FieldDescription>
 		</Field.Field>
 	{/if}
 {:else if section === 'brand'}
 	<Field.Field>
-		<Field.FieldLabel for="logo">Logo {@render optional()}</Field.FieldLabel>
-		<!-- Wrapped: `Field` puts `w-full` on every direct child and would stretch the mark. -->
-		<div class="flex items-center gap-3 rounded-xl bg-background p-4">
+		<Field.FieldLabel id="logo-label" for="logo">Logo {@render optional()}</Field.FieldLabel>
+		<!-- The real file input, inside its label as on the owner's settings: the whole area opens
+		     the picker. Wrapped: `Field` puts `w-full` on every direct child. -->
+		<label
+			for="logo"
+			class="flex cursor-pointer items-center gap-4 rounded-xl border-2 border-dashed border-input bg-background p-4 focus-ring-within transition-colors hover:bg-muted/60"
+		>
 			{#if logoFile}
 				<img
 					{@attach fileSrc(logoFile)}
 					alt=""
 					class="size-12 shrink-0 rounded-xl bg-card object-contain p-1 ring-1 ring-border"
 				/>
-				<div class="min-w-0 flex-1">
-					<p class="truncate text-sm font-bold">{logoFile.name}</p>
-					<p class="mt-0.5 text-caption text-muted-foreground">
-						Uploaded when you create the restaurant.
-					</p>
-				</div>
 			{:else}
 				<RestaurantMark name={values.name} logoKey={null} size="md" class="ring-offset-0" />
-				<div class="min-w-0 flex-1">
-					<p class="text-sm font-bold">No logo yet</p>
-					<p class="mt-0.5 text-caption text-muted-foreground">
-						Guests see this initial instead, on the signup page and in every email.
-					</p>
-				</div>
 			{/if}
-		</div>
-		<Input
-			id="logo"
-			name={named('logo')}
-			type="file"
-			accept={logoAccept}
-			aria-invalid={errors.logo ? true : undefined}
-			class="py-3"
-			onchange={(event) => (logoFile = event.currentTarget.files?.[0] ?? null)}
-		/>
+			<span class="flex min-w-0 flex-col gap-1">
+				<span id="logo-chosen" class="flex items-center gap-2 text-sm font-bold">
+					<ImageUpIcon class="size-4 shrink-0" aria-hidden="true" />
+					<span class="truncate">{logoFile ? logoFile.name : 'Choose a logo'}</span>
+				</span>
+				<span class="text-caption leading-snug text-pretty text-muted-foreground">
+					{logoFile
+						? 'Uploaded when you create the restaurant. Click to choose another.'
+						: 'Without one, guests see the initial instead, on the signup page and in every email.'}
+				</span>
+			</span>
+			<input
+				id="logo"
+				name={named('logo')}
+				type="file"
+				accept={logoAccept}
+				class="sr-only"
+				aria-labelledby="logo-label"
+				aria-invalid={errors.logo ? true : undefined}
+				onchange={(event) => (logoFile = event.currentTarget.files?.[0] ?? null)}
+			/>
+		</label>
 		{@render problem('logo')}
 		<Field.FieldDescription>PNG, JPEG or WebP, up to 2&nbsp;MB.</Field.FieldDescription>
 	</Field.Field>

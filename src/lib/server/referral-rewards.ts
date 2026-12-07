@@ -16,6 +16,7 @@ import {
 	type Restaurant
 } from '#lib/server/db/schema.js';
 import { deliver, type Leg } from '#lib/server/delivery.js';
+import { errorCode } from '#lib/server/error-code.js';
 import {
 	configuredChannels,
 	owedColumns,
@@ -168,8 +169,8 @@ export async function claimReward(
 }
 
 /**
- * Pays every reward owed, under the run's deadline. A reward is claimed only when a leg can
- * go now, so a closed channel or a passed deadline holds no slot.
+ * Pays every reward owed, under the run's deadline and call budget. A reward is claimed only
+ * when a leg can go now, so a closed channel, a passed deadline or a spent budget holds no slot.
  */
 export async function payRewards(now: Date, origin: string, run: RunState): Promise<void> {
 	const rows = await dueRewards(now, run.open);
@@ -185,7 +186,9 @@ export async function payRewards(now: Date, origin: string, run: RunState): Prom
 			if (!(await payReward(row, channels, origin, run))) return;
 		} catch (e) {
 			run.counts.errors += 1;
-			console.error(`referral-rewards: the reward for friend ${row.friendId} failed:`, e);
+			console.error(
+				`referral-rewards: the reward for friend ${row.friendId} failed: ${errorCode(e)}`
+			);
 		}
 	}
 }
@@ -227,7 +230,7 @@ async function payReward(
 			offerId,
 			message: composed
 		};
-		run.record(leg, await deliver(leg));
+		run.record(leg, await deliver(leg, run.budget));
 	}
 	return true;
 }

@@ -55,7 +55,7 @@
 	let truths = $derived([
 		{
 			title: 'The software is real',
-			copy: `Every page is the open-source code that runs a restaurant’s list: the signup, the messages, the gift page and the owner’s results. Nothing here is a mock-up.`
+			copy: `Every page is the open-source software that runs a restaurant’s list: the signup, the messages, the gift page and the owner’s results. Nothing here is a mock-up.`
 		},
 		{
 			title: 'The restaurant is not',
@@ -83,8 +83,11 @@
 			aria-hidden="true"
 		></div>
 
+		<!-- Focused by "Start over", which lands here. -->
 		<h1
-			class="relative mt-20 max-w-3xl font-display text-[clamp(2.75rem,8vw,5.5rem)] leading-[0.88] text-balance sm:mt-24 lg:mt-10"
+			id="demo-start"
+			tabindex="-1"
+			class="relative mt-20 max-w-3xl font-display text-[clamp(2.75rem,8vw,5.5rem)] leading-[0.88] text-balance outline-none sm:mt-24 lg:mt-10"
 		>
 			Be the guest. Then be the owner.
 		</h1>
@@ -121,7 +124,7 @@
 <section class="px-4 pb-14 sm:px-6 sm:pb-16 lg:px-10" aria-labelledby="steps-heading">
 	<div class="mx-auto flex w-full max-w-7xl flex-col gap-6">
 		<h2 id="steps-heading" class="font-display text-[clamp(2rem,4.5vw,3rem)] leading-[0.95]">
-			Four steps, in the product’s own order.
+			Four steps.
 		</h2>
 
 		<ol class="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 lg:grid-cols-4">

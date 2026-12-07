@@ -18,6 +18,7 @@ import {
 	partner,
 	restaurant,
 	restaurantMember,
+	user,
 	reviewCountEntry,
 	type Restaurant
 } from '#lib/server/db/schema.js';
@@ -342,6 +343,19 @@ export async function reachableRestaurants(
 		.innerJoin(restaurant, eq(restaurant.id, restaurantMember.restaurantId))
 		.where(eq(restaurantMember.userId, user.id))
 		.orderBy(asc(restaurant.name));
+}
+
+/**
+ * Where an account lands after signing in with nowhere else asked for: an admin's console, an
+ * owner's dashboards. By address, since the session it just started is not on this request.
+ */
+export async function homeFor(email: string): Promise<'/admin' | '/dashboard'> {
+	const [row] = await db()
+		.select({ role: user.role })
+		.from(user)
+		.where(eq(user.email, email.toLowerCase()))
+		.limit(1);
+	return row?.role === 'admin' ? '/admin' : '/dashboard';
 }
 
 /** Whether anyone has signed up yet: before then, Results is the first-run block. */

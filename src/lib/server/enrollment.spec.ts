@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { describe, expect } from 'vitest';
 import { resubscribePath } from '#lib/guest-links.js';
 import {
@@ -7,11 +7,12 @@ import {
 	makeRestaurant,
 	makeTemplate
 } from '../../tests/support/rows.ts';
+import { setEnv } from '../../tests/support/env.ts';
 import { emailsTo } from '../../tests/support/providers.ts';
 import { test } from '../../tests/support/test.ts';
 import { db } from './db/index.ts';
-import { customer, message, offer, partner, type Restaurant } from './db/schema.ts';
-import { enroll, type SignupInput } from './enrollment.ts';
+import { customer, message, offer, partner, rateLimit, type Restaurant } from './db/schema.ts';
+import { enroll, WELCOME_TEXTS_PER_DAY, type SignupInput } from './enrollment.ts';
 import { giftsOf } from './offers.ts';
 
 const CONTEXT = { origin: 'https://regulars.example', clientAddress: '203.0.113.9' };
@@ -314,4 +315,67 @@ test('one address can have few numbers texted an hour: the rest join and get the
 	expect(email.sendEmail).toHaveBeenCalledTimes(6);
 	expect(sms.sendSms).toHaveBeenCalledTimes(5);
 	expect(outcomes.at(-1)).toMatchObject({ emailSent: true, smsSent: false });
+});
+
+describe('welcome texts', () => {
+	test('go only to the countries this deployment texts, refused before anything is written', async ({
+		db: _db
+	}) => {
+		const { r } = await scene();
+		expect(await enroll(r, input({ phone: '+442079460958' }), CONTEXT)).toEqual({
+			status: 'untextable',
+			message: 'We can only text US and Canadian numbers.'
+		});
+		expect(await guestsOf(r)).toEqual([]);
+
+		setEnv({ SMS_COUNTRY_CODES: '1, 44' });
+		expect(await enroll(r, input({ phone: '+442079460958' }), CONTEXT)).toMatchObject({
+			status: 'new'
+		});
+	});
+
+	test('reach one number five times a day at most, whatever the restaurant', async ({ sms }) => {
+		const join = async (n: number) => {
+			const { r } = await scene();
+			const address = { ...CONTEXT, clientAddress: `198.51.100.${n}` };
+			return enroll(r, input({ email: `guest-${n}@example.com` }), address);
+		};
+		for (let n = 0; n < 3; n++) await join(n);
+		// The next hour: the hourly cap opens again, the day's does not.
+		await db().execute(
+			sql`update rate_limit set window_start = now() - interval '2 hours' where key like 'welcome-text:phone:%'`
+		);
+		for (let n = 3; n < 6; n++) await join(n);
+		expect(sms.sendSms).toHaveBeenCalledTimes(5);
+	});
+
+	test('from signups stop at their own daily budget, below the one every text shares', async ({
+		email,
+		sms
+	}) => {
+		const { r } = await scene();
+		await db().execute(
+			sql`insert into rate_limit (key, window_start, count) values ('welcome-text:day', now(), ${WELCOME_TEXTS_PER_DAY})`
+		);
+		expect(await enroll(r, input(), CONTEXT)).toMatchObject({ emailSent: true, smsSent: false });
+		expect(sms.sendSms).not.toHaveBeenCalled();
+		expect(email.sendEmail).toHaveBeenCalledOnce();
+	});
+});
+
+test('the limits keep no address or number, and a capped client adds no row per address', async ({
+	db: _db
+}) => {
+	const { r } = await scene();
+	await enroll(r, input(), CONTEXT);
+	const keys = async () =>
+		(await db().select({ key: rateLimit.key }).from(rateLimit)).map((row) => row.key);
+	expect((await keys()).join(' ')).not.toMatch(/ada@|6175550100/);
+
+	await db().execute(sql`update rate_limit set count = 1000 where key like 'signup:%:ip:%'`);
+	const before = await keys();
+	expect(await enroll(r, input({ email: 'someone-else@example.com' }), CONTEXT)).toEqual({
+		status: 'limited'
+	});
+	expect(await keys()).toEqual(before);
 });

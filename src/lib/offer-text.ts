@@ -13,6 +13,14 @@ export function joinOffers(descriptions: string[]): string {
 	return listOr(descriptions.map((d) => d.trim()).filter(Boolean));
 }
 
+const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+
+/** A count of gifts in running copy: words up to nine ("one of three"), figures past it. */
+export function numberWord(n: number, { capital = false } = {}): string {
+	const word = NUMBER_WORDS[n] ?? String(n);
+	return capital ? word[0].toUpperCase() + word.slice(1) : word;
+}
+
 /** Opening words that read as grammar rather than as part of a gift's name. */
 const LEADING_WORDS = new Set(['a', 'an', 'the', 'one', 'free', 'complimentary']);
 

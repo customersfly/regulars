@@ -56,14 +56,18 @@
 									card.uploadedAt
 								)}{/if}
 						</p>
+						{#if !card.ready}
+							<p class="mt-1 text-caption leading-snug text-pretty text-muted-foreground">
+								Your operator is designing it, and it appears here when it is ready. Until then, the
+								signup code above prints on anything.
+							</p>
+						{/if}
 					</div>
 					{#if card.ready}
 						<Button href="/dashboard/{slug}/qr/card" download variant="cta-outline" size="cta-sm">
 							<DownloadIcon data-icon="inline-start" />
 							Download PDF
 						</Button>
-					{:else}
-						<p class="text-sm font-medium text-muted-foreground">Not ready yet</p>
 					{/if}
 				</li>
 			</ul>

@@ -18,7 +18,7 @@ import {
 	type BroadcastInput
 } from './broadcasts.ts';
 import { db } from './db/index.ts';
-import { campaign, campaignRun, type Restaurant } from './db/schema.ts';
+import { campaign, campaignRun, offerTemplate, type Restaurant } from './db/schema.ts';
 
 // One-off campaigns through their plain functions: who is in the audience, starting now or
 // later, stopping, and what may still change once one has started.
@@ -153,6 +153,35 @@ describe('starting', () => {
 		expect(await db().select().from(campaignRun)).toHaveLength(1);
 		expect(email.sendEmail).toHaveBeenCalledTimes(1);
 		expect(await statusOf(id)).toBe('sent');
+	});
+
+	test('sends a due schedule back to draft when its gift was retired or nothing can send it', async ({
+		email,
+		sms
+	}) => {
+		const r = await makeRestaurant();
+		await makeCustomer(r, { smsConsentAt: new Date() });
+		const gift = await makeTemplate(r, { description: 'A free dessert' });
+		const retired = await draft(r, { templateId: gift.id });
+		const texts = await draft(r, { channels: 'sms', smsBody: 'Spring menu' });
+		for (const id of [retired, texts]) await scheduleBroadcast(r, id, '2099-01-01T10:00');
+		await db()
+			.update(offerTemplate)
+			.set({ retiredAt: new Date() })
+			.where(eq(offerTemplate.id, gift.id));
+		sms.isSmsConfigured.mockReturnValue(false);
+		const due = { now: new Date('2099-01-01T10:30:00Z'), origin: ORIGIN };
+
+		expect(await startDueBroadcasts({ ...due, deadline: Date.now() + 60_000 })).toMatchObject({
+			started: 0,
+			refused: 2
+		});
+		expect(await startDueBroadcasts({ ...due, deadline: Date.now() + 60_000 })).toMatchObject({
+			refused: 0
+		});
+		expect([await statusOf(retired), await statusOf(texts)]).toEqual(['draft', 'draft']);
+		expect(await db().select().from(campaignRun)).toEqual([]);
+		expect(email.sendEmail).not.toHaveBeenCalled();
 	});
 });
 

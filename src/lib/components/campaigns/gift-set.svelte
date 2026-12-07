@@ -78,6 +78,19 @@
 		button?.form?.requestSubmit(button);
 	}
 
+	// "Chosen" only where it says something "used" does not: once every pick is used it repeats it.
+	function figures(gift: Gift) {
+		const used = gift.used ?? 0;
+		const picked = gift.picked ?? 0;
+		return [
+			`Offered ${formatCount(gift.issued ?? 0)}`,
+			ordered && picked !== used ? `chosen ${formatCount(picked)}` : '',
+			`${formatCount(used)} ${usedWord}`
+		]
+			.filter(Boolean)
+			.join(' · ');
+	}
+
 	const host = (url: string) => {
 		try {
 			return new URL(url).host;
@@ -124,12 +137,7 @@
 						{/if}
 						{#if online && gift.orderingUrl}<span>Opens {host(gift.orderingUrl)}</span>{/if}
 						{#if gift.issued}
-							<span class="tabular-nums">
-								Offered {formatCount(gift.issued)}
-								{#if ordered}· chosen {formatCount(gift.picked ?? 0)}{/if}
-								· {formatCount(gift.used ?? 0)}
-								{usedWord}
-							</span>
+							<span class="tabular-nums">{figures(gift)}</span>
 						{/if}
 					</p>
 					{#if formIssue(moving)}
@@ -178,23 +186,37 @@
 					</form>
 
 					<!-- An automation never loses its last gift, so a single gift has nothing to retire. -->
+					{#if (limit === null || live.length > 1) && !ordered}
+						<!-- Retire is the only other action here, so it is a button, not a menu of one. -->
+						<Button
+							variant="cta-outline"
+							size="cta-sm"
+							pending={busy}
+							disabled={busy}
+							onclick={() => (retiring = gift.id)}
+							aria-label="Retire “{gift.description}”"
+						>
+							{#if busy}<Spinner data-icon="inline-start" />{/if}
+							Retire
+						</Button>
+					{/if}
 					{#if limit === null || live.length > 1}
-						<DropdownMenu.Root>
-							<DropdownMenu.Trigger>
-								{#snippet child({ props })}
-									<Button
-										{...props}
-										variant="ghost"
-										class="size-11 text-muted-foreground"
-										pending={busy}
-										aria-label="More for “{gift.description}”"
-									>
-										{#if busy}<Spinner />{:else}<EllipsisIcon />{/if}
-									</Button>
-								{/snippet}
-							</DropdownMenu.Trigger>
-							<DropdownMenu.Content align="end">
-								{#if ordered}
+						{#if ordered}
+							<DropdownMenu.Root>
+								<DropdownMenu.Trigger>
+									{#snippet child({ props })}
+										<Button
+											{...props}
+											variant="ghost"
+											class="size-11 text-muted-foreground"
+											pending={busy}
+											aria-label="More for “{gift.description}”"
+										>
+											{#if busy}<Spinner />{:else}<EllipsisIcon />{/if}
+										</Button>
+									{/snippet}
+								</DropdownMenu.Trigger>
+								<DropdownMenu.Content align="end">
 									<DropdownMenu.Group>
 										<DropdownMenu.Item
 											disabled={index === 0 || busy}
@@ -212,15 +234,15 @@
 										</DropdownMenu.Item>
 									</DropdownMenu.Group>
 									<DropdownMenu.Separator />
-								{/if}
-								<DropdownMenu.Group>
-									<DropdownMenu.Item disabled={busy} onSelect={() => (retiring = gift.id)}>
-										<ArchiveIcon />
-										Retire…
-									</DropdownMenu.Item>
-								</DropdownMenu.Group>
-							</DropdownMenu.Content>
-						</DropdownMenu.Root>
+									<DropdownMenu.Group>
+										<DropdownMenu.Item disabled={busy} onSelect={() => (retiring = gift.id)}>
+											<ArchiveIcon />
+											Retire…
+										</DropdownMenu.Item>
+									</DropdownMenu.Group>
+								</DropdownMenu.Content>
+							</DropdownMenu.Root>
+						{/if}
 
 						<AlertDialog.Root
 							open={retiring === gift.id}

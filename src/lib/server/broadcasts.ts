@@ -12,6 +12,7 @@ import {
 	type Restaurant
 } from '#lib/server/db/schema.js';
 import { configuredChannels, reachableOn, restaurantAutomates } from '#lib/server/eligibility.js';
+import { sendBudget, type SendBudget } from '#lib/server/delivery.js';
 import { consumeRateLimit } from '#lib/server/rate-limit.js';
 import { driveRun, type BatchCounts, type DriveResult } from '#lib/server/runs.js';
 import { smsBodyBudget } from '#lib/server/sms/templates.js';
@@ -326,20 +327,24 @@ const STALLED_MINUTES = 10;
 /**
  * The hourly job's part: starts every schedule whose time has come, then moves every broadcast
  * run that has stalled (its queue message lost, its texts capped, its restaurant paused and
- * resumed). A schedule that can no longer start (paused, nobody left) stays scheduled.
+ * resumed). A paused restaurant's schedule waits for it. A schedule that fails a start's other
+ * checks (a retired gift, no provider, nobody or too many to send to) goes back to draft, where
+ * the owner sees the refusal's reason when they schedule it again; it is never retried.
  */
 export async function startDueBroadcasts({
 	now,
 	origin,
-	deadline
+	deadline,
+	budget = sendBudget()
 }: {
 	now: Date;
 	origin: string;
 	deadline: number;
+	budget?: SendBudget;
 }): Promise<Record<string, number>> {
-	const counts: Record<string, number> = { started: 0, resumed: 0, queued: 0 };
+	const counts: Record<string, number> = { started: 0, refused: 0, resumed: 0, queued: 0 };
 	const due = await db()
-		.select({ id: campaign.id, restaurantId: campaign.restaurantId, channels: campaign.channels })
+		.select({ id: campaign.id, restaurant })
 		.from(campaign)
 		.innerJoin(restaurant, eq(restaurant.id, campaign.restaurantId))
 		.where(
@@ -352,8 +357,18 @@ export async function startDueBroadcasts({
 		);
 	const started: string[] = [];
 	for (const c of due) {
-		const recipients = Math.min(await audienceSize(c.restaurantId, c.channels), MAX_RECIPIENTS);
-		const runId = await begin(c.id, recipients, ['scheduled']);
+		// A scheduled broadcast left draft when it was scheduled, so this charges no start.
+		const checked = await startable(c.restaurant, c.id);
+		if ('refused' in checked) {
+			const [unscheduled] = await db()
+				.update(campaign)
+				.set({ status: 'draft', scheduledFor: null })
+				.where(and(eq(campaign.id, c.id), eq(campaign.status, 'scheduled')))
+				.returning({ id: campaign.id });
+			if (unscheduled) counts.refused += 1;
+			continue;
+		}
+		const runId = await begin(c.id, checked.recipients, ['scheduled']);
 		if (runId) started.push(runId);
 	}
 	counts.started = started.length;
@@ -375,9 +390,13 @@ export async function startDueBroadcasts({
 	counts.resumed = stalled.length;
 
 	for (const runId of [...started, ...stalled.map((s) => s.id)]) {
-		if (Date.now() >= deadline) break;
-		const { status, ...sent } = await driveRun(runId, { origin, deadline });
+		if (Date.now() >= deadline || budget.left <= 0) {
+			counts.stopped = 1;
+			break;
+		}
+		const { status, ...sent } = await driveRun(runId, { origin, deadline, budget });
 		if (status === 'queued') counts.queued += 1;
+		if (status === 'more') counts.stopped = 1;
 		for (const [key, n] of Object.entries(sent) as [keyof BatchCounts, number][]) {
 			counts[key] = (counts[key] ?? 0) + n;
 		}

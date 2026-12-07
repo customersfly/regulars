@@ -2,6 +2,8 @@ import { and, asc, eq, isNull, or, sql } from 'drizzle-orm';
 import { redeemsInStore, redeemsOnline } from '#lib/redemption.js';
 import { db } from '#lib/server/db/index.js';
 import { customer, offer, offerItem, restaurant } from '#lib/server/db/schema.js';
+import { clientKey } from '#lib/server/client-address.js';
+import { errorCode } from '#lib/server/error-code.js';
 import { consumeRateLimit } from '#lib/server/rate-limit.js';
 import { shareableReferral } from '#lib/server/referrals.js';
 
@@ -217,7 +219,9 @@ async function stampOrGoOn(offerId: string, itemId: string, door: 'click' | 'cal
 		try {
 			return (await stamp(offerId, itemId, door)) !== undefined;
 		} catch (e) {
-			if (tries === 1) console.error(`doors: the ${door} on offer ${offerId} was not recorded:`, e);
+			if (tries === 1) {
+				console.error(`doors: the ${door} on offer ${offerId} was not recorded: ${errorCode(e)}`);
+			}
 		}
 	}
 	return true;
@@ -264,7 +268,7 @@ export async function redeem(
 ): Promise<Gone | { kind: 'redeemed'; redeemedAgoMs: number } | Refused> {
 	const row = await find(token);
 	if (!row) {
-		if (!(await consumeRateLimit(`redeem:ip:${clientAddress}`, 60, 3600))) {
+		if (!(await consumeRateLimit(`redeem:ip:${clientKey(clientAddress)}`, 60, 3600))) {
 			return { kind: 'refused', reason: 'limited', message: TOO_MANY };
 		}
 		return { kind: 'gone' };

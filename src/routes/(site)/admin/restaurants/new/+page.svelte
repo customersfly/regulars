@@ -44,7 +44,7 @@
 		{
 			label: 'Restaurant',
 			title: 'Which restaurant is this?',
-			blurb: 'The name guests see, the signup URL, the timezone and the address.',
+			blurb: 'The name guests see, the signup URL, the time zone and the address.',
 			sections: ['identity'],
 			fields: ['name', 'slug', 'timezone', 'address']
 		},
@@ -137,8 +137,12 @@
 			step = index;
 		});
 		const shown = problems[index];
-		if (shown.length > 1) summary?.focus();
-		else if (shown[0]) document.getElementById(shown[0][0])?.focus();
+		if (shown.length > 1) {
+			// The step's heading leads, clear of the floating header; focus alone would scroll only
+			// as far as the summary and leave the heading under it.
+			heading?.scrollIntoView({ block: 'start' });
+			summary?.focus({ preventScroll: true });
+		} else if (shown[0]) document.getElementById(shown[0][0])?.focus();
 	}
 
 	function goTo(index: number) {

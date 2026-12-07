@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
-	import { countOf } from '#lib/format.js';
-	import { zonedDateFormat } from '#lib/wall-clock.js';
+	import { countOf, formatCount } from '#lib/format.js';
+	import LocalTime from '#lib/components/admin/local-time.svelte';
 	import SectionHeading from '#lib/components/admin/section-heading.svelte';
 	import Seo from '#lib/components/seo.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
@@ -15,22 +15,35 @@
 
 	const panel = $derived(await getJobs());
 
-	// UTC, so the server and the browser print the same line.
-	const stamp = zonedDateFormat('UTC', {
-		month: 'short',
-		day: 'numeric',
-		hour: '2-digit',
-		minute: '2-digit',
-		hourCycle: 'h23'
-	});
-
 	const took = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+
+	// Each counter a job writes, said for a person. A flag (1 or 0) reads as a sentence.
+	const WORDS: Record<string, (n: number) => string> = {
+		swept: (n) => `${formatCount(n)} stuck ${n === 1 ? 'send' : 'sends'} set aside`,
+		started: (n) => `${countOf(n, 'campaign')} started`,
+		refused: (n) => `${countOf(n, 'campaign')} could not start`,
+		resumed: (n) => `${countOf(n, 'stalled campaign')} restarted`,
+		queued: (n) => `${formatCount(n)} ${n === 1 ? 'batch' : 'batches'} queued`,
+		due: (n) => `${formatCount(n)} due`,
+		sent: (n) => `${formatCount(n)} sent`,
+		failed: (n) => `${formatCount(n)} failed`,
+		skipped: (n) => `${formatCount(n)} no longer owed`,
+		unsent: (n) => `${formatCount(n)} held for the next run`,
+		rewards: (n) => `${countOf(n, 'referral reward')} issued`,
+		errors: (n) => `${countOf(n, 'error')}, see the server log`,
+		stopped: () => 'Stopped early, out of time or sends',
+		written: (n) => `${countOf(n, 'review count')} read`,
+		missing: (n) => `${formatCount(n)} not found on Google`,
+		unconfigured: () => 'No Google Places key set',
+		guests: (n) => `${countOf(n, 'demo guest')} deleted`,
+		cleared: (n) => `${formatCount(n)} spent rate ${n === 1 ? 'limit' : 'limits'} cleared`
+	};
 
 	// Zeros say nothing; a run that counted nothing says so in words.
 	const counted = (counts: Record<string, number>) =>
 		Object.entries(counts)
 			.filter(([, n]) => n !== 0)
-			.map(([name, n]) => `${name} ${n}`)
+			.map(([name, n]) => WORDS[name]?.(n) ?? `${name}: ${formatCount(n)}`)
 			.join(' · ') || 'Nothing to do';
 </script>
 
@@ -77,8 +90,9 @@
 			Through the <code class="font-mono">SENDS</code> queue: each batch of a campaign queues the next,
 			and the jobs Worker delivers them.
 		{:else}
-			Inline: no <code class="font-mono">SENDS</code> queue is bound here, so “Send now” sends what it
-			can straight away and the hourly job carries on with the rest.
+			Inline: no <code class="font-mono">SENDS</code> queue is bound here, or
+			<code class="font-mono">JOBS_SECRET</code> or <code class="font-mono">ORIGIN</code> is unset, so
+			“Send now” sends what it can straight away and the hourly job carries on with the rest.
 		{/if}
 	</p>
 </Card.Root>
@@ -96,15 +110,13 @@
 		<Table.Body>
 			{#each panel.jobs as job (job.job)}
 				<Table.Row>
-					<Table.Cell class="whitespace-normal">
+					<Table.Cell class="min-w-44 whitespace-normal">
 						<span class="font-semibold">{job.job}</span>
 						<span class="mt-0.5 block text-caption text-muted-foreground">{job.description}</span>
 					</Table.Cell>
 					<Table.Cell class="tabular-nums">
 						{#if job.lastStartedAt}
-							<time datetime={job.lastStartedAt.toISOString()}>
-								{stamp.format(job.lastStartedAt)} UTC
-							</time>
+							<LocalTime date={job.lastStartedAt} />
 						{:else}
 							Never
 						{/if}
@@ -118,7 +130,7 @@
 							<span class="sr-only">Not yet</span>
 						{/if}
 					</Table.Cell>
-					<Table.Cell class="whitespace-normal">
+					<Table.Cell class="min-w-52 whitespace-normal">
 						{#if job.lastError}
 							<span class="flex flex-col items-start gap-1">
 								<Badge variant="alert" size="sm"><CircleAlertIcon />Failed</Badge>

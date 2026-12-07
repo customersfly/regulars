@@ -2,7 +2,8 @@ import { dev } from '$app/env';
 import { LEAD_NOTIFY_EMAIL } from '$app/env/private';
 import { brand } from '#lib/brand.js';
 import { sendEmail } from '#lib/server/email/send.js';
-import { consumeRateLimit } from '#lib/server/rate-limit.js';
+import { clientKey } from '#lib/server/client-address.js';
+import { consumeRateLimit, contactKey } from '#lib/server/rate-limit.js';
 import { EMAIL_RE } from '#lib/validation.js';
 
 /** The public contact form. It stores nothing and sends no automatic reply. */
@@ -18,13 +19,14 @@ export interface ContactMessage {
 export const MESSAGE_MAX = 5000;
 const MESSAGE_MIN = 10;
 const FIELD_MAX = 160;
+const EMAIL_MAX = 254;
 
 /** Every field that is wrong, in the order the form shows them, so one post reports them all. */
 export function contactProblems(input: ContactMessage): [keyof ContactMessage, string][] {
 	const problems: [keyof ContactMessage, string][] = [];
 	if (!input.name) problems.push(['name', 'Enter your name.']);
 	else if (input.name.length > FIELD_MAX) problems.push(['name', 'Shorten your name to fit.']);
-	if (!EMAIL_RE.test(input.email)) {
+	if (!EMAIL_RE.test(input.email) || input.email.length > EMAIL_MAX) {
 		problems.push(['email', 'Enter an email address we can reply to, like name@example.com.']);
 	}
 	if (input.restaurant.length > FIELD_MAX) {
@@ -58,8 +60,8 @@ export async function sendContactMessage(
 	const email = input.email.toLowerCase();
 	// Narrowest first: a client over its own cap must not spend the one the whole form shares.
 	const allowed =
-		(await consumeRateLimit(`contact:ip:${ip}`, 5, 3600)) &&
-		(await consumeRateLimit(`contact:email:${email}`, 5, 3600)) &&
+		(await consumeRateLimit(`contact:ip:${clientKey(ip)}`, 5, 3600)) &&
+		(await consumeRateLimit(`contact:email:${await contactKey(email)}`, 5, 3600)) &&
 		(await consumeRateLimit('contact:global', 300, 86_400));
 	if (!allowed) return 'limited';
 

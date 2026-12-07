@@ -62,8 +62,8 @@
 				shown to staff, a review that appeared. Each guest is counted once.
 			</p>
 			<p class="rounded-xl bg-card p-4 text-small leading-relaxed font-medium shadow-hard">
-				The order happens on the restaurant’s own site or till. This code never sees it, so there is
-				no revenue figure here and no guessing at one.
+				The order happens on the restaurant’s own site or till. This software never sees it, so
+				there is no revenue figure here and no guessing at one.
 			</p>
 		</div>
 

@@ -7,6 +7,9 @@ import { restaurant } from './db/schema.ts';
 import { removeLogo, saveAccent, saveLogo, saveOwnerDetails } from './owner-settings.ts';
 import { getUpload } from './uploads.ts';
 
+// The eight bytes every PNG starts with: logos are known by their bytes.
+const PNG_SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
 const details = (values = {}) => ({
 	orderingUrl: 'https://order.example.com',
 	orderingPhone: '',
@@ -73,7 +76,7 @@ test('stores only a measured ink, the house amber as none', async ({ db: _db }) 
 
 test('uploads, replaces and removes the logo', async ({ db: _db }) => {
 	const r = await makeRestaurant();
-	const png = new File([new Uint8Array(8)], 'logo.png', { type: 'image/png' });
+	const png = new File([PNG_SIGNATURE], 'logo.png', { type: 'image/png' });
 	expect(await saveLogo(r, undefined)).toEqual({ problem: 'Choose an image first.' });
 	expect(await saveLogo(r, new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' }))).toEqual({
 		problem: expect.stringContaining('PNG')

@@ -2,6 +2,7 @@ import { EMAIL_FROM, RESEND_API_KEY } from '$app/env/private';
 import { Resend } from 'resend';
 import { brand } from '#lib/brand.js';
 import { printEmail } from '#lib/server/console-transport.js';
+import { scrub } from '#lib/server/error-code.js';
 
 export interface Email {
 	to: string | string[];
@@ -48,7 +49,7 @@ export async function sendEmail(email: Email): Promise<EmailOutcome> {
 	// Spelled inline: a build makes `DEV` false and drops this branch and the console module.
 	if (import.meta.env.DEV && !hasResend()) return printEmail(email.to, email.subject, email.text);
 	if (!hasResend()) {
-		console.warn(`email: RESEND_API_KEY or EMAIL_FROM is not set; "${email.subject}" not sent`);
+		console.warn('email: RESEND_API_KEY or EMAIL_FROM is not set, so nothing was sent');
 		return { status: 'unconfigured' };
 	}
 	// JSON.stringify quotes the name, so a restaurant called `A, B <c>` cannot break the header.
@@ -68,7 +69,7 @@ export async function sendEmail(email: Email): Promise<EmailOutcome> {
 			{ idempotencyKey: email.idempotencyKey, signal: AbortSignal.timeout(TIMEOUT_MS) }
 		);
 		if (error) {
-			console.error(`email: "${email.subject}" refused: ${error.name}: ${error.message}`);
+			console.error(`email: refused: ${error.name}: ${scrub(error.message)}`);
 			return THROTTLES.has(error.name)
 				? { status: 'throttled', error: error.message }
 				: { status: 'failed', error: error.message };
@@ -76,7 +77,7 @@ export async function sendEmail(email: Email): Promise<EmailOutcome> {
 		return { status: 'sent', id: data.id };
 	} catch (e) {
 		const message = e instanceof Error ? e.message : String(e);
-		console.error(`email: "${email.subject}" failed: ${message}`);
+		console.error(`email: failed: ${scrub(message)}`);
 		return { status: 'failed', error: message };
 	}
 }

@@ -55,12 +55,17 @@
 			? `You’re on the ${restaurantName} list. There’s nothing to confirm.`
 			: `Tap below and ${restaurantName} can email you again.`;
 	});
+	// A short name is kept on one line, so the button never splits "Hearth & Barley" across two;
+	// a long one may still wrap, or it would overflow a phone.
+	let keptName = $derived(
+		restaurantName.length <= 20 ? restaurantName.replaceAll(' ', '\u00a0') : restaurantName
+	);
 	// Once settled, the way on: back onto the list with the same token, so a mis-tap is one tap
 	// to undo; or the VIP page, since confirming restores the subscription and nothing else.
 	let next = $derived(
 		leaving
 			? { href: resubscribePath(token), label: 'Changed your mind? Stay on the list' }
-			: { href: signupPath(restaurantSlug), label: `Go to the ${restaurantName} VIP page` }
+			: { href: signupPath(restaurantSlug), label: `Go to the ${keptName} VIP page` }
 	);
 </script>
 

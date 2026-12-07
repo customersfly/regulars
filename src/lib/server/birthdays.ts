@@ -1,6 +1,8 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.js';
-import { campaign, customer, restaurant } from '#lib/server/db/schema.js';
+import { campaign, customer, restaurant, type Channel } from '#lib/server/db/schema.js';
+import { sendBudget, type SendBudget } from '#lib/server/delivery.js';
+import { errorCode } from '#lib/server/error-code.js';
 import {
 	configuredChannels,
 	restaurantAutomates,
@@ -20,15 +22,17 @@ import { todayInZone } from '#lib/server/time.js';
 /** Not midnight: a greeting at 00:05 reads as a machine. */
 export const BIRTHDAY_SEND_HOUR = 9;
 
-/** What a pass did. `due` counts restaurants whose day was worked; `stopped` is 1 when time ran out. */
+/** What a pass did. `due` counts restaurants whose day was worked; `stopped` is 1 when time or calls ran out. */
 export async function runBirthdays({
 	now,
 	origin,
-	deadline
+	deadline,
+	budget = sendBudget()
 }: {
 	now: Date;
 	origin: string;
 	deadline: number;
+	budget?: SendBudget;
 }): Promise<Record<string, number>> {
 	const counts: Record<string, number> & BatchCounts = {
 		due: 0,
@@ -48,7 +52,7 @@ export async function runBirthdays({
 		.orderBy(campaign.id);
 
 	for (const { campaign: c, timezone } of live) {
-		if (Date.now() >= deadline) {
+		if (Date.now() >= deadline || budget.left <= 0) {
 			counts.stopped = 1;
 			break;
 		}
@@ -72,8 +76,9 @@ export async function runBirthdays({
 			if (!run) continue;
 			counts.due += 1;
 			let status = 'more';
-			while (status === 'more' && Date.now() < deadline) {
-				const batch = await sendBatch(run.id, { origin, deadline });
+			const closed = new Set<Channel>();
+			while (status === 'more' && Date.now() < deadline && budget.left > 0) {
+				const batch = await sendBatch(run.id, { origin, deadline, budget, closed });
 				for (const key of ['sent', 'failed', 'skipped', 'unsent', 'errors'] as const) {
 					counts[key] += batch[key];
 				}
@@ -82,7 +87,7 @@ export async function runBirthdays({
 			if (status === 'more') counts.stopped = 1;
 		} catch (e) {
 			counts.errors += 1;
-			console.error(`birthdays: campaign ${c.id} failed:`, e);
+			console.error(`birthdays: campaign ${c.id} failed: ${errorCode(e)}`);
 		}
 	}
 	return counts;

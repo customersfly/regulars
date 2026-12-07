@@ -32,11 +32,14 @@ export function sourceRows(
 	);
 	const breakdown = live.some(({ source }) => source.kind !== 'direct');
 	return breakdown
-		? live.map(({ source, ...counts }) => ({
-				key: source.id ?? 'direct',
-				name: source.name,
-				retired: source.retired,
-				...counts
-			}))
+		? live
+				.map(({ source, ...counts }) => ({
+					key: source.id ?? 'direct',
+					name: source.name,
+					retired: source.retired,
+					...counts
+				}))
+				// Largest first; a tie keeps the order the sources came in.
+				.sort((a, b) => b.signups - a.signups)
 		: [];
 }

@@ -13,7 +13,7 @@ import {
 } from '../../tests/support/rows.ts';
 import { test } from '../../tests/support/test.ts';
 import { db } from './db/index.ts';
-import { message, offer, type Restaurant } from './db/schema.ts';
+import { message, offer, restaurant, type Restaurant } from './db/schema.ts';
 import { addPartner } from './partners.ts';
 import { runFollowUps } from './sequence.ts';
 
@@ -130,6 +130,26 @@ describe('the reminder', () => {
 
 		expect(sms.sendSms).not.toHaveBeenCalled();
 		expect(await kinds(o.id)).toEqual(['reminder:email:sent', 'reminder:sms:skipped']);
+	});
+
+	test('gives a claim back when the restaurant is paused before the send, and sends on resume', async ({
+		email,
+		sms
+	}) => {
+		const s = await scene();
+		const { o } = await s.guest({ issuedAt: at(4.5 * DAY) }, consented);
+		email.sendEmail.mockImplementationOnce(async () => {
+			await db().update(restaurant).set({ pausedAt: new Date() }).where(eq(restaurant.id, s.r.id));
+			return { status: 'sent', id: 're_1' };
+		});
+
+		expect(await run()).toMatchObject({ sent: 1, unsent: 1, skipped: 0 });
+		expect(await kinds(o.id)).toEqual(['reminder:email:sent']);
+
+		await db().update(restaurant).set({ pausedAt: null }).where(eq(restaurant.id, s.r.id));
+		await run();
+		expect(sms.sendSms).toHaveBeenCalledTimes(1);
+		expect(await kinds(o.id)).toEqual(['reminder:email:sent', 'reminder:sms:sent']);
 	});
 });
 

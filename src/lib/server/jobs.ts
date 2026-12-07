@@ -5,9 +5,11 @@ import { runBirthdays } from '#lib/server/birthdays.js';
 import { startDueBroadcasts } from '#lib/server/broadcasts.js';
 import { db } from '#lib/server/db/index.js';
 import { jobRun } from '#lib/server/db/schema.js';
-import { sweepStaleClaims } from '#lib/server/delivery.js';
+import { sendBudget, sweepStaleClaims } from '#lib/server/delivery.js';
 import { purgeDemo } from '#lib/server/demo.js';
+import { errorCode } from '#lib/server/error-code.js';
 import { queueBound } from '#lib/server/queue.js';
+import { sweepRateLimits } from '#lib/server/rate-limit.js';
 import { snapshotReviewCounts } from '#lib/server/reviews.js';
 import { runFollowUps } from '#lib/server/sequence.js';
 
@@ -28,6 +30,7 @@ export const JOBS = {
 	'follow-ups': 'Referral rewards and invites, review requests and reminders.',
 	'review-counts': 'Reads each restaurant’s Google review count once a day.',
 	'demo-purge': 'Deletes demo guests a week after they joined.',
+	'rate-limits': 'Clears rate-limit windows that have run out.',
 	'send-batch': 'One batch of a campaign, delivered by the queue.'
 } as const;
 
@@ -65,7 +68,7 @@ export async function runJob(name: JobName, work: () => Promise<JobCounts>): Pro
 		return { ok: true, counts, error: null, ms: finished.getTime() - started };
 	} catch (e) {
 		const message = (e instanceof Error ? e.message : String(e)).slice(0, 500);
-		console.error(`jobs: ${name} failed:`, e);
+		console.error(`jobs: ${name} failed: ${errorCode(e)}`);
 		await record(name, { lastFinishedAt: new Date(), lastError: message, lastCounts: null });
 		return { ok: false, counts: null, error: message, ms: Date.now() - started };
 	}
@@ -78,13 +81,14 @@ async function record(job: JobName, values: Partial<typeof jobRun.$inferInsert>)
 			.values({ job, ...values })
 			.onConflictDoUpdate({ target: jobRun.job, set: values });
 	} catch (e) {
-		console.error(`jobs: could not record ${job}:`, e);
+		console.error(`jobs: could not record ${job}: ${errorCode(e)}`);
 	}
 }
 
 /**
- * The hourly run, in order, under one deadline. Inline campaign batches (no queue bound) get
- * half of what is left, so a large list cannot crowd out birthdays and follow-ups.
+ * The hourly run, in order, under one deadline and one budget of provider calls. Inline
+ * campaign batches (no queue bound) get half of what is left of each, so a large list cannot
+ * crowd out birthdays and follow-ups.
  */
 export async function runHourly({
 	now = new Date(),
@@ -97,17 +101,30 @@ export async function runHourly({
 }): Promise<Record<string, JobOutcome>> {
 	const deadline = Date.now() + budgetMs;
 	const half = () => Date.now() + (deadline - Date.now()) / 2;
+	const budget = sendBudget();
+	const campaignBudget = { left: Math.floor(budget.left / 2) };
+	budget.left -= campaignBudget.left;
 	return {
 		'stale-claims': await runJob('stale-claims', async () => ({
 			swept: await sweepStaleClaims()
 		})),
-		'scheduled-campaigns': await runJob('scheduled-campaigns', () =>
-			startDueBroadcasts({ now, origin, deadline: half() })
-		),
-		birthdays: await runJob('birthdays', () => runBirthdays({ now, origin, deadline })),
-		'follow-ups': await runJob('follow-ups', () => runFollowUps({ now, origin, deadline })),
+		'scheduled-campaigns': await runJob('scheduled-campaigns', async () => {
+			const counts = await startDueBroadcasts({
+				now,
+				origin,
+				deadline: half(),
+				budget: campaignBudget
+			});
+			budget.left += campaignBudget.left;
+			return counts;
+		}),
+		birthdays: await runJob('birthdays', () => runBirthdays({ now, origin, deadline, budget })),
+		'follow-ups': await runJob('follow-ups', () => runFollowUps({ now, origin, deadline, budget })),
 		'review-counts': await runJob('review-counts', () => snapshotReviewCounts(now)),
-		'demo-purge': await runJob('demo-purge', () => purgeDemo(now))
+		'demo-purge': await runJob('demo-purge', () => purgeDemo(now)),
+		'rate-limits': await runJob('rate-limits', async () => ({
+			cleared: await sweepRateLimits(now)
+		}))
 	};
 }
 
@@ -138,12 +155,24 @@ export async function sameSecret(a: string, b: string): Promise<boolean> {
 	return diff === 0;
 }
 
+export const MISSING_ORIGIN =
+	'ORIGIN is not set, so messages would link to the jobs Worker’s placeholder host. Set ORIGIN to this site’s public address.';
+
 /**
- * The origin links in messages point at. The jobs Worker reaches the app through a service
- * binding, whose request URL is not the public one, so `ORIGIN` wins when it is set.
+ * The origin links in a job request's messages point at: `ORIGIN`, never the request's own.
+ * The jobs Worker reaches `/api/jobs/*` through a service binding on a placeholder host, so a
+ * job request's URL is not a public address. Without `ORIGIN` the request fails before
+ * anything is sent, recorded against `jobs` for /admin/jobs. A page that runs a job by hand
+ * passes its own origin instead, which is real.
  */
-export function jobOrigin(url: URL): string {
-	return ORIGIN || url.origin;
+export async function jobOrigin(jobs: JobName[]): Promise<string> {
+	if (ORIGIN) return ORIGIN;
+	for (const job of jobs) {
+		await runJob(job, async () => {
+			throw new Error(MISSING_ORIGIN);
+		});
+	}
+	error(500, MISSING_ORIGIN);
 }
 
 export interface JobPanelRow {

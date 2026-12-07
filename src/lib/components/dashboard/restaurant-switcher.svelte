@@ -17,6 +17,7 @@
 	 */
 	let { restaurants, current }: { restaurants: readonly Choice[]; current: Choice } = $props();
 
+	const SEARCH_FROM = 6;
 	const uid = $props.id();
 	let open = $state(false);
 
@@ -43,11 +44,14 @@
 	</Popover.Trigger>
 	<Popover.Content class="p-0" align="start">
 		<Command.Root>
-			<Command.Input
-				placeholder="Search restaurants…"
-				aria-label="Search restaurants"
-				aria-controls="{uid}-list"
-			/>
+			<!-- A handful is read at a glance; a search box earns its place past that. -->
+			{#if restaurants.length >= SEARCH_FROM}
+				<Command.Input
+					placeholder="Search restaurants…"
+					aria-label="Search restaurants"
+					aria-controls="{uid}-list"
+				/>
+			{/if}
 			<Command.List id="{uid}-list">
 				<Command.Empty>No restaurant has that name.</Command.Empty>
 				<Command.Group value="restaurants">
@@ -60,7 +64,7 @@
 							onSelect={() => (open = false)}
 							aria-current={r.id === current.id ? 'true' : undefined}
 						>
-							<CheckIcon class={[r.id !== current.id && 'text-transparent']} />
+							<CheckIcon class={[r.id !== current.id && 'opacity-0']} />
 							<span class="truncate">{r.name}</span>
 						</Command.LinkItem>
 					{/each}

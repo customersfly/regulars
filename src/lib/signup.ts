@@ -10,10 +10,11 @@ import { EMAIL_RE } from '#lib/validation.js';
 
 export const SIGNUP_MESSAGES = {
 	name: 'Please enter your name.',
+	nameLong: 'Please shorten your name to 80 characters or fewer.',
 	email: 'Please enter a valid email address.',
+	emailLong: 'Please use an email address of 254 characters or fewer.',
 	phone: 'Please enter your phone number.',
-	phoneInvalid:
-		'Please enter a valid phone number. Include the country code if you’re outside the US.',
+	phoneInvalid: 'Please enter a valid phone number, with its area code.',
 	birthday: 'Please pick a valid birthday month and day, or leave both empty.',
 	consent: 'Please tick the box so we can send you your gift.'
 } as const;
@@ -39,14 +40,27 @@ export function birthdayOf(
 	return valid ? { month: m, day: d } : undefined;
 }
 
+// A name greets the guest in every email; 254 is the longest address SMTP carries.
+const NAME_MAX = 80;
+const EMAIL_MAX = 254;
+
 const text = v.pipe(v.optional(v.string(), ''), v.trim());
 
 export const signupSchema = v.pipe(
 	v.object({
 		/** The restaurant, as the page was opened for it. */
 		slug: text,
-		name: v.pipe(text, v.nonEmpty(SIGNUP_MESSAGES.name)),
-		email: v.pipe(text, v.toLowerCase(), v.regex(EMAIL_RE, SIGNUP_MESSAGES.email)),
+		name: v.pipe(
+			text,
+			v.nonEmpty(SIGNUP_MESSAGES.name),
+			v.maxLength(NAME_MAX, SIGNUP_MESSAGES.nameLong)
+		),
+		email: v.pipe(
+			text,
+			v.toLowerCase(),
+			v.maxLength(EMAIL_MAX, SIGNUP_MESSAGES.emailLong),
+			v.regex(EMAIL_RE, SIGNUP_MESSAGES.email)
+		),
 		phone: v.pipe(
 			text,
 			v.nonEmpty(SIGNUP_MESSAGES.phone),

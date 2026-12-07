@@ -119,7 +119,7 @@
 						<Input
 							id="{uid}-name"
 							{...form.fields.name.as('text', gift?.name ?? '')}
-							placeholder="Slow Tuesday"
+							placeholder="For example: Slow Tuesday"
 						/>
 						<Field.FieldDescription>Your label, never shown to guests.</Field.FieldDescription>
 						{#if issues.name}<Field.FieldError>{issues.name}</Field.FieldError>{/if}
@@ -131,7 +131,7 @@
 						id="{uid}-description"
 						{...form.fields.description.as('text', gift?.description ?? '')}
 						rows={2}
-						{placeholder}
+						placeholder="For example: {placeholder}"
 					/>
 					<Field.FieldDescription>
 						Shown to guests exactly as written. A gift already sent keeps the words it went out

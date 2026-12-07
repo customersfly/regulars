@@ -7,11 +7,11 @@
 	const included = [
 		{
 			title: 'QR signup pages',
-			copy: 'One page and code per restaurant, with partner codes and friends’ links that credit whoever sent the guest.'
+			copy: 'One page and QR code per restaurant, with partner QR codes and friends’ links that credit whoever sent the guest.'
 		},
 		{
 			title: 'Welcome offers',
-			copy: 'Up to five gifts, each with an optional code for the till, sent by email and text the minute a guest joins.'
+			copy: 'Up to five gifts, each with an optional promo code for the till, sent by email and text the minute a guest joins.'
 		},
 		{
 			title: 'Follow-ups',
@@ -74,7 +74,7 @@
 	<div class="mx-auto flex w-full max-w-7xl flex-col gap-8">
 		<SectionHead
 			title="Everything in the box."
-			lede="One codebase for a single dining room or a group of them. Read any part, keep what you need, change the rest."
+			lede="One toolkit for a single dining room or a group of them. Read any part, keep what you need, change the rest."
 		/>
 
 		<div class="rounded-3xl bg-card text-card-foreground shadow-hard">

@@ -3,6 +3,7 @@ import { STAGE_TIMING } from '#lib/stages.js';
 import { db } from '#lib/server/db/index.js';
 import { restaurant, reviewCountEntry } from '#lib/server/db/schema.js';
 import { canRequestReview, restaurantAutomates } from '#lib/server/eligibility.js';
+import { errorCode } from '#lib/server/error-code.js';
 import { isPlacesConfigured, placeReviewStats } from '#lib/server/places.js';
 import { consumeRateLimit } from '#lib/server/rate-limit.js';
 import { todayInZone } from '#lib/server/time.js';
@@ -66,7 +67,7 @@ export async function snapshotReviewCounts(now: Date): Promise<Record<string, nu
 			counts.written += 1;
 		} catch (e) {
 			counts.errors += 1;
-			console.error(`reviews: the reading for ${r.id} failed:`, e);
+			console.error(`reviews: the reading for ${r.id} failed: ${errorCode(e)}`);
 		}
 	}
 	return counts;

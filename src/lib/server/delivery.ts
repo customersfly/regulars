@@ -1,4 +1,6 @@
-import { and, asc, eq, isNull, lt, sql } from 'drizzle-orm';
+import { SENDS_PER_REQUEST } from '$app/env/private';
+import { and, asc, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { toE164 } from '#lib/phone.js';
 import { db, type Db, type Tx } from '#lib/server/db/index.js';
 import {
@@ -21,6 +23,7 @@ import {
 } from '#lib/server/db/schema.js';
 import { sendEmail } from '#lib/server/email/send.js';
 import { canEmail, canRequestReview, canSms, offerBlocksSend } from '#lib/server/eligibility.js';
+import { errorCode } from '#lib/server/error-code.js';
 import {
 	compose,
 	DEFAULT_REWARD_CAP,
@@ -30,6 +33,7 @@ import {
 } from '#lib/server/messages.js';
 import { consumeRateLimit } from '#lib/server/rate-limit.js';
 import { sendSms } from '#lib/server/sms/send.js';
+import { textable } from '#lib/server/sms-countries.js';
 
 /**
  * One message to one guest on one channel, and its `message` row. The only writer of those
@@ -49,8 +53,33 @@ export interface Leg {
 	/** The broadcast or birthday run; writing it is the run's claim on this guest. */
 	runId?: string | null;
 	message: Composed;
-	/** Asked after the claim, before the send: a row selected a moment ago can go stale. */
-	recheck?: () => Promise<boolean>;
+	/**
+	 * Asked after the claim, before the send: a row selected a moment ago can go stale. `skip`
+	 * settles the row; `release` gives the claim back (a pause), so the guest stays owed.
+	 */
+	recheck?: () => Promise<'send' | 'skip' | 'release'>;
+}
+
+/**
+ * Provider calls one request may still make. A Worker on the Free plan may make 50 subrequests
+ * a request, past which every call throws and would be recorded as a failed send; every loop
+ * that sends checks `left` before a new leg and hands the budget to `deliver`, which spends it.
+ */
+export interface SendBudget {
+	left: number;
+}
+
+/**
+ * The default ceiling: a queued batch (20 guests, both channels) is 40 calls, inside the
+ * Workers Free plan's 50 subrequests. A development build runs in Node, which has no such
+ * limit, so a local campaign is held back only by the request's deadline.
+ */
+const SENDS_PER_REQUEST_DEFAULT = import.meta.env.DEV ? 10_000 : 40;
+
+/** A fresh budget of `SENDS_PER_REQUEST` provider calls. */
+export function sendBudget(): SendBudget {
+	const ceiling = Number.parseInt(SENDS_PER_REQUEST, 10);
+	return { left: ceiling > 0 ? ceiling : SENDS_PER_REQUEST_DEFAULT };
 }
 
 export type SkipReason = 'opted-out' | 'undialable' | 'ineligible';
@@ -63,6 +92,8 @@ export type DeliveryOutcome =
 	| { status: 'skipped'; messageId: string; reason: SkipReason }
 	/** The claim was given back (or, for the welcome and "Send again", never kept). */
 	| { status: 'unsent'; reason: UnsentReason }
+	/** The re-check found the restaurant paused: the claim was given back, the guest still owed. */
+	| { status: 'unsent'; reason: 'paused' }
 	/** Another sender holds this send. Nothing was done. */
 	| { status: 'claimed-elsewhere' };
 
@@ -75,10 +106,11 @@ const SKIP_TEXT: Record<SkipReason, string> = {
 	ineligible: 'No longer due when its turn came'
 };
 
-const UNSENT_TEXT: Record<UnsentReason, string> = {
+const UNSENT_TEXT: Record<UnsentReason | 'paused', string> = {
 	throttled: 'Provider rate limit reached; not sent.',
 	unconfigured: 'Provider not configured; not sent.',
-	capped: 'Daily text limit reached; not sent.'
+	capped: 'Daily text limit reached; not sent.',
+	paused: 'Restaurant paused; not sent.'
 };
 
 /** A row's `error` is bounded; provider messages are not. */
@@ -88,7 +120,7 @@ type Attempt =
 	| { status: 'sent'; providerId: string }
 	| { status: 'failed'; error: string }
 	| { status: 'skipped'; reason: SkipReason }
-	| { status: 'unsent'; reason: UnsentReason; error?: string };
+	| { status: 'unsent'; reason: UnsentReason | 'paused'; error?: string };
 
 /**
  * How the row is held. `claim`: a `pending` row inserted against the claim indexes and
@@ -98,12 +130,13 @@ type Attempt =
  */
 type Hold = 'claim' | 'record' | 'again';
 
-/** Sends one leg and settles its row. */
-export async function deliver(leg: Leg): Promise<DeliveryOutcome> {
+/** Sends one leg and settles its row, spending `budget` on a provider call. */
+export async function deliver(leg: Leg, budget?: SendBudget): Promise<DeliveryOutcome> {
 	const recipient = recipientOf(leg);
 	if (leg.kind === 'welcome') {
 		const id = crypto.randomUUID();
-		return settle('record', leg, id, recipient, await attempt(leg, id, recipient, `message/${id}`));
+		const result = await attempt(leg, id, recipient, `message/${id}`, budget);
+		return settle('record', leg, id, recipient, result);
 	}
 	const [claimed] = await db()
 		.insert(message)
@@ -111,7 +144,7 @@ export async function deliver(leg: Leg): Promise<DeliveryOutcome> {
 		.onConflictDoNothing()
 		.returning({ id: message.id });
 	if (!claimed) return { status: 'claimed-elsewhere' };
-	const result = await attempt(leg, claimed.id, recipient, `message/${claimed.id}`);
+	const result = await attempt(leg, claimed.id, recipient, `message/${claimed.id}`, budget);
 	return settle('claim', leg, claimed.id, recipient, result);
 }
 
@@ -138,11 +171,15 @@ async function attempt(
 	leg: Leg,
 	id: string,
 	recipient: string,
-	idempotencyKey: string
+	idempotencyKey: string,
+	budget?: SendBudget
 ): Promise<Attempt> {
-	if (leg.recheck && !(await leg.recheck())) return { status: 'skipped', reason: 'ineligible' };
+	const verdict = leg.recheck ? await leg.recheck() : 'send';
+	if (verdict === 'skip') return { status: 'skipped', reason: 'ineligible' };
+	if (verdict === 'release') return { status: 'unsent', reason: 'paused' };
 
 	if (leg.channel === 'email') {
+		if (budget) budget.left -= 1;
 		const sent = await sendEmail({
 			...leg.message.email(),
 			to: recipient,
@@ -156,8 +193,10 @@ async function attempt(
 			: { status: 'unsent', reason: 'unconfigured' };
 	}
 
-	if (!toE164(recipient)) return { status: 'skipped', reason: 'undialable' };
+	const dialable = toE164(recipient);
+	if (!dialable || !textable(dialable)) return { status: 'skipped', reason: 'undialable' };
 	if (!(await withinSmsCaps(leg.restaurant))) return { status: 'unsent', reason: 'capped' };
+	if (budget) budget.left -= 1;
 	const texted = await sendSms(recipient, leg.message.sms());
 	switch (texted.status) {
 		case 'sent':
@@ -232,7 +271,7 @@ async function settle(
 			await write(tx, hold, leg, id, recipient, values);
 		});
 	} catch (e) {
-		console.error(`delivery: could not settle message ${id}:`, e);
+		console.error(`delivery: could not settle message ${id}: ${errorCode(e)}`);
 	}
 	return outcome;
 }
@@ -273,7 +312,8 @@ export type SendAgainRefusal =
 	| 'no-review-url'
 	| 'nothing-to-send';
 
-export type SendAgainOutcome = DeliveryOutcome | { status: 'refused'; reason: SendAgainRefusal };
+export type SendAgainOutcome =
+	Exclude<DeliveryOutcome, { reason: 'paused' }> | { status: 'refused'; reason: SendAgainRefusal };
 
 /**
  * Refusals nobody can undo: the row is settled `skipped` so it leaves the failed list. A pause
@@ -333,6 +373,15 @@ export async function sendAgain(
 		return { status: 'refused', reason } as const;
 	};
 	if (sent.status !== 'failed') return refuse('not-failed');
+	// Welcome rows have no claim index: only the oldest failed one may be retried, and none
+	// once another went out or is going.
+	if (sent.kind === 'welcome' && (await welcomeSuperseded(sent))) {
+		await db()
+			.update(message)
+			.set({ status: 'skipped', error: 'Superseded by another welcome to this guest' })
+			.where(and(eq(message.id, sent.id), eq(message.status, 'failed')));
+		return { status: 'skipped', messageId: sent.id, reason: 'ineligible' };
+	}
 	if (['draft', 'cancelled'].includes(row.campaign.status) || row.runStatus === 'cancelled') {
 		return refuse('stopped');
 	}
@@ -348,9 +397,11 @@ export async function sendAgain(
 	const rebuilt = await rebuild(sent, row.campaign, row.offer, guest);
 	if (!rebuilt) return refuse('nothing-to-send');
 
+	// The claim is dated now: `sweepStaleClaims` reads a claim's age from `created_at`, and the
+	// original date would let it settle this attempt as failed while the provider call is open.
 	const [taken] = await db()
 		.update(message)
-		.set({ status: 'pending', error: null })
+		.set({ status: 'pending', error: null, createdAt: sql`now()` })
 		.where(and(eq(message.id, sent.id), eq(message.status, 'failed')))
 		.returning({ id: message.id });
 	if (!taken) return { status: 'claimed-elsewhere' };
@@ -368,7 +419,37 @@ export async function sendAgain(
 	const recipient = recipientOf(leg);
 	// A fresh key: Resend would answer a repeated one with the first attempt's result.
 	const key = `message/${sent.id}/again/${Date.now()}`;
-	return settle('again', leg, sent.id, recipient, await attempt(leg, sent.id, recipient, key));
+	const result = await attempt(leg, sent.id, recipient, key);
+	// This leg has no re-check, so it is never released for a pause.
+	return (await settle('again', leg, sent.id, recipient, result)) as SendAgainOutcome;
+}
+
+const sibling = alias(message, 'sibling');
+
+/** Another welcome on this row's channel was sent, is in flight, or failed before this one. */
+async function welcomeSuperseded(row: Message): Promise<boolean> {
+	const [found] = await db()
+		.select({ id: sibling.id })
+		.from(sibling)
+		.innerJoin(message, eq(message.id, row.id))
+		.where(
+			and(
+				eq(sibling.customerId, message.customerId),
+				eq(sibling.campaignId, message.campaignId),
+				eq(sibling.channel, message.channel),
+				eq(sibling.kind, 'welcome'),
+				ne(sibling.id, message.id),
+				or(
+					inArray(sibling.status, ['sent', 'pending']),
+					and(
+						eq(sibling.status, 'failed'),
+						sql`(${sibling.createdAt}, ${sibling.id}) < (${message.createdAt}, ${message.id})`
+					)
+				)
+			)
+		)
+		.limit(1);
+	return found !== undefined;
 }
 
 /** The message a ledger row carried, read back from what it points at. Null if nothing is left. */

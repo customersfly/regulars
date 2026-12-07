@@ -8,11 +8,11 @@
 	import Pager from '#lib/components/admin/pager.svelte';
 	import SectionHeading from '#lib/components/admin/section-heading.svelte';
 	import Seo from '#lib/components/seo.svelte';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
 	import MailCheckIcon from '@lucide/svelte/icons/mail-check';
 	import MailIcon from '@lucide/svelte/icons/mail';
 	import MessageSquareIcon from '@lucide/svelte/icons/message-square';
@@ -30,6 +30,8 @@
 	let list = $derived(data.sends);
 
 	let base = $derived(`/admin/restaurants/${id}/sends`);
+	// The row whose second copy is being confirmed, by id.
+	let confirming = $state<string | null>(null);
 	let date = $derived(
 		zonedDateFormat(data.timezone, {
 			month: 'short',
@@ -58,8 +60,8 @@
 			{formatCount(list.total)} failed {list.total === 1 ? 'send matches' : 'sends match'} “{query}”.
 		{:else if list.total}
 			{formatCount(list.total)}
-			{list.total === 1 ? 'message' : 'messages'} did not reach their guest, newest first. Sending again
-			reuses the same record, so nobody gets it twice.
+			{list.total === 1 ? 'message' : 'messages'} did not reach their guest, newest first. Where sending
+			again cannot help, the row says what would.
 		{/if}
 	{/snippet}
 </SectionHeading>
@@ -69,80 +71,66 @@
 {/if}
 
 {#if list.rows.length}
-	<Card.Root class="py-0">
-		<Table.Root>
-			<Table.Header>
-				<Table.Row>
-					<Table.Head>Guest</Table.Head>
-					<Table.Head>Why it failed</Table.Head>
-					<Table.Head>Message</Table.Head>
-					<Table.Head class="text-right"><span class="sr-only">Send again</span></Table.Head>
-				</Table.Row>
-			</Table.Header>
-			<Table.Body>
-				{#each list.rows as row (row.id)}
-					{@const again = sendAgain.for(row.id)}
-					<Table.Row>
-						<Table.Cell>
-							<div class="flex flex-col">
-								<span class="font-semibold">{row.name}</span>
-								<span class="text-caption text-muted-foreground tabular-nums">
-									{row.channel === 'sms' ? formatPhone(row.recipient) : row.recipient}
-								</span>
-							</div>
-						</Table.Cell>
-						<!-- The reason leads: it decides whether sending again can help. The table
-						     primitive sets nowrap, and a reason is prose. -->
-						<Table.Cell class="max-w-sm whitespace-normal">
-							<p class="text-sm">{row.reason}</p>
-							<p class="mt-1 text-caption text-muted-foreground tabular-nums">
-								{date.format(row.createdAt)}
-								{#if row.sentAt}· accepted, then returned{/if}
+	<!-- A list, not a table: below `md` each send stacks as a card, so the reason stays readable
+	     and the button stays on screen; from `md` the same rows line up under the heads. Every
+     row is its own grid, so no column may size to its content. -->
+	<Card.Root
+		class="gap-0 py-0"
+		style="--sends-cols: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) 13rem"
+	>
+		<div
+			class="hidden grid-cols-(--sends-cols) gap-4 border-b border-background px-6 py-3.5 text-xs font-bold text-muted-foreground md:grid"
+			aria-hidden="true"
+		>
+			<span>Guest</span>
+			<span>Why it failed</span>
+			<span>Message</span>
+		</div>
+		<ul class="flex flex-col divide-y divide-background">
+			{#each list.rows as row (row.id)}
+				<li
+					class="grid gap-x-4 gap-y-3 px-4 py-4 sm:px-6 md:grid-cols-(--sends-cols) md:items-start"
+				>
+					<div class="flex min-w-0 flex-col">
+						<span class="font-semibold">{row.name}</span>
+						<span class="text-caption break-words text-muted-foreground tabular-nums">
+							{row.channel === 'sms' ? formatPhone(row.recipient) : row.recipient}
+						</span>
+					</div>
+					<!-- The reason leads: it decides whether sending again can help. -->
+					<div class="min-w-0">
+						<p class="text-sm text-pretty">{row.reason}</p>
+						<p class="mt-1 text-caption text-muted-foreground tabular-nums">
+							{[date.format(row.createdAt), row.sentAt ? 'accepted, then returned' : '']
+								.filter(Boolean)
+								.join(' · ')}
+						</p>
+					</div>
+					<div class="flex min-w-0 flex-col gap-1">
+						<span class="flex items-center gap-1.5 text-sm">
+							{#if row.channel === 'sms'}
+								<MessageSquareIcon class="size-3.5 text-muted-foreground" aria-hidden="true" />
+							{:else}
+								<MailIcon class="size-3.5 text-muted-foreground" aria-hidden="true" />
+							{/if}
+							<span class="sr-only">{row.channel === 'sms' ? 'Text' : 'Email'}:</span>
+							{KINDS[row.kind]}
+						</span>
+						<span class="text-caption text-muted-foreground">{row.campaignName}</span>
+					</div>
+					<div class="md:justify-self-end">
+						{#if row.retry === 'futile'}
+							<!-- No button: it would fail the same way, and some providers count the attempt. -->
+							<p class="text-caption leading-snug text-pretty text-muted-foreground">
+								Sending again would fail the same way. {row.next}
 							</p>
-						</Table.Cell>
-						<Table.Cell>
-							<div class="flex flex-col gap-1">
-								<span class="flex items-center gap-1.5">
-									{#if row.channel === 'sms'}
-										<MessageSquareIcon class="size-3.5 text-muted-foreground" aria-hidden="true" />
-									{:else}
-										<MailIcon class="size-3.5 text-muted-foreground" aria-hidden="true" />
-									{/if}
-									<span class="sr-only">{row.channel === 'sms' ? 'Text' : 'Email'}:</span>
-									{KINDS[row.kind]}
-								</span>
-								<span class="text-caption text-muted-foreground">{row.campaignName}</span>
-							</div>
-						</Table.Cell>
-						<Table.Cell class="text-right">
-							<form
-								{...again.enhance(async ({ submit }) => {
-									if (!(await submit()) || !again.result) {
-										toast.error(formIssue(again) ?? 'That did not go through. Try again.');
-										return;
-									}
-									const { result, message } = again.result;
-									if (result === 'sent') toast.success(message);
-									else if (result === 'failed') toast.error(message);
-									else toast(message);
-								})}
-							>
-								<input {...again.fields.restaurantId.as('hidden', id)} />
-								<Button
-									type="submit"
-									variant="cta-outline"
-									size="cta-sm"
-									pending={again.pending > 0}
-								>
-									{#if again.pending > 0}<Spinner data-icon="inline-start" />{/if}
-									Send again<span class="sr-only">: {row.name}</span>
-								</Button>
-							</form>
-						</Table.Cell>
-					</Table.Row>
-				{/each}
-			</Table.Body>
-		</Table.Root>
+						{:else}
+							{@render sendAgainForm(row)}
+						{/if}
+					</div>
+				</li>
+			{/each}
+		</ul>
 	</Card.Root>
 
 	<div class="mt-6">
@@ -182,3 +170,72 @@
 		</Empty.Root>
 	</Card.Root>
 {/if}
+
+{#snippet sendAgainForm(row: (typeof list.rows)[number])}
+	{@const again = sendAgain.for(row.id)}
+	{@const busy = again.pending > 0}
+	<form
+		{...again.enhance(async ({ submit }) => {
+			const done = await submit();
+			confirming = null;
+			if (!done || !again.result) {
+				toast.error(formIssue(again) ?? 'That did not go through. Try again.');
+				return;
+			}
+			const { result, message } = again.result;
+			if (result === 'sent') toast.success(message);
+			else if (result === 'failed') toast.error(message);
+			else toast(message);
+		})}
+	>
+		<input {...again.fields.restaurantId.as('hidden', id)} />
+		{#if row.retry === 'may-duplicate'}
+			<!-- It may already have arrived: a second copy is the risk, so it is asked first. -->
+			<AlertDialog.Root
+				open={confirming === row.id}
+				onOpenChange={(open) => (confirming = open ? row.id : null)}
+			>
+				<AlertDialog.Trigger>
+					{#snippet child({ props })}
+						<Button {...props} variant="cta-outline" size="cta-sm" pending={busy}>
+							{#if busy}<Spinner data-icon="inline-start" />{/if}
+							Send again<span class="sr-only">: {row.name}</span>
+						</Button>
+					{/snippet}
+				</AlertDialog.Trigger>
+				<AlertDialog.Content>
+					<AlertDialog.Header>
+						<AlertDialog.Title>Send it to {row.name} again?</AlertDialog.Title>
+						<AlertDialog.Description>
+							The provider did not answer when it went out, so {row.name} may already have it. Sending
+							again could give them a second copy{row.channel === 'sms'
+								? ', and a second text is charged'
+								: ''}. If you can, ask the restaurant whether the guest got it first.
+						</AlertDialog.Description>
+					</AlertDialog.Header>
+					<AlertDialog.Footer>
+						<AlertDialog.Cancel variant="cta-outline" size="cta-sm">
+							Leave it listed
+						</AlertDialog.Cancel>
+						<!-- Portalled out of the form, so it submits the form by hand. -->
+						<AlertDialog.Action
+							type="button"
+							variant="cta-charcoal"
+							size="cta-sm"
+							disabled={busy}
+							onclick={() => again.element?.requestSubmit()}
+						>
+							{#if busy}<Spinner data-icon="inline-start" />{/if}
+							Send a second copy
+						</AlertDialog.Action>
+					</AlertDialog.Footer>
+				</AlertDialog.Content>
+			</AlertDialog.Root>
+		{:else}
+			<Button type="submit" variant="cta-outline" size="cta-sm" pending={busy}>
+				{#if busy}<Spinner data-icon="inline-start" />{/if}
+				Send again<span class="sr-only">: {row.name}</span>
+			</Button>
+		{/if}
+	</form>
+{/snippet}

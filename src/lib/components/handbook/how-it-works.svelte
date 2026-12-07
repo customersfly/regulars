@@ -93,7 +93,8 @@
 				per year. A missed birthday is not carried into the next day.
 			</li>
 			<li>
-				<strong>Scheduled campaigns:</strong> one-time campaigns whose time has come are started.
+				<strong>Scheduled campaigns:</strong> one-time campaigns whose time has come are started, and
+				campaigns that have gone quiet for ten minutes are moved on.
 			</li>
 			<li>
 				<strong>Stale sends:</strong> a send whose provider never answered within 15 minutes is marked
@@ -106,12 +107,17 @@
 			<li>
 				<strong>Demo clean-up:</strong> demo guests are deleted a week after they joined.
 			</li>
+			<li>
+				<strong>Rate limits:</strong> the counters that limit repeated signups, sign-ins and taps are
+				cleared once they are two days old.
+			</li>
 		</ul>
 		<p>
 			One-time campaigns sent now do not wait for the hour: they go through a queue, one batch at a
 			time, each batch putting the next back on the queue until everyone is reached. Without a queue
-			(always the case in development) the batches run straight away in the request, and the hourly
-			job carries on with any guests the request had no time for.
+			(always the case in development, or when <code>JOBS_SECRET</code> or <code>ORIGIN</code> is unset)
+			the batches run straight away in the request, and the hourly job carries on with any guests the
+			request had no time or provider calls for.
 		</p>
 		<Callout title="The schedule ships switched off">
 			The jobs Worker in <code>workers/jobs/</code> holds the cron triggers, and

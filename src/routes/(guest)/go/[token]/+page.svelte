@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { listOr } from '#lib/format.js';
 	import { reviewPath } from '#lib/guest-links.js';
+	import { numberWord } from '#lib/offer-text.js';
 	import { REDEEM_WINDOW_MS, isLive } from '#lib/redeem-window.js';
 	import Seo from '#lib/components/seo.svelte';
 	import GuestPage from '#lib/components/guest/guest-page.svelte';
@@ -71,7 +72,21 @@
 	let picked = $derived(!choosing && data.optionIds.length > 1);
 	let title = $derived(choosing ? 'Pick your gift' : 'Your gift');
 	let heading = $derived(
-		live ? 'Show this to staff' : redeemed ? 'Your gift, enjoyed' : picked ? 'Your pick' : title
+		live
+			? 'Show this to staff'
+			: redeemed
+				? 'Your gift, enjoyed'
+				: picked
+					? 'Your pick'
+					: choosing && selected
+						? 'Your gift'
+						: title
+	);
+	/** The line under the heading while choosing: how many, or, once one is in hand, what next. */
+	let choiceLine = $derived(
+		selected
+			? `Use it ${doors}. Until you do, you can still choose ${gifts.length > 2 ? 'another one' : 'the other one'}.`
+			: `${numberWord(gifts.length, { capital: true })} gifts to choose from. Pick one, then use it ${doors}.`
 	);
 
 	// One refusal at a time, the last door's, above the tickets: a lost pick names a gift the
@@ -169,7 +184,7 @@
 			{heading}
 		</h1>
 		<p class="mt-3 mb-4 text-center text-small text-pretty text-muted-foreground">
-			{gifts.length} gifts to choose from. Pick one, then use it {doors}.
+			{choiceLine}
 		</p>
 	{/if}
 

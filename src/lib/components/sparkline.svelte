@@ -20,9 +20,11 @@
 	const W = 100;
 	const H = 32;
 
+	// Bars stand on zero, since each is an amount. A line is a level with no axis, so it spans its
+	// own lowest to highest value: 203 to 212 reads as a climb, not a flat band near the top.
 	// A flat series is drawn along the floor rather than halfway up.
-	let top = $derived(Math.max(...values, 0) || 1);
-	let bottom = $derived(Math.min(...values, 0));
+	let top = $derived(form === 'line' ? Math.max(...values) : Math.max(...values, 0) || 1);
+	let bottom = $derived(form === 'line' ? Math.min(...values) : Math.min(...values, 0));
 	let span = $derived(top - bottom || 1);
 
 	const y = (v: number) => H - ((v - bottom) / span) * H;

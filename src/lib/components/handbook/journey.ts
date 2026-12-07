@@ -111,7 +111,7 @@ export const TIMELINE: readonly JourneyNode[] = [
 		sample: (origin) =>
 			sms(
 				'Your gift is still waiting.',
-				'Free tiramisu on your next order',
+				'Free tiramisu on your next order.',
 				`Code: TIRAMISU ${origin}/go/K3xQ8vLm`
 			)
 	},
@@ -161,7 +161,7 @@ export const TIMELINE: readonly JourneyNode[] = [
 		sample: (origin) =>
 			sms(
 				'Alex used their gift. Your thank-you:',
-				SAMPLE_REWARD,
+				`${SAMPLE_REWARD}.`,
 				`Code: THANKS5 ${origin}/go/M8pR2wQn`
 			)
 	}
@@ -178,5 +178,5 @@ export const BIRTHDAY = {
 	condition: `From ${clockHour(BIRTHDAY_HOUR)} restaurant time on the birthday, once a year, only when a birthday was given at signup. A missed day is not carried over. Owners can switch it off.`,
 	text: 'on' as const,
 	sample: (origin: string) =>
-		sms('Happy birthday, Nadia.', 'A free dessert on us', `Code: BDAY ${origin}/go/P4kL9sTw`)
+		sms('Happy birthday, Nadia.', 'A free dessert on us.', `Code: BDAY ${origin}/go/P4kL9sTw`)
 };

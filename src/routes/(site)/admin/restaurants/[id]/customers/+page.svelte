@@ -14,7 +14,14 @@
 	import BanIcon from '@lucide/svelte/icons/ban';
 	import CakeIcon from '@lucide/svelte/icons/cake';
 	import UsersIcon from '@lucide/svelte/icons/users';
-	import { getCustomers } from './customers.remote';
+	import UserXIcon from '@lucide/svelte/icons/user-x';
+	import { formIssue } from '#lib/components/admin/issues.js';
+	import * as Alert from '#lib/components/ui/alert/index.js';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+	import { toast } from 'svelte-sonner';
+	import { forgetCustomer, getCustomers } from './customers.remote';
 
 	// One restaurant's guests with each channel's consent: an opted-out guest explains a quiet send.
 	let id = $derived(page.params.id!);
@@ -30,6 +37,12 @@
 	let date = $derived(
 		zonedDateFormat(data.timezone, { month: 'short', day: 'numeric', year: 'numeric' })
 	);
+
+	// The guest whose removal is being confirmed. Kept after the dialog closes, so its closing
+	// fade still names them.
+	let forgetting = $state<{ id: string; name: string } | null>(null);
+	let asking = $state(false);
+	let removing = $derived(forgetCustomer.pending > 0);
 
 	const BIRTHDAY = zonedDateFormat('UTC', { month: 'short', day: 'numeric' });
 	function birthday(guest: { birthdayMonth: number | null; birthdayDay: number | null }) {
@@ -68,14 +81,16 @@
 					<Table.Head>Joined</Table.Head>
 					<Table.Head>Partner</Table.Head>
 					<Table.Head class="text-right">Gifts used</Table.Head>
+					<Table.Head><span class="sr-only">Forget</span></Table.Head>
 				</Table.Row>
 			</Table.Header>
 			<Table.Body>
 				{#each list.rows as guest (guest.id)}
 					{@const born = birthday(guest)}
 					{@const used = [
-						guest.clicked ? `${guest.clicked} clicked` : '',
-						guest.redeemed ? `${guest.redeemed} in store` : ''
+						// The head says "used"; a call is a click, so both are "online".
+						guest.clicked ? `${formatCount(guest.clicked)} online` : '',
+						guest.redeemed ? `${formatCount(guest.redeemed)} in store` : ''
 					].filter(Boolean)}
 					<Table.Row>
 						<!-- The birthday rides on the name: most guests have none, so it earns no column. -->
@@ -124,6 +139,21 @@
 						<Table.Cell class="text-right">
 							{#if used.length}{used.join(' · ')}{:else}<span class="sr-only">None used</span>{/if}
 						</Table.Cell>
+						<!-- An icon keeps the list inside the page; its name and the dialog say what it does. -->
+						<Table.Cell class="w-px py-2 pl-0 text-right">
+							<Button
+								variant="destructive"
+								size="icon"
+								aria-label="Forget {guest.name}"
+								title="Forget this guest"
+								onclick={() => {
+									forgetting = { id: guest.id, name: guest.name };
+									asking = true;
+								}}
+							>
+								<UserXIcon aria-hidden="true" />
+							</Button>
+						</Table.Cell>
 					</Table.Row>
 				{/each}
 			</Table.Body>
@@ -166,3 +196,48 @@
 		</Empty.Root>
 	</Card.Root>
 {/if}
+
+<AlertDialog.Root
+	open={asking}
+	onOpenChange={(open) => {
+		if (open) return;
+		asking = false;
+		// Reopened for someone else, it asks afresh rather than repeating a refusal.
+		forgetCustomer.element?.reset();
+	}}
+>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>Forget {forgetting?.name}?</AlertDialog.Title>
+			<AlertDialog.Description>
+				This removes {forgetting?.name} from this restaurant for good, with their gifts and their message
+				history. It cannot be undone. If they sign up again, they start as a new guest.
+			</AlertDialog.Description>
+		</AlertDialog.Header>
+		{#if formIssue(forgetCustomer)}
+			<Alert.Root variant="destructive">
+				<CircleAlertIcon />
+				<Alert.Description>{formIssue(forgetCustomer)}</Alert.Description>
+			</Alert.Root>
+		{/if}
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel variant="cta-outline" size="cta-sm">Keep them</AlertDialog.Cancel>
+			<!-- The content is portalled, so the submit needs a form of its own here. -->
+			<form
+				{...forgetCustomer.enhance(async ({ submit }) => {
+					const name = forgetting?.name;
+					if (!(await submit())) return;
+					asking = false;
+					toast.success(`${name} is forgotten.`);
+				})}
+			>
+				<input {...forgetCustomer.fields.id.as('hidden', id)} />
+				<input {...forgetCustomer.fields.customerId.as('hidden', forgetting?.id ?? '')} />
+				<AlertDialog.Action type="submit" variant="destructive" size="cta-sm" disabled={removing}>
+					{#if removing}<Spinner data-icon="inline-start" />{/if}
+					Forget this guest
+				</AlertDialog.Action>
+			</form>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>

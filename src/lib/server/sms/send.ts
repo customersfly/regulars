@@ -5,6 +5,7 @@ import {
 	TWILIO_MESSAGING_SERVICE_SID
 } from '$app/env/private';
 import { printText } from '#lib/server/console-transport.js';
+import { scrub } from '#lib/server/error-code.js';
 
 /**
  * What became of a text, in the same shape as `EmailOutcome`. `throttled`: Twilio declined on
@@ -66,13 +67,13 @@ export async function sendSms(to: string, body: string): Promise<SmsOutcome> {
 		if (response.ok && payload?.sid) return { status: 'sent', id: payload.sid };
 
 		const error = payload?.message ?? `HTTP ${response.status}`;
-		console.error(`sms: send failed: ${payload?.code ?? response.status}: ${error}`);
+		console.error(`sms: send failed: ${payload?.code ?? response.status}: ${scrub(error)}`);
 		if (payload?.code === 21610) return { status: 'opted-out', error };
 		if (response.status === 429 || payload?.code === 20429) return { status: 'throttled', error };
 		return { status: 'failed', error };
 	} catch (e) {
 		const error = e instanceof Error ? e.message : String(e);
-		console.error(`sms: send failed: ${error}`);
+		console.error(`sms: send failed: ${scrub(error)}`);
 		return { status: 'failed', error };
 	}
 }

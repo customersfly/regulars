@@ -16,7 +16,8 @@
 		previewCampaign,
 		saveCampaign,
 		scheduleCampaign,
-		sendCampaign
+		sendCampaign,
+		sendTest
 	} from './campaign.remote';
 	import type { PageProps } from './$types';
 
@@ -37,7 +38,8 @@
 		send: sendCampaign.for(id),
 		schedule: scheduleCampaign.for(id),
 		cancel: cancelCampaign.for(id),
-		remove: deleteCampaign.for(id)
+		remove: deleteCampaign.for(id),
+		test: sendTest.for(id)
 	});
 
 	// While it sends, its figures follow without a reload.

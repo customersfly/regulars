@@ -21,7 +21,7 @@ describe('the sign-in forms', () => {
 	});
 
 	test('a rate limit is a refusal of the whole form, not of the address', async ({ owner }) => {
-		for (let i = 0; i < 5; i++) await run(requestCode, { email: owner.email }, `198.51.100.${i}`);
+		for (let i = 0; i < 5; i++) await run(requestCode, { email: owner.email });
 		const { issues } = await run(requestCode, { email: owner.email });
 		expect(issues?.map((issue) => issue.path)).toEqual([[]]);
 	});
@@ -37,6 +37,15 @@ describe('the sign-in forms', () => {
 		).rejects.toMatchObject({
 			status: 303,
 			location: '/dashboard'
+		});
+	});
+
+	test('an admin with nowhere asked for lands on the console', async ({ admin, email }) => {
+		await run(requestCode, { email: admin.email });
+		const code = /Sign-in code: (\d{6})/.exec(email.sendEmail.mock.calls[0][0].text)?.[1];
+		await expect(run(verifyCode, { email: admin.email, code, next: '' })).rejects.toMatchObject({
+			status: 303,
+			location: '/admin'
 		});
 	});
 

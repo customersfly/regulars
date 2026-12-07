@@ -30,7 +30,9 @@ const input = (values: Partial<RestaurantInput> = {}): RestaurantInput => ({
 	...values
 });
 
-const png = (bytes = 10) => new File([new Uint8Array(bytes)], 'logo.png', { type: 'image/png' });
+// The eight bytes every PNG starts with: logos are known by their bytes.
+const PNG_SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const png = () => new File([PNG_SIGNATURE], 'logo.png', { type: 'image/png' });
 
 describe('createRestaurant', () => {
 	test('creates the restaurant with its three automations in their opening states', async ({

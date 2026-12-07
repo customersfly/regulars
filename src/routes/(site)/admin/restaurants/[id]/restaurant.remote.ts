@@ -1,10 +1,12 @@
 import { form, getRequestEvent, query } from '$app/server';
 import * as v from 'valibot';
+import { formatPhone } from '#lib/format.js';
 import { requireRestaurantById } from '#lib/server/guards.js';
 import * as members from '#lib/server/members.js';
 import { isPlacesConfigured } from '#lib/server/places.js';
 import { refuse } from '#lib/server/refuse.js';
 import { setPaused, setupGaps, updateRestaurant } from '#lib/server/restaurants.js';
+import { BATCH_BUDGET_MS, resumeRuns } from '#lib/server/runs.js';
 
 const text = v.optional(v.string(), '');
 // The restaurant a form belongs to, posted by `.for(restaurant.id)` and checked by the guard.
@@ -27,7 +29,8 @@ export const getOverview = query(id, async (restaurantId) => {
 			googleReviewUrl: r.googleReviewUrl ?? '',
 			redemption: r.redemption,
 			orderingUrl: r.orderingUrl ?? '',
-			orderingPhone: r.orderingPhone ?? ''
+			// As people read it, the owner's settings too; stored as E.164.
+			orderingPhone: formatPhone(r.orderingPhone ?? '')
 		},
 		owners,
 		setup: setupGaps(r, owners.length > 0),
@@ -63,6 +66,13 @@ export const setPause = form(
 	async ({ id: restaurantId, paused }) => {
 		const r = await requireRestaurantById(restaurantId);
 		await setPaused(r.id, paused === 'true');
+		// One-time campaigns that were sending carry on where the pause stopped them.
+		if (paused === 'false') {
+			await resumeRuns(r.id, {
+				origin: getRequestEvent().url.origin,
+				deadline: Date.now() + BATCH_BUDGET_MS
+			});
+		}
 		return { paused: paused === 'true' };
 	}
 );

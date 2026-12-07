@@ -8,21 +8,21 @@
 		{
 			n: '1',
 			title: 'They scan and join',
-			copy: 'The code on the table opens the restaurant’s own signup page. Name, email, phone and one consent box for both channels.',
+			copy: 'The QR code on the table opens the restaurant’s own signup page. Name, email, phone and one consent box for both channels.',
 			tint: 'bg-card text-card-foreground',
 			text: false
 		},
 		{
 			n: '2',
 			title: 'The offer goes out',
-			copy: 'Email and text in the same minute, with the gift, its own link and the code for the till. Up to five gifts, and the guest picks one.',
+			copy: 'Email and text in the same minute, with the gift, its own link and a promo code for the till. Up to five gifts, and the guest picks one.',
 			tint: 'bg-peach text-foreground',
 			text: true
 		},
 		{
 			n: '3',
 			title: 'They come back',
-			copy: 'Online, the link opens the ordering site with the code ready. In store, it opens a ticket to show staff, timed so it is used once.',
+			copy: 'Online, the link opens the ordering site with the promo code ready. In store, it opens a ticket to show staff, timed so it is used once.',
 			tint: 'bg-lilac text-foreground',
 			text: false
 		}
@@ -33,7 +33,7 @@
 	<div class="mx-auto flex w-full max-w-7xl flex-col gap-9">
 		<SectionHead
 			title="Scan, join, come back."
-			lede="Every step runs on its own, from the code on the table to the offer in their pocket. The only person in the loop is the guest."
+			lede="Every step runs on its own, from the QR code on the table to the offer in their pocket. The only person in the loop is the guest."
 		/>
 
 		<ol class="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-3">

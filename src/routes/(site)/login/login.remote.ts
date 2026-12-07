@@ -2,6 +2,7 @@ import { invalid, redirect } from '@sveltejs/kit';
 import { form, getRequestEvent } from '$app/server';
 import * as v from 'valibot';
 import { requestSignInCode, verifySignInCode } from '#lib/server/auth.js';
+import { homeFor } from '#lib/server/dashboard.js';
 import { safeNext } from '#lib/server/guards.js';
 import { EMAIL_RE } from '#lib/validation.js';
 
@@ -33,6 +34,6 @@ export const verifyCode = form(
 				issue.code('That code is wrong or has expired. Check the latest email or send a new code.')
 			);
 		}
-		redirect(303, safeNext(next) ?? '/dashboard');
+		redirect(303, safeNext(next) ?? (await homeFor(email)));
 	}
 );

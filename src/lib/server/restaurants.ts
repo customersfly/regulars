@@ -11,6 +11,7 @@ import {
 import { DAY_MS, partsInZone } from '#lib/wall-clock.js';
 import { ensureAutomations } from '#lib/server/automations.js';
 import { db } from '#lib/server/db/index.js';
+import { errorCode } from '#lib/server/error-code.js';
 import {
 	customer,
 	offer,
@@ -63,7 +64,7 @@ export async function createRestaurant(
 	input: RestaurantInput,
 	logo?: File
 ): Promise<{ id: string } | Problems> {
-	const checked = readLogo(logo);
+	const checked = await readLogo(logo);
 	const problems: Problems['problems'] = restaurantProblems(input);
 	if ('problem' in checked) problems.push(['logo', checked.problem]);
 	if (problems.length) return { problems };
@@ -108,7 +109,7 @@ export async function createRestaurant(
 		try {
 			await insert(null);
 		} catch (e) {
-			if (!taken) console.error(`restaurants: creating failed: ${(e as Error).message}`);
+			if (!taken) console.error(`restaurants: creating failed: ${errorCode(e)}`);
 			return refusal();
 		}
 	}

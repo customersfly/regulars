@@ -19,7 +19,8 @@
 	const app = $derived(route.startsWith('/dashboard') || route.startsWith('/admin'));
 </script>
 
-<ModeWatcher defaultMode="light" />
+<!-- Its pre-paint script is written by hooks.server.ts, where it can carry the CSP nonce. -->
+<ModeWatcher defaultMode="light" disableHeadScriptInjection />
 
 <Toaster />
 

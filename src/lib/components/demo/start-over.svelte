@@ -6,7 +6,16 @@
 	let { class: className = '' }: { class?: string } = $props();
 </script>
 
-<form {...startAgain} class={['inline-flex', className]}>
+<form
+	{...startAgain.enhance(async ({ submit }) => {
+		await submit();
+		// The site scrolls smoothly, which would glide the redirect's jump to the top all the way
+		// up from this button. Land there at once, on the start's heading.
+		window.scrollTo({ top: 0, behavior: 'instant' });
+		document.querySelector<HTMLElement>('#demo-start')?.focus({ preventScroll: true });
+	})}
+	class={['inline-flex', className]}
+>
 	<button
 		type="submit"
 		class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-medium underline underline-offset-4 hover:decoration-2"

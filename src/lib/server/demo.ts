@@ -8,6 +8,7 @@ import { sendsSms } from '#lib/sms.js';
 import { EMAIL_RE } from '#lib/validation.js';
 import { DAY_MS } from '#lib/wall-clock.js';
 import { ensureAutomations } from '#lib/server/automations.js';
+import { clientKey } from '#lib/server/client-address.js';
 import { generateToken } from '#lib/server/codes.js';
 import { notifyRecipients } from '#lib/server/contact.js';
 import { dashboardStats } from '#lib/server/dashboard.js';
@@ -28,6 +29,7 @@ import {
 } from '#lib/server/db/schema.js';
 import { SAMPLE_ACTIVITY, withSample } from '#lib/server/demo-baseline.js';
 import { sendEmail } from '#lib/server/email/send.js';
+import { errorCode } from '#lib/server/error-code.js';
 import { detailRows, operationalEmail } from '#lib/server/email/templates/layout.js';
 import { previewMessage, SAMPLE_GUEST, type Preview } from '#lib/server/messages.js';
 import { campaignGifts, giftsOf } from '#lib/server/offers.js';
@@ -174,7 +176,7 @@ export async function demoVisit(
 	try {
 		await purgeDemo(now);
 	} catch (e) {
-		console.error('demo: purge failed:', e);
+		console.error(`demo: purge failed: ${errorCode(e)}`);
 	}
 	const token = cookies.get(DEMO_OFFER_COOKIE);
 	const visitor = await demoVisitor(r.id, token);
@@ -397,7 +399,7 @@ export function leadProblems(input: LeadInput): [keyof LeadInput, string][] {
 export async function captureLead(input: LeadInput, ip: string): Promise<'saved' | 'limited'> {
 	const email = input.email.toLowerCase();
 	const allowed =
-		(await consumeRateLimit(`lead:ip:${ip}`, 5, 3600)) &&
+		(await consumeRateLimit(`lead:ip:${clientKey(ip)}`, 5, 3600)) &&
 		(await consumeRateLimit('lead:day', 200, 86_400));
 	if (!allowed) return 'limited';
 

@@ -173,8 +173,9 @@
 				</Field.Field>
 
 				<Field.Field data-invalid={detailErrors.orderingPhone ? true : undefined}>
-					<div class="flex items-center justify-between gap-3">
-						<Field.FieldLabel for="orderingPhone">
+					<!-- Wraps as a whole: the badge drops below rather than squeezing the label. -->
+					<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+						<Field.FieldLabel for="orderingPhone" class="w-auto">
 							Phone for orders
 							{#if !phoneRequired}<span class="font-normal text-muted-foreground">
 									(optional)
@@ -217,25 +218,23 @@
 				restaurant’s name from an address that receives nothing. Texts come from a shared number, so
 				this is for email only.
 			</p>
-			<div class="mt-4 flex flex-col gap-2 rounded-xl bg-muted px-4 py-3.5 text-sm">
-				{#if settings.sendingAddress}
-					<p class="flex flex-wrap items-baseline gap-x-2">
-						<span class="text-muted-foreground">From:</span>
-						<span class="font-mono break-all">{r.name} &lt;{settings.sendingAddress}&gt;</span>
-					</p>
-				{/if}
-				<p class="flex flex-wrap items-baseline gap-x-2">
-					<span class="text-muted-foreground">Reply to:</span>
-					{#if repliesLand}
-						<span class="font-mono break-all">{settings.contactEmail}</span>
-					{:else}
-						<span class="flex items-center gap-1.5 font-medium text-destructive">
-							<TriangleAlertIcon class="size-3.5 shrink-0" aria-hidden="true" />
-							Nobody: replies are lost
-						</span>
+			<!-- The From line only: the reply-to is the field below, so it is not said twice. -->
+			{#if settings.sendingAddress || !repliesLand}
+				<div class="mt-4 flex flex-col gap-2 rounded-xl bg-muted px-4 py-3.5 text-sm">
+					{#if settings.sendingAddress}
+						<p class="flex flex-wrap items-baseline gap-x-2">
+							<span class="text-muted-foreground">From:</span>
+							<span class="font-mono break-all">{r.name} &lt;{settings.sendingAddress}&gt;</span>
+						</p>
 					{/if}
-				</p>
-			</div>
+					{#if !repliesLand}
+						<p class="flex items-center gap-1.5 font-medium text-destructive">
+							<TriangleAlertIcon class="size-3.5 shrink-0" aria-hidden="true" />
+							Replies are lost until you add an address below.
+						</p>
+					{/if}
+				</div>
+			{/if}
 			<Field.FieldGroup class="mt-5">
 				<Field.Field data-invalid={detailErrors.contactEmail ? true : undefined}>
 					<Field.FieldLabel for="contactEmail">Reply-to address</Field.FieldLabel>

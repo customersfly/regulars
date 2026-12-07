@@ -20,8 +20,8 @@ export const DEMO_STEPS: readonly DemoStep[] = [
 	{
 		key: 'join',
 		label: 'Join',
-		title: 'Scan the code and join',
-		copy: 'The restaurant’s own signup page, the one a guest opens from the code on the table. Join, and the welcome goes out on the spot.'
+		title: 'Scan the QR code and join',
+		copy: 'The restaurant’s own signup page, the one a guest opens from the QR code on the table. Join, and the welcome goes out on the spot.'
 	},
 	{
 		key: 'welcome',

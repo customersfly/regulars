@@ -27,7 +27,7 @@
 
 <Legal title="Privacy policy" {updated} {sections}>
 	<p class="lede">
-		{brand.name} helps restaurants stay in touch with their guests. This policy explains what we collect
+		Restaurants use {brand.name} to stay in touch with their guests. This policy explains what we collect
 		when you join a restaurant’s VIP club, how we use it, and how to stop hearing from us.
 	</p>
 

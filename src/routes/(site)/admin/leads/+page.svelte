@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page as current } from '$app/state';
 	import { countOf, formatCount, formatPhone } from '#lib/format.js';
-	import { zonedDateFormat } from '#lib/wall-clock.js';
+	import LocalTime from '#lib/components/admin/local-time.svelte';
 	import ListToolbar from '#lib/components/admin/list-toolbar.svelte';
 	import Pager from '#lib/components/admin/pager.svelte';
 	import SectionHeading from '#lib/components/admin/section-heading.svelte';
@@ -19,9 +19,6 @@
 		Math.max(1, Math.trunc(Number(current.url.searchParams.get('page'))) || 1)
 	);
 	const leads = $derived(await getLeads(pageNumber));
-
-	// Leads belong to no restaurant, so there is no local zone; UTC keeps SSR and the browser agreeing.
-	const date = zonedDateFormat('UTC', { month: 'short', day: 'numeric', year: 'numeric' });
 </script>
 
 <Seo title="Demo leads" description="Restaurant owners who tried the demo." noindex />
@@ -97,7 +94,8 @@
 							{/if}
 						</Table.Cell>
 						<Table.Cell class="text-muted-foreground tabular-nums">
-							<time datetime={lead.createdAt.toISOString()}>{date.format(lead.createdAt)}</time>
+							<!-- Leads belong to no restaurant, so they read in the operator's own zone. -->
+							<LocalTime date={lead.createdAt} year />
 						</Table.Cell>
 					</Table.Row>
 				{/each}

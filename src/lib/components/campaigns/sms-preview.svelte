@@ -31,7 +31,8 @@
 	</div>
 	{#if segments !== undefined}
 		<p class="pl-4.5 text-xs text-muted-foreground tabular-nums">
-			{countOf(segments, 'message')} to send
+			<!-- Tense-free: the same line sits under a draft and under a text already sent. -->
+			Counts as {countOf(segments, 'text')} per guest
 		</p>
 	{/if}
 </div>

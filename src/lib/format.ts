@@ -26,6 +26,16 @@ function listWith(parts: readonly string[], conjunction: string): string {
 }
 
 /**
+ * An IANA zone as a person says it, by its city: "America/New_York" is "New York time".
+ * Never the identifier itself, which is for the operator's picker and the database.
+ */
+export function zoneLabel(zone: string): string {
+	if (zone === 'UTC' || zone === 'Etc/UTC') return 'UTC';
+	const city = zone.split('/').at(-1)?.replaceAll('_', ' ') ?? zone;
+	return `${city} time`;
+}
+
+/**
  * A stored E.164 number as a person reads it: "+16175551933" is "(617) 555-1933".
  * North American numbers only; anything else comes back as stored.
  */

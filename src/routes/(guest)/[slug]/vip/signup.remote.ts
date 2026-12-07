@@ -9,7 +9,7 @@ import { enroll, restaurantBySlug } from '#lib/server/enrollment.js';
  * The signup form. Public by design: the send caps in `enroll` are the guard. The slug is the
  * restaurant the page was opened for, validated like any field.
  */
-export const signUp = form(signupSchema, async (input) => {
+export const signUp = form(signupSchema, async (input, issue) => {
 	const r = await restaurantBySlug(input.slug);
 	if (!r) error(404, 'We can’t find this restaurant');
 	const event = getRequestEvent();
@@ -38,6 +38,8 @@ export const signUp = form(signupSchema, async (input) => {
 					? 'You’ve reached the demo’s email limit. Please try again in an hour.'
 					: 'You’ve made too many requests. Please try again in an hour.'
 			);
+		case 'untextable':
+			invalid(issue.phone(outcome.message));
 		case 'conflict':
 			invalid('Looks like you just signed up. Check your email.');
 		case 'confirm':

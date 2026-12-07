@@ -84,12 +84,14 @@
 				class="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-sm font-bold underline decoration-2 underline-offset-4 hover:decoration-primary"
 				data-sveltekit-preload-data={following.key === 'gift' ? false : undefined}
 			>
-				Next<span class="max-sm:sr-only">: {following.label}</span>
+				<!-- One span, so the flex gap falls only before the arrow, never before the colon. -->
+				<span>Next<span class="max-sm:sr-only">: {following.label}</span></span>
 				<ArrowRightIcon class="size-4" aria-hidden="true" />
 			</a>
 		{:else}
 			<p class="shrink-0 text-right text-sm text-muted-foreground max-[359px]:sr-only">
-				Step {at}<span class="max-sm:sr-only"> of {DEMO_STEPS.length}</span><span
+				<!-- The space sits outside the span: Svelte trims one that opens an element. -->
+				Step {at} <span class="max-sm:sr-only">of {DEMO_STEPS.length}</span><span
 					class="max-sm:hidden"
 				>
 					&nbsp;&middot; <span class="font-medium text-foreground">{DEMO_STEPS[at - 1].label}</span>

@@ -16,7 +16,7 @@ const google = setupServer(
 						placeId: 'abc',
 						structuredFormat: {
 							mainText: { text: 'Luigi’s' },
-							secondaryText: { text: 'Belmont, MA' }
+							secondaryText: { text: 'Maple Hollow, ST' }
 						}
 					}
 				},
@@ -30,7 +30,7 @@ const google = setupServer(
 		return HttpResponse.json({
 			id: 'abc',
 			displayName: { text: 'Luigi’s' },
-			formattedAddress: '1 Main St, Belmont, MA',
+			formattedAddress: '1 Main St, Maple Hollow, ST',
 			timeZone: { id: 'America/New_York' },
 			rating: 4.6,
 			userRatingCount: 120
@@ -63,7 +63,7 @@ describe('places', () => {
 
 	it('suggests restaurants within one session and a tight field mask', async () => {
 		expect(await suggestPlaces('luigi', 'session-1')).toEqual([
-			{ placeId: 'abc', mainText: 'Luigi’s', secondaryText: 'Belmont, MA' }
+			{ placeId: 'abc', mainText: 'Luigi’s', secondaryText: 'Maple Hollow, ST' }
 		]);
 		expect(seen[0]).toMatchObject({
 			key: 'test-key',
@@ -76,7 +76,7 @@ describe('places', () => {
 		expect(await placeDetails('abc', 'session-1')).toEqual({
 			placeId: 'abc',
 			name: 'Luigi’s',
-			address: '1 Main St, Belmont, MA',
+			address: '1 Main St, Maple Hollow, ST',
 			timeZone: 'America/New_York',
 			reviewUrl: 'https://search.google.com/local/writereview?placeid=abc',
 			websiteUri: '',

@@ -1,6 +1,8 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { describe, expect } from 'vitest';
+import { DAY_MS } from '#lib/wall-clock.js';
 import { env, MemoryQueue } from '../../tests/support/cloudflare-workers.ts';
+import { setEnv } from '../../tests/support/env.ts';
 import {
 	makeCampaign,
 	makeCustomer,
@@ -11,7 +13,17 @@ import {
 import { test } from '../../tests/support/test.ts';
 import { db } from './db/index.ts';
 import { campaign, campaignRun, message, offer } from './db/schema.ts';
-import { BATCH_SIZE, driveRun, openRun, sendBatch, stepRun } from './runs.ts';
+import { SMS_DAILY_CAP } from './delivery.ts';
+import { queueBound } from './queue.ts';
+import {
+	BATCH_SIZE,
+	driveRun,
+	openRun,
+	resumeRuns,
+	sendBatch,
+	STALLED_DELAY_SECONDS,
+	stepRun
+} from './runs.ts';
 
 // A run's batches at their interface: one live run per campaign, each leg sent once however
 // often a batch is delivered, and the run closed by the batch that finds nobody owed.
@@ -94,6 +106,43 @@ describe('sendBatch', () => {
 		expect(await sendBatch(run.id, later())).toMatchObject({ status: 'closed', sent: 1 });
 	});
 
+	test('keeps mailing the guests behind texts the day’s cap refused', async ({ email, sms }) => {
+		const r = await makeRestaurant();
+		const gift = await makeTemplate(r, { description: 'A free dessert' });
+		const broadcast = await makeCampaign(r, {
+			type: 'broadcast',
+			channels: 'both',
+			subject: 'Spring menu',
+			body: 'It is here.',
+			smsBody: 'Spring menu',
+			templateId: gift.id
+		});
+		for (let i = 0; i < 45; i++) await makeCustomer(r, { smsConsentAt: new Date() });
+		// Owed only a text, at the back of the list.
+		for (let i = 0; i < 3; i++) {
+			await makeCustomer(r, { smsConsentAt: new Date(), emailOptedOutAt: new Date() });
+		}
+		const run = await makeRun(broadcast);
+		const left = 5;
+		await db().execute(
+			sql`insert into rate_limit (key, window_start, count)
+				values (${`sms:day:${r.id}`}, now(), ${SMS_DAILY_CAP.restaurant - left})`
+		);
+
+		// One batch per call, as the queue delivers them.
+		const statuses: string[] = [];
+		for (let status = 'more'; status === 'more' && statuses.length < 10;) {
+			status = (await sendBatch(run.id, later())).status;
+			statuses.push(status);
+		}
+
+		expect(statuses.at(-1)).toBe('stalled');
+		expect(email.sendEmail).toHaveBeenCalledTimes(45);
+		expect(sms.sendSms).toHaveBeenCalledTimes(left);
+		// Nobody owed only a text was issued a gift they were never sent.
+		expect(await db().select().from(offer)).toHaveLength(45);
+	});
+
 	test('sends nothing once the campaign is stopped', async ({ email }) => {
 		const { run, broadcast } = await sending(1);
 		await db().update(campaign).set({ status: 'cancelled' }).where(eq(campaign.id, broadcast.id));
@@ -127,5 +176,52 @@ describe('driving a run', () => {
 		expect(await stepRun(run.id, ORIGIN)).toMatchObject({ status: 'more', sent: BATCH_SIZE });
 		expect(await stepRun(run.id, ORIGIN)).toMatchObject({ status: 'closed', sent: 1 });
 		expect(queue.sent.map((m) => m.body.runId)).toEqual([run.id, run.id]);
+	});
+
+	test('sends inline while the jobs Worker could not take a queued batch', async ({ email }) => {
+		const queue = (env.SENDS = new MemoryQueue());
+		setEnv({ JOBS_SECRET: '' });
+		const { run } = await sending(2);
+
+		expect(queueBound()).toBe(false);
+		expect(await driveRun(run.id, later())).toMatchObject({ status: 'closed', sent: 2 });
+		expect(queue.sent).toEqual([]);
+		expect(email.sendEmail).toHaveBeenCalledTimes(2);
+	});
+
+	test('queues a stalled run again later, until it has sent nothing for a day', async ({ sms }) => {
+		const queue = (env.SENDS = new MemoryQueue());
+		const r = await makeRestaurant();
+		const broadcast = await makeCampaign(r, {
+			type: 'broadcast',
+			channels: 'sms',
+			smsBody: 'Spring menu'
+		});
+		await makeCustomer(r, {
+			smsConsentAt: new Date(),
+			createdAt: new Date(Date.now() - 3 * DAY_MS)
+		});
+		const run = await makeRun(broadcast);
+		sms.sendSms.mockResolvedValue({ status: 'throttled', error: 'slow down' });
+
+		expect(await stepRun(run.id, ORIGIN)).toMatchObject({ status: 'stalled' });
+		expect(queue.sent).toEqual([{ body: { runId: run.id }, delaySeconds: STALLED_DELAY_SECONDS }]);
+
+		await db()
+			.update(campaignRun)
+			.set({ startedAt: new Date(Date.now() - 2 * DAY_MS) })
+			.where(eq(campaignRun.id, run.id));
+		expect(await stepRun(run.id, ORIGIN)).toMatchObject({ status: 'stalled' });
+		expect(queue.sent).toHaveLength(1);
+	});
+
+	test('drives a restaurant’s sending broadcasts again when it is resumed', async ({ email }) => {
+		const { restaurant, run } = await sending(2);
+		await db().execute(sql`update restaurant set paused_at = now()`);
+		expect(await stepRun(run.id, ORIGIN)).toMatchObject({ status: 'stopped', sent: 0 });
+
+		await db().execute(sql`update restaurant set paused_at = null`);
+		expect(await resumeRuns(restaurant.id, later())).toBe(1);
+		expect(email.sendEmail).toHaveBeenCalledTimes(2);
 	});
 });

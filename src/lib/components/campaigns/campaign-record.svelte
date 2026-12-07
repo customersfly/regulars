@@ -15,6 +15,7 @@
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import { CHANNEL_LABELS } from './composer.svelte';
+	import UndeliveredNotice from './undelivered-notice.svelte';
 
 	/**
 	 * A one-off campaign once it has started: a record, never a form. How far it got (live while
@@ -55,6 +56,20 @@
 	let wording = $derived(USE_WORDING[redemption]);
 	let stopOpen = $state(false);
 
+	// Joined in script: Svelte trims the space that opens an {#if} block, which ate the separator.
+	function runLine(run: CampaignDetail['runs'][number]) {
+		return [
+			`${formatCount(run.reached)} of ${countOf(run.plannedRecipients, 'guest')} reached`,
+			`${countOf(run.sent, 'message')} sent`,
+			run.failed ? `${formatCount(run.failed)} not delivered` : '',
+			run.skipped ? `${formatCount(run.skipped)} skipped` : '',
+			run.pending ? `${formatCount(run.pending)} going out` : '',
+			run.owed !== null ? `${formatCount(run.owed)} still to go` : ''
+		]
+			.filter(Boolean)
+			.join(' · ');
+	}
+
 	const RUN_STATUS = {
 		running: { text: 'Running', tone: 'ink' },
 		done: { text: 'Finished', tone: 'plain' },
@@ -91,15 +106,11 @@
 					<dt class="text-caption text-muted-foreground">messages delivered</dt>
 					<dd class="font-display text-5xl tabular-nums">{formatCount(campaign.sent)}</dd>
 				</div>
-				{#if campaign.failed > 0}
-					<div class="flex flex-col-reverse gap-1">
-						<dt class="text-caption text-destructive">could not be delivered</dt>
-						<dd class="font-display text-5xl text-destructive tabular-nums">
-							{formatCount(campaign.failed)}
-						</dd>
-					</div>
-				{/if}
 			</dl>
+
+			{#if campaign.failed > 0}
+				<UndeliveredNotice failed={campaign.failed} />
+			{/if}
 
 			{#if sending && planned}
 				<!-- The figure is stated above; the bar is its picture. -->
@@ -214,14 +225,7 @@
 											: ''}
 									</span>
 								</div>
-								<p class="text-muted-foreground tabular-nums">
-									{formatCount(run.reached)} of {countOf(run.plannedRecipients, 'guest')} reached ·
-									{formatCount(run.sent)} sent{#if run.failed}
-										· {formatCount(run.failed)} failed{/if}{#if run.skipped}
-										· {formatCount(run.skipped)} skipped{/if}{#if run.pending}
-										· {formatCount(run.pending)} going out{/if}{#if run.owed !== null}
-										· {formatCount(run.owed)} still to go{/if}
-								</p>
+								<p class="text-muted-foreground tabular-nums">{runLine(run)}</p>
 							</li>
 						{/each}
 					</ul>

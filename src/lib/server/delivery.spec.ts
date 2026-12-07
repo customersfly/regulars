@@ -119,7 +119,7 @@ describe('deliver', () => {
 		email
 	}) => {
 		const s = await scene();
-		const outcome = await deliver({ ...s.leg(), recheck: async () => false });
+		const outcome = await deliver({ ...s.leg(), recheck: async () => 'skip' });
 
 		expect(outcome).toMatchObject({ status: 'skipped', reason: 'ineligible' });
 		expect(email.sendEmail).not.toHaveBeenCalled();
@@ -137,13 +137,21 @@ describe('deliver', () => {
 		expect(guest.smsOptedOutAt).toBeInstanceOf(Date);
 	});
 
-	test('dials E.164 and settles an undialable number skipped, without a call', async ({ sms }) => {
+	test('dials E.164 and settles a number it cannot or may not text skipped, without a call', async ({
+		sms
+	}) => {
 		const typed = await scene({ phone: '(212) 555-0142' });
 		await deliver(typed.leg('sms'));
 		expect(sms.sendSms).toHaveBeenCalledWith('+12125550142', 'Hi');
 
 		const bad = await scene({ phone: '555' });
 		expect(await deliver(bad.leg('sms'))).toMatchObject({
+			status: 'skipped',
+			reason: 'undialable'
+		});
+		// A number outside SMS_COUNTRY_CODES, whenever the guest joined.
+		const abroad = await scene({ phone: '+442079460958' });
+		expect(await deliver(abroad.leg('sms'))).toMatchObject({
 			status: 'skipped',
 			reason: 'undialable'
 		});
@@ -228,6 +236,55 @@ describe('sendAgain', () => {
 		expect(email.sendEmail).toHaveBeenCalledTimes(1);
 		expect(email.sendEmail.mock.calls[0][0].text).toContain('A free dessert');
 		expect(await rows(s.issued.id)).toMatchObject([{ id: failed.id, status: 'sent', error: null }]);
+	});
+
+	test('an old row being sent again is a fresh claim the sweep leaves alone', async ({ email }) => {
+		const s = await scene();
+		const failed = await makeMessage(s.guest, s.welcome, {
+			offerId: s.issued.id,
+			kind: 'reminder',
+			status: 'failed',
+			createdAt: new Date(Date.now() - 60 * 60_000)
+		});
+		let swept = -1;
+		email.sendEmail.mockImplementationOnce(async () => {
+			swept = await sweepStaleClaims(15);
+			return { status: 'sent', id: 're_again' };
+		});
+
+		expect(await sendAgain(s.restaurant.id, failed.id, ORIGIN)).toMatchObject({ status: 'sent' });
+		expect(swept).toBe(0);
+	});
+
+	test('sends a welcome again only from its oldest failed row, and never once one went out', async ({
+		email
+	}) => {
+		const s = await scene();
+		const welcome = (minutesAgo: number) =>
+			makeMessage(s.guest, s.welcome, {
+				offerId: s.issued.id,
+				status: 'failed',
+				createdAt: new Date(Date.now() - minutesAgo * 60_000)
+			});
+		const first = await welcome(30);
+		const second = await welcome(20);
+
+		expect(await sendAgain(s.restaurant.id, second.id, ORIGIN)).toMatchObject({
+			status: 'skipped'
+		});
+		expect(await sendAgain(s.restaurant.id, first.id, ORIGIN)).toMatchObject({ status: 'sent' });
+		// A later signup's welcome failed too, after this one went out.
+		const third = await welcome(10);
+		expect(await sendAgain(s.restaurant.id, third.id, ORIGIN)).toMatchObject({
+			status: 'skipped'
+		});
+
+		expect(email.sendEmail).toHaveBeenCalledTimes(1);
+		expect((await rows(s.issued.id)).map((r) => r.status).sort()).toEqual([
+			'sent',
+			'skipped',
+			'skipped'
+		]);
 	});
 
 	test.for([

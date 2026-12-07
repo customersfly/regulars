@@ -2,15 +2,21 @@ import { and, eq, sql } from 'drizzle-orm';
 import { STAGE_ORDER } from '#lib/stages.js';
 import { db } from '#lib/server/db/index.js';
 import { customer, offer, restaurant, type Channel } from '#lib/server/db/schema.js';
-import { deliver, type DeliveryOutcome, type Leg } from '#lib/server/delivery.js';
+import {
+	deliver,
+	sendBudget,
+	type DeliveryOutcome,
+	type Leg,
+	type SendBudget
+} from '#lib/server/delivery.js';
 import {
 	configuredChannels,
 	emailReachable,
 	offerAwaits,
-	restaurantAutomates,
 	smsReachable,
 	type OpenChannels
 } from '#lib/server/eligibility.js';
+import { errorCode } from '#lib/server/error-code.js';
 import { compose } from '#lib/server/messages.js';
 import { payRewards } from '#lib/server/referral-rewards.js';
 import { dueFor, STAGES, type StageKind, type StageRow } from '#lib/server/stages.js';
@@ -20,7 +26,7 @@ import { dueFor, STAGES, type StageKind, type StageRow } from '#lib/server/stage
  * `STAGE_ORDER`, every leg claimed and sent through `deliver`. The welcome is the signup's.
  */
 
-/** What a run did, for the job's log. `stopped` is 1 when the deadline cut it short. */
+/** What a run did, for the job's log. `stopped` is 1 when the deadline or the call budget cut it short. */
 export interface FollowUpCounts extends Record<string, number> {
 	due: number;
 	sent: number;
@@ -54,11 +60,14 @@ export class RunState {
 	readonly open: OpenChannels = configuredChannels();
 	private readonly cappedSms = new Set<string>();
 
-	constructor(private readonly deadline: number) {}
+	constructor(
+		private readonly deadline: number,
+		readonly budget: SendBudget = sendBudget()
+	) {}
 
-	/** Whether a new send may start. Sets `stopped` once it may not. */
+	/** Whether a new send may start: time and provider calls left. Sets `stopped` once it may not. */
 	inTime(): boolean {
-		if (Date.now() < this.deadline) return true;
+		if (Date.now() < this.deadline && this.budget.left > 0) return true;
 		this.counts.stopped = 1;
 		return false;
 	}
@@ -72,7 +81,7 @@ export class RunState {
 	record(leg: Pick<Leg, 'channel' | 'restaurant'>, outcome: DeliveryOutcome): void {
 		if (outcome.status === 'claimed-elsewhere') return;
 		this.counts[outcome.status] += 1;
-		if (outcome.status !== 'unsent') return;
+		if (outcome.status !== 'unsent' || outcome.reason === 'paused') return;
 		if (outcome.reason === 'capped') this.cappedSms.add(leg.restaurant.id);
 		else if (leg.channel === 'email') this.open.email = false;
 		else this.open.sms = false;
@@ -87,9 +96,10 @@ export async function runFollowUps(options: {
 	now: Date;
 	origin: string;
 	deadline: number;
+	budget?: SendBudget;
 }): Promise<Record<string, number>> {
 	const { now, origin } = options;
-	const run = new RunState(options.deadline);
+	const run = new RunState(options.deadline, options.budget);
 
 	await guarded('referral-reward', run, () => payRewards(now, origin, run));
 	for (const kind of STAGE_ORDER) {
@@ -111,7 +121,7 @@ async function guarded(name: string, run: RunState, work: () => Promise<unknown>
 		await work();
 	} catch (e) {
 		run.counts.errors += 1;
-		console.error(`follow-ups: the ${name} stage failed:`, e);
+		console.error(`follow-ups: the ${name} stage failed: ${errorCode(e)}`);
 	}
 }
 
@@ -138,15 +148,22 @@ async function sendStage(
 			message,
 			recheck: () => stillOwed(kind, row.offer.id, channel)
 		};
-		run.record(leg, await deliver(leg));
+		run.record(leg, await deliver(leg, run.budget));
 	}
 	return true;
 }
 
-/** Read fresh after the claim: the guest may have used the gift or opted out since the select. */
-async function stillOwed(kind: StageKind, offerId: string, channel: Channel): Promise<boolean> {
+/**
+ * Read fresh after the claim: the guest may have used the gift or opted out since the select
+ * (skip), or the restaurant may have been paused (release: still owed once it resumes).
+ */
+async function stillOwed(
+	kind: StageKind,
+	offerId: string,
+	channel: Channel
+): Promise<'send' | 'skip' | 'release'> {
 	const [row] = await db()
-		.select({ one: sql`1` })
+		.select({ paused: sql<boolean>`${restaurant.pausedAt} is not null` })
 		.from(offer)
 		.innerJoin(customer, eq(customer.id, offer.customerId))
 		.innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
@@ -154,10 +171,10 @@ async function stillOwed(kind: StageKind, offerId: string, channel: Channel): Pr
 			and(
 				eq(offer.id, offerId),
 				offerAwaits(kind),
-				restaurantAutomates(),
 				channel === 'email' ? emailReachable() : smsReachable()
 			)
 		)
 		.limit(1);
-	return row !== undefined;
+	if (!row) return 'skip';
+	return row.paused ? 'release' : 'send';
 }

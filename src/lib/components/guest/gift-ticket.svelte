@@ -298,7 +298,7 @@
 				<div class="flex flex-col items-center gap-3 pt-2 text-center">
 					<!-- role="timer" is implicitly aria-live="off". Sized to the phone, up to 8.5rem. -->
 					<p role="timer" class="font-display text-[min(8.5rem,28vw)] leading-[0.8] tabular-nums">
-						{remaining}<span class="sr-only"> left on screen</span>
+						{remaining} <span class="sr-only">left on screen</span>
 					</p>
 					<p class="text-caption">
 						Redeemed at <span class="tabular-nums">{confirmedTime}</span> · on screen for ten&nbsp;minutes
@@ -389,7 +389,7 @@
 							data-sveltekit-replacestate
 							class="-me-2 inline-flex min-h-11 items-center px-2 text-sm font-bold underline underline-offset-4"
 						>
-							Change<span class="sr-only"> gift</span>
+							Change <span class="sr-only">gift</span>
 						</a>
 					</div>
 				{/if}
@@ -491,7 +491,7 @@
 							{#if callPhone}
 								<!-- The page's call form dials from inside the tap. The printed number presses
 								     the same button, so a tap on it is stamped too; without scripts it dials on
-								     its own. -->
+								     its own. Its ::after makes the small print a 44px tap target. -->
 								<Button
 									{...post('call')}
 									bind:ref={callButton}
@@ -504,7 +504,7 @@
 								</Button>
 								<a
 									href="tel:{callPhone}"
-									class="self-center text-caption underline underline-offset-4"
+									class="relative self-center text-caption underline underline-offset-4 after:absolute after:-inset-x-3 after:-inset-y-3.5 after:content-['']"
 									onclick={(event) => {
 										event.preventDefault();
 										callButton?.click();

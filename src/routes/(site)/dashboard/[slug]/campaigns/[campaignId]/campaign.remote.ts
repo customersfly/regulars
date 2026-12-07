@@ -12,10 +12,11 @@ import {
 } from '#lib/server/broadcasts.js';
 import { getCampaign, listGifts } from '#lib/server/campaigns.js';
 import type { Channels } from '#lib/server/db/schema.js';
-import { requireRestaurant } from '#lib/server/guards.js';
+import { requireRestaurant, requireUser } from '#lib/server/guards.js';
 import { refuse } from '#lib/server/refuse.js';
 import { BATCH_BUDGET_MS } from '#lib/server/runs.js';
 import { smsBodyBudget } from '#lib/server/sms/templates.js';
+import { sendTestEmail, TEST_SEND_MESSAGES } from '#lib/server/test-send.js';
 import { broadcastPreview } from '../previews.server.js';
 
 /** The `[campaignId]` that opens an empty composer. */
@@ -106,6 +107,18 @@ export const saveCampaign = form(
 		if ('problems' in saved) refuse(issue, saved.problems);
 		if (isNew) redirect(303, `${listPath(s)}/${saved.id}`);
 		return { saved: true };
+	}
+);
+
+/** The email as the composer holds it now, saved or not, to the person signed in. */
+export const sendTest = form(
+	v.object({ slug, channels, subject: text, body: text, templateId: text }),
+	async ({ slug: s, ...draft }) => {
+		const user = requireUser();
+		const r = await requireRestaurant(s);
+		const outcome = await sendTestEmail(r, draft, user.email, origin());
+		if (outcome.status === 'refused') invalid(TEST_SEND_MESSAGES[outcome.reason]);
+		return { to: user.email };
 	}
 );
 

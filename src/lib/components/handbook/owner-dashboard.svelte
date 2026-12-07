@@ -7,14 +7,15 @@
 	<Topic id="what-they-see" title="Results">
 		<p>
 			An owner with one restaurant lands on its results; an account with several gets a
-			<a href="/dashboard">chooser</a>. Admins open the same dashboard from the console. Every
-			screen carries the Results, Campaigns and Settings tabs.
+			<a href="/dashboard">chooser</a>. Admins land on the console when they sign in and open the
+			same dashboard from there. Every screen carries the Results, Campaigns and Settings tabs.
 		</p>
 		<p>
 			Results shows lifetime signups, welcome-offer clicks or in-store redemptions and the use rate.
 			The redemption mode decides which actions appear. Each count says its change over the selected
 			range (“116 in the last 30 days, up 66% on the 30 before”), and choosing a tile draws its
-			series in the chart below. The 7, 30 and 90 day control scopes the changes and the charts.
+			series in the chart below. The 7, 30 and 90 day control scopes the changes and the charts, and
+			the page’s address keeps the choice, so a reload or a shared link shows the same range.
 		</p>
 		<Callout tone="note" title="Results follows the welcome offer">
 			Birthday and one-time offers have their own figures on their campaign pages, so a count across
@@ -91,7 +92,9 @@
 		<p>
 			Owners and admins share the Campaigns page. It holds the one-time campaigns, the always-on
 			automations (the welcome, birthdays and Refer a friend) and the gift library, the gifts a
-			one-time campaign can attach.
+			one-time campaign can attach. While writing a one-time campaign,
+			<strong>Send me a test</strong> emails it to the address you signed in with, before any guest sees
+			it.
 		</p>
 		<p>
 			Owners can edit, add, reorder, retire or restore welcome gifts, with up to five active and at

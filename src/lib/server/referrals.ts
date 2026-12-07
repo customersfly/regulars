@@ -13,6 +13,7 @@ import {
 } from '#lib/server/db/schema.js';
 import { isPaused } from '#lib/server/eligibility.js';
 import { DEFAULT_REWARD_CAP } from '#lib/server/messages.js';
+import { clientKey } from '#lib/server/client-address.js';
 import { consumeRateLimit } from '#lib/server/rate-limit.js';
 
 /**
@@ -65,7 +66,7 @@ export async function followReferralLink(
 	code: string,
 	clientAddress: string
 ): Promise<ReferralLink> {
-	if (!(await consumeRateLimit(`referral:ip:${clientAddress}`, 60, 3600))) {
+	if (!(await consumeRateLimit(`referral:ip:${clientKey(clientAddress)}`, 60, 3600))) {
 		return { kind: 'limited' };
 	}
 	const normalized = normalizeReferralCode(code);
