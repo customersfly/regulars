@@ -3,7 +3,11 @@
 regulars is open-source guest retention for restaurants. Start with [README.md](README.md) for
 setup and commands, then [docs/architecture.md](docs/architecture.md) for the module map and the
 signatures to call. Keep both, and this file, true: a change that makes any of them wrong updates
-them in the same change. A new environment variable goes in `src/env.ts` and `.env.example`.
+them in the same change. So does a change to what guests receive or what an operator does: the
+in-app handbook (`src/lib/components/handbook/`, at `/admin/handbook`) states those steps, and the
+landing page and pitch deck (`src/lib/components/{landing,pitch}/`) make product claims. Timings
+come from `#lib/stages.ts`, never a copy. A new environment variable goes in `src/env.ts` and
+`.env.example`.
 
 Most of this stack had a recent major version (SvelteKit 3, Svelte 5, Drizzle 1.0, Better Auth
 1.7, Tailwind 4, Vitest 5, wrangler 4), so training data is likely stale. When unsure of an API,
@@ -25,23 +29,27 @@ read the installed source in `node_modules` or the official docs. Do not guess.
 - Imports use the `#lib` alias with the file extension (`#lib/server/guards.js`).
 - Server logic lives in plain functions under `src/lib/server/` that take what they need as
   arguments. A `*.remote.ts` beside a page is a thin wrapper: guard, validate (valibot), call,
-  return; refusals with `invalid(...)`. Reads on signed-in surfaces are `query`, writes `form`,
-  `command` only where there is no form.
-- **Access:** the hook only resolves `locals.user`. Every load, endpoint and remote function
-  calls `requireUser()`, `requireAdmin()`, `requireRestaurant(slug)` or
-  `requireRestaurantById(id)` from `guards.ts` first. The slug or id is a validated argument,
-  never read from the calling page's params.
+  return; refusals with `invalid(...)`. Reads on signed-in surfaces are `query` (a layout's own
+  data and the `/dashboard` chooser are `+layout.server.ts` / `+page.server.ts` loads), writes
+  `form`, `command` only where there is no form (the Places lookups).
+- **Access:** the hook only resolves `locals.user`. Every load, endpoint and remote function on
+  the signed-in surfaces (`/admin`, `/dashboard`) calls `requireUser()`, `requireAdmin()`,
+  `requireRestaurant(slug)` or `requireRestaurantById(id)` from `guards.ts` first; `/api/jobs/*`
+  calls `authorizeJobRequest`. In a remote function the slug or id is a validated argument, never
+  read from the calling page's params. Guest pages are reached by their token or slug, never by
+  a session.
 - **Database:** `db()` from `#lib/server/db/index.js`, Drizzle's core builder and `sql`
   templates (no relational queries). Use `db().transaction()` when two writes belong together.
   Unique indexes are the concurrency locks: a claim commits before any provider call. Read raw
   SQL with `execute(query, 'objects')`. Schema changes: edit `schema.ts`, run `npm run
 db:generate`, commit the migration. Never edit `auth.schema.ts`; run `npm run auth:schema`.
-- **Sending:** only `email/send.ts` and `sms/send.ts` call providers. Guest messages are composed
-  in `compose` and sent through `deliver`, the only writer of `message` rows.
+- **Sending:** only `email/send.ts` and `sms/send.ts` call the email and text providers; in a
+  development build without keys they print instead (`console-transport.ts`). Guest messages are
+  composed in `compose` and sent through `deliver`, the only writer of `message` rows.
 - **Config:** the operator's identity is in `src/lib/brand.ts`; never write a site name, email or
   address as a literal elsewhere. Bindings are read from `cloudflare:workers` in one module each.
 - **Guest routes** (`(guest)` group) carry no site chrome, errors included, and work without
-  JavaScript.
+  JavaScript: reads in `+page.server.ts`, writes through remote `form`s (no form actions).
 
 ## Copy and design
 

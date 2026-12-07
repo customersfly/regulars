@@ -3,9 +3,9 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import MailIcon from '@lucide/svelte/icons/mail';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-	import DeckQr from './deck-qr.svelte';
+	import GiftIcon from '@lucide/svelte/icons/gift';
 	import SlideShell from './slide-shell.svelte';
-	import { SAMPLE_WELCOME_SMS } from './sample.js';
+	import { SAMPLE, SAMPLE_WELCOME_SMS } from './sample.js';
 
 	let { index }: { index: number } = $props();
 </script>
@@ -50,15 +50,15 @@
 		<div {@attach reveal(280)} class="rounded-3xl bg-background p-5 shadow-hard">
 			<div class="flex items-center gap-2 text-xs text-muted-foreground">
 				<MailIcon class="size-3.5" />
-				Welcome to the family, Sofia
+				Welcome to {SAMPLE.name}: your gift is inside
 			</div>
 			<p class="mt-2.5 text-lg font-bold">Your gift: free tiramisu on your next order</p>
 			<div class="mt-3.5 flex items-center gap-3.5 rounded-xl bg-card p-3">
 				<div class="shrink-0 rounded-md bg-white p-1.5">
-					<DeckQr class="size-13" />
+					<GiftIcon class="size-13 p-2" />
 				</div>
 				<div>
-					<p class="text-sm font-bold">Order and claim your gift &rarr;</p>
+					<p class="text-sm font-bold">Order online &rarr;</p>
 					<p class="mt-0.5 text-xs text-muted-foreground">
 						Use code <span class="font-bold">TIRAMISU</span> at checkout
 					</p>

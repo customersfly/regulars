@@ -41,23 +41,32 @@
 			<li>Your birthday month and day, if you choose to provide it</li>
 		</ul>
 		<p>
-			We also record which offers we have sent you, whether each message was delivered, and when you
-			first use the link in an offer. The link in your messages goes through our site on its way to
-			the restaurant’s ordering page, and that visit is recorded. It decides whether you get a
-			reminder about an unused offer and when the restaurant asks you for a review.
+			We also record when you gave and withdrew consent for email and texts, and how you found the
+			club: the restaurant’s own code, a partner business’s code or a friend’s link. For each offer
+			we record which gift you picked and when you first used it: tapping through to order online,
+			tapping to call, or showing it to staff. For each message we record the address or number it
+			went to, whether our email or text provider accepted it, and, for email, whether it bounced or
+			was reported as spam. We do not record whether you open an email.
+		</p>
+		<p>
+			Your IP address is used to limit repeated signups, sign-ins and taps, and is kept in the
+			counters that do so. If you ask to be contacted from the demo, we keep the name, email and
+			phone you give us. Guests who join the demo restaurant are deleted after a week.
 		</p>
 	</section>
 
 	<section id="how-we-use-it">
 		<h2>How we use it</h2>
 		<p>
-			Your phone number is used to send you the welcome offer you signed up for and occasional
-			promotions from the restaurant you gave it to. Your email address is used for the same
-			purpose. Your birthday, if provided, is used to send you a birthday offer.
+			We use your email address and phone number to send you, on behalf of the restaurant you
+			joined: the welcome offer you signed up for, a reminder if you have not used it, a request for
+			a review after you have, an invitation to refer friends and a thank-you gift when one uses
+			theirs, a birthday offer if you gave your birthday, and occasional offers and news from that
+			restaurant.
 		</p>
 		<p>
-			We do not use your information for anything else, and we do not build profiles of you across
-			restaurants.
+			We do not use your information for anything else, and we do not combine what you give one
+			restaurant with what you give another.
 		</p>
 		<p>
 			If you write to us through the contact form, your message reaches us by email and your address
@@ -74,8 +83,9 @@
 		</p>
 		<p>
 			Your information is shared only with the restaurant you signed up with, and with the service
-			providers who deliver messages on our behalf, currently Twilio for text messages and Resend
-			for email. They may process your information only to deliver those messages.
+			providers that run this service for us: the companies that deliver our email and text
+			messages, host this site and store its database. They may process your information only to
+			provide those services.
 		</p>
 		<p>
 			One thing reaches another guest: your first name. If you join through a friend’s link, that

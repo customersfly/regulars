@@ -118,7 +118,8 @@
 		<p>
 			Sign up with an inbox and phone you control, check both messages arrive, then use the gift and
 			look at the owner’s results. A welcome that arrives does not prove the follow-ups will: check
-			that the schedule is on and that <a href="/admin">/admin</a> shows the hourly job running.
+			that the schedule is on and that <a href="/admin/jobs">Jobs</a> in the console shows the hourly
+			job running.
 		</p>
 		<Callout tone="note" title="Review history starts with the first reading">
 			Creating a restaurant fetches no starting count. The review-count refresh needs a Google place

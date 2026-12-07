@@ -12,7 +12,7 @@ export const SAMPLE = {
  * A welcome text in the order the real one is assembled (name, gift, code, link, STOP notice)
  * and at real length. Plain ASCII, so its length is its GSM-7 character count.
  */
-export const SAMPLE_WELCOME_SMS = `${SAMPLE.name} VIP: Free tiramisu on your next order. Code: TIRAMISU example.com/go/K3xQ8vLm Reply STOP to opt out`;
+export const SAMPLE_WELCOME_SMS = `${SAMPLE.name} VIP: Free tiramisu on your next order. Code: TIRAMISU https://example.com/go/K3xQ8vLm Reply STOP to opt out`;
 
 export type PlacementGroup = 'yours' | 'neighbours' | 'institutions';
 

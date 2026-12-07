@@ -29,9 +29,10 @@
 	<section id="messaging-program">
 		<h2>The messaging program</h2>
 		<p>
-			Restaurants use {brand.name} to send guests a welcome offer and occasional promotions. You join
-			by filling in the signup form and ticking the consent box; we do not message anyone who has not
-			done that.
+			Restaurants use {brand.name} to send guests a welcome offer, follow-ups about it (a reminder, a
+			review request, an invitation to refer friends), a birthday offer and occasional promotions. You
+			join by filling in the signup form and ticking the consent box; we do not message anyone who has
+			not done that.
 		</p>
 		<p>
 			Message frequency varies, typically up to around six messages a month. Message and data rates
@@ -44,10 +45,16 @@
 	<section id="offers">
 		<h2>Offers</h2>
 		<p>
-			Offers are made by the restaurant, not by {brand.name}. An offer is delivered as a link to the
-			restaurant’s own ordering site or to a page you show staff, sometimes with a code to enter at
-			checkout. The restaurant decides what the offer is and any conditions on it, and honours it;
-			we deliver it and keep track of whether it has been used.
+			Offers are made by the restaurant, not by {brand.name}. An offer is delivered as a link to a
+			page on this site that takes you to the restaurant’s own ordering site, lets you call it, or
+			shows the gift to staff, sometimes with a code to enter at checkout. Each offer can be used
+			once. The restaurant decides what the offer is and any conditions on it, and honours it; we
+			deliver it and keep track of whether it has been used.
+		</p>
+		<p>
+			Where a restaurant runs a referral reward, it decides the reward and how many a guest can
+			earn. A reward is earned when a friend who joined through your link first uses their welcome
+			offer.
 		</p>
 	</section>
 

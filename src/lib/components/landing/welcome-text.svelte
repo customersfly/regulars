@@ -8,7 +8,7 @@
 	let { class: className = '' }: { class?: string } = $props();
 
 	const SAMPLE =
-		'Trattoria Sole VIP: Free tiramisu on your next order. Code: TIRAMISU example.com/go/K3xQ8vLm Reply STOP to opt out';
+		'Trattoria Sole VIP: Free tiramisu on your next order. Code: TIRAMISU https://example.com/go/K3xQ8vLm Reply STOP to opt out';
 </script>
 
 <div class={['flex w-full max-w-80 flex-col gap-1.5', className]}>

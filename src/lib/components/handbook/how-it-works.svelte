@@ -96,13 +96,22 @@
 				<strong>Scheduled campaigns:</strong> one-time campaigns whose time has come are started.
 			</li>
 			<li>
-				<strong>Stale sends:</strong> sends that were claimed and never finished are picked up, as a backstop.
+				<strong>Stale sends:</strong> a send whose provider never answered within 15 minutes is marked
+				failed, so it appears under Failed sends for a person to check and send again.
+			</li>
+			<li>
+				<strong>Review counts:</strong> with a Google Places key, one reading a day of each restaurant’s
+				Google review total.
+			</li>
+			<li>
+				<strong>Demo clean-up:</strong> demo guests are deleted a week after they joined.
 			</li>
 		</ul>
 		<p>
 			One-time campaigns sent now do not wait for the hour: they go through a queue, one batch at a
 			time, each batch putting the next back on the queue until everyone is reached. Without a queue
-			(in development) the batches run straight away in the request.
+			(always the case in development) the batches run straight away in the request, and the hourly
+			job carries on with any guests the request had no time for.
 		</p>
 		<Callout title="The schedule ships switched off">
 			The jobs Worker in <code>workers/jobs/</code> holds the cron triggers, and
@@ -111,8 +120,9 @@
 			or scheduled campaigns. Welcomes and campaigns sent now still go out.
 		</Callout>
 		<p>
-			<a href="/admin">/admin</a> shows when each job last started and last succeeded, and the error if
-			its last run failed. Nothing emails you when a job stops, so that page is the place to look.
+			<a href="/admin/jobs">Jobs</a> in the console shows when each job last started and last succeeded,
+			what it did and the error if its last run failed, and has a button that runs the hourly job now.
+			Nothing emails you when a job stops, so that page is the place to look.
 		</p>
 	</Topic>
 
@@ -148,7 +158,7 @@
 		<p>
 			Owners and admins <a href="/login">sign in</a> with an emailed six-digit code. There are no passwords
 			and no public sign-up: an address that has no account is sent nothing. In development, with no Resend
-			key, the code is printed in the terminal running the dev server.
+			key, the code (like every other email and text) is printed in the terminal running the dev server.
 		</p>
 	</Topic>
 </div>

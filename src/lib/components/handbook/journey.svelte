@@ -53,7 +53,7 @@
 		DOORS.filter((door) => !node.doors.includes(door.key)).map((door) => door.title);
 
 	// The samples link to this deployment, as real texts do.
-	const host = $derived(page.url.host);
+	const origin = $derived(page.url.origin);
 </script>
 
 <!-- Which channels a message goes out on, said in words: colour alone would not do. -->
@@ -126,7 +126,7 @@
 		{@render heading(UserRoundPlusIcon, SIGNUP.title)}
 		<p class={CONDITION}>{SIGNUP.body}</p>
 		{@render channels('on')}
-		<TextBubble class="mt-3" restaurant={SAMPLE_RESTAURANT} text={SIGNUP.sample(host)} />
+		<TextBubble class="mt-3" restaurant={SAMPLE_RESTAURANT} text={SIGNUP.sample(origin)} />
 		<ol class="mt-3 flex flex-col gap-1 text-caption leading-relaxed text-muted-foreground">
 			{#each SIGNUP.notes as note (note)}
 				<li>{note}</li>
@@ -174,7 +174,7 @@
 							{@render channels(node.text)}
 						{/if}
 						{#if node.sample}
-							<TextBubble class="mt-3" restaurant={SAMPLE_RESTAURANT} text={node.sample(host)} />
+							<TextBubble class="mt-3" restaurant={SAMPLE_RESTAURANT} text={node.sample(origin)} />
 						{/if}
 						{#if node.key === 'referral-reward'}
 							<p class="mt-3 text-caption leading-relaxed text-muted-foreground">{LOOP}</p>
@@ -199,7 +199,7 @@
 			{@render heading(CakeIcon, BIRTHDAY.title)}
 			<p class={CONDITION}>{BIRTHDAY.condition}</p>
 			{@render channels(BIRTHDAY.text)}
-			<TextBubble class="mt-3" restaurant={SAMPLE_RESTAURANT} text={BIRTHDAY.sample(host)} />
+			<TextBubble class="mt-3" restaurant={SAMPLE_RESTAURANT} text={BIRTHDAY.sample(origin)} />
 		</div>
 	</aside>
 </figure>

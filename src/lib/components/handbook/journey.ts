@@ -1,24 +1,28 @@
+import { REWARD_LOOKBACK_DAYS, STAGE_TIMING } from '#lib/stages.js';
+import { DAY_MS, HOUR_MS } from '#lib/wall-clock.js';
+
 /**
  * The guest journey the handbook draws: three doors into one signup, then every text in the
- * order it can arrive. The timings restate the follow-up stages' windows; change both together.
- * Shared with the browser: never imports `#lib/server`.
+ * order it can arrive. The windows come from `#lib/stages.ts`, the numbers the hourly job
+ * selects on, so the figure cannot drift from it. Shared with the browser: never imports
+ * `#lib/server`.
  */
 
 export const SAMPLE_RESTAURANT = 'Trattoria Sole';
 export const SAMPLE_REWARD = '$5 off $15';
 
-/** The follow-up stages' windows, as the hourly job applies them. */
-export const WINDOWS = {
-	reminder: { fromDays: 4, toDays: 7 },
-	referralInvite: { fromHours: 1, toHours: 24 },
-	reviewRequest: { fromDays: 1, toDays: 3 }
-} as const;
+const days = (ms: number) => ms / DAY_MS;
+const hours = (ms: number) => ms / HOUR_MS;
+
+const REMINDER = STAGE_TIMING.reminder;
+const INVITE = STAGE_TIMING['referral-invite'];
+const REVIEW = STAGE_TIMING['review-request'];
 
 /** The restaurant-local hours a referral invite may go out in. */
-export const INVITE_HOURS = { from: 9, to: 21 } as const;
+const INVITE_HOURS = INVITE.hours ?? { from: 0, to: 24 };
 
-/** The restaurant-local hour birthday offers start going out. */
-export const BIRTHDAY_HOUR = 9;
+/** The restaurant-local hour birthday offers start going out: `BIRTHDAY_SEND_HOUR`, server-only. */
+const BIRTHDAY_HOUR = 9;
 
 /** A local hour as the figure says it: 9 is "9am", 21 is "9pm". */
 export const clockHour = (hour: number) =>
@@ -48,8 +52,8 @@ export interface JourneyNode {
 	doors: readonly JourneyDoor['key'][];
 	/** Whether the text goes out by default. Absent on the pivot, which sends nothing. */
 	text?: 'on' | 'off';
-	/** The text as sent, links on this deployment's host. */
-	sample?: (host: string) => string;
+	/** The text as sent, links on this deployment's origin. */
+	sample?: (origin: string) => string;
 }
 
 export const INTRO = `One guest at ${SAMPLE_RESTAURANT}, from the scan to the review request. Tiles without a door label apply to every guest.`;
@@ -87,8 +91,9 @@ export const SIGNUP = {
 		'A returning guest gets the welcome email again and no second text. One who unsubscribed gets a link to rejoin instead.',
 		'A paused restaurant records the guest and sends nothing.'
 	],
-	sample: (host: string) =>
-		sms('Free tiramisu on your next order.', `Code: TIRAMISU ${host}/go/K3xQ8vLm`)
+	// The welcome alone leads with "VIP" when it fits.
+	sample: (origin: string) =>
+		`${SAMPLE_RESTAURANT} VIP: Free tiramisu on your next order. Code: TIRAMISU ${origin}/go/K3xQ8vLm Reply STOP to opt out`
 };
 
 const EVERY_DOOR = ['restaurant', 'partner', 'friend'] as const;
@@ -97,17 +102,17 @@ export const TIMELINE: readonly JourneyNode[] = [
 	{
 		key: 'reminder',
 		title: 'Reminder',
-		when: `${WINDOWS.reminder.fromDays}-${WINDOWS.reminder.toDays} d`,
+		when: `${days(REMINDER.opens)}-${days(REMINDER.closes)} d`,
 		clock: 'after the gift goes out',
 		condition:
 			'Only while the gift is unused: no click and no redemption. Follows welcome, birthday and referral-reward gifts alike. Once the gift is used this never sends.',
 		doors: EVERY_DOOR,
 		text: 'off',
-		sample: (host) =>
+		sample: (origin) =>
 			sms(
 				'Your gift is still waiting.',
 				'Free tiramisu on your next order',
-				`Code: TIRAMISU ${host}/go/K3xQ8vLm`
+				`Code: TIRAMISU ${origin}/go/K3xQ8vLm`
 			)
 	},
 	{
@@ -122,43 +127,42 @@ export const TIMELINE: readonly JourneyNode[] = [
 	{
 		key: 'referral-invite',
 		title: 'Referral invite',
-		when: `${WINDOWS.referralInvite.fromHours}-${WINDOWS.referralInvite.fromHours + 1} h`,
+		when: `${hours(INVITE.opens)}-${hours(INVITE.opens) + 1} h`,
 		clock: 'after first use',
-		condition: `From an hour after first use and within the day, which on the hourly job means one to two hours. Sent between ${clockHour(INVITE_HOURS.from)} and ${clockHour(INVITE_HOURS.to)} restaurant time; after a late dinner it waits for the morning. Only while Refer a friend is on (it starts off). Its window closes exactly where the review request’s opens, so no guest is owed both at once.`,
+		condition: `From ${hours(INVITE.opens) === 1 ? 'an hour' : `${hours(INVITE.opens)} hours`} after first use and within ${hours(INVITE.closes)} hours, which on the hourly job usually means the next run. Sent between ${clockHour(INVITE_HOURS.from)} and ${clockHour(INVITE_HOURS.to)} restaurant time; after a late dinner it waits for the morning. Only while Refer a friend is on (it starts off). Its window closes exactly where the review request’s opens, so no guest is owed both at once.`,
 		doors: ['restaurant', 'friend'],
 		text: 'on',
-		sample: (host) =>
+		sample: (origin) =>
 			sms(
 				`Share your link. When a friend uses their welcome gift, you get ${SAMPLE_REWARD}:`,
-				`${host}/r/K3XQ8V`
+				`${origin}/r/K3XQ8V`
 			)
 	},
 	{
 		key: 'review-request',
 		title: 'Google review request',
-		when: `${WINDOWS.reviewRequest.fromDays}-${WINDOWS.reviewRequest.toDays} d`,
+		when: `${days(REVIEW.opens)}-${days(REVIEW.closes)} d`,
 		clock: 'after first use',
 		condition:
 			'Welcome gifts only, every door alike. Needs a Google review link on the restaurant; without one it is skipped.',
 		doors: EVERY_DOOR,
 		text: 'on',
-		sample: (host) =>
-			sms('Thanks for coming in. Would you leave us a quick review?', `${host}/review/K3xQ8vLm`)
+		sample: (origin) =>
+			sms('Thanks for coming in. Would you leave us a quick review?', `${origin}/review/K3xQ8vLm`)
 	},
 	{
 		key: 'referral-reward',
 		title: 'Referral reward',
 		when: 'Later',
 		clock: 'a friend’s first use',
-		condition:
-			'When a friend who came through this guest’s link first uses their welcome gift (a click for online restaurants, a redemption in store, either for both), this guest is issued the reward on the next hourly pass. Once per friend, up to the cap on the Campaigns page (five by default), for uses up to thirty days back. The reward gift gets the reminder afterwards and nothing else.',
+		condition: `When a friend who came through this guest’s link first uses their welcome gift (a click for online restaurants, a redemption in store, either for both), this guest is issued the reward on the next hourly pass. Once per friend, up to the cap on the Refer a friend page (five by default), for uses up to ${REWARD_LOOKBACK_DAYS} days back. The reward gift gets the reminder afterwards and nothing else.`,
 		doors: EVERY_DOOR,
 		text: 'on',
-		sample: (host) =>
+		sample: (origin) =>
 			sms(
 				'Alex used their gift. Your thank-you:',
 				SAMPLE_REWARD,
-				`Code: THANKS5 ${host}/go/M8pR2wQn`
+				`Code: THANKS5 ${origin}/go/M8pR2wQn`
 			)
 	}
 ];
@@ -173,6 +177,6 @@ export const BIRTHDAY = {
 	clock: 'every birthday',
 	condition: `From ${clockHour(BIRTHDAY_HOUR)} restaurant time on the birthday, once a year, only when a birthday was given at signup. A missed day is not carried over. Owners can switch it off.`,
 	text: 'on' as const,
-	sample: (host: string) =>
-		sms('Happy birthday, Nadia.', 'A free dessert on us', `Code: BDAY ${host}/go/P4kL9sTw`)
+	sample: (origin: string) =>
+		sms('Happy birthday, Nadia.', 'A free dessert on us', `Code: BDAY ${origin}/go/P4kL9sTw`)
 };

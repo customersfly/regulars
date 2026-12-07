@@ -6,15 +6,16 @@
 <div class="flex flex-col gap-8">
 	<Topic id="daily-check" title="Daily check">
 		<p>
-			Open <a href="/admin">/admin</a>. Look at when each job last ran, then at any failed sends and
-			at recent signups. A drop in signups is a reason to check that the printed cards are still
-			visible and scannable.
+			Open <a href="/admin">/admin</a>. It says when the jobs last ran and puts restaurants with
+			failed sends first; <a href="/admin/jobs">Jobs</a> has each job’s last run. Then look at recent
+			signups. A drop in signups is a reason to check that the printed cards are still visible and scannable.
 		</p>
 		<p>
-			Each job records when it last started and last succeeded, and the error of a run that failed.
-			Nothing emails you when a job stops or falls behind: a last success more than an hour or two
-			old is the only sign. Welcome messages send during signup and do not depend on the jobs. A
-			database outage takes this page down with the rest, so check your hosting consoles too.
+			Each job records when it last started and last succeeded, what it did, and the error of a run
+			that failed. Nothing emails you when a job stops or falls behind: a last success more than an
+			hour or two old is the only sign. Welcome messages send during signup and do not depend on the
+			jobs. A database outage takes this page down with the rest, so check your hosting consoles
+			too.
 		</p>
 	</Topic>
 
@@ -23,22 +24,26 @@
 			The follow-ups, birthdays, scheduled campaigns and the review-count refresh all hang off one
 			hourly cron trigger in <code>workers/jobs/wrangler.jsonc</code>, which ships empty. Add the
 			hourly trigger there and deploy the jobs Worker; it calls this app’s
-			<code>/api/jobs/*</code> endpoints with the <code>JOBS_SECRET</code> both share. Turning it on can
-			reach guests already inside a follow-up window on its first run.
+			<code>/api/jobs/*</code> endpoints with the <code>JOBS_SECRET</code> both share. Turning it on
+			can reach guests already inside a follow-up window on its first run. Until then,
+			<strong>Run the hourly job now</strong>
+			on <a href="/admin/jobs">Jobs</a> runs the same work by hand.
 		</p>
 	</Topic>
 
 	<Topic id="failed-sends" title="Failed sends">
 		<p>
-			Each restaurant’s <strong>Failed sends</strong> page lists what did not go out, and its tab carries
-			the count. Nothing is retried automatically. Read the error before sending again: a send that timed
-			out is recorded as failed though the message may well have arrived.
+			Each restaurant’s <strong>Failed sends</strong> page lists what did not go out, newest first and
+			searchable by guest, and its tab carries the count. Nothing is retried automatically. Read the error
+			before sending again: a send that timed out is recorded as failed though the message may well have
+			arrived.
 		</p>
 		<p>
 			<strong>Send again</strong> puts the failed send back through the normal sending path, which checks
 			consent, the pause and whether the message is still due before anything goes out. A used offer gets
-			no reminder, however it failed. Sends skipped on purpose (an opted-out guest, a paused restaurant)
-			are not on the list.
+			no reminder, however it failed. A send that can no longer go out (the guest opted out, the campaign
+			stopped, the gift was used) is settled as skipped and leaves the list; one held by a pause or a
+			missing review link stays until that is fixed.
 		</p>
 	</Topic>
 
@@ -52,9 +57,10 @@
 			and the send is recorded as skipped. It does not need sending again.
 		</p>
 		<p>
-			Two daily caps hold text spend: one per restaurant and one across the deployment. Follow-ups
-			wait only within their sending windows, a referral reward for up to 30 days and a birthday
-			until local midnight; a message that ages out of its window gets no later catch-up.
+			Two daily caps hold text spend: 500 a day per restaurant (100 for the demo) and 1,500 across
+			the deployment. Follow-ups wait only within their sending windows, a referral reward for up to
+			30 days and a birthday until local midnight; a message that ages out of its window gets no
+			later catch-up.
 		</p>
 	</Topic>
 
@@ -95,8 +101,9 @@
 			<li>The audience is fixed when sending starts, including guests who already hold offers.</li>
 			<li>Each guest is reached only on the channels they agreed to.</li>
 			<li>
-				Sending goes through a queue in batches; each batch queues the next until nobody is owed, so
-				an interrupted run picks up where it stopped.
+				Sending goes in batches of 20, through a queue when one is bound; each batch queues the next
+				until nobody is owed, so an interrupted run picks up where it stopped. Without a queue, the
+				hourly job restarts a run that has gone quiet.
 			</li>
 			<li>
 				Stopping takes effect at the next batch. It cannot recall messages already sent or switch
@@ -110,8 +117,8 @@
 	<Topic id="records" title="Records">
 		<p>
 			Each restaurant’s <strong>Customers</strong> page shows guest history, consent and where they
-			signed up. <strong>Offers</strong> shows chosen gifts, clicks, redemptions and unused offers. The
-			demo restaurant is left out of every report.
+			signed up. <strong>Offers</strong> shows chosen gifts, clicks, redemptions and unused offers. Both
+			download as CSV, except for the demo restaurant.
 		</p>
 	</Topic>
 

@@ -11,7 +11,7 @@
 		},
 		{
 			title: 'Welcome offers',
-			copy: 'Up to five gifts, each with its own code, sent by email and text the minute a guest joins.'
+			copy: 'Up to five gifts, each with an optional code for the till, sent by email and text the minute a guest joins.'
 		},
 		{
 			title: 'Follow-ups',
@@ -19,11 +19,11 @@
 		},
 		{
 			title: 'Review requests',
-			copy: 'A day or so after the gift is used, a link to the restaurant’s Google reviews.'
+			copy: 'A day or so after a welcome gift is used, a link to the restaurant’s Google reviews.'
 		},
 		{
 			title: 'Referrals',
-			copy: 'Every guest gets a link for friends, and a reward when a friend uses their own gift.'
+			copy: 'Once switched on, guests who did not come through a partner get a link for friends, and a reward when a friend uses their gift, up to five each by default.'
 		},
 		{
 			title: 'Birthdays',

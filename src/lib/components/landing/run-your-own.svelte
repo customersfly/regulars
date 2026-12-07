@@ -16,8 +16,8 @@
 			<p class="max-w-[48ch] leading-relaxed text-pretty text-muted-foreground">
 				<a class="font-medium text-primary-ink underline underline-offset-4" href={brand.repoUrl}>
 					Clone the repository
-				</a>, then two commands. It runs on your laptop with no accounts: a local database, a sample
-				restaurant to sign in to, and every email and text printed in the terminal.
+				</a>, then two commands. It runs on your laptop with no accounts: a local database, two
+				sample restaurants to sign in to, and every email and text printed in the terminal.
 			</p>
 		</div>
 

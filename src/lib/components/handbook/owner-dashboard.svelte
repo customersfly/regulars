@@ -89,8 +89,9 @@
 
 	<Topic id="owner-campaigns" title="Campaigns">
 		<p>
-			Owners and admins share the Campaigns page. It holds the one-time campaigns and the always-on
-			automations: the welcome, birthdays and Refer a friend.
+			Owners and admins share the Campaigns page. It holds the one-time campaigns, the always-on
+			automations (the welcome, birthdays and Refer a friend) and the gift library, the gifts a
+			one-time campaign can attach.
 		</p>
 		<p>
 			Owners can edit, add, reorder, retire or restore welcome gifts, with up to five active and at
@@ -99,11 +100,11 @@
 		</p>
 		<p>
 			Refer a friend starts switched off for every restaurant, because the restaurant has to honour
-			the reward: turn it on once they have agreed to it. Guests who joined at the restaurant itself
-			(not through a partner code) are sent a personal link about an hour after using their welcome
-			gift (the next morning, after a late dinner). A friend who joins through the link gets the
-			ordinary welcome offer. When that friend uses it, the guest who invited them is sent the
-			reward, once per friend, up to the cap on the page (five by default, at most 50).
+			the reward: turn it on once they have agreed to it. Guests who did not join through a partner
+			code are sent a personal link about an hour after using their welcome gift (the next morning,
+			after a late dinner). A friend who joins through the link gets the ordinary welcome offer.
+			When that friend uses it, the guest who invited them is sent the reward, once per friend, up
+			to the cap on the page (five by default, at most 50).
 		</p>
 		<ul>
 			<li>
@@ -121,9 +122,10 @@
 
 	<Topic id="owner-downloads" title="Downloads and partners">
 		<p>
-			Owners can download the signup QR as a PNG and the table-card PDF once an admin has uploaded
-			one, for reprints. Changes to the card design, and new partner codes, go through whoever runs
-			this deployment.
+			Results carries the signup QR as a PNG and, once an admin has uploaded one, the table-card
+			PDF, for reprints. The Refer a friend page lists the live partner codes with each one’s
+			signups, QR and card. Changes to the card design, and new or retired partner codes, go through
+			whoever runs this deployment.
 		</p>
 	</Topic>
 </div>
