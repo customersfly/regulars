@@ -1,4 +1,4 @@
-import { asc, count, eq, gte, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, sql } from 'drizzle-orm';
 import { brand } from '#lib/brand.js';
 import { toE164 } from '#lib/phone.js';
 import { hasOrderingWay, type Redemption } from '#lib/redemption.js';
@@ -213,15 +213,16 @@ export function setupGaps(
 const SPARK_DAYS = 7;
 
 /**
- * Every restaurant with what the console's cards show: setup gaps and activity (guests,
- * signups on each of the last seven local days, clicked offers). Unsorted.
+ * Every restaurant, or those in `ids` (the owner's chooser), with what the cards show: setup
+ * gaps and activity (guests, signups on each of the last seven local days, clicked offers).
  */
-export async function restaurantCards() {
+export async function restaurantCards(ids?: readonly string[]) {
 	// Eight UTC days cover seven local ones in any zone.
 	const since = new Date(Date.now() - (SPARK_DAYS + 1) * DAY_MS);
 	const localDay = sql<string>`to_char(${customer.createdAt} at time zone ${restaurant.timezone}, 'YYYY-MM-DD')`;
+	const only = ids ? inArray(restaurant.id, [...ids]) : undefined;
 	const [rows, owned, guests, clicks, days] = await Promise.all([
-		db().select().from(restaurant).orderBy(asc(restaurant.name)),
+		db().select().from(restaurant).where(only).orderBy(asc(restaurant.name)),
 		db().selectDistinct({ id: restaurantMember.restaurantId }).from(restaurantMember),
 		db()
 			.select({ id: customer.restaurantId, n: count() })
@@ -235,7 +236,7 @@ export async function restaurantCards() {
 			.select({ id: restaurant.id, day: localDay, n: count() })
 			.from(customer)
 			.innerJoin(restaurant, eq(restaurant.id, customer.restaurantId))
-			.where(gte(customer.createdAt, since))
+			.where(and(gte(customer.createdAt, since), only))
 			.groupBy(restaurant.id, localDay)
 	]);
 	const owners = new Set(owned.map((o) => o.id));

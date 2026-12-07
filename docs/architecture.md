@@ -332,6 +332,66 @@ const SMS_DAILY_CAP = { restaurant: 500, demo: 100, global: 1500 };
   bounce, failure and suppression mark the row `failed`; a complaint opts the guest out of email
   only if newer than their consent; unknown ids answer 200.
 
+### Guest loop
+
+```ts
+// src/lib/server/offers.ts
+function campaignGifts(campaignId: string, q?: Db | Tx): Promise<GiftTemplate[]>; // live templates, in order
+function issueOffer(q: Db | Tx, target: IssueTarget): Promise<{ offer: Offer; created: boolean }>;
+function topUpOffer(q: Db | Tx, offerId: string, templates: GiftTemplate[]): Promise<void>; // while unpicked
+function giftsOf(offerId: string, q?: Db | Tx): Promise<OfferGift[]>; // the pick alone once picked
+
+// src/lib/server/enrollment.ts
+function signupPolicy(r: Pick<Restaurant, 'id' | 'isDemo'>): SignupPolicy; // the demo's differences
+function attributionFor(r, { via, ref }): Promise<Attribution>; // a friend's code beats a partner key
+function restaurantBySlug(slug: string): Promise<Restaurant | undefined>;
+function welcomeOf(restaurantId: string): Promise<Campaign | undefined>;
+function enroll(r: Restaurant, input: SignupInput, context: SignupContext): Promise<EnrollOutcome>;
+
+// src/lib/server/doors.ts (each door is ONE conditional UPDATE: stamp + pick, first write only)
+function openOffer(
+	token,
+	{ prefetch }
+): Promise<Gone | Redirect | { kind: 'page'; view: OfferView }>;
+function stampClick(token, itemId): Promise<Gone | Redirect | Refused>;
+function stampCall(token, itemId): Promise<Gone | { kind: 'called' } | Refused>;
+function redeem(
+	token,
+	itemId,
+	clientAddress
+): Promise<Gone | { kind: 'redeemed'; redeemedAgoMs } | Refused>;
+function reviewDestination(token: string): Promise<string | null>;
+
+// src/lib/server/referrals.ts
+function findReferrer(restaurantId: string, code: string): Promise<Referrer | undefined>;
+function followReferralLink(code: string, clientAddress: string): Promise<ReferralLink>; // /r/[code]
+function shareableReferral(r, guest): Promise<{ code; reward } | null>; // programme live, under the cap
+
+// shared with the browser
+// src/lib/signup.ts: signupSchema, SIGNUP_MESSAGES, birthdayOf(month, day)
+// src/lib/redeem-window.ts: REDEEM_WINDOW_MS, isLive, remainingMs, countdown (an age, not a clock)
+// src/lib/demo.ts: DEMO_OFFER_COOKIE ('regulars_demo_offer', httpOnly, 7 days), set on a demo signup
+```
+
+- Signup matches by email, then by phone (not in the demo). Caps (per inbox on file, per
+  address, per day) are checked before any write. An opted-out address gets a resubscribe link
+  and nothing else changes. A new guest, the offer and its gifts are one transaction; the
+  `(customer_id, coalesce(run_id, reward_id, campaign_id))` unique index makes a double submit
+  adopt the first offer, and `topUpOffer` adds gifts the welcome gained since. Credit (partner or
+  friend) is written on insert only. The welcome then goes through `compose` and `deliver`: email
+  to whoever is matched, the text to a new guest only.
+- Guest pages work without JavaScript. Signup and the doors are remote `form`s (the online door's
+  off-origin `redirect(303, url, { external: true })` works both ways); the gift choice is
+  `?gift=`, the confirm step `?gift=&redeem`, both links the server load ignores. The three doors
+  are one empty form each on `/go/[token]`, posted by every ticket's buttons with `form=` and the
+  gift as the button's value; the token is the page's URL. The call door dials in the form's
+  synchronous `onsubmit` (a browser opens `tel:` only inside the tap).
+- `/r/[code]` and `/review/[token]` are load-only pages (no `+page.svelte`) so a dead link shows
+  the chrome-free guest error page. Link scanners: `HEAD` and prefetch headers on `/go` redirect
+  without stamping.
+- Seams: the demo's stepper goes into `GuestPage`'s `stepper` snippet on `/[slug]/vip` and
+  `/go/[token]`; demo hub links (messages, dashboard) are the demo's.
+
 ### Jobs (_planned_)
 
 - `workers/jobs/`: a second small Worker with the cron triggers (shipped as `[]`) and the queue
@@ -392,6 +452,45 @@ function readLogo(file?): Checked; function readCardPdf(file?): Promise<Checked>
   transparent pixel once removed) for email.
 - Seams: the failed-sends counts are an empty map in `admin.remote.ts` and `failedSends: 0` in
   the restaurant layout; `/admin/restaurants/[id]/sends` is the sending work's.
+
+### Owner dashboard
+
+```ts
+// src/lib/server/dashboard.ts (the types live in src/lib/dashboard/stats.ts, browser-safe)
+function dashboardStats(r: StatsRestaurant): Promise<DashboardStats>; // funnel, 180 days of local days, sources
+function recentActivity(restaurantId: string, now?: Date): Promise<ActivityItem[]>; // last six, any range
+function reachableRestaurants(user): Promise<{ id; name; slug }[]>; // admin: all; owner: memberships
+function hasSignups(restaurantId: string): Promise<boolean>;
+
+// src/lib/server/owner-settings.ts
+function saveOwnerDetails(
+	r,
+	{ orderingUrl, orderingPhone, contactEmail }
+): Promise<{ saved: true; stored: StoredDetails } | Problems>; // stored: what the page reseeds from
+function saveAccent(restaurantId: string, key: string): Promise<boolean>; // a guest-accent key; amber is null
+function saveLogo(r, file?): Promise<{ saved: true } | { problem }>;
+function removeLogo(r): Promise<boolean>;
+
+// src/lib/dashboard/ (pure): series.ts buckets and deltas, reviews.ts, sources.ts, change.ts
+```
+
+- `/dashboard` lists `reachableRestaurants` as `restaurant-card.svelte` with `chooser`; one
+  restaurant and not an admin goes straight to it, an admin always sees the list.
+- `/dashboard/[slug]` layout: the restaurant band (its name a switcher with several restaurants),
+  the Results, Campaigns and Settings rail, and the 7/30/90 range in a `createContext`
+  (`components/dashboard/range.svelte.ts`) that the band's control and `results.svelte` share.
+- Counts come from one query per figure family, grouped by `to_char(col at time zone tz)` by
+  position, with `countUsed(mode)` for "used". Everything is read once for 180 days and sliced in
+  the browser, so a range change makes no request. Ninety days groups by Monday weeks.
+- `results.svelte` takes plain data (`stats`, `activity`, a bindable `range`) so the demo can hand
+  it sample figures. Each chart has a "View as table" alternative. Net new reviews carry the last
+  level over days without a reading and chart nothing without an opening level. Before the first
+  signup the page shows the first-run block instead.
+- Settings: three remote forms (ordering and reply-to, ink, logo) over `owner-settings.ts`. In an
+  online mode the link and phone are mutually required; the refusal lands on the one being
+  cleared. The redemption mode is read-only here.
+- Downloads `qr` (PNG) and `qr/card` (PDF), with `?partner=key` for an active partner code,
+  are private and `no-store`, guarded by `requireRestaurant(slug)`.
 
 ### Routes
 

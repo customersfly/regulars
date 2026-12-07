@@ -34,6 +34,7 @@
 		tabs,
 		railLabel,
 		slugLine,
+		heading,
 		actions,
 		aside,
 		class: className
@@ -46,6 +47,8 @@
 		railLabel: string;
 		/** Said in mono beside the name ("/bella-vista-kitchen"). */
 		slugLine?: string;
+		/** Drawn inside the `h1` in place of the name: the dashboard's restaurant switcher. */
+		heading?: Snippet;
 		actions?: Snippet;
 		aside?: Snippet;
 		class?: string;
@@ -73,7 +76,9 @@
 			<RestaurantMark {name} {logoKey} size="band" />
 			<div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
 				<!-- Wraps rather than truncates: the name is the only thing naming the page. -->
-				<h1 class="min-w-0 font-display text-3xl text-balance break-words sm:text-4xl">{name}</h1>
+				<h1 class="min-w-0 font-display text-3xl text-balance break-words sm:text-4xl">
+					{#if heading}{@render heading()}{:else}{name}{/if}
+				</h1>
 				{#if slugLine}
 					<p class="font-mono text-caption break-all text-muted-foreground">{slugLine}</p>
 				{/if}
