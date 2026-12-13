@@ -1,1 +1,0 @@
-ALTER TABLE "demo_lead" ADD COLUMN "phone" text;

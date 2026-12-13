@@ -1,1 +1,0 @@
-ALTER TABLE "restaurant" ADD COLUMN "accent" text;

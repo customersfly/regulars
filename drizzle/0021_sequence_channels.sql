@@ -1,1 +1,0 @@
-ALTER TABLE "campaign" ADD COLUMN "sequence_channels" text DEFAULT 'email' NOT NULL;
