@@ -1,143 +1,42 @@
-import { describe, expect, it } from 'vitest';
-import { findRow } from '../../tests/support/db';
-import {
-  makeCustomer,
-  makeMessage,
-  makeOffer,
-  makeReferral,
-  makeRestaurant,
-  makeWelcome
-} from '../../tests/support/seed';
-import { test } from '../../tests/support/test';
-import { campaign } from './db/schema';
-import { findAutomation } from './automations';
-import { signupSources, sourceCounts } from './partners';
-import { DIRECT_SOURCE } from '#lib/constants.js';
-import type { Redemption } from '#lib/redemption.js';
-import {
-  REFERRAL_SOURCE,
-  REFERRAL_SOURCE_ID,
-  findReferrer,
-  referralStats,
-  rewardCapProblem,
-  setRewardCap
-} from './referrals';
+import { expect } from 'vitest';
+import { makeCustomer, makeRestaurant } from '../../tests/support/rows.ts';
+import { test } from '../../tests/support/test.ts';
+import { findReferrer, followReferralLink } from './referrals.ts';
 
-// The shared link's spelling is `#lib/guest-links`, tested where it lives.
+test('a code credits only inside its own restaurant, however it was typed', async ({ db: _db }) => {
+	const r = await makeRestaurant();
+	const friend = await makeCustomer(r, { name: '  Grace Hopper ' });
+	const typed = ` ${friend.referralCode.toUpperCase()} `;
 
-describe('findReferrer', () => {
-  test('finds a code inside its own restaurant only, however it was typed', async ({ db: _db }) => {
-    const rest = await makeRestaurant();
-    const other = await makeRestaurant();
-    const rita = await makeCustomer(rest.id, { name: 'Rita Referrer' });
-
-    expect(await findReferrer(rest.id, ` ${rita.referralCode.toUpperCase()} `)).toEqual({
-      id: rita.id,
-      referralCode: rita.referralCode,
-      firstName: 'Rita'
-    });
-    expect(await findReferrer(other.id, rita.referralCode)).toBeUndefined();
-    expect(await findReferrer(rest.id, '')).toBeUndefined();
-  });
+	expect(await findReferrer(r.id, typed)).toEqual({
+		id: friend.id,
+		referralCode: friend.referralCode,
+		firstName: 'Grace'
+	});
+	expect(await findReferrer((await makeRestaurant()).id, typed)).toBeUndefined();
 });
 
-describe('the reward limit', () => {
-  it('accepts whole numbers the column’s CHECK accepts, and nothing else', () => {
-    expect(rewardCapProblem(1)).toBeNull();
-    expect(rewardCapProblem(50)).toBeNull();
-    for (const bad of [0, 51, 2.5, NaN, -1]) expect(rewardCapProblem(bad)).not.toBeNull();
-  });
+test('/r lands on the code’s signup page, never the demo’s, and limits an address that hammers it', async ({
+	db: _db
+}) => {
+	const r = await makeRestaurant({ slug: 'the-oak' });
+	const friend = await makeCustomer(r);
+	const demoGuest = await makeCustomer(await makeRestaurant({ isDemo: true }));
 
-  test('writes this restaurant’s programme alone, and refuses a restaurant with none or a bad number', async ({
-    db: _db
-  }) => {
-    const rest = await makeRestaurant();
-    const other = await makeRestaurant();
-    expect(await setRewardCap(rest.id, 3)).toBe(false);
+	expect(await followReferralLink(friend.referralCode.toUpperCase(), '198.51.100.1')).toEqual({
+		kind: 'signup',
+		path: `/the-oak/vip?ref=${friend.referralCode}`
+	});
+	expect(await followReferralLink(demoGuest.referralCode, '198.51.100.1')).toEqual({
+		kind: 'gone'
+	});
+	expect(await followReferralLink('nobody', '198.51.100.1')).toEqual({ kind: 'gone' });
 
-    await makeReferral(rest.id);
-    const { campaign: theirs } = await makeReferral(other.id, { rewardCap: 5 });
-
-    expect(await setRewardCap(rest.id, 9)).toBe(true);
-    expect(await setRewardCap(rest.id, 0)).toBe(false);
-
-    expect((await findAutomation(rest.id, 'referral'))?.rewardCap).toBe(9);
-    expect((await findRow(campaign, theirs.id)).rewardCap).toBe(5);
-  });
-});
-
-describe('referral figures', () => {
-  async function programme(redemption: Redemption = 'in-store') {
-    const rest = await makeRestaurant({ redemption });
-    const { campaign: welcome } = await makeWelcome(rest.id);
-    const { campaign: referral } = await makeReferral(rest.id);
-    const rita = await makeCustomer(rest.id);
-    return { rest, welcome, referral, rita };
-  }
-
-  test('counts guests invited, friends joined, and friends whose visit counts here', async ({
-    db: _db
-  }) => {
-    const { rest, welcome, referral, rita } = await programme('in-store');
-    const ritaOffer = await makeOffer(
-      { restaurantId: rest.id, customerId: rita.id, campaignId: welcome.id },
-      { redeemedAt: new Date() }
-    );
-    // Both channels of one invite are one guest invited.
-    for (const over of [{ channel: 'email' }, { channel: 'sms' }]) {
-      await makeMessage(
-        {
-          restaurantId: rest.id,
-          customerId: rita.id,
-          campaignId: referral.id,
-          offerId: ritaOffer.id
-        },
-        { kind: 'referral-invite', ...over }
-      );
-    }
-
-    const used = await makeCustomer(rest.id, { referredByCustomerId: rita.id });
-    await makeOffer(
-      { restaurantId: rest.id, customerId: used.id, campaignId: welcome.id },
-      { redeemedAt: new Date() }
-    );
-    // A click is not a visit at an in-store restaurant.
-    const clicked = await makeCustomer(rest.id, { referredByCustomerId: rita.id });
-    await makeOffer(
-      { restaurantId: rest.id, customerId: clicked.id, campaignId: welcome.id },
-      { clickedAt: new Date() }
-    );
-
-    expect(await referralStats(rest.id, referral.id, welcome.id)).toEqual({
-      invited: 1,
-      joined: 2,
-      qualified: 1
-    });
-  });
-
-  test('lists referred signups as their own source, even with no partner codes', async ({
-    db: _db
-  }) => {
-    const { rest, welcome, rita } = await programme();
-    const friend = await makeCustomer(rest.id, { referredByCustomerId: rita.id });
-    await makeOffer(
-      { restaurantId: rest.id, customerId: friend.id, campaignId: welcome.id },
-      { redeemedAt: new Date() }
-    );
-
-    const counts = await sourceCounts(rest.id, welcome.id, 'both');
-    expect(counts.get(REFERRAL_SOURCE_ID)).toEqual({ signups: 1, used: 1 });
-    expect(counts.get(null)).toEqual({ signups: 1, used: 0 });
-
-    const sources = await signupSources({
-      restaurantId: rest.id,
-      timezone: rest.timezone,
-      redemption: 'both',
-      welcomeCampaignId: welcome.id
-    });
-    expect(sources.map((s) => [s.id, s.name])).toEqual([
-      [null, DIRECT_SOURCE],
-      [REFERRAL_SOURCE_ID, REFERRAL_SOURCE]
-    ]);
-  });
+	for (let n = 0; n < 60; n++) await followReferralLink('nobody', '198.51.100.2');
+	expect(await followReferralLink(friend.referralCode, '198.51.100.2')).toEqual({
+		kind: 'limited'
+	});
+	expect(await followReferralLink(friend.referralCode, '198.51.100.3')).toMatchObject({
+		kind: 'signup'
+	});
 });

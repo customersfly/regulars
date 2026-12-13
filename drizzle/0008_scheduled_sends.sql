@@ -1,2 +1,0 @@
-CREATE UNIQUE INDEX "message_scheduled_send_uq" ON "message" USING btree ("offer_id","kind","channel") WHERE kind <> 'initial';--> statement-breakpoint
-CREATE INDEX "message_provider_idx" ON "message" USING btree ("provider_id");

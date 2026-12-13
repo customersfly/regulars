@@ -1,125 +1,119 @@
-import { and, eq, isNotNull, sql } from 'drizzle-orm';
-import { db } from './db';
-import { campaign, customer, message, offer, restaurant } from './db/schema';
-import { referralCampaign } from './sending';
-import { qualifiedAt, welcomeOfferJoin } from './use-rule';
+import { and, asc, count, eq, isNull } from 'drizzle-orm';
 import { firstName } from '#lib/guest-name.js';
 import { signupPath } from '#lib/guest-links.js';
+import { db } from '#lib/server/db/index.js';
+import {
+	campaign,
+	customer,
+	offerTemplate,
+	referralReward,
+	restaurant,
+	type Customer,
+	type Restaurant
+} from '#lib/server/db/schema.js';
+import { isPaused } from '#lib/server/eligibility.js';
+import { DEFAULT_REWARD_CAP } from '#lib/server/messages.js';
+import { clientKey } from '#lib/server/client-address.js';
+import { consumeRateLimit } from '#lib/server/rate-limit.js';
 
-// Refer a friend: a guest's personal link onto the one signup page. Like a
-// partner code it is a source (`customer.referred_by_customer_id`, written once
-// at signup), but the code belongs to a guest, not to a place. A code is only
-// honoured inside its own restaurant, so `restaurantId` goes into every WHERE.
+/**
+ * Refer a friend, as far as the guest loop goes: a guest's code, the `/r/{code}` link onto the
+ * ordinary signup page, and who a code credits. A code is honoured only inside its own
+ * restaurant, so `restaurantId` is in every lookup. The rewards are `referral-rewards.ts`'s.
+ */
 
 /** The query parameter a referral link lands on the signup page with. */
 export const REF_PARAM = 'ref';
 
-/** What a referred signup is called wherever sources are listed. */
-export const REFERRAL_SOURCE = 'Referrals';
-
-/** The sources list's id for referred signups. Partner ids are uuids, so it cannot collide. */
-export const REFERRAL_SOURCE_ID = 'referrals';
-
-/** What the programme promises and allows until the owner says otherwise. */
-export const REFERRAL_DEFAULTS = { description: '$5 off $15', cap: 5 } as const;
-
-/** Mirrors `campaign_reward_cap_valid`. */
-export const REWARD_CAP_MAX = 50;
-
-/** The joined programme's reward limit, the default where it sets none. Needs `referralCampaign` joined. */
-export const programmeRewardCap = () =>
-  sql<number>`coalesce(${referralCampaign.rewardCap}, ${REFERRAL_DEFAULTS.cap})`;
-
-/** Where `/r/{code}` lands: the ordinary signup page, carrying the code. */
-export function referralSignupPath(slug: string, code: string): string {
-  return `${signupPath(slug)}?${REF_PARAM}=${encodeURIComponent(code)}`;
-}
-
 /** Codes are generated lowercase; a typed or pasted one is compared the same way. */
 export const normalizeReferralCode = (value: string) => value.trim().toLowerCase();
 
+/** `/{slug}/vip?ref={code}`: where `/r/{code}` lands. */
+export function referralSignupPath(slug: string, code: string): string {
+	return `${signupPath(slug)}?${REF_PARAM}=${encodeURIComponent(code)}`;
+}
+
 export interface Referrer {
-  id: string;
-  referralCode: string;
-  /** The name the friend's signup page greets them with. */
-  firstName: string;
+	id: string;
+	referralCode: string;
+	/** All the friend's signup page may say about them. */
+	firstName: string;
 }
 
-/** The guest of this restaurant who owns a code. Another restaurant's code finds nobody. */
+/** The guest of this restaurant who owns `code`. Another restaurant's code finds nobody. */
 export async function findReferrer(
-  restaurantId: string,
-  code: string
+	restaurantId: string,
+	code: string
 ): Promise<Referrer | undefined> {
-  const normalized = normalizeReferralCode(code);
-  if (!normalized) return undefined;
-  const [row] = await db
-    .select({ id: customer.id, referralCode: customer.referralCode, name: customer.name })
-    .from(customer)
-    .where(and(eq(customer.restaurantId, restaurantId), eq(customer.referralCode, normalized)))
-    .limit(1);
-  return row && { id: row.id, referralCode: row.referralCode, firstName: firstName(row.name) };
+	const normalized = normalizeReferralCode(code);
+	if (!normalized) return undefined;
+	const [row] = await db()
+		.select({ id: customer.id, referralCode: customer.referralCode, name: customer.name })
+		.from(customer)
+		.where(and(eq(customer.restaurantId, restaurantId), eq(customer.referralCode, normalized)))
+		.limit(1);
+	return row && { id: row.id, referralCode: row.referralCode, firstName: firstName(row.name) };
 }
 
-/** Why a reward limit is unusable, or null when it is fine. */
-export function rewardCapProblem(cap: number): string | null {
-  if (!Number.isInteger(cap) || cap < 1 || cap > REWARD_CAP_MAX) {
-    return `Choose a whole number from 1 to ${REWARD_CAP_MAX}.`;
-  }
-  return null;
-}
+export type ReferralLink = { kind: 'signup'; path: string } | { kind: 'gone' | 'limited' };
 
-/** Sets how many rewards one guest may earn. False when the restaurant has no programme. */
-export async function setRewardCap(restaurantId: string, cap: number): Promise<boolean> {
-  if (rewardCapProblem(cap)) return false;
-  const rows = await db
-    .update(campaign)
-    .set({ rewardCap: cap })
-    .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, 'referral')))
-    .returning({ id: campaign.id });
-  return rows.length > 0;
-}
-
-/** The programme's funnel, above the reward's own figures (`automationStats`). */
-export interface ReferralStats {
-  /** Guests sent an invite, each counted once whatever the channels. */
-  invited: number;
-  /** Guests who joined through a friend's link. */
-  joined: number;
-  /** Of those, the ones who have used their welcome gift through a door that counts here. */
-  qualified: number;
+/**
+ * Where `/r/{code}` goes: the code's own signup page, carrying it. Reads only; the signup
+ * credits. Rate-limited per address, since it is the most pasted link there is. The demo runs
+ * no programme, so its codes go nowhere.
+ */
+export async function followReferralLink(
+	code: string,
+	clientAddress: string
+): Promise<ReferralLink> {
+	if (!(await consumeRateLimit(`referral:ip:${clientKey(clientAddress)}`, 60, 3600))) {
+		return { kind: 'limited' };
+	}
+	const normalized = normalizeReferralCode(code);
+	if (!normalized) return { kind: 'gone' };
+	const [row] = await db()
+		.select({ slug: restaurant.slug, isDemo: restaurant.isDemo })
+		.from(customer)
+		.innerJoin(restaurant, eq(restaurant.id, customer.restaurantId))
+		.where(eq(customer.referralCode, normalized))
+		.limit(1);
+	if (!row || row.isDemo) return { kind: 'gone' };
+	return { kind: 'signup', path: referralSignupPath(row.slug, normalized) };
 }
 
 /**
- * How one restaurant's programme is doing, all time. `qualified` uses the rule
- * that pays rewards (`qualifiedAt`), so the tile and the job cannot disagree; it
- * is not capped, so it can run ahead of the rewards sent.
+ * The link a guest may share and what it earns them, or null when the offer page should not
+ * ask: the demo, a pause, the programme off or rewardless, a guest who joined through a
+ * partner's code, or a guest who has earned every reward they can.
  */
-export async function referralStats(
-  restaurantId: string,
-  campaignId: string,
-  welcomeCampaignId: string | undefined
-): Promise<ReferralStats> {
-  // Aggregates with no GROUP BY: each always returns its one row.
-  const [[invites], [friends]] = await Promise.all([
-    db
-      .select({ n: sql<number>`count(distinct ${message.offerId})::int` })
-      .from(message)
-      .where(
-        and(
-          eq(message.campaignId, campaignId),
-          eq(message.kind, 'referral-invite'),
-          eq(message.status, 'sent')
-        )
-      ),
-    db
-      .select({
-        joined: sql<number>`count(*)::int`,
-        qualified: sql<number>`count(*) filter (where ${qualifiedAt()} is not null)::int`
-      })
-      .from(customer)
-      .innerJoin(restaurant, eq(restaurant.id, customer.restaurantId))
-      .leftJoin(offer, welcomeOfferJoin(welcomeCampaignId))
-      .where(and(eq(customer.restaurantId, restaurantId), isNotNull(customer.referredByCustomerId)))
-  ]);
-  return { invited: invites.n, joined: friends.joined, qualified: friends.qualified };
+export async function shareableReferral(
+	r: Pick<Restaurant, 'id' | 'isDemo' | 'pausedAt'>,
+	guest: Pick<Customer, 'id' | 'partnerId' | 'referralCode'>
+): Promise<{ code: string; reward: string } | null> {
+	if (r.isDemo || isPaused(r) || guest.partnerId) return null;
+	const [programme] = await db()
+		.select({ id: campaign.id, cap: campaign.rewardCap, reward: offerTemplate.description })
+		.from(campaign)
+		.innerJoin(
+			offerTemplate,
+			and(eq(offerTemplate.campaignId, campaign.id), isNull(offerTemplate.retiredAt))
+		)
+		.where(
+			and(
+				eq(campaign.restaurantId, r.id),
+				eq(campaign.type, 'referral'),
+				eq(campaign.status, 'active')
+			)
+		)
+		.orderBy(asc(offerTemplate.position), asc(offerTemplate.createdAt))
+		.limit(1);
+	if (!programme) return null;
+	const [{ earned }] = await db()
+		.select({ earned: count() })
+		.from(referralReward)
+		.where(
+			and(eq(referralReward.referrerId, guest.id), eq(referralReward.campaignId, programme.id))
+		);
+	if (earned >= (programme.cap ?? DEFAULT_REWARD_CAP)) return null;
+	return { code: guest.referralCode, reward: programme.reward };
 }

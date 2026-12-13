@@ -1,67 +1,40 @@
 import { beforeEach, vi } from 'vitest';
-import { Pacer } from '#lib/server/pacer.js';
 
 /**
- * Runs before every spec file, in every worker. The suite runs with
- * `isolate: false` (one module registry per worker), so every module swap
- * lives here, once: a per-file `vi.mock` would mint an instance the cached app
- * modules never call. Specs vary the environment with `setEnv`, program the
- * providers through the spies in ./providers, and reach a real adapter with
- * `vi.importActual`. See docs/decisions.md, "The suite shares one module
- * registry per worker".
+ * Runs before every spec file. The suite shares one module registry per worker
+ * (`isolate: false`), so every module swap lives here, once: a `vi.mock` in a spec would mint
+ * a second instance the already-loaded app modules never call.
  */
 
-// 0. No spec sleeps for a real provider gap. `pacer.ts` imports nothing, so
-//    this loads no server module. `virtuallyPaced` (./pacing) moves a faked
-//    clock through the same hook for the deadline tests.
-Pacer.sleep = async () => {};
-
-// 1. Environment, before anything can read it: `db/index.ts` throws at import
-//    time if DATABASE_URL is missing. Does not overwrite variables already set.
+// The environment, before anything reads it.
 process.loadEnvFile(new URL('../../../.env.test', import.meta.url));
 
-// 2. The env swap. `$app/env/private` is a virtual module `vi.stubEnv` cannot
-//    reach; specs vary it with `setEnv` from ./env. Vitest rewrites a named
-//    import into a property read on the module, so each export is a getter
-//    over `testEnv`: a `setEnv` mid-test reaches code that imported the
-//    variable long before. Unset reads as '', as `src/env.ts` declares.
+// The generated `$app/env/private` copies values at import; these getters read `setEnv`'s
+// current state instead, because vitest turns a named import into a property read.
 vi.mock('$app/env/private', async () => {
-  const [{ testEnv }, { variables }] = await Promise.all([import('./env'), import('../../env')]);
-  const module = {};
-  for (const name of Object.keys(variables)) {
-    Object.defineProperty(module, name, { enumerable: true, get: () => testEnv[name] ?? '' });
-  }
-  return module;
+	const [{ readEnv }, { variables }] = await Promise.all([
+		import('./env.ts'),
+		import('../../env.ts')
+	]);
+	const module = {};
+	for (const name of Object.keys(variables)) {
+		Object.defineProperty(module, name, { enumerable: true, get: () => readEnv(name) });
+	}
+	return module;
 });
+
+// The send primitives; the real ones are reached with `vi.importActual`.
+vi.mock(
+	'#lib/server/email/send.js',
+	async () => (await import('./providers.ts')).providers().email
+);
+vi.mock('#lib/server/sms/send.js', async () => (await import('./providers.ts')).providers().sms);
+
 beforeEach(async () => {
-  const { resetEnv } = await import('./env');
-  resetEnv();
+	const [{ resetEnv }, { resetBindings }] = await Promise.all([
+		import('./env.ts'),
+		import('./cloudflare-workers.ts')
+	]);
+	resetEnv();
+	resetBindings();
 });
-
-// 3. The Worker's bindings. `cloudflare:workers` is aliased to
-//    ./cloudflare-workers in vite.config.ts; a spec binds its own buckets
-//    with `bindUploads` (./r2) and starts from none.
-beforeEach(async () => {
-  const { unbindBuckets } = await import('./cloudflare-workers');
-  unbindBuckets();
-});
-
-// 4. The database swap. Vitest mocks by resolved module id, so relative `./db`
-//    imports land on this factory too. The factory imports lazily, so a spec
-//    that never touches the database never starts Postgres.
-vi.mock('#lib/server/db/index.js', async () => {
-  const { createTestDb } = await import('./db');
-  return { db: await createTestDb() };
-});
-
-// 5. The providers, one spy instance each per worker (./providers). The
-//    adapter specs get the real modules with `vi.importActual` and run them
-//    against msw.
-vi.mock('#lib/server/email/resend.js', async () => (await import('./providers')).emailMock());
-vi.mock('#lib/server/sms/twilio.js', async () => (await import('./providers')).smsMock());
-
-// 6. `$app/server`: the remote-function constructors and `getRequestEvent`
-//    (./app-server). A remote module's exports become plain functions that
-//    `remote()` (./requests) calls inside an event; outside one,
-//    `getRequestEvent()` is `undefined`, as Better Auth's cookie plugin expects.
-vi.mock('$app/server', async () => import('./app-server'));

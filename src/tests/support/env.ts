@@ -1,39 +1,40 @@
 /**
- * The one `$app/env/private` the whole suite sees. setup.ts installs
- * `testEnv` behind that module's exports; specs never re-mock it (the suite shares
- * a module registry, so a second mock leaks into the next file) and vary
- * configuration through `setEnv` instead. The state lives behind a global
- * symbol so a re-run of the mock factory hands back the same object.
+ * The values behind the suite's `$app/env/private` (swapped in setup.ts). Specs vary
+ * configuration with `setEnv`; every test starts again from `.env.test`.
  */
-const STATE = Symbol.for('customersfly.tests.env');
+
+// On globalThis so a re-run of the mock factory reads the same object.
+const STATE = Symbol.for('regulars.tests.env');
 
 interface EnvState {
-  baseline: Record<string, string>;
-  env: Record<string, string>;
+	baseline: Record<string, string>;
+	env: Record<string, string>;
 }
 
 function state(): EnvState {
-  const cache = globalThis as { [STATE]?: EnvState };
-  if (!cache[STATE]) {
-    const baseline: Record<string, string> = {};
-    for (const [key, value] of Object.entries(process.env)) {
-      if (value !== undefined) baseline[key] = value;
-    }
-    cache[STATE] = { baseline, env: { ...baseline } };
-  }
-  return cache[STATE];
+	const cache = globalThis as { [STATE]?: EnvState };
+	if (!cache[STATE]) {
+		const baseline = Object.fromEntries(
+			Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] != null)
+		);
+		cache[STATE] = { baseline, env: { ...baseline } };
+	}
+	return cache[STATE];
 }
 
-export const testEnv: Record<string, string> = state().env;
-
-/** Override variables for the current test. `''` models a variable being unconfigured. */
-export function setEnv(over: Record<string, string>): void {
-  Object.assign(state().env, over);
+/** The current value of a variable; unset reads as '', as `src/env.ts` declares. */
+export function readEnv(name: string): string {
+	return state().env[name] ?? '';
 }
 
-/** Back to the .env.test baseline. Runs before every test via setup.ts. */
+/** Overrides variables for the current test. `''` models an unconfigured variable. */
+export function setEnv(values: Record<string, string>): void {
+	Object.assign(state().env, values);
+}
+
+/** Back to the `.env.test` baseline; setup.ts runs it before every test. */
 export function resetEnv(): void {
-  const { baseline, env } = state();
-  for (const key of Object.keys(env)) delete env[key];
-  Object.assign(env, baseline);
+	const { baseline, env } = state();
+	for (const key of Object.keys(env)) delete env[key];
+	Object.assign(env, baseline);
 }

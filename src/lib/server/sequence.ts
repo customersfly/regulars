@@ -1,230 +1,180 @@
-import { and, eq } from 'drizzle-orm';
-import { db } from './db';
-import { offer } from './db/schema';
-import { claimLedger, sendBudget, type Channel, type ScheduledKind } from './delivery';
-import { compose } from './messages';
-import { emptyStage, Pass, type StageSummary } from './pass';
-import { runReferralRewards, type RewardSummary } from './referral-rewards';
-import { offerAwaits } from './sending';
+import { and, eq, sql } from 'drizzle-orm';
+import { STAGE_ORDER } from '#lib/stages.js';
+import { db } from '#lib/server/db/index.js';
+import { customer, offer, restaurant, type Channel } from '#lib/server/db/schema.js';
 import {
-  AGE_OUT_BAND_HOURS,
-  countAgedOut,
-  dueFor,
-  SEQUENCE_PAGE,
-  STAGES,
-  type StageRow
-} from './stages';
-import { logError } from './log';
+	deliver,
+	sendBudget,
+	type DeliveryOutcome,
+	type Leg,
+	type SendBudget
+} from '#lib/server/delivery.js';
+import {
+	configuredChannels,
+	emailReachable,
+	offerAwaits,
+	smsReachable,
+	type OpenChannels
+} from '#lib/server/eligibility.js';
+import { errorCode } from '#lib/server/error-code.js';
+import { compose } from '#lib/server/messages.js';
+import { payRewards } from '#lib/server/referral-rewards.js';
+import { dueFor, STAGES, type StageKind, type StageRow } from '#lib/server/stages.js';
 
 /**
- * The hourly run of the message sequence: the referral rewards, then each
- * follow-up stage (`stages.ts`) drained page by page, all under one `Pass`
- * bounded by its clock. The welcome is sent at signup, by `enrollment.ts`.
- * See docs/decisions.md, "The reminder window is three days wide".
+ * The hourly follow-ups: referral rewards first (a promise already made), then each stage in
+ * `STAGE_ORDER`, every leg claimed and sent through `deliver`. The welcome is the signup's.
  */
 
-/**
- * Wall-clock stop for every stage together. The sum with the review refresh
- * is written out in `api/cron/messages/+server.ts`; raise this without
- * redoing it there and the ceiling stops meaning anything.
- */
-const SEQUENCE_DEADLINE_MS = 60_000;
-
-/**
- * The order the pass works in, and the share of its clock each part must
- * leave the ones behind it. Rewards first: a promise already made, and few of
- * them, so they may take at most a quarter. Invites next, leaving most of the
- * pass behind them. Review requests before reminders, which arrive in cohorts
- * (a birthday morning lands a day's offers at once) and would otherwise spend
- * the pass first; a quarter is held back for the reminders all the same.
- */
-const REWARD_SHARE = 0.25;
-const RESERVES: [ScheduledKind, number][] = [
-  ['referral-invite', 0.4],
-  ['review-request', 0.25],
-  ['reminder', 0]
-];
-
-export interface StageResult extends StageSummary {
-  /**
-   * Offers that left this stage's window still owed it (`countAgedOut`).
-   * `null` means the count itself failed, not zero.
-   */
-  agedOut: number | null;
+/** What a run did, for the job's log. `stopped` is 1 when the deadline or the call budget cut it short. */
+export interface FollowUpCounts extends Record<string, number> {
+	due: number;
+	sent: number;
+	failed: number;
+	skipped: number;
+	/** Given back (throttle, daily text cap, no provider): still owed, tried next run. */
+	unsent: number;
+	/** Referral rewards issued. */
+	rewards: number;
+	/** A stage whose selection threw; the stages behind it still ran. */
+	errors: number;
+	stopped: number;
 }
 
 /**
- * Runs every stage. `origin` builds the links in the mail, so it must be the
- * public origin, not the cron caller's request. `opts` exists for the tests:
- * a shorter clock, and a smaller page so a page boundary needs few rows.
+ * Channels a run stops using after a refusal that would repeat: a provider throttle or a
+ * missing provider closes the channel everywhere, a daily text cap closes texts at that
+ * restaurant. Legs on a closed channel are left owed, unclaimed.
  */
-export async function runSequence(
-  origin: string,
-  now = new Date(),
-  opts: { deadlineMs?: number; page?: number } = {}
-): Promise<{
-  reminders: StageResult;
-  reviewRequests: StageResult;
-  referralInvites: StageResult;
-  rewards: RewardSummary;
-}> {
-  const pass = new Pass(opts.deadlineMs ?? SEQUENCE_DEADLINE_MS);
-  const page = opts.page ?? SEQUENCE_PAGE;
+export class RunState {
+	readonly counts: FollowUpCounts = {
+		due: 0,
+		sent: 0,
+		failed: 0,
+		skipped: 0,
+		unsent: 0,
+		rewards: 0,
+		errors: 0,
+		stopped: 0
+	};
+	readonly open: OpenChannels = configuredChannels();
+	private readonly cappedSms = new Set<string>();
 
-  /** Whether the offer still deserves the stage, read fresh: a guest can use their gift between the select and the send. */
-  const stillAwaits = async (offerId: string, kind: ScheduledKind) => {
-    const [row] = await db
-      .select({ id: offer.id })
-      .from(offer)
-      .where(and(eq(offer.id, offerId), offerAwaits(kind)))
-      .limit(1);
-    return row !== undefined;
-  };
+	constructor(
+		private readonly deadline: number,
+		readonly budget: SendBudget = sendBudget()
+	) {}
 
-  /**
-   * One row: a leg per channel it is owed on, each its own claim over the
-   * offer, so a text still goes to a guest whose email bounced. False when the
-   * stage's clock ran out; an unclaimed text is still owed, so stopping
-   * between legs costs nothing.
-   */
-  async function processRow(
-    kind: ScheduledKind,
-    row: StageRow,
-    summary: StageSummary,
-    until: number
-  ): Promise<boolean> {
-    const stage = STAGES[kind];
-    const restaurantId = row.restaurant.id;
-    const render = compose(stage.message(row), row.restaurant, row.customer, origin);
-    const ledger = (channel: Channel) =>
-      claimLedger({
-        channel,
-        kind,
-        restaurantId,
-        customerId: row.customer.id,
-        campaignId: stage.ledgeredUnder(row),
-        offerId: row.offer.id
-      });
-    const recheck = () => stillAwaits(row.offer.id, kind);
+	/** Whether a new send may start: time and provider calls left. Sets `stopped` once it may not. */
+	inTime(): boolean {
+		if (Date.now() < this.deadline && this.budget.left > 0) return true;
+		this.counts.stopped = 1;
+		return false;
+	}
 
-    if (row.owesEmail) {
-      const inTime = await pass.send(summary, until, restaurantId, {
-        channel: 'email',
-        to: row.customer.email,
-        render: render.email,
-        ledger: ledger('email'),
-        recheck
-      });
-      if (!inTime) return false;
-    }
-    if (row.owesSms) {
-      return pass.send(summary, until, restaurantId, {
-        channel: 'sms',
-        phone: row.customer.phone,
-        customerId: row.customer.id,
-        budget: sendBudget(restaurantId),
-        render: render.sms,
-        ledger: ledger('sms'),
-        recheck
-      });
-    }
-    return true;
-  }
+	sends(channel: Channel, restaurantId: string): boolean {
+		if (channel === 'email') return this.open.email;
+		return this.open.sms !== false && !this.cappedSms.has(restaurantId);
+	}
 
-  /**
-   * One stage, drained page by page until its window is empty or its clock
-   * runs out. Each page sees strictly less than the last (a claim refuses a
-   * stage with any row, and settled rows are no longer owed); the last stop
-   * below guarantees every page moves, or a page that cannot progress (every
-   * row throwing, say) is re-queried until the deadline.
-   */
-  async function drain(kind: ScheduledKind, summary: StageSummary, until: number) {
-    for (;;) {
-      if (!pass.before(until)) {
-        summary.stopped = true;
-        return;
-      }
+	/** Counts a leg's outcome and learns what it says about the channel. */
+	record(leg: Pick<Leg, 'channel' | 'restaurant'>, outcome: DeliveryOutcome): void {
+		if (outcome.status === 'claimed-elsewhere') return;
+		this.counts[outcome.status] += 1;
+		if (outcome.status !== 'unsent' || outcome.reason === 'paused') return;
+		if (outcome.reason === 'capped') this.cappedSms.add(leg.restaurant.id);
+		else if (leg.channel === 'email') this.open.email = false;
+		else this.open.sms = false;
+	}
+}
 
-      const rows = await dueFor(kind, now, pass.open(), page);
-      summary.due += rows.length;
-      if (rows.length === 0) return;
+/**
+ * Runs the rewards and every stage until `deadline` (epoch ms), after which no new send starts.
+ * `origin` is the public origin the links point at.
+ */
+export async function runFollowUps(options: {
+	now: Date;
+	origin: string;
+	deadline: number;
+	budget?: SendBudget;
+}): Promise<Record<string, number>> {
+	const { now, origin } = options;
+	const run = new RunState(options.deadline, options.budget);
 
-      const claimedBefore = summary.claimed;
-      const learnedBefore = pass.learned();
-      for (const row of rows) {
-        if (!(await processRow(kind, row, summary, until))) {
-          summary.stopped = true;
-          return;
-        }
-      }
+	await guarded('referral-reward', run, () => payRewards(now, origin, run));
+	for (const kind of STAGE_ORDER) {
+		if (!run.inTime()) break;
+		await guarded(kind, run, async () => {
+			const rows = await dueFor(kind, now, run.open);
+			run.counts.due += rows.length;
+			for (const row of rows) {
+				if (!(await sendStage(kind, row, origin, run))) return;
+			}
+		});
+	}
+	return run.counts;
+}
 
-      // A short page is the window's tail.
-      if (rows.length < page) return;
+// A selection can throw for a reason its rows never reach; the fault stays in its stage.
+async function guarded(name: string, run: RunState, work: () => Promise<unknown>): Promise<void> {
+	try {
+		await work();
+	} catch (e) {
+		run.counts.errors += 1;
+		console.error(`follow-ups: the ${name} stage failed: ${errorCode(e)}`);
+	}
+}
 
-      // Nothing claimed off a full page and nothing learned: the next page would
-      // be the same rows. A page that claimed nothing still moves the pass on if
-      // it narrowed the query (a throttle drops its channel, an exhausted
-      // restaurant its rows), and every such fact is monotonic. A throttle alone
-      // never ends the drain: stopping on it let one restaurant's 429 end the
-      // email drain for every restaurant.
-      if (summary.claimed === claimedBefore && pass.learned() === learnedBefore) {
-        summary.stopped = true;
-        return;
-      }
-    }
-  }
+/** A leg per channel the row is owed on, each its own claim. False once the deadline passed. */
+async function sendStage(
+	kind: StageKind,
+	row: StageRow,
+	origin: string,
+	run: RunState
+): Promise<boolean> {
+	const stage = STAGES[kind];
+	const message = compose(stage.message(row), row.restaurant, row.customer, origin);
+	for (const channel of ['email', 'sms'] as const) {
+		if (!(channel === 'email' ? row.owesEmail : row.owesSms)) continue;
+		if (!run.sends(channel, row.restaurant.id)) continue;
+		if (!run.inTime()) return false;
+		const leg: Leg = {
+			channel,
+			kind,
+			restaurant: row.restaurant,
+			customer: row.customer,
+			campaignId: stage.ledgeredUnder(row),
+			offerId: row.offer.id,
+			message,
+			recheck: () => stillOwed(kind, row.offer.id, channel)
+		};
+		run.record(leg, await deliver(leg, run.budget));
+	}
+	return true;
+}
 
-  /**
-   * A part's selection can throw for a reason its rows never reach (an
-   * unusable timezone in the invite's hours is one). Kept to that part: the
-   * ones behind it still get their share, and the fault is counted where it happened.
-   */
-  async function guarded(name: string, summary: StageSummary, run: () => Promise<unknown>) {
-    try {
-      await run();
-    } catch (e) {
-      summary.errors++;
-      logError(`sequence: ${name} stage failed`, e);
-    }
-  }
-
-  let rewards: RewardSummary = { ...emptyStage(), issued: 0, capped: 0 };
-  await guarded('referral-reward', rewards, async () => {
-    rewards = await runReferralRewards(origin, now, pass, pass.leaving(1 - REWARD_SHARE), page);
-  });
-
-  const fresh = (): StageResult => ({ ...emptyStage(), agedOut: 0 });
-  const stages: Record<ScheduledKind, StageResult> = {
-    'referral-invite': fresh(),
-    'review-request': fresh(),
-    reminder: fresh()
-  };
-  for (const [kind, reserve] of RESERVES) {
-    await guarded(kind, stages[kind], () => drain(kind, stages[kind], pass.leaving(reserve)));
-  }
-
-  // After every stage, so it sees the window as the pass left it. Non-throwing:
-  // a count that cannot be taken must not fail a run that has delivered mail.
-  for (const [kind] of RESERVES) {
-    const summary = stages[kind];
-    try {
-      summary.agedOut = await countAgedOut(kind, now);
-    } catch (e) {
-      summary.agedOut = null;
-      logError(`sequence: could not count ${kind} age-out`, e);
-    }
-    // `warn`, not `error`: nothing failed; the design is too small for the load.
-    if (summary.agedOut) {
-      console.warn(
-        `sequence: ${summary.agedOut} ${kind}(s) left the window unsent in the last ${AGE_OUT_BAND_HOURS}h`
-      );
-    }
-  }
-
-  return {
-    reminders: stages.reminder,
-    reviewRequests: stages['review-request'],
-    referralInvites: stages['referral-invite'],
-    rewards
-  };
+/**
+ * Read fresh after the claim: the guest may have used the gift or opted out since the select
+ * (skip), or the restaurant may have been paused (release: still owed once it resumes).
+ */
+async function stillOwed(
+	kind: StageKind,
+	offerId: string,
+	channel: Channel
+): Promise<'send' | 'skip' | 'release'> {
+	const [row] = await db()
+		.select({ paused: sql<boolean>`${restaurant.pausedAt} is not null` })
+		.from(offer)
+		.innerJoin(customer, eq(customer.id, offer.customerId))
+		.innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
+		.where(
+			and(
+				eq(offer.id, offerId),
+				offerAwaits(kind),
+				channel === 'email' ? emailReachable() : smsReachable()
+			)
+		)
+		.limit(1);
+	if (!row) return 'skip';
+	return row.paused ? 'release' : 'send';
 }

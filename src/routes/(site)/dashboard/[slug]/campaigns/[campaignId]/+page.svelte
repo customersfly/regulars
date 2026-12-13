@@ -1,107 +1,140 @@
 <script lang="ts">
-  import { tick } from 'svelte';
-  import { formIssue } from '#lib/remote-forms.js';
-  import Seo from '#lib/components/seo.svelte';
-  import BroadcastEditor from '#lib/components/broadcasts/broadcast-editor.svelte';
-  import BroadcastStatus from '#lib/components/broadcasts/broadcast-status.svelte';
-  import * as Alert from '#lib/components/ui/alert/index.js';
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
-  import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-  import { addTemplate } from '../campaigns.remote';
-  import { cancel, remove, save, start, test } from './campaign.remote';
-  import type { PageData } from './$types';
+	import Seo from '#lib/components/seo.svelte';
+	import CampaignPreview from '#lib/components/campaigns/campaign-preview.svelte';
+	import CampaignRecord from '#lib/components/campaigns/campaign-record.svelte';
+	import CampaignStatus from '#lib/components/campaigns/campaign-status.svelte';
+	import Composer from '#lib/components/campaigns/composer.svelte';
+	import * as Alert from '#lib/components/ui/alert/index.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+	import CirclePauseIcon from '@lucide/svelte/icons/circle-pause';
+	import type { Channels } from '#lib/server/db/schema.js';
+	import {
+		cancelCampaign,
+		deleteCampaign,
+		getComposer,
+		previewCampaign,
+		saveCampaign,
+		scheduleCampaign,
+		sendCampaign,
+		sendTest
+	} from './campaign.remote';
+	import type { PageProps } from './$types';
 
-  let { data }: { data: PageData } = $props();
+	let { data, params }: PageProps = $props();
 
-  // Keyed to the campaign: Kit keeps a form's result for the visit, and this
-  // page is reused from one campaign to the next (and for the new one).
-  let key = $derived(`${data.restaurant.id}/${data.broadcast.id}`);
-  let forms = $derived({
-    save: save.for(key),
-    start: start.for(key),
-    cancel: cancel.for(key),
-    remove: remove.for(key),
-    test: test.for(key)
-  });
-  let library = $derived(addTemplate.for(data.restaurant.id));
+	let r = $derived(data.restaurant);
+	let id = $derived(params.campaignId);
+	let composer = $derived(getComposer({ slug: data.restaurant.slug, id: params.campaignId }));
+	const view = $derived(await composer);
+	let campaign = $derived(view.campaign);
+	let editable = $derived(
+		!campaign || campaign.status === 'draft' || campaign.status === 'scheduled'
+	);
 
-  // The form that answered last is the one the alert speaks for; a writable
-  // derived, so a new campaign starts with none. Without script there is no
-  // "last": the page comes back with one form's answer.
-  let last = $derived.by((): keyof typeof forms | null => (void key, null));
-  let answered = $derived(
-    last
-      ? forms[last]
-      : Object.values(forms).find((f) => f.result !== undefined || formIssue(f) !== null)
-  );
-  let message = $derived(answered ? formIssue(answered) : null);
-  let result = $derived(answered?.result);
-  // What the last form came to, when it was not a refusal.
-  let notice = $derived.by(() => {
-    if (!result) return null;
-    if ('started' in result) {
-      return result.scheduled
-        ? 'Scheduled. Nothing goes out until then, and you can still stop it.'
-        : 'On its way. The first messages go out within a minute. You can close this page.';
-    }
-    if ('cancelled' in result) return 'Stopped.';
-    if ('tested' in result) return `Test sent to ${result.to}. Check how it looks before sending.`;
-    return 'Saved.';
-  });
-  let urgent = $derived(!!result && ('started' in result || 'cancelled' in result));
+	// Keyed to the campaign: Kit keeps a form's answer for the visit, and this page is reused.
+	let forms = $derived({
+		save: saveCampaign.for(id),
+		send: sendCampaign.for(id),
+		schedule: scheduleCampaign.for(id),
+		cancel: cancelCampaign.for(id),
+		remove: deleteCampaign.for(id),
+		test: sendTest.for(id)
+	});
 
-  // A refusal or a start is announced where it lands: the form that asked is far below it.
-  let alert = $state<HTMLElement | null>(null);
-  $effect(() => {
-    // Read the answer itself: a refusal repeated word for word is still news.
-    void answered?.fields.allIssues();
-    if (message || urgent) tick().then(() => alert?.focus());
-  });
+	// While it sends, its figures follow without a reload.
+	let sending = $derived(campaign?.status === 'sending');
+	$effect(() => {
+		if (!sending) return;
+		const timer = setInterval(() => composer.refresh(), 3_000);
+		return () => clearInterval(timer);
+	});
 </script>
 
-<Seo
-  title={data.broadcast.name || 'New one-time campaign'}
-  description="Compose a one-time campaign."
-  noindex
-/>
+<Seo title={campaign?.name || 'New campaign'} description="A one-off campaign." noindex />
 
-<div class="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-7 pb-14 sm:px-6 sm:pb-20">
-  <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-    <!-- `h2`: the layout's band is the page's `h1`. -->
-    <h2 class="min-w-0 font-display text-3xl text-balance break-words sm:text-4xl">
-      <!-- A non-breaking hyphen: "one-" must not end a line. -->
-      {data.broadcast.name || 'New one‑time campaign'}
-    </h2>
-    <BroadcastStatus broadcast={data.broadcast} ground figures={false} />
-  </div>
+{#snippet previewOf(copy: {
+	channels: Channels;
+	subject: string;
+	body: string;
+	smsBody: string;
+	templateId: string;
+})}
+	<svelte:boundary>
+		<CampaignPreview preview={previewCampaign({ slug: r.slug, ...copy })} restaurantName={r.name} />
+		{#snippet pending()}
+			<p class="flex items-center gap-2 text-caption text-muted-foreground">
+				<Spinner /> Rendering the preview…
+			</p>
+		{/snippet}
+		{#snippet failed()}
+			<p class="text-caption text-muted-foreground">
+				The preview could not be rendered just now. It comes back as you keep typing.
+			</p>
+		{/snippet}
+	</svelte:boundary>
+{/snippet}
 
-  {#if message}
-    <Alert.Root variant="destructive" bind:ref={alert} tabindex={-1}>
-      <CircleAlertIcon />
-      <Alert.Description>{message}</Alert.Description>
-    </Alert.Root>
-  {:else if notice}
-    <Alert.Root role={urgent ? 'alert' : 'status'} bind:ref={alert} tabindex={-1}>
-      <CircleCheckIcon />
-      <Alert.Description>{notice}</Alert.Description>
-    </Alert.Root>
-  {/if}
+<div class="flex flex-col gap-5">
+	<a
+		href="/dashboard/{r.slug}/campaigns"
+		class="flex w-fit items-center gap-1.5 text-caption font-medium text-muted-foreground hover:text-foreground"
+	>
+		<ArrowLeftIcon class="size-4" aria-hidden="true" />
+		All campaigns
+	</a>
 
-  <!-- Keyed: another broadcast, including a new one's first save, starts a fresh form. -->
-  {#key data.broadcast.id}
-    <BroadcastEditor
-      broadcast={data.broadcast}
-      templates={data.templates}
-      recipients={data.recipients}
-      previewHtml={data.previewHtml}
-      timezone={data.timezone}
-      smsBudget={data.smsBudget}
-      restaurantName={data.restaurant.name}
-      redemption={data.redemption}
-      {forms}
-      {library}
-      onanswer={(form) => (last = form)}
-      campaignsPath="/dashboard/{data.restaurant.slug}/campaigns"
-    />
-  {/key}
+	<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+		<!-- `h2`: the layout's band is the page's `h1`. -->
+		<h2 class="min-w-0 font-display text-3xl text-balance break-words sm:text-4xl">
+			{campaign?.name || 'New campaign'}
+		</h2>
+		{#if campaign}<CampaignStatus status={campaign.status} ground />{/if}
+	</div>
+
+	{#if r.paused && editable}
+		<Alert.Root role="status">
+			<CirclePauseIcon />
+			<Alert.Title>Your restaurant is paused</Alert.Title>
+			<Alert.Description>
+				You can write and save, but nothing can be sent or start on schedule until the pause is
+				lifted.
+			</Alert.Description>
+		</Alert.Root>
+	{/if}
+
+	<!-- Keyed to the loaded campaign, not the URL: the params change before its data arrives. -->
+	{#key campaign?.id}
+		{#if campaign && !editable}
+			<CampaignRecord
+				slug={r.slug}
+				{campaign}
+				timezone={view.timezone}
+				redemption={view.redemption}
+				cancel={forms.cancel}
+			>
+				{#snippet preview()}
+					{@render previewOf({
+						channels: campaign.channels,
+						subject: campaign.subject,
+						body: campaign.body,
+						smsBody: campaign.smsBody,
+						templateId: campaign.templateId ?? ''
+					})}
+				{/snippet}
+			</CampaignRecord>
+		{:else}
+			<Composer
+				slug={r.slug}
+				draft={campaign}
+				library={view.library}
+				audience={view.audience}
+				smsBudget={view.smsBudget}
+				restaurantName={view.restaurantName}
+				timezone={view.timezone}
+				{forms}
+				preview={previewOf}
+			/>
+		{/if}
+	{/key}
 </div>

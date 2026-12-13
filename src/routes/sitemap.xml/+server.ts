@@ -1,27 +1,23 @@
-import { SITE_URL } from '#lib/constants.js';
 import type { RequestHandler } from './$types';
 
 /**
- * The public pages a search engine should find, on the production origin.
- * Restaurant signup pages are left out: guests reach them from a table card,
- * and listing them would mean a database read per crawl. The demo is entered
- * at `/demo`; its later steps are noindex. `server.spec.ts` checks every path
- * is a page that does not ask for noindex.
+ * The public pages a search engine should find, on the request's own origin, so a deployment
+ * needs no configured domain. Restaurant signup pages are left out: guests reach them from a
+ * table card. The demo is entered at `/demo`; its later steps are noindex.
  */
-export const _SITEMAP_PATHS = ['/', '/demo', '/contact', '/privacy', '/terms'] as const;
+const PATHS = ['/', '/demo', '/contact', '/privacy', '/terms'];
 
-export const GET: RequestHandler = () => {
-  const urls = _SITEMAP_PATHS.map((path) => `  <url><loc>${SITE_URL}${path}</loc></url>`);
-  const body = `<?xml version="1.0" encoding="UTF-8"?>
+export const GET: RequestHandler = ({ url }) => {
+	const urls = PATHS.map((path) => `  <url><loc>${url.origin}${path}</loc></url>`);
+	const body = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.join('\n')}
 </urlset>
 `;
-
-  return new Response(body, {
-    headers: {
-      'content-type': 'application/xml; charset=utf-8',
-      'cache-control': 'public, max-age=3600'
-    }
-  });
+	return new Response(body, {
+		headers: {
+			'content-type': 'application/xml; charset=utf-8',
+			'cache-control': 'public, max-age=3600'
+		}
+	});
 };

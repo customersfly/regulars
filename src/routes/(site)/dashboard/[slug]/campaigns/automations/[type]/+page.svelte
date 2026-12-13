@@ -1,456 +1,431 @@
 <script lang="ts">
-  import { tick } from 'svelte';
-  import { toast } from 'svelte-sonner';
-  import { fieldIssue, formIssue, succeeded } from '#lib/remote-forms.js';
-  import { formatCount, formatPercent } from '#lib/format.js';
-  import { USE_WORDING, redeemsInStore, redeemsOnline } from '#lib/redemption.js';
-  import { sendsEmail, sendsSms } from '#lib/sms.js';
-  import { bucketSum, buildBuckets, rangeFor } from '#lib/dashboard/series.js';
-  import Seo from '#lib/components/seo.svelte';
-  import StatTile from '#lib/components/dashboard/stat-tile.svelte';
-  import TrendCard from '#lib/components/dashboard/trend-card.svelte';
-  import { SERIES } from '#lib/components/dashboard/series-colors.js';
-  import ChannelSwitch from '#lib/components/broadcasts/channel-switch.svelte';
-  import MessageStages from '#lib/components/broadcasts/message-stages.svelte';
-  import OfferResults from '#lib/components/broadcasts/offer-results.svelte';
-  import OfferSet from '#lib/components/broadcasts/offer-set.svelte';
-  import { Badge } from '#lib/components/ui/badge/index.js';
-  import { Button } from '#lib/components/ui/button/index.js';
-  import { Input } from '#lib/components/ui/input/index.js';
-  import { Spinner } from '#lib/components/ui/spinner/index.js';
-  import * as Alert from '#lib/components/ui/alert/index.js';
-  import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
-  import * as Card from '#lib/components/ui/card/index.js';
-  import * as Field from '#lib/components/ui/field/index.js';
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
-  import PauseIcon from '@lucide/svelte/icons/circle-pause';
-  import {
-    addOffer,
-    moveOffer,
-    restoreOffer,
-    retireOffer,
-    saveCap,
-    saveOffer,
-    toggle,
-    toggleReminderText,
-    toggleReviewText,
-    toggleText
-  } from './automation.remote';
-  import type { PageData } from './$types';
+	import { toast } from 'svelte-sonner';
+	import { countOf, formatCount, formatPercent } from '#lib/format.js';
+	import { USE_WORDING, redeemsInStore, redeemsOnline } from '#lib/redemption.js';
+	import { sendsEmail, sendsSms } from '#lib/sms.js';
+	import Seo from '#lib/components/seo.svelte';
+	import StatTile from '#lib/components/stat-tile.svelte';
+	import { AUTOMATION_COPY } from '#lib/components/campaigns/automation-cards.svelte';
+	import GiftSet from '#lib/components/campaigns/gift-set.svelte';
+	import MessagePreviews from '#lib/components/campaigns/message-previews.svelte';
+	import PartnerCodes from '#lib/components/campaigns/partner-codes.svelte';
+	import TextSwitch from '#lib/components/campaigns/text-switch.svelte';
+	import UndeliveredNotice from '#lib/components/campaigns/undelivered-notice.svelte';
+	import { fieldIssues, formIssue } from '#lib/components/admin/issues.js';
+	import * as Alert from '#lib/components/ui/alert/index.js';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+	import CirclePauseIcon from '@lucide/svelte/icons/circle-pause';
+	import {
+		getAutomation,
+		getTextSwitchCount,
+		saveRewardCap,
+		switchOn,
+		switchText
+	} from './automation.remote';
+	import type { PageProps } from './$types';
 
-  let { data }: { data: PageData } = $props();
+	let { data, params }: PageProps = $props();
 
-  // Keyed to the automation: the switcher and the other automations reuse this page.
-  let forms = $derived.by(() => {
-    const key = `${data.restaurant.id}/${data.type}`;
-    return {
-      toggle: toggle.for(key),
-      saveCap: saveCap.for(key),
-      text: toggleText.for(key),
-      reminderText: toggleReminderText.for(key),
-      reviewText: toggleReviewText.for(key),
-      // The rest take the offer's own id.
-      offers: {
-        add: addOffer.for(key),
-        save: saveOffer,
-        move: moveOffer,
-        retire: retireOffer,
-        restore: restoreOffer
-      }
-    };
-  });
+	let r = $derived(data.restaurant);
+	const a = $derived(await getAutomation({ slug: data.restaurant.slug, type: params.type }));
+	let copy = $derived(AUTOMATION_COPY[a.type]);
+	let key = $derived(`${r.slug}/${a.type}`);
+	// Keyed to the restaurant and automation: the switcher and the other automations reuse this page.
+	let forms = $derived({ on: switchOn.for(key), cap: saveRewardCap.for(key) });
+	let wording = $derived(USE_WORDING[a.redemption]);
+	let referral = $derived(a.type === 'referral');
 
-  /** How each automation introduces itself, in the guest's terms. */
-  const COPY = {
-    welcome: {
-      title: 'Welcome offer',
-      subtitle: 'Sent the moment a guest joins your VIP list.',
-      placeholder: 'A free tiramisù on your next visit',
-      emailAudience: 'Every guest who joins your VIP list is emailed this.'
-    },
-    birthday: {
-      title: 'Birthday offer',
-      subtitle: "Sent on a guest's birthday, in the morning.",
-      placeholder: 'A free dessert to celebrate your birthday',
-      emailAudience: 'Emailed to guests who gave you their birthday, on the day itself.'
-    },
-    referral: {
-      title: 'Refer a friend',
-      subtitle:
-        'Guests who joined at your restaurant are invited to share a personal link about an hour after using their welcome gift. When a friend they invite uses theirs, the guest gets this reward.',
-      placeholder: '$5 off $15',
-      emailAudience:
-        'The invite is emailed to guests who joined at your restaurant, and the reward to guests whose friend came in.'
-    }
-  };
+	const SUBTITLES = {
+		welcome: 'Sent the moment a guest joins your VIP list. Always on: it is what they joined for.',
+		birthday: 'Sent on a guest’s birthday, to guests who gave you one.',
+		referral:
+			'A guest who joined at your restaurant is invited to share a personal link after using their welcome gift. When a friend they invite uses theirs, the guest gets this reward.'
+	};
+	const EMAIL_AUDIENCE = {
+		welcome: 'Every guest who joins is emailed this.',
+		birthday: 'Emailed to guests who gave you their birthday, on the day.',
+		referral: 'The invite and each reward are emailed.'
+	};
+	const PLACEHOLDERS = {
+		welcome: 'A free tiramisu on your next visit',
+		birthday: 'A free dessert for your birthday',
+		referral: '$5 off $15'
+	};
 
-  let copy = $derived(COPY[data.type]);
-  // The on and off switch's refusal. Every other form says its own beside it.
-  let message = $derived(formIssue(forms.toggle));
-  let capMessage = $derived(fieldIssue(forms.saveCap.fields.cap));
-  let paused = $derived(data.restaurant.paused);
+	/** The text switch's dialog, in words: who the next run would text. */
+	function audience(column: 'channels' | 'reminderChannels' | 'reviewChannels') {
+		return (n: number) => {
+			if (column === 'channels' && a.type === 'welcome') {
+				return 'Nobody already on your list is texted by this. The welcome text goes out as guests join, to those who agree to texts.';
+			}
+			if (column === 'channels' && a.type === 'birthday') {
+				return 'Nobody is texted at once. From now on, guests who agreed to texts also get a text on their birthday.';
+			}
+			const window = {
+				channels: 'the invite window',
+				reminderChannels: 'the reminder window',
+				reviewChannels: 'the review request window'
+			}[column];
+			const now =
+				n === 0
+					? `Nobody is inside ${window} right now, so nothing goes out at once.`
+					: `${countOf(n, 'guest')} ${n === 1 ? 'is' : 'are'} inside ${window} now and would be texted on the next hourly run, not only guests from here on.`;
+			const rewards =
+				column === 'channels' ? ' Each reward a guest earns from now on goes by text too.' : '';
+			return `${now}${rewards}`;
+		};
+	}
 
-  let showClicks = $derived(redeemsOnline(data.redemption));
-  let showRedemptions = $derived(redeemsInStore(data.redemption));
-  let wording = $derived(USE_WORDING[data.redemption]);
-
-  // The last 30 days in the restaurant's own days, for the sparklines and the charts.
-  const range = rangeFor('30d');
-  let days = $derived(buildBuckets(data.today, range));
-  let clickBuckets = $derived(bucketSum(data.stats.clicks, days));
-  let clickSpark = $derived(clickBuckets.map((b) => b.value));
-  let redemptionBuckets = $derived(bucketSum(data.stats.redemptions, days));
-  let redemptionSpark = $derived(redemptionBuckets.map((b) => b.value));
-
-  let emails = $derived(sendsEmail(data.channels));
-
-  // The per-offer table once a second offer has ever existed, retired included.
-  let hasSet = $derived(data.offers.length + data.retired.length > 1);
-
-  // A refusal is announced where it lands: the form that asked is further down.
-  let alert = $state<HTMLElement | null>(null);
-  $effect(() => {
-    // Read the answer itself: a refusal repeated word for word is still news.
-    void forms.toggle.fields.allIssues();
-    if (message) tick().then(() => alert?.focus());
-  });
-
-  let offOpen = $state(false);
-  let toggling = $derived(forms.toggle.pending > 0);
-  let savingCap = $derived(forms.saveCap.pending > 0);
-
-  /** Posts a form without clearing it, and toasts on success. */
-  function announce(success: string) {
-    return async (form: Parameters<typeof succeeded>[0]) => {
-      if (!(await succeeded(form))) return;
-      offOpen = false;
-      toast.success(success);
-    };
-  }
+	let offOpen = $state(false);
+	let toggling = $derived(forms.on.pending > 0);
+	let capIssue = $derived(fieldIssues(forms.cap).cap);
 </script>
 
 <Seo title={copy.title} description="An always-on campaign." noindex />
 
-<div class="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-7 pb-14 sm:px-6 sm:pb-20">
-  {#if message}
-    <Alert.Root variant="destructive" bind:ref={alert} tabindex={-1}>
-      <CircleAlertIcon />
-      <Alert.Description>{message}</Alert.Description>
-    </Alert.Root>
-  {/if}
+<div class="flex flex-col gap-5">
+	<a
+		href="/dashboard/{r.slug}/campaigns"
+		class="flex w-fit items-center gap-1.5 text-caption font-medium text-muted-foreground hover:text-foreground"
+	>
+		<ArrowLeftIcon class="size-4" aria-hidden="true" />
+		All campaigns
+	</a>
 
-  {#if paused}
-    <Alert.Root role="status">
-      <PauseIcon />
-      <Alert.Title>This restaurant is paused</Alert.Title>
-      <Alert.Description>
-        Nothing below is being sent: not this automation, not any other. Signups still work and
-        guests are still recorded; the messages resume when the pause is lifted.
-      </Alert.Description>
-    </Alert.Root>
-  {/if}
+	{#if r.paused}
+		<Alert.Root role="status">
+			<CirclePauseIcon />
+			<Alert.Title>Your restaurant is paused</Alert.Title>
+			<Alert.Description>
+				Nothing below is going out, and nor is anything else automated. Signups still work, and the
+				messages resume when the pause is lifted.
+			</Alert.Description>
+		</Alert.Root>
+	{/if}
 
-  <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-    <div>
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <!-- `h2`: the layout's band is the page's `h1`. -->
-        <h2 class="font-display text-3xl text-balance sm:text-4xl">{copy.title}</h2>
-        <!-- Paused outranks active: nothing is sent while the restaurant is paused. -->
-        <Badge
-          variant={paused ? 'alert' : data.active ? 'ink' : 'off'}
-          lit={!paused && data.active}
-        >
-          {paused ? 'Paused' : data.active ? 'Active' : 'Off'}
-        </Badge>
-      </div>
-      <p class="mt-2 max-w-[62ch] text-small leading-relaxed text-pretty text-muted-foreground">
-        {copy.subtitle}
-        {#if !data.active}
-          <span class="text-foreground">Nothing is sent until you turn it on.</span>
-        {/if}
-      </p>
-    </div>
+	{#if formIssue(forms.on)}
+		<Alert.Root variant="destructive">
+			<CircleAlertIcon />
+			<Alert.Description>{formIssue(forms.on)}</Alert.Description>
+		</Alert.Root>
+	{/if}
 
-    {#if data.canSwitchOff}
-      {#if data.active}
-        <!-- Only switching off is confirmed: it silently stops guests receiving something. -->
-        <AlertDialog.Root bind:open={offOpen}>
-          <AlertDialog.Trigger>
-            {#snippet child({ props })}
-              <Button {...props} variant="cta-outline" size="cta-sm">Turn off</Button>
-            {/snippet}
-          </AlertDialog.Trigger>
-          <AlertDialog.Content>
-            <AlertDialog.Header>
-              <AlertDialog.Title>Turn off the {copy.title.toLowerCase()}?</AlertDialog.Title>
-              <AlertDialog.Description>
-                Guests who qualify from now on get nothing, and nobody is told. Offers already sent
-                keep working. You can turn it back on whenever you like.
-              </AlertDialog.Description>
-            </AlertDialog.Header>
-            <AlertDialog.Footer>
-              <AlertDialog.Cancel variant="cta-outline" size="cta-sm">
-                Keep it on
-              </AlertDialog.Cancel>
-              <form {...forms.toggle.enhance(announce(`${copy.title} turned off.`))}>
-                <input {...forms.toggle.fields.on.as('hidden', 'false')} />
-                <AlertDialog.Action
-                  type="submit"
-                  variant="cta-charcoal"
-                  size="cta-sm"
-                  disabled={toggling}
-                >
-                  {#if toggling}<Spinner data-icon="inline-start" />{/if}
-                  Turn it off
-                </AlertDialog.Action>
-              </form>
-            </AlertDialog.Footer>
-          </AlertDialog.Content>
-        </AlertDialog.Root>
-      {:else}
-        <form {...forms.toggle.enhance(announce(`${copy.title} is on.`))}>
-          <input {...forms.toggle.fields.on.as('hidden', 'true')} />
-          <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={toggling}>
-            {#if toggling}<Spinner data-icon="inline-start" />{/if}
-            Turn on
-          </Button>
-        </form>
-      {/if}
-    {/if}
-  </div>
+	<div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+		<div>
+			<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+				<!-- `h2`: the layout's band is the page's `h1`. -->
+				<h2 class="font-display text-3xl text-balance sm:text-4xl">{copy.title}</h2>
+				<Badge variant={r.paused ? 'alert' : a.active ? 'ink' : 'off'} lit={!r.paused && a.active}>
+					{r.paused ? 'Paused' : a.active ? 'Active' : 'Off'}
+				</Badge>
+			</div>
+			<p class="mt-2 max-w-[62ch] text-small leading-relaxed text-pretty text-muted-foreground">
+				{SUBTITLES[a.type]}
+				{#if !a.active}<span class="text-foreground">
+						Nothing is sent until you turn it on.
+					</span>{/if}
+			</p>
+		</div>
 
-  <!-- What an owner changes comes first, then how it is doing, then the messages. -->
-  <div class="grid gap-4 lg:grid-cols-[1.5fr_1fr] lg:items-start">
-    <OfferSet
-      offers={data.offers}
-      retired={data.retired}
-      canAdd={data.canAddOffer}
-      maxOffers={data.maxOffers}
-      redemption={data.redemption}
-      placeholder={copy.placeholder}
-      label={copy.title}
-      title={data.referral ? 'The reward' : undefined}
-      forms={forms.offers}
-    />
+		{#if a.canSwitchOff}
+			{#if a.active}
+				<!-- Only switching off is confirmed: guests silently stop receiving something. -->
+				<AlertDialog.Root bind:open={offOpen}>
+					<AlertDialog.Trigger>
+						{#snippet child({ props })}
+							<Button {...props} variant="cta-outline" size="cta-sm">Turn it off</Button>
+						{/snippet}
+					</AlertDialog.Trigger>
+					<AlertDialog.Content>
+						<AlertDialog.Header>
+							<AlertDialog.Title>Turn off the {copy.title.toLowerCase()}?</AlertDialog.Title>
+							<AlertDialog.Description>
+								Guests who qualify from now on get nothing, and nobody is told. Gifts already sent
+								keep working. You can turn it back on whenever you like.
+							</AlertDialog.Description>
+						</AlertDialog.Header>
+						<AlertDialog.Footer>
+							<AlertDialog.Cancel variant="cta-outline" size="cta-sm">
+								Keep it on
+							</AlertDialog.Cancel>
+							<form
+								{...forms.on.enhance(async ({ submit }) => {
+									const done = await submit();
+									offOpen = false;
+									if (done) toast.success(`${copy.title} turned off.`);
+								})}
+							>
+								<input {...forms.on.fields.slug.as('hidden', r.slug)} />
+								<input {...forms.on.fields.type.as('hidden', a.type)} />
+								<input {...forms.on.fields.on.as('hidden', 'false')} />
+								<AlertDialog.Action
+									type="submit"
+									variant="cta-charcoal"
+									size="cta-sm"
+									disabled={toggling}
+								>
+									{#if toggling}<Spinner data-icon="inline-start" />{/if}
+									Turn it off
+								</AlertDialog.Action>
+							</form>
+						</AlertDialog.Footer>
+					</AlertDialog.Content>
+				</AlertDialog.Root>
+			{:else}
+				<form
+					{...forms.on.enhance(async ({ submit }) => {
+						if (await submit()) toast.success(`${copy.title} is on.`);
+					})}
+				>
+					<input {...forms.on.fields.slug.as('hidden', r.slug)} />
+					<input {...forms.on.fields.type.as('hidden', a.type)} />
+					<input {...forms.on.fields.on.as('hidden', 'true')} />
+					<Button type="submit" variant="cta-charcoal" size="cta-sm" pending={toggling}>
+						{#if toggling}<Spinner data-icon="inline-start" />{/if}
+						Turn it on
+					</Button>
+				</form>
+			{/if}
+		{/if}
+	</div>
 
-    <div class="flex flex-col gap-4">
-      <Card.Root class="gap-4 [--card-spacing:--spacing(6)]">
-        <Card.Header>
-          <Card.Title level={3}>How it’s sent</Card.Title>
-          <!-- A standing sentence: who can get texts. Who a switch would reach
-               right now is said when it is turned on, in its dialog. -->
-          <Card.Description class="text-caption leading-snug text-pretty">
-            Texts go only to guests who agreed to them, and cost money to send.
-          </Card.Description>
-        </Card.Header>
-        <!-- Each message has its own switch and its own audience sentence. -->
-        <Card.Content class="flex flex-col divide-y divide-muted">
-          <!-- Read from `channels`: a campaign on 'sms' sends no email. On a phone the
-               chip drops under the sentence rather than squeezing it. -->
-          <div
-            class="flex items-center gap-4 py-3.5 max-sm:flex-col max-sm:items-start max-sm:gap-2"
-          >
-            <div class="min-w-0 flex-1">
-              <p class="text-small font-bold">Email</p>
-              <p class="mt-0.5 text-caption leading-snug text-muted-foreground">
-                {#if emails}
-                  {copy.emailAudience}
-                {:else}
-                  This campaign is set to send by text only, so no email goes out.
-                {/if}
-              </p>
-            </div>
-            <!-- Not a control: email cannot be turned off here, so it is said, not switched. -->
-            {#if emails}
-              <Badge variant="plain">Always on</Badge>
-            {:else}
-              <Badge variant="off">Off</Badge>
-            {/if}
-          </div>
-          <ChannelSwitch
-            form={forms.text}
-            on={sendsSms(data.channels)}
-            label="{copy.title} by text"
-            hint={data.referral
-              ? 'The invite and each reward, alongside the email, to guests who agreed to texts.'
-              : 'Sent alongside the email, to guests who agreed to texts.'}
-            audience={data.audience.own}
-          />
-          {#if data.reminderChannels !== null && data.audience.reminder !== null}
-            <ChannelSwitch
-              form={forms.reminderText}
-              on={sendsSms(data.reminderChannels)}
-              label="Reminder texts"
-              hint="A follow-up a few days later if the offer goes unused, by text as well as email."
-              audience={data.audience.reminder}
-            />
-          {/if}
-          {#if data.reviewChannels !== null && data.audience.review !== null}
-            <ChannelSwitch
-              form={forms.reviewText}
-              on={sendsSms(data.reviewChannels)}
-              label="Review request texts"
-              hint="Follows a day or two after a guest {wording.engagement}, by text as well as email."
-              audience={data.audience.review}
-            />
-          {/if}
-        </Card.Content>
-      </Card.Root>
+	<!-- What an owner changes first, then how it is doing, then the messages themselves. -->
+	<div class="grid gap-4 lg:grid-cols-[1.5fr_1fr] lg:items-start">
+		<Card.Root class="gap-4 [--card-spacing:--spacing(6)] max-sm:[--card-spacing:--spacing(4)]">
+			<Card.Header>
+				<Card.Title level={3}>
+					{referral ? 'The reward' : a.giftLimit > 1 ? 'The gifts' : 'The gift'}
+				</Card.Title>
+				<Card.Description class="text-caption leading-snug text-pretty">
+					{#if a.giftLimit > 1}
+						Every guest who joins chooses one of these, shown in this order. Up to {a.giftLimit}.
+					{:else}
+						What every message below hands the guest.
+					{/if}
+					Changing a gift changes what guests get from now on; a gift already sent keeps the words it
+					went out with.
+				</Card.Description>
+			</Card.Header>
+			<Card.Content>
+				<GiftSet
+					gifts={a.gifts}
+					set={a.campaignId}
+					slug={r.slug}
+					limit={a.giftLimit}
+					redemption={a.redemption}
+					label={referral ? 'reward' : `${a.type} gift`}
+					placeholder={PLACEHOLDERS[a.type]}
+					usedWord={wording.counted}
+				/>
+			</Card.Content>
+		</Card.Root>
 
-      {#if data.referral}
-        <Card.Root class="gap-4 [--card-spacing:--spacing(6)]">
-          <Card.Header>
-            <Card.Title level={3}>Reward limit</Card.Title>
-            <Card.Description class="text-caption leading-snug">
-              One reward for each friend who joins and uses their welcome gift, up to this many for
-              any one guest.
-            </Card.Description>
-          </Card.Header>
-          <Card.Content>
-            <form
-              {...forms.saveCap.enhance(announce('Reward limit saved.'))}
-              class="flex flex-wrap items-end gap-3"
-            >
-              <Field.Field class="w-36" data-invalid={capMessage ? true : undefined}>
-                <Field.FieldLabel for="reward-cap">Rewards per guest</Field.FieldLabel>
-                <Input
-                  id="reward-cap"
-                  {...forms.saveCap.fields.cap.as('number', data.referral.cap)}
-                  inputmode="numeric"
-                  min="1"
-                  max={data.referral.capMax}
-                  step="1"
-                  required
-                  aria-describedby={capMessage ? 'reward-cap-error' : undefined}
-                />
-              </Field.Field>
-              <Button type="submit" variant="cta-charcoal" size="cta-sm" pending={savingCap}>
-                {#if savingCap}<Spinner data-icon="inline-start" />{/if}
-                Save
-              </Button>
-            </form>
-            {#if capMessage}
-              <p id="reward-cap-error" class="mt-2 text-caption text-destructive">{capMessage}</p>
-            {/if}
-          </Card.Content>
-        </Card.Root>
-      {/if}
-    </div>
-  </div>
+		<div class="flex flex-col gap-4">
+			<Card.Root class="gap-4 [--card-spacing:--spacing(6)] max-sm:[--card-spacing:--spacing(4)]">
+				<Card.Header>
+					<Card.Title level={3}>How it’s sent</Card.Title>
+					<Card.Description class="text-caption leading-snug text-pretty">
+						Texts go only to guests who agreed to them, and cost money to send.
+					</Card.Description>
+				</Card.Header>
+				<Card.Content class="flex flex-col divide-y divide-muted">
+					<div
+						class="flex items-center gap-4 py-3.5 max-sm:flex-col max-sm:items-start max-sm:gap-2"
+					>
+						<div class="min-w-0 flex-1">
+							<p class="text-small font-bold">Email</p>
+							<p class="mt-0.5 text-caption leading-snug text-muted-foreground">
+								{sendsEmail(a.channels)
+									? EMAIL_AUDIENCE[a.type]
+									: 'This goes by text only, so no email goes out.'}
+							</p>
+						</div>
+						<!-- Stated, not switched: email cannot be turned off here. -->
+						<Badge variant={sendsEmail(a.channels) ? 'plain' : 'off'}>
+							{sendsEmail(a.channels) ? 'Always on' : 'Off'}
+						</Badge>
+					</div>
+					{@render textRow(
+						'channels',
+						a.channels,
+						`${copy.title} by text`,
+						referral
+							? 'The invite and each reward, as well as the email.'
+							: 'As well as the email, to guests who agreed to texts.'
+					)}
+					{#if a.reminderChannels}
+						{@render textRow(
+							'reminderChannels',
+							a.reminderChannels,
+							'Reminder texts',
+							'The reminder a few days later, if the gift is still unused.'
+						)}
+					{/if}
+					{#if a.reviewChannels}
+						{@render textRow(
+							'reviewChannels',
+							a.reviewChannels,
+							'Review request texts',
+							`Follows a day or two after a guest ${wording.engagement}.`
+						)}
+					{/if}
+				</Card.Content>
+			</Card.Root>
 
-  <!-- Each figure names its own frame, so no paragraph has to explain them. -->
-  <Card.Title level={3} class="mt-2">How it’s doing</Card.Title>
+			{#if referral && a.rewardCap !== null}
+				<Card.Root class="gap-4 [--card-spacing:--spacing(6)] max-sm:[--card-spacing:--spacing(4)]">
+					<Card.Header>
+						<Card.Title level={3}>Reward limit</Card.Title>
+						<Card.Description class="text-caption leading-snug text-pretty">
+							One reward for each friend who joins and uses their welcome gift, up to this many for
+							any one guest.
+						</Card.Description>
+					</Card.Header>
+					<Card.Content>
+						<form
+							novalidate
+							class="flex flex-wrap items-start gap-3"
+							{...forms.cap.enhance(async ({ submit }) => {
+								if (await submit()) toast.success('Reward limit saved.');
+							})}
+						>
+							<input {...forms.cap.fields.slug.as('hidden', r.slug)} />
+							<Field.Field class="w-40" data-invalid={capIssue ? true : undefined}>
+								<Field.FieldLabel for="reward-cap">Rewards per guest</Field.FieldLabel>
+								<Input
+									id="reward-cap"
+									{...forms.cap.fields.cap.as('number', a.rewardCap)}
+									inputmode="numeric"
+									min="1"
+									max={a.rewardCapMax}
+									step="1"
+								/>
+							</Field.Field>
+							<Button
+								type="submit"
+								variant="cta-charcoal"
+								size="cta-sm"
+								class="sm:mt-7.5"
+								pending={forms.cap.pending > 0}
+							>
+								{#if forms.cap.pending > 0}<Spinner data-icon="inline-start" />{/if}
+								Save limit
+							</Button>
+							{#if capIssue}
+								<Field.FieldError class="basis-full">{capIssue}</Field.FieldError>
+							{/if}
+						</form>
+					</Card.Content>
+				</Card.Root>
+			{/if}
+		</div>
+	</div>
 
-  {#if data.referral}
-    <!-- The funnel above the reward's own figures. No sparks: these are all-time counts. -->
-    <div class="grid gap-4 sm:grid-cols-3">
-      <StatTile
-        label="Guests invited"
-        value={formatCount(data.referral.stats.invited)}
-        frame="all time"
-        sub="Sent their personal link"
-        color={SERIES.sent}
-      />
-      <StatTile
-        label="Friends joined"
-        value={formatCount(data.referral.stats.joined)}
-        frame="all time"
-        sub="New guests who came through a link"
-        color={SERIES.signups}
-      />
-      <StatTile
-        label="Friends who used their gift"
-        value={formatCount(data.referral.stats.qualified)}
-        frame="all time"
-        sub="Each one earns the guest who invited them a reward, up to the limit"
-        color={SERIES.redemptions}
-      />
-    </div>
-  {/if}
+	<Card.Title level={3} class="mt-2">How it’s doing</Card.Title>
 
-  <div
-    class={[
-      'grid gap-4',
-      showClicks && showRedemptions ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'
-    ]}
-  >
-    <!-- The shared series colours: no tile here takes chart-1, which in the dark
-         ramp is the lamp itself, and the lamp belongs to the switches. -->
-    <StatTile
-      label={data.referral ? 'Rewards sent' : 'Offers sent'}
-      value={formatCount(data.stats.issued)}
-      frame="all time"
-      color={SERIES.sent}
-    />
-    {#if showClicks}
-      <StatTile
-        label="Link clicks"
-        value={formatCount(data.stats.clicked)}
-        frame="all time"
-        sub="Counted once per offer, however often a guest comes back to it"
-        spark={clickSpark}
-        color={SERIES.clicks}
-      />
-    {/if}
-    {#if showRedemptions}
-      <StatTile
-        label="In-store redemptions"
-        value={formatCount(data.stats.redeemed)}
-        frame="all time"
-        sub="Guests who showed their gift to staff"
-        spark={redemptionSpark}
-        color={SERIES.redemptions}
-      />
-    {/if}
-    <StatTile
-      label={wording.rateLabel}
-      value={data.stats.rate === null ? '' : formatPercent(data.stats.rate)}
-      frame="all time"
-      empty={data.stats.rate === null ? 'No rate yet' : undefined}
-      sub={data.stats.issued === 0
-        ? 'Nothing sent yet'
-        : `${formatCount(data.stats.used)} of ${formatCount(data.stats.issued)} offers ${wording.counted}`}
-      meter={data.stats.rate}
-      color={SERIES.rate}
-    />
-  </div>
+	{#if a.funnel}
+		<!-- The programme's funnel above its rewards' figures. All-time counts, so no sparks. -->
+		<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+			<StatTile
+				label="Guests invited"
+				value={formatCount(a.funnel.invited)}
+				frame="all time"
+				sub="Sent their personal link"
+				color="var(--chart-2)"
+			/>
+			<StatTile
+				label="Friends joined"
+				value={formatCount(a.funnel.joined)}
+				frame="all time"
+				sub="New guests who came through a link"
+				color="var(--chart-4)"
+			/>
+			<StatTile
+				label="Friends who used their gift"
+				value={formatCount(a.funnel.qualified)}
+				frame="all time"
+				sub="Each earns the guest who invited them a reward, up to the limit"
+				color="var(--chart-5)"
+			/>
+			<StatTile
+				label="Rewards earned"
+				value={formatCount(a.funnel.rewarded)}
+				frame="all time"
+				color="var(--chart-3)"
+			/>
+		</div>
+	{/if}
 
-  {#if hasSet}
-    <OfferResults offers={data.offerStats} {showClicks} {showRedemptions} />
-  {/if}
+	<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+		<StatTile
+			label={referral ? 'Rewards sent' : 'Gifts sent'}
+			value={formatCount(a.figures.issued)}
+			frame="all time"
+			sub="{countOf(a.figures.sent, 'message')} delivered"
+			color="var(--chart-2)"
+		/>
+		{#if redeemsOnline(a.redemption)}
+			<StatTile
+				label="Link clicks"
+				value={formatCount(a.figures.clicked)}
+				frame="all time"
+				sub="Counted once per gift, however often a guest comes back"
+				color="var(--chart-4)"
+			/>
+		{/if}
+		{#if redeemsInStore(a.redemption)}
+			<StatTile
+				label="In-store redemptions"
+				value={formatCount(a.figures.redeemed)}
+				frame="all time"
+				sub="Guests who showed their gift to your staff"
+				color="var(--chart-5)"
+			/>
+		{/if}
+		<StatTile
+			label={wording.rateLabel}
+			value={a.figures.rate === null ? '' : formatPercent(a.figures.rate)}
+			frame="all time"
+			empty={a.figures.rate === null ? 'No rate yet' : undefined}
+			sub={a.figures.issued === 0
+				? 'Nothing sent yet'
+				: `${formatCount(a.figures.used)} of ${formatCount(a.figures.issued)} ${wording.counted}`}
+			meter={a.figures.rate}
+			color="var(--foreground)"
+		/>
+	</div>
+	{#if a.figures.failed > 0}
+		<UndeliveredNotice failed={a.figures.failed} />
+	{/if}
 
-  <div class={['grid gap-4', showClicks && showRedemptions && 'lg:grid-cols-2']}>
-    {#if showClicks}
-      <TrendCard
-        title="Link clicks by day"
-        description="Last 30 days"
-        level={4}
-        form="bar"
-        buckets={clickBuckets}
-        grain={range.grain}
-        color={SERIES.clicks}
-        seriesLabel="Clicks"
-        empty={data.stats.clicked === 0}
-        emptyTitle="No link clicks yet"
-        emptyDescription="They appear here as guests use the online door of their gift."
-      />
-    {/if}
-    {#if showRedemptions}
-      <TrendCard
-        title="In-store redemptions by day"
-        description="Last 30 days"
-        level={4}
-        form="bar"
-        buckets={redemptionBuckets}
-        grain={range.grain}
-        color={SERIES.redemptions}
-        seriesLabel="Redemptions"
-        empty={data.stats.redeemed === 0}
-        emptyTitle="No in-store redemptions yet"
-        emptyDescription="They appear here as guests tap “Redeem in store” in front of your staff."
-      />
-    {/if}
-  </div>
+	{#if a.partners.length}
+		<PartnerCodes partners={a.partners} slug={r.slug} />
+	{/if}
 
-  <MessageStages stages={data.stages} restaurantName={data.restaurant.name} />
+	<MessagePreviews stages={a.previews} restaurantName={r.name} />
 </div>
+
+{#snippet textRow(
+	column: 'channels' | 'reminderChannels' | 'reviewChannels',
+	channels: string,
+	label: string,
+	hint: string
+)}
+	<TextSwitch
+		form={switchText.for(`${key}/${column}`)}
+		hidden={{ slug: r.slug, type: a.type, column }}
+		on={sendsSms(channels)}
+		{label}
+		{hint}
+		count={() => getTextSwitchCount({ slug: r.slug, type: a.type, column })}
+		audience={audience(column)}
+	/>
+{/snippet}

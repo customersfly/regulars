@@ -1,0 +1,111 @@
+<script lang="ts">
+	import { reveal } from '#lib/attachments/reveal.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import CheckIcon from '@lucide/svelte/icons/check';
+	import MailIcon from '@lucide/svelte/icons/mail';
+	import MessageSquareIcon from '@lucide/svelte/icons/message-square';
+	import SlideShell from './slide-shell.svelte';
+
+	let { index }: { index: number } = $props();
+
+	// Keep in step with the handbook. Reminder texts and the referral programme start off.
+	const included = [
+		{
+			title: 'Your signup page and printed pieces',
+			copy: 'We set up your VIP club page and its QR code, ready for the window poster, counter cards, box stickers, tray cards and table tents.'
+		},
+		{
+			title: 'Campaigns written, sent and watched',
+			copy: 'Welcome and birthday offers go out by email and text; the review request texts too. Reminder texts stay off until you ask for them. Every switch that spends money is yours.'
+		},
+		{
+			title: 'Ordering links that route to you',
+			copy: 'Every offer links straight to your own ordering site, promo code ready. No new hardware, no POS integration, no training day.'
+		},
+		{
+			title: 'Every send recorded, every failure handled',
+			copy: 'The ledger holds what went out, to whom, on which channel. Nothing retries itself: a failed send waits on our list until a person sends it again.'
+		}
+	];
+
+	// A slice of the message ledger. The statuses are the ledger's own.
+	const ledger = [
+		{ who: 'Sofia R.', kind: 'Welcome offer', channel: 'sms', status: 'sent' },
+		{ who: 'Sofia R.', kind: 'Welcome offer', channel: 'email', status: 'sent' },
+		{ who: 'Marcus D.', kind: 'Reminder', channel: 'email', status: 'sent' },
+		{ who: 'Priya N.', kind: 'Review request', channel: 'sms', status: 'sent' },
+		{ who: 'Tom H.', kind: 'Birthday offer', channel: 'sms', status: 'failed' }
+	];
+</script>
+
+<SlideShell eyebrow="Managed service" {index} layout="split">
+	{#snippet title()}
+		We run it.<br />You run the restaurant.
+	{/snippet}
+	{#snippet aside()}
+		<ul class="flex flex-col gap-2.5">
+			{#each included as { title, copy }, i (title)}
+				<li {@attach reveal(200 + i * 80)} class="flex items-start gap-4">
+					<span
+						class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground text-card"
+					>
+						<CheckIcon class="size-3.5" />
+					</span>
+					<div>
+						<p class="font-bold">{title}</p>
+						<p class="mt-0.5 text-sm leading-snug text-muted-foreground">{copy}</p>
+					</div>
+				</li>
+			{/each}
+		</ul>
+
+		<!-- The one consequence of the shared sender an owner has to hear before they sign. -->
+		<p
+			{@attach reveal(540)}
+			class="mt-4 border-t border-border pt-3 text-sm leading-normal text-muted-foreground"
+		>
+			Texts go out through one messaging service shared by every restaurant we run, which is why
+			each message leads with your name, and why a guest who replies STOP stops hearing from all of
+			us, not only from you.
+		</p>
+	{/snippet}
+
+	<!-- A picture of the message ledger, so a screen reader hears this line instead. -->
+	<p class="sr-only">A sample of the message ledger, with made-up guests.</p>
+	<div {@attach reveal(280)} class="mx-auto w-full max-w-md" aria-hidden="true">
+		<div class="rounded-3xl bg-background p-5 shadow-hard">
+			<div class="flex items-start justify-between gap-3 border-b border-border pb-4">
+				<div>
+					<p class="font-bold">Messages</p>
+					<p class="text-xs text-muted-foreground">Every send, both channels, newest first</p>
+				</div>
+				<Badge variant="ground" size="sm">Sample figures</Badge>
+			</div>
+			<ol class="flex flex-col divide-y divide-muted">
+				{#each ledger as row, i (i)}
+					<li class="flex items-center gap-3 py-2.5">
+						<span
+							class="flex size-8 shrink-0 items-center justify-center rounded-full bg-card text-muted-foreground"
+						>
+							{#if row.channel === 'sms'}
+								<MessageSquareIcon class="size-3.5" />
+							{:else}
+								<MailIcon class="size-3.5" />
+							{/if}
+						</span>
+						<div class="min-w-0 flex-1">
+							<p class="truncate text-sm font-bold">{row.who}</p>
+							<p class="text-xs text-muted-foreground">{row.kind}</p>
+						</div>
+						<Badge variant={row.status === 'failed' ? 'alert' : 'ground'} size="sm">
+							{row.status}
+						</Badge>
+					</li>
+				{/each}
+			</ol>
+			<p class="border-t border-border pt-3.5 text-xs leading-snug text-muted-foreground">
+				The failed one waits on our list for a person to send it again.
+			</p>
+		</div>
+	</div>
+</SlideShell>

@@ -1,516 +1,337 @@
-import { and, desc, eq } from 'drizzle-orm';
-import { db } from './db';
-import { customer, offer, type Restaurant } from './db/schema';
-import { findAutomation, plannedItemsFor, type AutomationCampaign } from './automations';
-import { generateToken } from './codes';
-import { deliver, recordLedger, signupBudget, type LegOutcome } from './delivery';
-import { purgeDemoData } from './demo';
-import { sendEmail } from './email/resend';
-import { confirmResubscribeEmail } from './email/templates/guest';
-import { logError } from './log';
-import { compose, senderLetterhead } from './messages';
+import { and, eq } from 'drizzle-orm';
+import { db, type Tx } from '#lib/server/db/index.js';
 import {
-  ensureOfferItems,
-  giftsToShow,
-  issueOrAdopt,
-  listOfferItems,
-  type OfferItemSnapshot
-} from './offer-items';
-import { findPartner, type Partner } from './partners';
-import { consumeRateLimit } from './rate-limit';
-import { findReferrer, type Referrer } from './referrals';
-import { canEmail, canSms, isPaused, sendsEmail, sendsSms } from './sending';
-import { toE164 } from '#lib/phone.js';
-import { isSmsConfigured } from './sms/twilio';
-import { EMAIL_RE } from './validation';
-import { SIGNUP_MESSAGES } from '#lib/input-shapes.js';
-import { resubscribeUrl } from '#lib/guest-links.js';
+	campaign,
+	customer,
+	restaurant,
+	type Campaign,
+	type Customer,
+	type Restaurant
+} from '#lib/server/db/schema.js';
+import { clientKey } from '#lib/server/client-address.js';
+import { generateToken } from '#lib/server/codes.js';
+import { deliver, SMS_DAILY_CAP, type DeliveryOutcome } from '#lib/server/delivery.js';
+import { canEmail, canSms, sendsEmail, sendsSms } from '#lib/server/eligibility.js';
+import { errorCode } from '#lib/server/error-code.js';
+import { confirmResubscribe } from '#lib/server/email-preference.js';
+import { compose } from '#lib/server/messages.js';
+import { campaignGifts, giftsOf, issueOffer, topUpOffer } from '#lib/server/offers.js';
+import { findPartner, type Partner } from '#lib/server/partners.js';
+import { consumeRateLimit, contactKey } from '#lib/server/rate-limit.js';
+import { findReferrer, type Referrer } from '#lib/server/referrals.js';
+import { textable, untextableMessage } from '#lib/server/sms-countries.js';
 
 /**
- * A guest joining a restaurant's list: who they are, what may change about a
- * guest already on it, who gets the credit, which offer they hold and what
- * they are sent. The signup route parses the form and answers; everything
- * between is here. See docs/decisions.md, "Re-subscribing needs proof of inbox
- * ownership".
+ * A guest joining a restaurant's list: who they are, what a public form may change about a
+ * guest already on it, who gets the credit, which welcome offer they hold and what they are
+ * sent. The signup form parses; everything between is here.
  */
 
-/** A validated signup form. */
+/** A checked signup. */
 export interface SignupInput {
-  name: string;
-  /** Lowercased. */
-  email: string;
-  /** E.164: what the row stores and the phone match compares. */
-  phone: string;
-  birthdayMonth: number | null;
-  birthdayDay: number | null;
-  /** A partner key and a friend's code, as posted: resolved again, never trusted. */
-  via: string;
-  ref: string;
+	name: string;
+	/** Lowercased. */
+	email: string;
+	/** E.164: what the row stores and the phone match compares. */
+	phone: string;
+	birthdayMonth: number | null;
+	birthdayDay: number | null;
+	/** A partner key and a friend's code as posted: resolved again here. */
+	via: string;
+	ref: string;
 }
 
-/** Why a form was refused, naming the input it is about, or none for the whole form. */
-export interface SignupProblem {
-  field?: 'name' | 'email' | 'phone' | 'birthday' | 'consent';
-  message: string;
-}
-
-// Max day per month with no year, so Feb allows 29 (mirrors the DB CHECK).
-const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-
-/** Both parts of a birthday or neither, on a day the month has. Non-numeric input is NaN, not an integer. */
-function validBirthday(month: number | null, day: number | null): boolean {
-  if (month === null || day === null) return month === null && day === null;
-  return (
-    Number.isInteger(month) &&
-    Number.isInteger(day) &&
-    month >= 1 &&
-    month <= 12 &&
-    day >= 1 &&
-    day <= DAYS_IN_MONTH[month - 1]
-  );
-}
-
-/** The signup form as a `SignupInput`, or the first thing wrong with it. */
-export function parseSignup(form: {
-  name: string;
-  email: string;
-  phone: string;
-  birthdayMonth: string;
-  birthdayDay: string;
-  consent: boolean;
-  via: string;
-  ref: string;
-}): { input: SignupInput } | { problem: SignupProblem } {
-  const name = form.name.trim();
-  const email = form.email.trim().toLowerCase();
-  const phone = form.phone.trim();
-
-  if (!name) return { problem: { field: 'name', message: SIGNUP_MESSAGES.name } };
-  if (!EMAIL_RE.test(email)) {
-    return { problem: { field: 'email', message: SIGNUP_MESSAGES.email } };
-  }
-  if (!phone) return { problem: { field: 'phone', message: SIGNUP_MESSAGES.phone } };
-  // The parser is US-first.
-  const e164 = toE164(phone);
-  if (!e164) return { problem: { field: 'phone', message: SIGNUP_MESSAGES.phoneInvalid } };
-
-  const birthdayMonth = form.birthdayMonth ? Number(form.birthdayMonth) : null;
-  const birthdayDay = form.birthdayDay ? Number(form.birthdayDay) : null;
-  if (!validBirthday(birthdayMonth, birthdayDay)) {
-    return { problem: { field: 'birthday', message: SIGNUP_MESSAGES.birthday } };
-  }
-  // One tick is consent on both channels; the welcome's `channels` decides what goes out.
-  if (!form.consent) {
-    return { problem: { field: 'consent', message: SIGNUP_MESSAGES.consent } };
-  }
-
-  return {
-    input: { name, email, phone: e164, birthdayMonth, birthdayDay, via: form.via, ref: form.ref }
-  };
-}
-
-/** Where the demo's public list differs from a restaurant's: it is shared by every prospect and purged after a week. */
-export interface SignupPolicy {
-  /** Called before the guest is looked up. */
-  prepare(): Promise<void>;
-  /**
-   * Whether a returning number is the guest who holds it. The demo instead
-   * starts that number over, so a returning prospect never mails the first
-   * prospect's inbox.
-   */
-  matchesPhone: boolean;
-  /** Whether partner codes and friends' links credit a signup. */
-  attributes: boolean;
-  /** Send caps: per inbox mailed per hour, per client address per hour, and per day overall. */
-  caps: { scope: string; perInbox: number; perAddress: number; perDay: number };
-  /**
-   * Whether a new guest's offer token may be handed back to the browser. Never
-   * for a real restaurant: the token spends the gift, so a public form handing
-   * it over would let anyone redeem without controlling the inbox.
-   */
-  showsToken: boolean;
-  /** The SMS spend's demo ceiling applies. */
-  demo: boolean;
-}
-
-function signupPolicy(rest: Restaurant): SignupPolicy {
-  if (rest.isDemo) {
-    return {
-      prepare: purgeDemoData,
-      matchesPhone: false,
-      attributes: false,
-      caps: { scope: 'demo', perInbox: 3, perAddress: 10, perDay: 300 },
-      showsToken: true,
-      demo: true
-    };
-  }
-  return {
-    prepare: async () => {},
-    matchesPhone: true,
-    attributes: true,
-    caps: { scope: rest.id, perInbox: 5, perAddress: 30, perDay: 5000 },
-    showsToken: false,
-    demo: false
-  };
-}
-
-/** Who a signup link credits. */
-export interface Attribution {
-  referrer: Referrer | undefined;
-  partner: Partner | undefined;
+/** The request facts enrollment needs: the origin links use, and who is asking. */
+export interface SignupContext {
+	origin: string;
+	clientAddress: string;
 }
 
 /**
- * The partner key and friend's code a link carries, resolved. An unknown one
- * signs the guest up as direct, never an error. A friend's link beats a
- * partner's code: it is the more specific cause, and it leaves the friend a
- * direct guest, who is invited to refer in turn.
+ * Where a restaurant's list behaves differently. The demo's list is shared by every prospect:
+ * a returning number starts over (so nobody mails the last prospect's inbox), nothing is
+ * credited, its caps are tighter, and a new guest's token comes back to the browser so the
+ * walkthrough can continue. A real restaurant never hands the token over: it spends the gift.
+ */
+export interface SignupPolicy {
+	/** Match a returning number to its guest; false deletes that guest instead. */
+	matchesPhone: boolean;
+	/** Partner codes and friends' links credit a new guest. */
+	attributes: boolean;
+	/** Signups per inbox and per client address an hour, and per day overall. */
+	caps: { scope: string; perInbox: number; perAddress: number; perDay: number };
+	/** A new guest's offer token is returned to the browser. */
+	showsToken: boolean;
+}
+
+export function signupPolicy(r: Pick<Restaurant, 'id' | 'isDemo'>): SignupPolicy {
+	return r.isDemo
+		? {
+				matchesPhone: false,
+				attributes: false,
+				caps: { scope: 'demo', perInbox: 3, perAddress: 10, perDay: 300 },
+				showsToken: true
+			}
+		: {
+				matchesPhone: true,
+				attributes: true,
+				caps: { scope: r.id, perInbox: 5, perAddress: 30, perDay: 5000 },
+				showsToken: false
+			};
+}
+
+export interface Attribution {
+	referrer: Referrer | undefined;
+	partner: Partner | undefined;
+}
+
+/**
+ * Who a link credits. Unknown codes credit nobody, never an error. A friend's link beats a
+ * partner code: it is the more specific cause, and leaves the friend a direct guest.
  */
 export async function attributionFor(
-  rest: Restaurant,
-  link: { via: string; ref: string }
+	r: Pick<Restaurant, 'id' | 'isDemo'>,
+	link: { via: string; ref: string }
 ): Promise<Attribution> {
-  if (!signupPolicy(rest).attributes) return { referrer: undefined, partner: undefined };
-  const referrer = link.ref ? await findReferrer(rest.id, link.ref) : undefined;
-  const partner = !referrer && link.via ? await findPartner(rest.id, link.via) : undefined;
-  return { referrer, partner };
+	if (!signupPolicy(r).attributes) return { referrer: undefined, partner: undefined };
+	const referrer = link.ref ? await findReferrer(r.id, link.ref) : undefined;
+	const partner = !referrer && link.via ? await findPartner(r.id, link.via) : undefined;
+	return { referrer, partner };
 }
 
-/** The welcome a signup page is for. Absent only on broken data, which the caller reports. */
-export async function welcomeFor(rest: Restaurant): Promise<AutomationCampaign | undefined> {
-  const welcome = await findAutomation(rest.id, 'welcome');
-  if (!welcome) {
-    console.error(`enrollment: restaurant ${rest.slug} (${rest.id}) has no welcome campaign`);
-  }
-  return welcome;
+/** The restaurant a signup page is printed for. */
+export async function restaurantBySlug(slug: string): Promise<Restaurant | undefined> {
+	if (!slug) return undefined;
+	const [row] = await db().select().from(restaurant).where(eq(restaurant.slug, slug)).limit(1);
+	return row;
+}
+
+/** The welcome campaign a signup page is for. Absent only on broken data. */
+export async function welcomeOf(restaurantId: string): Promise<Campaign | undefined> {
+	const [row] = await db()
+		.select()
+		.from(campaign)
+		.where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, 'welcome')))
+		.limit(1);
+	return row;
 }
 
 export type EnrollOutcome =
-  /** The address had unsubscribed: it is owed a resubscribe confirmation, and nothing else changed. */
-  | { status: 'confirm'; emailSent: boolean }
-  /** A new guest, or one already on the list who is re-sent their welcome offer. */
-  | {
-      status: 'new' | 'resent';
-      /** The offer token, when the policy lets the browser see it. */
-      token: string | null;
-      emailSent: boolean;
-      smsSent: boolean;
-    }
-  /** A send cap refused: try again in an hour. */
-  | { status: 'limited' }
-  /** A double submit lost the race to create the guest. */
-  | { status: 'conflict' }
-  /** The restaurant has no welcome to give. */
-  | { status: 'unavailable' };
-
-/** The request facts enrollment needs: the public origin its links use, and who is asking. */
-export interface SignupContext {
-  origin: string;
-  clientAddress: string;
-}
-
-type Guest = typeof customer.$inferSelect;
+	/** The address unsubscribed: nothing changed, and a resubscribe link went out if `emailSent`. */
+	| { status: 'confirm'; emailSent: boolean }
+	/** A new guest, or one already on the list who is sent their welcome again. */
+	| { status: 'new' | 'resent'; token: string | null; emailSent: boolean; smsSent: boolean }
+	/** A cap refused: try again in an hour. */
+	| { status: 'limited' }
+	/** A number in a country this deployment does not text: `message` goes under the field. */
+	| { status: 'untextable'; message: string }
+	/** A double submit lost the race to create the guest. */
+	| { status: 'conflict' }
+	/** The restaurant has no welcome gift to give. */
+	| { status: 'unavailable' };
 
 /**
- * Enrolls a guest: matches them against the list (by email, then by number),
- * applies what a public form may change about a guest already on it, credits a
- * new guest to whoever brought them, issues or adopts their welcome offer, and
- * sends it. A paused restaurant records everything and sends nothing.
+ * Enrolls a guest: matches them (email, then number), applies what the form may change, credits
+ * a new guest, issues or adopts their welcome offer, then sends it. The guest and their offer
+ * are one transaction; the sends come after it. A paused restaurant records and sends nothing.
  */
 export async function enroll(
-  rest: Restaurant,
-  input: SignupInput,
-  ctx: SignupContext
+	r: Restaurant,
+	input: SignupInput,
+	context: SignupContext
 ): Promise<EnrollOutcome> {
-  const policy = signupPolicy(rest);
-  await policy.prepare();
+	// Refused before anything is read or written, so no number we cannot text is stored.
+	if (!textable(input.phone)) return { status: 'untextable', message: untextableMessage() };
+	const policy = signupPolicy(r);
+	const welcome = await welcomeOf(r.id);
+	const templates = welcome ? await campaignGifts(welcome.id) : [];
+	if (!welcome || templates.length === 0) return { status: 'unavailable' };
 
-  const welcome = await welcomeFor(rest);
-  if (!welcome) return { status: 'unavailable' };
+	const existing = await match(r.id, input, policy);
 
-  const existing = await match(rest.id, input, policy);
+	// The address on file, never the one typed: a phone match must not let a form fan sends
+	// out to whatever addresses it is given. Every path mails, so the caps come before writes.
+	// The client first: one over its cap must not add a row for every address it types.
+	const inbox = await contactKey(existing?.email ?? input.email);
+	const { scope, perInbox, perAddress, perDay } = policy.caps;
+	const client = clientKey(context.clientAddress);
+	const allowed =
+		(await consumeRateLimit(`signup:${scope}:ip:${client}`, perAddress, 3600)) &&
+		(await consumeRateLimit(`signup:${scope}:email:${inbox}`, perInbox, 3600)) &&
+		(await consumeRateLimit(`signup:${scope}:day`, perDay, 86_400));
+	if (!allowed) return { status: 'limited' };
 
-  // The address on file, never the one typed: for a phone match this is what
-  // keeps the form from being an oracle, and what the cap is keyed on, so
-  // rotating typed addresses against one number cannot fan re-sends at its
-  // owner. Every path below sends an email, so the caps come before any write.
-  const inbox = existing?.email ?? input.email;
-  const { scope, perInbox, perAddress, perDay } = policy.caps;
-  const allowed =
-    (await consumeRateLimit(`send:${scope}:email:${inbox}`, perInbox, 3600)) &&
-    (await consumeRateLimit(`send:${scope}:ip:${ctx.clientAddress}`, perAddress, 3600)) &&
-    (await consumeRateLimit(`send:${scope}:global`, perDay, 86_400));
-  if (!allowed) return { status: 'limited' };
+	// Only the emailed link can clear an opt-out: a public form cannot prove the inbox is theirs.
+	if (existing?.emailOptedOutAt) {
+		return { status: 'confirm', emailSent: await confirmResubscribe(existing, r, context.origin) };
+	}
 
-  // An unsubscribed address cannot be put back on the list by a public form:
-  // nothing is written, and only the confirmation's link can clear the opt-out.
-  if (existing?.emailOptedOutAt) {
-    return { status: 'confirm', emailSent: await confirmResubscribe(rest, existing, ctx.origin) };
-  }
+	// Resolved before the transaction: every query inside it must go through `tx`.
+	const credit = existing ? null : await attributionFor(r, input);
+	const held = await db().transaction(async (tx) => {
+		const guest = credit
+			? await admit(tx, r, input, policy, credit)
+			: await readmit(tx, existing!, input);
+		if (!guest) return null;
+		const issued = await issueOffer(tx, {
+			restaurantId: r.id,
+			customerId: guest.id,
+			campaignId: welcome.id,
+			templates
+		});
+		if (!issued.created) await topUpOffer(tx, issued.offer.id, templates);
+		return { guest, offer: issued.offer, gifts: await giftsOf(issued.offer.id, tx) };
+	});
+	if (!held) return { status: 'conflict' };
+	const { guest, offer, gifts } = held;
 
-  const guest = existing ? await readmit(existing, input) : await admit(rest, input, policy);
-  if (!guest) return { status: 'conflict' };
+	const message = compose({ kind: 'welcome', token: offer.token, gifts }, r, guest, context.origin);
+	const leg = {
+		kind: 'welcome',
+		restaurant: r,
+		customer: guest,
+		campaignId: welcome.id,
+		offerId: offer.id,
+		message
+	} as const;
+	// One after the other: each send settles in its own transaction, and a request's one
+	// connection cannot hold two at once.
+	const emailed =
+		sendsEmail(welcome.channels) && canEmail(r, guest)
+			? await attempt(() => deliver({ ...leg, channel: 'email' }))
+			: null;
+	// A new guest only: for one already on the list nobody proved the number is theirs.
+	const texted =
+		!existing && sendsSms(welcome.channels) && canSms(r, guest)
+			? await attempt(async () =>
+					(await mayText(guest.phone, context.clientAddress))
+						? deliver({ ...leg, channel: 'sms' })
+						: null
+				)
+			: null;
 
-  const held = await welcomeOffer(rest.id, guest.id, welcome, Boolean(existing));
-  const { emailSent, smsSent } = await sendWelcome({
-    rest,
-    welcome,
-    guest,
-    inbox,
-    offer: held.offer,
-    gifts: held.gifts,
-    // First signup only: for a guest already on the list we cannot prove the
-    // submitter owns the number on file, so a text would hand them the code.
-    texts: !existing,
-    policy,
-    ctx
-  });
-
-  return {
-    status: held.adopted ? 'resent' : 'new',
-    token: policy.showsToken && !existing ? held.offer.token : null,
-    emailSent,
-    smsSent
-  };
+	return {
+		status: existing ? 'resent' : 'new',
+		token: policy.showsToken && !existing ? offer.token : null,
+		emailSent: sent(emailed),
+		smsSent: sent(texted)
+	};
 }
 
-/** The guest already on this list, by email first, then by number where the policy matches numbers. Reads only. */
+const sent = (outcome: DeliveryOutcome | null) => outcome?.status === 'sent';
+
+/** A send that throws is not a failed signup: the guest and their gift are already saved. */
+async function attempt(
+	send: () => Promise<DeliveryOutcome | null>
+): Promise<DeliveryOutcome | null> {
+	try {
+		return await send();
+	} catch (e) {
+		console.error(`enrollment: a welcome send failed: ${errorCode(e)}`);
+		return null;
+	}
+}
+
+/**
+ * Welcome texts a day from every signup together: a third of the day's texts, so public
+ * signups cannot spend the ones campaigns and birthdays need.
+ */
+export const WELCOME_TEXTS_PER_DAY = Math.floor(SMS_DAILY_CAP.global / 3);
+
+/**
+ * The welcome text's own limits, on top of the signup caps: a public form picks the number, so
+ * one number gets few texts an hour and a day whatever the restaurant, and one address cannot
+ * fan texts out to many numbers. A refusal skips the text; the email still goes.
+ */
+async function mayText(phone: string, clientAddress: string): Promise<boolean> {
+	const number = await contactKey(phone);
+	return (
+		(await consumeRateLimit(`welcome-text:ip:${clientKey(clientAddress)}`, 5, 3600)) &&
+		(await consumeRateLimit(`welcome-text:phone:${number}`, 3, 3600)) &&
+		(await consumeRateLimit(`welcome-text:phone-day:${number}`, 5, 86_400)) &&
+		(await consumeRateLimit('welcome-text:day', WELCOME_TEXTS_PER_DAY, 86_400))
+	);
+}
+
+/** The guest already on this list: by email, then by number where the policy matches numbers. */
 async function match(
-  restaurantId: string,
-  input: SignupInput,
-  policy: SignupPolicy
-): Promise<Guest | undefined> {
-  const [byEmail] = await db
-    .select()
-    .from(customer)
-    .where(and(eq(customer.restaurantId, restaurantId), eq(customer.email, input.email)))
-    .limit(1);
-  if (byEmail || !policy.matchesPhone) return byEmail;
-
-  const [byPhone] = await db
-    .select()
-    .from(customer)
-    .where(and(eq(customer.restaurantId, restaurantId), eq(customer.phone, input.phone)))
-    .limit(1);
-  return byPhone;
+	restaurantId: string,
+	input: SignupInput,
+	policy: SignupPolicy
+): Promise<Customer | undefined> {
+	const [byEmail] = await db()
+		.select()
+		.from(customer)
+		.where(and(eq(customer.restaurantId, restaurantId), eq(customer.email, input.email)))
+		.limit(1);
+	if (byEmail || !policy.matchesPhone) return byEmail;
+	const [byPhone] = await db()
+		.select()
+		.from(customer)
+		.where(and(eq(customer.restaurantId, restaurantId), eq(customer.phone, input.phone)))
+		.limit(1);
+	return byPhone;
 }
 
 /**
- * The resubscribe confirmation, and whether it went out. Not gated on
- * `canEmail`: that is the opt-out this message asks about. A pause still
- * applies. Outside the ledger, so the log line (a customer id, no address) is
- * the only trace of a failure.
+ * A guest already on the list, as this signup leaves them. Matched by number, nothing changes:
+ * the form proved neither the address on file nor the number. Matched by email it may refresh
+ * the name and consent, but never the phone (a destination), never the email opt-out (that needs
+ * the inbox) and never a birthday already set (a movable birthday is a repeatable gift).
+ * `smsOptedOutAt` only caches Twilio's block list, which re-caches on the next refusal.
  */
-async function confirmResubscribe(
-  rest: Restaurant,
-  guest: Guest,
-  origin: string
-): Promise<boolean> {
-  if (isPaused(rest)) return false;
-  const confirmation = await sendEmail(
-    guest.email,
-    confirmResubscribeEmail({
-      ...senderLetterhead(rest, origin),
-      resubscribeUrl: resubscribeUrl(origin, guest.unsubscribeToken)
-    })
-  );
-  if (!confirmation.ok) {
-    logError(
-      `enrollment: resubscribe confirmation failed for customer ${guest.id}`,
-      confirmation.error
-    );
-  }
-  return confirmation.ok;
+async function readmit(tx: Tx, existing: Customer, input: SignupInput): Promise<Customer> {
+	if (existing.email !== input.email) return existing;
+	const hasBirthday = existing.birthdayMonth !== null;
+	const now = new Date();
+	const [refreshed] = await tx
+		.update(customer)
+		.set({
+			name: input.name,
+			birthdayMonth: hasBirthday ? existing.birthdayMonth : input.birthdayMonth,
+			birthdayDay: hasBirthday ? existing.birthdayDay : input.birthdayDay,
+			emailConsentAt: now,
+			smsConsentAt: now,
+			smsOptedOutAt: null
+		})
+		.where(eq(customer.id, existing.id))
+		.returning();
+	return refreshed;
 }
 
 /**
- * A guest already on the list, as this signup leaves them. Matched by number,
- * nothing changes: the submitter supplied neither the address on the row nor
- * proof of the number. Matched by email, the form is public and keyed on an
- * address anyone might know, so it may refresh the name and consent but never
- * the phone (a messaging destination), never the email opt-out (that needs
- * /resubscribe's proof of inbox ownership) and never a birthday already set (a
- * movable birthday is a repeatable birthday offer). `smsOptedOutAt` is cleared
- * because it only caches Twilio's block list, which re-caches on the next 21610.
- */
-async function readmit(existing: Guest, input: SignupInput): Promise<Guest | undefined> {
-  if (existing.email !== input.email) return existing;
-
-  const hasBirthday = existing.birthdayMonth !== null;
-  const [refreshed] = await db
-    .update(customer)
-    .set({
-      name: input.name,
-      birthdayMonth: hasBirthday ? existing.birthdayMonth : input.birthdayMonth,
-      birthdayDay: hasBirthday ? existing.birthdayDay : input.birthdayDay,
-      emailConsentAt: new Date(),
-      smsConsentAt: new Date(),
-      smsOptedOutAt: null
-    })
-    .where(eq(customer.id, existing.id))
-    .returning();
-  return refreshed;
-}
-
-/**
- * A new guest, credited to whoever brought them. Credit is written on the
- * insert only, so a guest already on the list is nobody's new guest; one who
- * joins again under new details is a new guest, and the reward limit bounds
- * that. Undefined when a double submit won the race on the email or phone
- * index (or, vanishingly, a referral-code collision: a resubmit draws a new one).
+ * A new guest, credited to whoever brought them; credit is written here only. Undefined when a
+ * double submit won the race on the email or phone index.
  */
 async function admit(
-  rest: Restaurant,
-  input: SignupInput,
-  policy: SignupPolicy
-): Promise<Guest | undefined> {
-  if (!policy.matchesPhone) {
-    // The number starts over rather than being matched.
-    await db
-      .delete(customer)
-      .where(and(eq(customer.restaurantId, rest.id), eq(customer.phone, input.phone)));
-  }
-
-  const { referrer, partner } = await attributionFor(rest, input);
-  const [created] = await db
-    .insert(customer)
-    .values({
-      restaurantId: rest.id,
-      name: input.name,
-      email: input.email,
-      phone: input.phone,
-      birthdayMonth: input.birthdayMonth,
-      birthdayDay: input.birthdayDay,
-      emailConsentAt: new Date(),
-      smsConsentAt: new Date(),
-      unsubscribeToken: generateToken(),
-      partnerId: partner?.id ?? null,
-      referredByCustomerId: referrer?.id ?? null
-    })
-    .onConflictDoNothing()
-    .returning();
-  return created;
-}
-
-/**
- * The guest's welcome offer: the one they hold, re-sent, or a new one. A guest
- * on the list with no offer (a partial earlier failure) gets one. An adopted
- * offer still being chosen from is topped up with any gift it does not hold
- * yet, then read back, so the message carries what the guest can actually
- * take; a guest who has picked is re-sent their pick alone. Gifts are
- * snapshotted, so a later edit never changes a code already promised.
- */
-async function welcomeOffer(
-  restaurantId: string,
-  customerId: string,
-  welcome: AutomationCampaign,
-  returning: boolean
-): Promise<{ offer: { id: string; token: string }; gifts: OfferItemSnapshot[]; adopted: boolean }> {
-  const planned = plannedItemsFor(welcome.offers);
-  // The welcome campaign's own: a broadcast or birthday offer must not stand in for it.
-  const held = async () => {
-    const [found] = await db
-      .select({ id: offer.id, token: offer.token, chosenItemId: offer.chosenItemId })
-      .from(offer)
-      .where(and(eq(offer.customerId, customerId), eq(offer.campaignId, welcome.campaignId)))
-      .orderBy(desc(offer.issuedAt))
-      .limit(1);
-    return found;
-  };
-
-  let adopted = returning ? await held() : undefined;
-  if (!adopted) {
-    const result = await issueOrAdopt(
-      { restaurantId, customerId, campaignId: welcome.campaignId },
-      planned,
-      held
-    );
-    if ('created' in result) {
-      const { id, token, items } = result.created;
-      return { offer: { id, token }, gifts: items, adopted: false };
-    }
-    adopted = result.adopted;
-  }
-
-  await ensureOfferItems(adopted.id, planned);
-  const gifts = giftsToShow(await listOfferItems(adopted.id), adopted.chosenItemId);
-  return { offer: { id: adopted.id, token: adopted.token }, gifts, adopted: true };
-}
-
-/**
- * The welcome, on the channels its campaign sends and the guest can receive.
- * Each leg records its own row once the provider has answered; a re-send is a
- * new row. A failed leg is not a failed signup: the offer exists and the guest
- * is waiting, so the legs run together and never throw.
- */
-async function sendWelcome(args: {
-  rest: Restaurant;
-  welcome: AutomationCampaign;
-  guest: Guest;
-  inbox: string;
-  offer: { id: string; token: string };
-  gifts: OfferItemSnapshot[];
-  texts: boolean;
-  policy: SignupPolicy;
-  ctx: SignupContext;
-}): Promise<{ emailSent: boolean; smsSent: boolean }> {
-  const { rest, welcome, guest } = args;
-  const ledger = {
-    kind: 'initial',
-    restaurantId: rest.id,
-    customerId: guest.id,
-    offerId: args.offer.id,
-    campaignId: welcome.campaignId
-  } as const;
-  const message = compose(
-    { type: 'welcome', offer: args.offer, gifts: args.gifts },
-    rest,
-    guest,
-    args.ctx.origin
-  );
-
-  // 'sms' is a legal `channels` value, so email is gated on the column too.
-  const emails = sendsEmail(welcome.channels) && canEmail(rest, guest);
-  // Not gated on the email opt-out: the channels opt out independently. Asked
-  // before the signup budget, so an environment without Twilio burns no quota.
-  const texts =
-    args.texts && sendsSms(welcome.channels) && canSms(rest, guest) && isSmsConfigured();
-
-  const [emailed, texted] = await Promise.all([
-    emails &&
-      safely(() =>
-        deliver({
-          channel: 'email',
-          to: args.inbox,
-          render: message.email,
-          ledger: recordLedger({ ...ledger, channel: 'email' })
-        })
-      ),
-    texts &&
-      safely(() =>
-        deliver({
-          channel: 'sms',
-          phone: guest.phone,
-          customerId: guest.id,
-          // The abuse caps first, then the spend: an exhausted SMS budget never blocks the email.
-          budget: signupBudget(args.ctx.clientAddress, rest.id, { demo: args.policy.demo }),
-          render: message.sms,
-          ledger: recordLedger({ ...ledger, channel: 'sms' })
-        })
-      )
-  ]);
-  return {
-    emailSent: emailed ? emailed.status === 'sent' : false,
-    smsSent: texted ? texted.status === 'sent' : false
-  };
-}
-
-/** Runs one welcome leg, turning a throw into a logged non-send. */
-async function safely(send: () => Promise<LegOutcome>): Promise<LegOutcome | null> {
-  try {
-    return await send();
-  } catch (e) {
-    logError('enrollment: welcome send failed', e);
-    return null;
-  }
+	tx: Tx,
+	r: Restaurant,
+	input: SignupInput,
+	policy: SignupPolicy,
+	{ referrer, partner }: Attribution
+): Promise<Customer | undefined> {
+	if (!policy.matchesPhone) {
+		await tx
+			.delete(customer)
+			.where(and(eq(customer.restaurantId, r.id), eq(customer.phone, input.phone)));
+	}
+	const now = new Date();
+	const [created] = await tx
+		.insert(customer)
+		.values({
+			restaurantId: r.id,
+			name: input.name,
+			email: input.email,
+			phone: input.phone,
+			birthdayMonth: input.birthdayMonth,
+			birthdayDay: input.birthdayDay,
+			emailConsentAt: now,
+			smsConsentAt: now,
+			unsubscribeToken: generateToken(),
+			partnerId: partner?.id ?? null,
+			referredByCustomerId: referrer?.id ?? null
+		})
+		.onConflictDoNothing()
+		.returning();
+	return created;
 }

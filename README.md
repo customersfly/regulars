@@ -1,165 +1,107 @@
-# CustomersFly
+# regulars
 
-A managed guest-retention service for independent restaurants. Guests join through a QR code,
-receive offers, and use them online or in store. Owners see signups and offer activity.
-
-## Documentation
-
-| Reference                                            | Purpose                                                       |
-| ---------------------------------------------------- | ------------------------------------------------------------- |
-| [Product](docs/product-spec.md)                      | Audience, service model and scope                             |
-| [Functional spec](docs/functional-spec.md)           | Current behavior                                              |
-| [Architecture](docs/architecture.md)                 | Modules, data model, how a send flows, authorization          |
-| [Provisioning](docs/provisioning.md)                 | Environment setup and restaurant handover checklist           |
-| [Decisions](docs/decisions.md)                       | Reasons behind constraints that are easy to undo accidentally |
-| [Admin handbook](src/lib/components/admin/handbook/) | Operator instructions, served at `/admin/handbook`            |
-| [Cron Worker](workers/cron/README.md)                | Schedules and local invocation                                |
-| [AGENTS.md](AGENTS.md)                               | Contribution rules and architecture guardrails                |
+Open-source guest retention for restaurants. QR signup, welcome offers, follow-up texts and emails, review requests and referrals, with a dashboard that shows who came back.
 
 ## Tech Stack
 
-- **[SvelteKit 3](https://svelte.dev)** (Svelte 5, runes) - framework and routing
-- **[Tailwind CSS](https://tailwindcss.com)** (Tailwind v4) - styling
-- **[shadcn-svelte](https://www.shadcn-svelte.com)** - UI components
-- **[Better Auth](https://better-auth.com)** - authentication
-- **[Drizzle ORM](https://orm.drizzle.team)** - database queries and migrations
-- **[Neon](https://neon.com)** - serverless Postgres
-- **[Resend](https://resend.com)** - email delivery
-- **[Twilio](https://www.twilio.com)** - SMS delivery
-- **[Google Places API (New)](https://developers.google.com/maps/documentation/places/web-service)** - restaurant lookup for admin provisioning and review links
-- **[Cloudflare Workers](https://www.cloudflare.com/products/workers)** - deployment
-- **[Cloudflare R2](https://www.cloudflare.com/products/r2)** - object storage (restaurant logos and assets)
+- **[Svelte](https://svelte.dev)** (Svelte 5) - frontend framework
+- **[SvelteKit](https://svelte.dev/docs/kit)** (SvelteKit 3, remote functions) - full-stack framework
+- **[Tailwind CSS](https://tailwindcss.com)** (Tailwind 4) - styling
+- **[shadcn-svelte](https://shadcn-svelte.com)** - UI components (built on **[bits-ui](https://bits-ui.com)**)
+- **[Cloudflare Workers](https://developers.cloudflare.com/workers/)**, **R2** and **Queues** - hosting, file storage and campaign batches
+- **[Postgres](https://www.postgresql.org)** (Neon or any Postgres 15+) via **[node-postgres](https://node-postgres.com)**; **[PGlite](https://pglite.dev)** for local development and tests
+- **[Drizzle ORM](https://orm.drizzle.team)** (1.0) - queries and migrations
+- **[Better Auth](https://better-auth.com)** - sessions and emailed sign-in codes
+- **[Resend](https://resend.com)** for email, **[Twilio](https://www.twilio.com)** for SMS
+- **[Valibot](https://valibot.dev)** - validation
+- **[Vitest](https://vitest.dev)** - tests
 
-## Local development
+## What this is and is not
 
-Use Node 26, matching CI.
+It works end to end: a guest scans a restaurant's code and signs up, gets a welcome email and text with up to five gifts to pick from, and uses one online, by phone or in store. An hourly job sends the follow-ups (a reminder while a gift is unused, a Google review request after it is used, a referral invite and rewards, birthday offers) and starts scheduled campaigns. Owners see results and run campaigns; an operator sets restaurants up, looks guests up and sends failed messages again. It runs many restaurants from one deployment.
+
+Deliberately left out:
+
+- **The schedule ships switched off**, so a fork sends nothing time-based until you turn it on (see [Deploying](#deploying)).
+- **No one-click unsubscribe.** Emails carry an unsubscribe link and a `List-Unsubscribe` header, but no `List-Unsubscribe-Post` endpoint, which Gmail and Yahoo require of bulk senders.
+- **No delivery callbacks for texts.** "Sent" means Twilio accepted it. Email bounces and complaints do come back through the Resend webhook.
+- **No billing, no self-serve sign-up.** Restaurants and owners are created by an admin; the only accounts are the ones you add.
+- **No revenue figures.** The order happens on the restaurant's own site or till, which this code never sees.
+- **Texts stay at home.** Guests are texted only in the countries `SMS_COUNTRY_CODES` lists (blank is +1: the US, Canada and the Caribbean countries that share it); signup refuses any other number.
+
+Not yet proven in production: the tests and local runs use stand-ins for Resend, Twilio and Google Places, and the code has not been run against live accounts. The content security policy has been checked on the built Worker for the public pages and under `npm run dev` for the signed-in ones, not on a deployment.
+
+What needs paid plans or approval: texting US numbers needs Twilio A2P 10DLC registration (or a verified toll-free number) before carriers deliver, and every text costs money. Sending email needs a domain verified in Resend. The Cloudflare Workers Free plan runs it, but its 10 ms of CPU a request is tight for a batch of emails; the Paid plan is comfortable. Each deployed request makes at most `SENDS_PER_REQUEST` provider calls (default 40, under the Free plan's 50 subrequests; the rest wait for the next batch or run); raise it on the Paid plan. Google review counts need a Places API key with billing on.
+
+## Getting Started
+
+You need Node 26 (see `.nvmrc`; `.npmrc` sets `engine-strict`, so an older Node stops the install). No accounts or `.env` file are needed to run it locally.
 
 ```sh
-npm ci
-cp .env.example .env
-# Set DATABASE_URL to the development database and fill in the needed secrets.
-npm run db:migrate
+npm install
 npm run dev
 ```
 
-[.env.example](.env.example) describes each setting. Never use production credentials for local
-development. Local sends use real providers when configured; blank Twilio settings disable SMS.
+`npm install` takes about a minute. npm 12 skips dependencies' install scripts unless they are allowed; `allowScripts` in `package.json` allows the two this needs (`workerd` and `esbuild`), so it needs no flags.
 
-| Command                             | Purpose                                                  |
-| ----------------------------------- | -------------------------------------------------------- |
-| `npm run check`                     | Svelte and TypeScript checks (app)                       |
-| `npm run check:cron`                | TypeScript check for the cron Worker                     |
-| `npm test`                          | All tests once; no network, secrets or external database |
-| `npm run test:unit`                 | Watch tests                                              |
-| `npm run lint`                      | Check formatting (enforced on PRs)                       |
-| `npm run build` / `npm run preview` | Build / serve the production build locally               |
-| `npm run db:studio`                 | Browse the configured database                           |
-| `npm run db:seed`                   | Rebuild the development fixture, `bella-vista-kitchen`   |
+Open http://localhost:5173. The first request takes about 20 seconds: it creates a Postgres database in `.data/` (PGlite, in-process), migrates it and fills it with two sample restaurants and four months of history. Later requests are fast.
 
-The seed requires its ownership marker before replacing a restaurant. It refuses a database with
-other restaurants unless `SEED_FORCE=1`; that flag does not bypass the ownership check. Its owner
-email is derived from the first `LEAD_NOTIFY_EMAIL` address.
+With no Resend or Twilio keys, `npm run dev` prints every email and text in the terminal instead of sending it, with each link on its own line, and records it as sent. So the whole product works locally:
 
-## Schema changes
+1. **Sign in** at `/login` as `admin@example.com` (the operator) or `owner@example.com` (the owner of both restaurants). The six-digit code appears in the terminal.
+2. **Join as a guest** at `/hearth-and-barley/vip` (the sample restaurant's QR page). The welcome email and text appear in the terminal; open the printed `/go/...` link to pick and use a gift.
+3. **Run the follow-ups** from **/admin/jobs** with **Run the hourly job now**. The seed leaves follow-ups owed that come due over the following days, so right after a fresh seed the job may find nothing to send. Campaigns from an owner's **Campaigns** page send straight away.
+4. **Try the demo** at `/demo`, which builds its own restaurant on the first visit.
 
-The Neon database has two persistent branches:
+To start over, stop the dev server and delete `.data/`. To use a real Postgres instead, copy `.env.example` to `.env`, set `DATABASE_URL`, then run `npm run db:migrate` and `npm run db:seed` (`npm run db:seed -- --remote` for a database on another machine, such as a Neon branch).
 
-- **`dev`**: local development. Set your local `.env` `DATABASE_URL` to this branch's connection string.
-- **`production`**: the live database. Its connection string belongs in the `DATABASE_URL` GitHub
-  Actions secret and on the deployed app Worker; you do not need it locally.
+## Commands
 
-`drizzle-kit` reads `DATABASE_URL` from `.env` automatically. Database commands target whichever
-connection it contains, so keep the local value pointed at `dev`.
+| Command                           | What it does                                                                                                                                                                                                             |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm run dev`                     | Dev server on PGlite (or `DATABASE_URL`), at http://localhost:5173.                                                                                                                                                      |
+| `npm run build`                   | Production build for Cloudflare Workers.                                                                                                                                                                                 |
+| `npm run preview`                 | Builds, then runs the built Worker locally with `wrangler dev`. It needs `DATABASE_URL`, `ORIGIN` and `BETTER_AUTH_SECRET` in `.dev.vars`.                                                                               |
+| `npm run check` / `check:watch`   | Type-checks Svelte and TypeScript, once / on change.                                                                                                                                                                     |
+| `npm test` / `npm run test:watch` | Runs the tests once / on change. No network, secrets or database needed.                                                                                                                                                 |
+| `npm run lint` / `npm run format` | Checks / fixes formatting (Prettier).                                                                                                                                                                                    |
+| `npm run db:generate`             | Writes a migration for your schema changes into `drizzle/`.                                                                                                                                                              |
+| `npm run db:migrate`              | Applies migrations to `DATABASE_URL`, or to the dev PGlite file when it is unset (stop the dev server first: PGlite allows one process).                                                                                 |
+| `npm run db:studio`               | Opens Drizzle Studio on the same database.                                                                                                                                                                               |
+| `npm run db:seed`                 | Writes the sample data into a database with no users (migrate it first). Without `DATABASE_URL` it migrates and seeds the dev PGlite file; stop the dev server first. A database on another machine needs `-- --remote`. |
+| `npm run admin:create -- EMAIL`   | Makes `EMAIL` an admin of the database at `DATABASE_URL`, adding the account if needed. Safe to run twice.                                                                                                               |
+| `npm run auth:schema`             | Regenerates Better Auth's tables after changing its options in `src/lib/server/auth.ts`.                                                                                                                                 |
 
-### Making a schema change
+## Deploying
 
-1. Edit `src/lib/server/db/schema.ts`. For auth tables, change the Better Auth configuration and
-   run `npm run auth:schema` instead of editing `auth.schema.ts`.
-2. Generate a migration:
-
-   ```sh
-   npm run db:generate -- --name describe_the_change
-   ```
-
-   This writes SQL to `drizzle/` and a snapshot to `drizzle/meta/`. Commit both with the schema change.
-
-3. Apply pending migrations to development:
+1. **Create the pieces.** A Postgres database (Neon works well), an R2 bucket (`npx wrangler r2 bucket create regulars-uploads`) and a queue (`npx wrangler queues create regulars-sends`). Other names go in `wrangler.jsonc` and `workers/jobs/wrangler.jsonc`.
+2. **Set the app's secrets** with `npx wrangler secret put NAME`: `DATABASE_URL`, `ORIGIN` (your public URL), `BETTER_AUTH_SECRET` (`openssl rand -hex 32`), `JOBS_SECRET`, and the keys you use: `RESEND_API_KEY` and `EMAIL_FROM`, `RESEND_WEBHOOK_SECRET`, `LEAD_NOTIFY_EMAIL`, the four `TWILIO_*` values, `SMS_COUNTRY_CODES` if you text beyond +1, `GOOGLE_PLACES_API_KEY`, and `SENDS_PER_REQUEST` on the Workers Paid plan. `.env.example` explains each. Without `ORIGIN` or a 32-character `BETTER_AUTH_SECRET` the app refuses to start sessions, so nobody can sign in; without `ORIGIN` the jobs endpoints also answer 500 and send nothing, and campaigns send inline instead of through the queue.
+3. **Deploy.** In GitHub, add the repository secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `DATABASE_URL`. Every push to `main` then tests, builds, migrates and deploys both Workers; without the token the deploy workflow is skipped. By hand: `DATABASE_URL=... npm run db:migrate`, `npm run build`, `npx wrangler deploy`, then `npx wrangler deploy --config workers/jobs/wrangler.jsonc` (always pass `--config` for the jobs Worker).
+4. **Add yourself as the first admin.** There is no sign-up and the seed's accounts are for development (`npm run db:seed` refuses a database on another machine), so make your own account an admin, then sign in at `/login` with a code sent to that address:
 
    ```sh
-   npm run db:migrate
+   DATABASE_URL=... npm run admin:create -- you@yourdomain.com "Your Name"
    ```
 
-4. Verify the change in the app, or browse the database with `npm run db:studio`.
+   Restaurants and their owners are then created from the console; owners get their own invitation email.
 
-`db:migrate` applies only migrations not yet recorded in the target database's
-`__drizzle_migrations` table. Use committed migrations for deployments; do not use `db:push`
-against shared environments or edit migrations already applied to retained data.
+5. **Point Resend's webhook** at `https://your-origin/api/resend` for the bounced, failed, suppressed and complained events, and set its signing secret as `RESEND_WEBHOOK_SECRET`.
 
-### Large indexes
+### Follow-up jobs
 
-Migrations run in a transaction, so they cannot contain `CREATE INDEX CONCURRENTLY`. Index
-migrations need `IF NOT EXISTS` and a resettable `lock_timeout`, enforced by `meta.spec.ts`.
-For a table too large to index during deployment:
+Reminders, review requests, referral invites and rewards, birthdays, scheduled campaigns, the daily Google review count and the clean-up of spent rate limits run from an hourly job, and campaigns sent now go out in batches through the queue. Both are driven by a second small Worker in [`workers/jobs/`](workers/jobs/README.md), deployed with the app. **Its schedule ships switched off**: set `ORIGIN` on the app (job links come from it alone) and `JOBS_SECRET` on both Workers (`npx wrangler secret put JOBS_SECRET --config workers/jobs/wrangler.jsonc` for the second), then set `"crons": ["0 * * * *"]` in `workers/jobs/wrangler.jsonc` and deploy. Until then, run the hourly job from **/admin/jobs**, which is also how follow-ups run under `npm run dev`. The jobs README covers the secrets, the queue and running a job by hand.
 
-1. Prepare the migration with those guards.
-2. Build the exact index manually on the target database with `CONCURRENTLY`, outside a transaction.
-3. Verify its definition and validity in `pg_index`; `IF NOT EXISTS` checks the name only.
-4. Merge. The migration skips the already-built index.
+## Make it yours
 
-## Deployment
+- **Who you are:** `src/lib/brand.ts` holds the name, tagline, contact email, postal address (printed in email footers when a restaurant has none) and repository link. Nothing else spells them out.
+- **Legal pages:** `src/routes/(site)/privacy/+page.svelte` and `terms/+page.svelte` describe what this code stores and sends. They are a starting point to adapt to your business and jurisdiction, not legal advice. Keep them in step with the consent wording on the signup page (`src/routes/(guest)/[slug]/vip/+page.svelte`).
+- **Sender address:** `EMAIL_FROM`, on a domain you have verified in Resend. Guest replies go to each restaurant's own reply-to.
+- **Guest page colours:** each restaurant picks an ink in its Settings from the set in `src/lib/guest-accent.ts`; the matching email inks are in `src/lib/server/email/templates/layout.ts`.
+- **The messages' words:** guest emails in `src/lib/server/email/templates/guest.ts`, texts in `src/lib/server/sms/templates.ts` (each fitted to one SMS segment), and when follow-ups go out in `src/lib/stages.ts`. Gift wording and one-time campaigns are written by owners in the app.
+- **The operator's manual** at `/admin/handbook` (`src/lib/components/handbook/`) and the pitch deck at `/pitch` describe the product as it ships; change them with it.
 
-GitHub Actions deploys both Workers using the Cloudflare adapter already configured in
-`vite.config.ts`:
+[`docs/architecture.md`](docs/architecture.md) maps the modules, and [`AGENTS.md`](AGENTS.md) holds the rules for changing them.
 
-- **PR:** lint, type-check both Workers, test, verify schema/migration consistency, build, create
-  a Neon branch `preview/pr-<number>`, migrate it, and deploy a Worker Preview named
-  `pr-<number>` under the `customersfly` Worker, at
-  `https://pr-<number>-customersfly.customersfly.workers.dev`, recorded on the PR as a GitHub
-  Deployment.
-  Each Preview carries its own `DATABASE_URL` and `ORIGIN`; every other secret comes
-  from the Previews Base configuration (`wrangler preview base-config secret put`), which new
-  Previews copy when created. Closing the PR deletes the Neon branch and the Preview. The preview
-  upload bucket is shared across PRs.
-- **Main:** type-check both Workers, test, build, migrate production, then deploy `customersfly`
-  and `customersfly-cron`.
+## License
 
-Production migrations normally run through CI. The large-index procedure above is the manual
-preparation exception. Previews have no schedules; keep Twilio credentials unset there. Preview
-uploads go to a separate bucket, with reads falling back to production objects.
-
-The [provisioning guide](docs/provisioning.md) covers Worker secrets, webhooks and account setup.
-
-## Scheduled jobs
-
-The message sequence (`POST /api/cron/messages`), birthdays (`POST /api/cron/birthdays`) and
-broadcast drain (`POST /api/cron/broadcasts`) run through the separate `customersfly-cron` Worker,
-authenticated with `CRON_SECRET`. See the [cron guide](workers/cron/README.md) for schedules and
-local Worker setup.
-
-To invoke the local message sequence directly:
-
-```sh
-curl -X POST -H "authorization: Bearer $CRON_SECRET" \
-     -H 'content-type: application/json' -d '{}' \
-     http://localhost:5173/api/cron/messages
-```
-
-Each scheduled send claims its ledger row before the provider call. Failed records require an
-admin retry. The every-minute broadcast drain keeps the Neon compute awake, which is why the
-project is on a paid plan; see [decisions](docs/decisions.md#platform).
-
-Resend posts delivery events to `/api/resend`, which verifies the Svix signature and updates the
-send record. Set matching `CRON_SECRET` values on both Workers and `RESEND_WEBHOOK_SECRET` on the
-app Worker, as described in [.env.example](.env.example).
-
-## Building
-
-Create a production build:
-
-```sh
-npm run build
-```
-
-Serve it locally with `npm run preview`, which runs the built Worker under `wrangler dev` with the
-bindings in `wrangler.jsonc` (the server output imports `cloudflare:workers`, so Vite's own preview
-cannot run it). Deployment runs through GitHub Actions as described above.
+MIT

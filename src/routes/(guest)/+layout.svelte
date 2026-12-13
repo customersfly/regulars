@@ -1,7 +1,9 @@
 <script lang="ts">
-  let { children } = $props();
+	import type { LayoutProps } from './$types';
+
+	let { children }: LayoutProps = $props();
 </script>
 
-<!-- A guest page is the restaurant's: it gets the document and none of the
-     site's header, footer, theme watcher or toasts, so it downloads none. -->
+<!-- A guest page is the restaurant's: no header, footer, theme watcher or toasts, so it
+     downloads none of them. -->
 <main>{@render children()}</main>

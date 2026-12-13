@@ -1,216 +1,189 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect } from 'vitest';
-import { ago, DAY, ORIGIN } from '../../tests/support/clock';
-import { findRow, messagesFor, testDb } from '../../tests/support/db';
-import { lastEmail } from '../../tests/support/providers';
-import { clearRateLimit, exhaustRateLimit } from '../../tests/support/rate-limit';
-import { makeProgramme } from '../../tests/support/scenes';
-import { makeCustomer, makeRun } from '../../tests/support/seed';
-import { test } from '../../tests/support/test';
-import { campaign, campaignRun, offer } from './db/schema';
-import { claimRewardRun, rewardRunKey } from './referral-rewards';
-import { runSequence } from './sequence';
+import { DAY_MS as DAY, HOUR_MS as HOUR } from '#lib/wall-clock.js';
+import {
+	makeCampaign,
+	makeCustomer,
+	makeOffer,
+	makeOfferItems,
+	makeRestaurant,
+	makeTemplate
+} from '../../tests/support/rows.ts';
+import { test } from '../../tests/support/test.ts';
+import { db } from './db/index.ts';
+import {
+	customer,
+	message,
+	offer,
+	referralReward,
+	type Customer,
+	type Restaurant
+} from './db/schema.ts';
+import { claimReward, dueRewards, referralFunnel } from './referral-rewards.ts';
+import { runFollowUps } from './sequence.ts';
 
-/**
- * Paying the referrer when a friend uses their welcome gift, on the hourly
- * pass. What counts as using a gift is use-rule.spec's; which channels the
- * reward goes out on, eligibility.spec's; its share of the pass, sequence.spec's.
- */
+// Paying the referrer once a referred friend uses their welcome gift.
 
-// 8am in New York, before INVITE_HOURS open: a friend's own referral invite is
-// held, so the only sends a pass makes are the rewards and reminders under test.
+// 8am in New York: before the invite's hours, so a friend's own invite never joins the sends.
 const NOW = new Date('2026-07-22T12:00:00Z');
-const run = (now = NOW) => runSequence(ORIGIN, now);
+const ORIGIN = 'https://regulars.example';
+const at = (ms: number) => new Date(NOW.getTime() - ms);
+const run = () => runFollowUps({ now: NOW, origin: ORIGIN, deadline: Date.now() + 60_000 });
 
-type Programme = Awaited<ReturnType<typeof makeProgramme>>;
-
-async function rewardOffers(p: Programme) {
-  const db = await testDb();
-  return db.select().from(offer).where(eq(offer.campaignId, p.referral.id));
+async function programme(
+	values: Partial<Restaurant> = {},
+	referral: { rewardCap?: number; status?: 'active' | 'draft' } = {}
+) {
+	const r = await makeRestaurant({ timezone: 'America/New_York', ...values });
+	const welcome = await makeCampaign(r);
+	const programme = await makeCampaign(r, { type: 'referral', status: 'active', ...referral });
+	await makeTemplate(r, {
+		campaignId: programme.id,
+		description: '$5 off $15',
+		promoCode: 'THANKS5'
+	});
+	const referrer = await makeCustomer(r, { name: 'Robin Referrer' });
+	/** A friend of `by` who used their welcome gift as `stamps` say (a click two hours ago). */
+	const friend = async (
+		stamps: Partial<typeof offer.$inferInsert> = { clickedAt: at(2 * HOUR) },
+		by: Customer = referrer
+	) => {
+		const f = await makeCustomer(r, { name: 'Alex Friend', referredByCustomerId: by.id });
+		const o = await makeOffer(f, welcome, { issuedAt: at(DAY), ...stamps });
+		await makeOfferItems(o, [{ description: 'A free tiramisu' }]);
+		return f;
+	};
+	return { r, welcome, programme, referrer, friend };
 }
 
+const rewards = () => db().select().from(referralReward);
+
 describe('referral rewards', () => {
-  test('issues the referrer one reward, as a finished run of one keyed on the friend', async ({
-    email: _email
-  }) => {
-    const p = await makeProgramme({ now: NOW });
-    const { friend } = await p.friendOf();
+	test('issue the referrer the programme’s gift and tell them, naming the friend', async ({
+		email
+	}) => {
+		const p = await programme();
+		const f = await p.friend();
 
-    const { rewards } = await run();
+		expect(await run()).toMatchObject({ rewards: 1, sent: 1 });
 
-    expect(rewards).toMatchObject({ due: 1, issued: 1, sent: 1, errors: 0 });
-    const [reward] = await rewardOffers(p);
-    expect(reward.customerId).toBe(p.referrer.id);
-    expect(await findRow(campaignRun, reward.runId!)).toMatchObject({
-      status: 'done',
-      runKey: rewardRunKey(p.referrer.id, friend.id),
-      plannedRecipients: 1
-    });
-    expect(await messagesFor({ offerId: reward.id })).toMatchObject([
-      { kind: 'initial', campaignId: p.referral.id, runId: reward.runId, status: 'sent' }
-    ]);
-  });
+		const [reward] = await rewards();
+		expect(reward).toMatchObject({ referrerId: p.referrer.id, friendId: f.id });
+		const [issued] = await db().select().from(offer).where(eq(offer.rewardId, reward.id));
+		expect(issued).toMatchObject({ customerId: p.referrer.id, campaignId: p.programme.id });
+		const [mail] = email.sendEmail.mock.calls[0];
+		expect(mail.to).toBe(p.referrer.email);
+		expect(mail.text).toContain('Alex');
+		expect(mail.text).toContain('$5 off $15');
+		expect(mail.text).toContain(`${ORIGIN}/go/${issued.token}`);
+	});
 
-  test('names the friend by first name and links the reward', async ({ email: _email }) => {
-    const p = await makeProgramme({ now: NOW });
-    await p.friendOf();
+	test.for([
+		['pay online for a click', 'online', { clickedAt: at(2 * HOUR) }, 1],
+		['not online for an in-store stamp', 'online', { redeemedAt: at(2 * HOUR) }, 0],
+		['pay in store for a redemption', 'in-store', { redeemedAt: at(2 * HOUR) }, 1],
+		['not in store for a click', 'in-store', { clickedAt: at(2 * HOUR) }, 0],
+		['pay for either door with both', 'both', { redeemedAt: at(2 * HOUR) }, 1],
+		['not before the friend uses the gift', 'both', {}, 0]
+	] as const)('follow the doors: %s', async ([, redemption, stamps, paid], { db: _db }) => {
+		const p = await programme({ redemption });
+		await p.friend(stamps);
 
-    await run();
+		expect(await run()).toMatchObject({ rewards: paid });
+	});
 
-    const [reward] = await rewardOffers(p);
-    const mail = await lastEmail();
-    expect(mail.to).toBe(p.referrer.email);
-    expect(mail.text).toContain('Alex');
-    expect(mail.text).not.toContain('Alex Friend');
-    expect(mail.text).toContain(`${ORIGIN}/go/${reward.token}`);
-    expect(mail.text).toContain(p.template.description);
-  });
+	test('pay once per friend, also when two callers select the same friend', async ({ email }) => {
+		const p = await programme();
+		await p.friend();
+		// Both callers see the friend unpaid before either claims.
+		const [[first], [second]] = [await dueRewards(NOW), await dueRewards(NOW)];
 
-  test('pays once per friend, and nothing more on the next tick', async ({ email }) => {
-    const p = await makeProgramme({ now: NOW });
-    await p.friendOf();
-    await p.friendOf();
+		expect(await claimReward(first)).not.toBeNull();
+		expect(await claimReward(second)).toBeNull();
+		expect(await rewards()).toHaveLength(1);
 
-    expect((await run()).rewards).toMatchObject({ issued: 2, sent: 2 });
-    expect((await run()).rewards).toMatchObject({ due: 0, issued: 0 });
-    expect(await rewardOffers(p)).toHaveLength(2);
-    expect(email.sendEmail).toHaveBeenCalledTimes(2);
-  });
+		// The claimed reward's message is still owed, and goes once.
+		expect(await run()).toMatchObject({ rewards: 0, sent: 1 });
+		expect(await run()).toMatchObject({ due: 0 });
+		expect(email.sendEmail).toHaveBeenCalledTimes(1);
+	});
 
-  test('stops at the cap, and a capped friend is not picked up later', async ({
-    email: _email
-  }) => {
-    const p = await makeProgramme({ referral: { rewardCap: 1 }, now: NOW });
-    await p.friendOf();
-    await p.friendOf();
+	test('stop at the referrer’s cap', async ({ db: _db }) => {
+		const p = await programme({}, { rewardCap: 1 });
+		await p.friend();
+		await p.friend();
 
-    expect((await run()).rewards.issued).toBe(1);
-    expect((await run()).rewards.due).toBe(0);
-    expect(await rewardOffers(p)).toHaveLength(1);
-  });
+		expect(await run()).toMatchObject({ rewards: 1 });
+		expect(await run()).toMatchObject({ rewards: 0, due: 0 });
+	});
 
-  test('finishes a reward whose run was taken but never sent', async ({ email: _email }) => {
-    // The crash: a tick claimed the run and died before the offer.
-    const p = await makeProgramme({ now: NOW });
-    const { friend } = await p.friendOf();
-    await claimRewardRun({
-      campaignId: p.referral.id,
-      referrerId: p.referrer.id,
-      friendId: friend.id
-    });
+	test('spend no slot on a referrer who cannot be reached', async ({ db: _db }) => {
+		const p = await programme();
+		const unreachable = await makeCustomer(p.r, { emailOptedOutAt: new Date() });
+		await p.friend(undefined, unreachable);
 
-    expect((await run()).rewards).toMatchObject({ due: 1, issued: 0, sent: 1 });
-    expect(await rewardOffers(p)).toHaveLength(1);
-  });
+		expect(await run()).toMatchObject({ rewards: 0, due: 0 });
+		expect(await rewards()).toEqual([]);
+	});
 
-  test('catches up inside the lookback when the programme comes back, never past it', async ({
-    db
-  }) => {
-    // The reward is a promise already made: a fortnight switched off is owed on return.
-    const p = await makeProgramme({ referral: { status: 'draft' }, now: NOW });
-    await p.friendOf({ redeemedAt: ago(12 * DAY, NOW) });
-    await p.friendOf({ redeemedAt: ago(31 * DAY, NOW) });
-    expect((await run()).rewards.due).toBe(0);
+	test('pay for a use up to thirty days old, never older', async ({ db: _db }) => {
+		const p = await programme();
+		await p.friend({ clickedAt: at(29 * DAY) });
+		await p.friend({ clickedAt: at(31 * DAY) });
 
-    await db.update(campaign).set({ status: 'active' }).where(eq(campaign.id, p.referral.id));
+		expect(await run()).toMatchObject({ rewards: 1 });
+	});
 
-    expect((await run()).rewards).toMatchObject({ due: 1, issued: 1, sent: 1 });
-  });
+	test.for([
+		['at the demo', async () => (await programme({ isDemo: true })).friend()],
+		['while the programme is off', async () => (await programme({}, { status: 'draft' })).friend()],
+		[
+			'for a guest credited to another restaurant’s referrer',
+			async () => {
+				const p = await programme();
+				const elsewhere = await makeCustomer(await makeRestaurant());
+				return p.friend(undefined, elsewhere);
+			}
+		],
+		[
+			'for a guest credited to themselves',
+			async () => {
+				const p = await programme();
+				const f = await p.friend();
+				await db()
+					.update(customer)
+					.set({ referredByCustomerId: f.id })
+					.where(eq(customer.id, f.id));
+				return f;
+			}
+		]
+	] as const)('pay nothing %s', async ([, made], { db: _db }) => {
+		await made();
 
-  test('spends no slot on a referrer it cannot reach', async ({ db }) => {
-    // Not selected at all, so no run holds one of their capped rewards.
-    const p = await makeProgramme({ referrer: { emailOptedOutAt: new Date() }, now: NOW });
-    await p.friendOf();
-
-    expect((await run()).rewards.due).toBe(0);
-    expect(await db.select().from(campaignRun)).toEqual([]);
-  });
-
-  test('waits a pass for a text the day’s budget refused, on the reward already issued', async ({
-    db
-  }) => {
-    const p = await makeProgramme({
-      referral: { channels: 'sms' },
-      referrer: { smsConsentAt: new Date() },
-      now: NOW
-    });
-    await p.friendOf();
-    await exhaustRateLimit('sms:global');
-
-    expect((await run()).rewards).toMatchObject({ issued: 1, sentSms: 0 });
-
-    await clearRateLimit('sms:global');
-    expect((await run()).rewards).toMatchObject({ due: 1, issued: 0, sentSms: 1 });
-    expect(await rewardOffers(p)).toHaveLength(1);
-    expect(await db.select().from(campaignRun)).toHaveLength(1);
-  });
-
-  test('reminds of an unused reward, and asks for neither a review nor a referral about it', async ({
-    db
-  }) => {
-    const p = await makeProgramme({ now: NOW });
-    await p.friendOf({ redeemedAt: ago(6 * DAY, NOW) });
-    await run(ago(5.5 * DAY, NOW));
-    const [reward] = await rewardOffers(p);
-    // Five days after issue: inside the reminder window. `issued_at` is SQL
-    // `now()`, so the row is moved rather than the clock.
-    await db
-      .update(offer)
-      .set({ issuedAt: ago(5 * DAY, NOW) })
-      .where(eq(offer.id, reward.id));
-
-    expect((await run()).reminders.sent).toBe(1);
-    const kinds = (await messagesFor({ offerId: reward.id })).map((row) => row.kind);
-    expect(kinds.sort()).toEqual(['initial', 'reminder']);
-  });
+		expect(await run()).toMatchObject({ rewards: 0 });
+		expect(await rewards()).toEqual([]);
+	});
 });
 
-describe('claimRewardRun', () => {
-  test('gives one run to two claims for the same friend at once', async ({ db }) => {
-    // Both look first and find nothing; `campaign_run_key_uq` decides, and the loser adopts.
-    const p = await makeProgramme({ now: NOW });
-    const { friend } = await p.friendOf();
-    const args = { campaignId: p.referral.id, referrerId: p.referrer.id, friendId: friend.id };
+test('the funnel counts invited, joined, qualified and rewarded', async ({ db: _db }) => {
+	const p = await programme();
+	await p.friend();
+	await p.friend({});
+	await db().insert(message).values({
+		restaurantId: p.r.id,
+		customerId: p.referrer.id,
+		campaignId: p.programme.id,
+		channel: 'email',
+		kind: 'referral-invite',
+		recipient: p.referrer.email,
+		status: 'sent'
+	});
+	await run();
 
-    const [one, two] = await Promise.all([claimRewardRun(args), claimRewardRun(args)]);
-
-    expect([one?.created, two?.created].sort()).toEqual([false, true]);
-    expect(one?.id).toBe(two?.id);
-    expect(await db.select().from(campaignRun)).toHaveLength(1);
-  });
-
-  test('lets only one of two claims at once take the last slot under the cap', async ({ db }) => {
-    // The cap is counted inside the claiming statement, not read beforehand.
-    const p = await makeProgramme({ referral: { rewardCap: 1 }, now: NOW });
-    const { friend: first } = await p.friendOf();
-    const { friend: second } = await p.friendOf();
-    const claim = (friendId: string) =>
-      claimRewardRun({ campaignId: p.referral.id, referrerId: p.referrer.id, friendId });
-
-    const claims = await Promise.all([claim(first.id), claim(second.id)]);
-
-    expect(claims.filter((c) => c?.created)).toHaveLength(1);
-    expect(claims.filter((c) => c === null)).toHaveLength(1);
-    expect(await db.select().from(campaignRun)).toHaveLength(1);
-  });
-
-  test('reads a missing cap as five', async ({ db: _db }) => {
-    const p = await makeProgramme({ referral: { rewardCap: null }, now: NOW });
-    // Four rewards already paid, to friends the claim never looks at.
-    for (let i = 0; i < 4; i++) {
-      await makeRun(p.referral.id, {
-        status: 'done',
-        runKey: rewardRunKey(p.referrer.id, crypto.randomUUID())
-      });
-    }
-    const claim = async () =>
-      claimRewardRun({
-        campaignId: p.referral.id,
-        referrerId: p.referrer.id,
-        friendId: (await makeCustomer(p.rest.id)).id
-      });
-
-    expect(await claim()).toMatchObject({ created: true });
-    expect(await claim()).toBeNull();
-  });
+	expect(await referralFunnel(p.r.id)).toEqual({
+		invited: 1,
+		joined: 2,
+		qualified: 1,
+		rewarded: 1
+	});
 });

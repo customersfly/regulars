@@ -1,56 +1,52 @@
 <script lang="ts">
-  import { signupPath } from '#lib/guest-links.js';
-  import { page } from '$app/state';
-  import RestaurantBand, { bandStatus } from '#lib/components/restaurant-band.svelte';
-  import { Button } from '#lib/components/ui/button/index.js';
-  import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
-  import { restaurantSections } from '#lib/components/admin/console-sections.js';
-  import type { LayoutData } from './$types';
+	import { page } from '$app/state';
+	import { signupPath } from '#lib/guest-links.js';
+	import { restaurantSections } from '#lib/navigation.js';
+	import RestaurantBand, { bandStatus } from '#lib/components/restaurant-band.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
+	import type { LayoutProps } from './$types';
 
-  // One restaurant's band inside the admin console: the owner dashboard's own
-  // band (same mark, name, status words and switcher), with the doors out
-  // (Owner view, Guest signup) on the name row and the rail of its five pages.
-  // Child pages carry no back link and never repeat the name.
-  let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();
+	// One restaurant's band in the console, with its doors out on the name row. Pages below
+	// never repeat the name; the way back is the console's breadcrumb above.
+	let { data, children }: LayoutProps = $props();
 
-  // The same list the phone menu shows (`admin/console-sections.ts`).
-  let tabs = $derived(restaurantSections(data.restaurant.id, page.url.pathname, data.failedSends));
+	let r = $derived(data.restaurant);
+	let tabs = $derived(restaurantSections(r.id, page.url.pathname, data.failedSends));
 </script>
 
-<!-- The way back is the console's breadcrumb above this band (`admin/+layout.svelte`). -->
 <RestaurantBand
-  class="mb-6"
-  restaurant={data.restaurant}
-  status={bandStatus({ paused: data.restaurant.pausedAt !== null, demo: data.restaurant.isDemo })}
-  {tabs}
-  railLabel="{data.restaurant.name} sections"
-  slugLine="/{data.restaurant.slug}"
-  restaurants={data.restaurants}
-  baseOf={(rest) => `/admin/restaurants/${rest.id}`}
+	class="mb-6"
+	name={r.name}
+	logoKey={r.logoKey}
+	status={bandStatus({ paused: r.paused, demo: r.isDemo })}
+	{tabs}
+	railLabel="{r.name} sections"
+	slugLine="/{r.slug}"
 >
-  {#snippet actions()}
-    <!-- Both leave /admin, so they open in a new tab. -->
-    <Button
-      href="/dashboard/{data.restaurant.slug}"
-      target="_blank"
-      rel="noopener"
-      variant="cta-outline"
-      size="cta-sm"
-    >
-      Owner view<span class="sr-only"> (opens in a new tab)</span>
-      <ArrowUpRightIcon data-icon="inline-end" aria-hidden="true" />
-    </Button>
-    <Button
-      href={signupPath(data.restaurant.slug)}
-      target="_blank"
-      rel="noopener"
-      variant="cta-outline"
-      size="cta-sm"
-    >
-      Guest signup<span class="sr-only"> (opens in a new tab)</span>
-      <ArrowUpRightIcon data-icon="inline-end" aria-hidden="true" />
-    </Button>
-  {/snippet}
+	{#snippet actions()}
+		<!-- Both leave the console, so they open in a new tab. -->
+		<Button
+			href="/dashboard/{r.slug}"
+			target="_blank"
+			rel="noopener"
+			variant="cta-outline"
+			size="cta-sm"
+		>
+			Owner view<span class="sr-only">{' (opens in a new tab)'}</span>
+			<ArrowUpRightIcon data-icon="inline-end" aria-hidden="true" />
+		</Button>
+		<Button
+			href={signupPath(r.slug)}
+			target="_blank"
+			rel="noopener"
+			variant="cta-outline"
+			size="cta-sm"
+		>
+			Guest signup<span class="sr-only">{' (opens in a new tab)'}</span>
+			<ArrowUpRightIcon data-icon="inline-end" aria-hidden="true" />
+		</Button>
+	{/snippet}
 </RestaurantBand>
 
 {@render children()}

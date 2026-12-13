@@ -1,310 +1,240 @@
+import { and, asc, count, eq, gt, inArray, lte, sql, type SQL } from 'drizzle-orm';
+import { alias, type PgSelect } from 'drizzle-orm/pg-core';
+import { STAGE_TIMING, type StageKind, type StageTiming } from '#lib/stages.js';
+import { db } from '#lib/server/db/index.js';
 import {
-  and,
-  asc,
-  count,
-  eq,
-  gt,
-  inArray,
-  isNotNull,
-  isNull,
-  lte,
-  notExists,
-  sql,
-  type SQL
-} from 'drizzle-orm';
-import type { PgColumn, PgSelect } from 'drizzle-orm/pg-core';
-import { db } from './db';
-import { campaign, customer, message, offer, restaurant } from './db/schema';
-import { firstActiveOfferText } from './automations';
-import type { Channel, ScheduledKind } from './delivery';
-import type { Message } from './messages';
-import { giftsToShow, offerItemsJson } from './offer-items';
-import { programmeRewardCap } from './referrals';
+	campaign,
+	customer,
+	offer,
+	offerItem,
+	offerTemplate,
+	restaurant,
+	type CampaignType
+} from '#lib/server/db/schema.js';
 import {
-  configuredChannels,
-  inReferralProgramme,
-  offerAwaits,
-  owedColumns,
-  owedOn,
-  referralCampaign,
-  referralJoin,
-  smsEligible,
-  type OpenChannels
-} from './sending';
-import { firstUsedAt } from './use-rule';
-import { DAY_MS, HOUR_MS } from '#lib/wall-clock.js';
+	notSentForOffer,
+	offerAwaits,
+	owedColumns,
+	owedOn,
+	restaurantAutomates,
+	smsReachable,
+	type OpenChannels
+} from '#lib/server/eligibility.js';
+import { DEFAULT_REWARD_CAP, type Gift, type GuestMessage } from '#lib/server/messages.js';
+import { firstUsedAt } from '#lib/server/use-rule.js';
 
 /**
- * The follow-up stages of the message sequence, each described once: which
- * campaigns' offers it follows, its window, what else it needs, which switch
- * sends it by text and what it says. The hourly job's selection, its age-out
- * count and the campaigns page's "who would this switch text?" are all
- * derived from these records, so none of them can drift from the others.
- * See docs/decisions.md, "Each follow-up stage has its own channel column".
+ * The follow-up stages, one record each. The hourly selection and the owner's "who would this
+ * text switch reach?" count are both built from the record, so they cannot disagree. Timing
+ * lives in `#lib/stages.ts`, which the browser reads too.
  */
 
-/** Rows per page of a stage, unless a test asks for fewer. The pass's clock bounds the run. */
-export const SEQUENCE_PAGE = 15;
+export type { StageKind };
 
-/**
- * The restaurant's local hours a referral invite may go out in, [from, to). It
- * follows a meal by an hour, so without this a late dinner is a text at
- * midnight. Held, not dropped: the window is a day deep and the night twelve
- * hours, so the guest is picked up by the first pass of the next morning.
- */
-export const INVITE_HOURS = { from: 9, to: 21 } as const;
+/** The restaurant's referral programme, joined beside the campaign that issued the offer. */
+export const referralCampaign = alias(campaign, 'referral_campaign');
 
-/** The instant `ms` before `now`. */
-const ago = (now: Date, ms: number) => new Date(now.getTime() - ms);
+/** A campaign column that holds a send's channels: what a text switch moves. */
+export type ChannelColumn = 'channels' | 'reminderChannels' | 'reviewChannels';
 
-/** The reward a guest is promised: the programme's first active offer, as the owner's page reads it. */
-const rewardDescription = firstActiveOfferText(referralCampaign.id);
-
-/** Whether it is daytime at the restaurant (`INVITE_HOURS`), as SQL. Needs `restaurant` joined. */
-function inviteHours(now: Date) {
-  // An ISO string, not the Date: a raw `sql` parameter has no column to encode it.
-  const hour = sql`extract(hour from (${now.toISOString()}::timestamptz at time zone ${restaurant.timezone}))`;
-  return sql<boolean>`(${hour} >= ${INVITE_HOURS.from} and ${hour} < ${INVITE_HOURS.to})`;
+export interface StageRow {
+	offer: { id: string; token: string; campaignId: string };
+	customer: typeof customer.$inferSelect;
+	restaurant: typeof restaurant.$inferSelect;
+	owesEmail: boolean;
+	owesSms: boolean;
+	/** The offer's gifts, the pick alone once made. */
+	gifts: Gift[];
+	programmeId: string | null;
+	/** The programme's reward as it reads today; null with no live gift. */
+	reward: string | null;
+	cap: number;
 }
 
-/** `lower < clock <= upper`. */
-const between = (clock: SQL, lower: Date, upper: Date) => and(gt(clock, lower), lte(clock, upper));
-
-interface StageRecord {
-  /** The campaign types whose offers it follows up on. */
-  follows: readonly string[];
-  /** The column its text switch moves. The invite's is the programme's own, shared with the reward. */
-  knob: PgColumn;
-  /** The clock its window runs on, which is also the page's order. */
-  clock: SQL;
-  /**
-   * The window at `now`, on the stage's clock. Plain UTC, no timezone
-   * conversion: each window is anchored to something the guest did at a local
-   * hour. Bounded below as well as above, or the first run after downtime would
-   * mail every unclicked offer ever issued; an offer past the lower bound never
-   * gets that stage. See docs/decisions.md, "The reminder window is three days wide".
-   */
-  window: (now: Date) => { from: Date; to: Date };
-  /** What else the stage needs to apply at all. */
-  applies?: SQL;
-  /** When a pass may send, beyond who is inside the window. */
-  sendable?: (now: Date) => SQL;
-  /** What the stage says to the guest. */
-  message: (row: StageRow) => Message;
-  /** The campaign the send is ledgered under: the offer's own, except the invite's. */
-  ledgeredUnder: (row: StageRow) => string;
+export interface Stage {
+	kind: StageKind;
+	timing: StageTiming;
+	/** The campaign types whose offers it follows. */
+	follows: readonly CampaignType[];
+	/** Its text switch: a column of the issuing campaign, or of the referral programme. */
+	textSwitch: { column: ChannelColumn; of: 'issuer' | 'referral' };
+	/** What else must hold for the stage to apply at all. */
+	applies?: SQL;
+	message: (row: StageRow) => GuestMessage;
+	/** The campaign its ledger rows go under: the offer's own, except the invite's. */
+	ledgeredUnder: (row: StageRow) => string;
 }
 
-export const STAGES: Record<ScheduledKind, StageRecord> = {
-  /** Four to seven days after issue, while the gift is still unused. */
-  reminder: {
-    // A reward nobody has used is reminded of like any other gift.
-    follows: ['welcome', 'birthday', 'referral'],
-    knob: campaign.reminderChannels,
-    clock: sql`${offer.issuedAt}`,
-    window: (now) => ({ from: ago(now, 7 * DAY_MS), to: ago(now, 4 * DAY_MS) }),
-    message: (row) => ({
-      type: 'reminder',
-      offer: row.offer,
-      gifts: giftsToShow(row.items, row.offer.chosenItemId)
-    }),
-    ledgeredUnder: (row) => row.offer.campaignId
-  },
-
-  /**
-   * One to three days after the guest first used their gift, anchored on the
-   * earlier door, so a guest who did both is asked once. The same for every
-   * guest, invited or not. Needs a Google review link to send them to.
-   */
-  'review-request': {
-    follows: ['welcome'],
-    knob: campaign.reviewChannels,
-    clock: firstUsedAt,
-    window: (now) => ({ from: ago(now, 3 * DAY_MS), to: ago(now, DAY_MS) }),
-    applies: isNotNull(restaurant.googleReviewUrl),
-    message: (row) => ({ type: 'review-request', offer: row.offer }),
-    ledgeredUnder: (row) => row.offer.campaignId
-  },
-
-  /**
-   * An hour to a day after first use, for a guest who joined at the restaurant,
-   * while the programme is on and has a reward to promise. No review link is
-   * asked for: a restaurant without one still has friends to invite. Ledgered
-   * under the programme, so its figures and its off switch are the programme's.
-   */
-  'referral-invite': {
-    follows: ['welcome'],
-    knob: referralCampaign.channels,
-    clock: firstUsedAt,
-    // From an hour after the visit, which on an hourly job is one to two, and
-    // closing where the review request opens, so one pass never owes a guest
-    // both. See docs/decisions.md, "The referral invite ends where the review
-    // request begins".
-    window: (now) => ({ from: ago(now, DAY_MS), to: ago(now, HOUR_MS) }),
-    applies: and(inReferralProgramme(), isNotNull(rewardDescription)),
-    // The hours say when this pass may send, not who is inside the window.
-    sendable: inviteHours,
-    message: (row) => ({
-      type: 'referral-invite',
-      referralCode: row.customer.referralCode,
-      // Non-null by `applies`.
-      reward: row.reward!,
-      cap: row.cap
-    }),
-    ledgeredUnder: (row) => row.programmeId!
-  }
+export const STAGES: Record<StageKind, Stage> = {
+	/** While the gift is unused. A reward nobody has used is reminded of like any other gift. */
+	reminder: {
+		kind: 'reminder',
+		timing: STAGE_TIMING.reminder,
+		follows: ['welcome', 'birthday', 'referral'],
+		textSwitch: { column: 'reminderChannels', of: 'issuer' },
+		message: (row) => ({ kind: 'reminder', token: row.offer.token, gifts: row.gifts }),
+		ledgeredUnder: (row) => row.offer.campaignId
+	},
+	/** For every guest who used their welcome gift, invited or not. Needs a link to send them to. */
+	'review-request': {
+		kind: 'review-request',
+		timing: STAGE_TIMING['review-request'],
+		follows: ['welcome'],
+		textSwitch: { column: 'reviewChannels', of: 'issuer' },
+		applies: sql`coalesce(${restaurant.googleReviewUrl}, '') <> ''`,
+		message: (row) => ({ kind: 'review-request', token: row.offer.token }),
+		ledgeredUnder: (row) => row.offer.campaignId
+	},
+	/**
+	 * For a guest who joined at the restaurant (a friend's link counts, a partner's code does
+	 * not), while the programme is on and has a reward to promise. Ledgered under the
+	 * programme, so its figures and its off switch are the programme's; the reward shares it.
+	 */
+	'referral-invite': {
+		kind: 'referral-invite',
+		timing: STAGE_TIMING['referral-invite'],
+		follows: ['welcome'],
+		textSwitch: { column: 'channels', of: 'referral' },
+		applies: sql`(coalesce(${referralCampaign.status} = 'active', false) and ${customer.partnerId} is null and ${rewardText()} is not null)`,
+		message: (row) => ({
+			kind: 'referral-invite',
+			referralCode: row.customer.referralCode,
+			reward: row.reward ?? '',
+			cap: row.cap
+		}),
+		ledgeredUnder: (row) => row.programmeId ?? row.offer.campaignId
+	}
 };
 
-/** Whether a stage follows offers issued by campaigns of this type. */
-export function stageFollows(kind: ScheduledKind, type: string): boolean {
-  return STAGES[kind].follows.includes(type);
+/** The stage a text switch moves, or null when it moves the automation's own message. */
+export function stageOfSwitch(type: CampaignType, column: ChannelColumn): StageKind | null {
+	const stage = Object.values(STAGES).find(
+		({ textSwitch, follows }) =>
+			textSwitch.column === column &&
+			(textSwitch.of === 'referral' ? type === 'referral' : follows.includes(type))
+	);
+	return stage?.kind ?? null;
 }
 
+// The programme's first live gift: what the invite promises.
+function rewardText(): SQL<string | null> {
+	return sql<string | null>`(select ${offerTemplate.description} from ${offerTemplate}
+		where ${offerTemplate.campaignId} = ${referralCampaign.id} and ${offerTemplate.retiredAt} is null
+		order by ${offerTemplate.position}, ${offerTemplate.createdAt} limit 1)`;
+}
+
+// One correlated subquery, not a join, so a row per offer stays a row per offer.
+function giftsJson(): SQL<Gift[]> {
+	return sql<Gift[]>`(select coalesce(json_agg(json_build_object(
+			'description', ${offerItem.description},
+			'promoCode', ${offerItem.promoCode},
+			'orderingUrl', ${offerItem.orderingUrl}
+		) order by ${offerItem.position}, ${offerItem.id}), '[]'::json)
+		from ${offerItem}
+		where ${offerItem.offerId} = ${offer.id}
+			and (${offer.chosenItemId} is null or ${offerItem.id} = ${offer.chosenItemId}))`;
+}
+
+const clockOf = (stage: Stage): SQL =>
+	stage.timing.after === 'issue' ? sql`${offer.issuedAt}` : firstUsedAt();
+
+const channelsOf = (stage: Stage) =>
+	(stage.textSwitch.of === 'referral' ? referralCampaign : campaign)[stage.textSwitch.column];
+
+/** `now - closes < clock <= now - opens`. An ISO string: a raw parameter has no column to encode it. */
+function inWindow(stage: Stage, now: Date): SQL {
+	const at = (ms: number) => new Date(now.getTime() - ms);
+	return and(
+		gt(clockOf(stage), at(stage.timing.closes)),
+		lte(clockOf(stage), at(stage.timing.opens))
+	)!;
+}
+
+/** Whether it is inside the stage's hours at the restaurant now. */
+function inHours(stage: Stage, now: Date): SQL | undefined {
+	const { hours } = stage.timing;
+	if (!hours) return undefined;
+	const hour = sql`extract(hour from (${now.toISOString()}::timestamptz at time zone ${restaurant.timezone}))`;
+	return sql`(${hour} >= ${hours.from} and ${hour} < ${hours.to})`;
+}
+
+/** What every question about a stage shares, over `withJoins`. */
+function stageWhere(stage: Stage, now: Date): SQL {
+	return and(
+		inArray(campaign.type, [...stage.follows]),
+		offerAwaits(stage.kind),
+		stage.applies,
+		restaurantAutomates(),
+		inWindow(stage, now)
+	)!;
+}
+
+function withJoins<T extends PgSelect>(query: T) {
+	return (
+		query
+			.innerJoin(customer, eq(customer.id, offer.customerId))
+			.innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
+			.innerJoin(campaign, eq(campaign.id, offer.campaignId))
+			// LEFT: only the invite needs a programme. `campaign_referral_uq` allows one, so no fan-out.
+			.leftJoin(
+				referralCampaign,
+				and(eq(referralCampaign.restaurantId, restaurant.id), eq(referralCampaign.type, 'referral'))
+			)
+	);
+}
+
+/** The most rows one stage selects per run; the rest wait an hour, well inside every window. */
+export const STAGE_BATCH = 1000;
+
 /**
- * No row for this stage on this channel yet, in any state. A `failed` row is a
- * claim too, and keeps its offer off every page by design: that guest belongs
- * to the admin retry worklist. Uses `message_offer_kind_idx` on (offerId, kind).
+ * Offers owed `kind` now on a channel that is `open`, at every restaurant that automates,
+ * oldest first on the stage's clock. One query per stage per run.
  */
-function notSent(kind: ScheduledKind) {
-  return (channel: Channel) =>
-    notExists(
-      db
-        .select({ one: sql`1` })
-        .from(message)
-        .where(
-          and(eq(message.offerId, offer.id), eq(message.kind, kind), eq(message.channel, channel))
-        )
-    );
+export async function dueFor(kind: StageKind, now: Date, open: OpenChannels): Promise<StageRow[]> {
+	const stage = STAGES[kind];
+	const notSent = notSentForOffer(kind);
+	return withJoins(
+		db()
+			.select({
+				offer: { id: offer.id, token: offer.token, campaignId: offer.campaignId },
+				customer,
+				restaurant,
+				...owedColumns(channelsOf(stage), notSent),
+				gifts: giftsJson(),
+				programmeId: referralCampaign.id,
+				reward: rewardText(),
+				cap: sql<number>`coalesce(${referralCampaign.rewardCap}, ${DEFAULT_REWARD_CAP})::int`
+			})
+			.from(offer)
+			.$dynamic()
+	)
+		.where(
+			and(stageWhere(stage, now), inHours(stage, now), owedOn(channelsOf(stage), notSent, open))
+		)
+		.orderBy(asc(clockOf(stage)), asc(offer.id))
+		.limit(STAGE_BATCH);
 }
 
 /**
- * What every question about a stage shares: the campaigns it follows, the
- * engagement it follows, what it needs to apply, and restaurants that send at
- * all. The demo never sends follow-ups. Needs `withStageJoins`'s joins.
- */
-function stageWhere(kind: ScheduledKind) {
-  const stage = STAGES[kind];
-  return and(
-    inArray(campaign.type, [...stage.follows]),
-    offerAwaits(kind),
-    stage.applies,
-    eq(restaurant.isDemo, false),
-    isNull(restaurant.pausedAt)
-  );
-}
-
-/** The joins every stage query is written over, on a select from `offer`. */
-function withStageJoins<T extends PgSelect>(query: T) {
-  return (
-    query
-      .innerJoin(customer, eq(customer.id, offer.customerId))
-      .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
-      // The stages hang off the campaign that issued the offer.
-      .innerJoin(campaign, eq(campaign.id, offer.campaignId))
-      // LEFT: only the invite reads it, and the other stages must not depend on
-      // a programme existing. `campaign_referral_uq` allows one, so no fan-out.
-      .leftJoin(referralCampaign, referralJoin())
-  );
-}
-
-/**
- * One page of offers owed this stage now on a channel that is `open`, oldest
- * first on the stage's clock. Settling a row is what takes it out of the next
- * page, which is what makes a drain terminate.
- */
-export async function dueFor(
-  kind: ScheduledKind,
-  now: Date,
-  open: OpenChannels,
-  page = SEQUENCE_PAGE
-) {
-  const stage = STAGES[kind];
-  const { from, to } = stage.window(now);
-  return withStageJoins(
-    db
-      .select({
-        offer,
-        // One correlated subquery rather than a join, which would fan the page out.
-        items: offerItemsJson(),
-        customer,
-        restaurant,
-        ...owedColumns(stage.knob, notSent(kind)),
-        programmeId: referralCampaign.id,
-        reward: rewardDescription,
-        cap: programmeRewardCap()
-      })
-      .from(offer)
-      .$dynamic()
-  )
-    .where(
-      and(
-        stageWhere(kind),
-        between(stage.clock, from, to),
-        stage.sendable?.(now),
-        owedOn(stage.knob, notSent(kind), open)
-      )
-    )
-    .orderBy(asc(stage.clock))
-    .limit(page);
-}
-
-export type StageRow = Awaited<ReturnType<typeof dueFor>>[number];
-
-/**
- * How far below a window's lower bound `countAgedOut` looks. Three hours
- * rather than the hour between ticks: cron triggers run early or late, and
- * an overlapping band reports a rate instead of missing or double-counting.
- */
-export const AGE_OUT_BAND_HOURS = 3;
-export const AGE_OUT_BAND_MS = AGE_OUT_BAND_HOURS * HOUR_MS;
-
-/**
- * Offers that left this stage's window still owed it. An aged-out offer has no
- * `message` row at all, so it appears in no summary and no retry worklist; this
- * count is the only place it shows. The selection's own predicates, with only
- * the date range moved, and none of what a pass learned: a throttle drops a
- * channel from a selection, which is wrong for counting loss. Read it as a
- * rate, not a total: the band overlaps consecutive runs.
- */
-export async function countAgedOut(
-  kind: ScheduledKind,
-  now = new Date(),
-  bandMs = AGE_OUT_BAND_MS
-): Promise<number> {
-  const stage = STAGES[kind];
-  const { from } = stage.window(now);
-  const [{ n }] = await withStageJoins(db.select({ n: count() }).from(offer).$dynamic()).where(
-    and(
-      stageWhere(kind),
-      between(stage.clock, new Date(from.getTime() - bandMs), from),
-      owedOn(stage.knob, notSent(kind), configuredChannels())
-    )
-  );
-  return n;
-}
-
-/**
- * Guests inside this stage's window now who are owed its text and would get it
- * on the next pass if the stage texted: what switching its texts on reaches,
- * beyond guests from here on. Scoped to one restaurant, and to the automation
- * whose switch it is where the stage follows several.
+ * Guests inside the stage's window now who are owed its text: who switching its texts on would
+ * reach on the next run, beyond guests from here on. Scoped to one restaurant, and to the
+ * issuing automation where the stage follows several. The hours are left out: an invite held
+ * for the morning is still owed.
  */
 export async function countOwedTexts(
-  kind: ScheduledKind,
-  scope: { restaurantId: string; campaignId?: string },
-  now = new Date()
+	kind: StageKind,
+	scope: { restaurantId: string; campaignId?: string },
+	now = new Date()
 ): Promise<number> {
-  const stage = STAGES[kind];
-  const { from, to } = stage.window(now);
-  const [{ n }] = await withStageJoins(db.select({ n: count() }).from(offer).$dynamic()).where(
-    and(
-      eq(offer.restaurantId, scope.restaurantId),
-      scope.campaignId ? eq(offer.campaignId, scope.campaignId) : undefined,
-      stageWhere(kind),
-      between(stage.clock, from, to),
-      smsEligible(),
-      notSent(kind)('sms')
-    )
-  );
-  return n;
+	const stage = STAGES[kind];
+	const [{ n }] = await withJoins(db().select({ n: count() }).from(offer).$dynamic()).where(
+		and(
+			eq(offer.restaurantId, scope.restaurantId),
+			scope.campaignId ? eq(offer.campaignId, scope.campaignId) : undefined,
+			stageWhere(stage, now),
+			smsReachable(),
+			notSentForOffer(kind)('sms')
+		)
+	);
+	return n;
 }

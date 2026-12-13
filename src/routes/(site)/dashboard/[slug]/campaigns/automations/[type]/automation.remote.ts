@@ -1,150 +1,126 @@
-import { invalid } from '@sveltejs/kit';
-import { getRequestEvent } from '$app/server';
+import { error, invalid } from '@sveltejs/kit';
+import { form, getRequestEvent, query } from '$app/server';
 import * as v from 'valibot';
-import { ownerForm } from '#lib/server/access.js';
 import {
-  AUTOMATION_POLICY,
-  addOffer as addToSet,
-  automationTypeOf,
-  moveOffer as moveInSet,
-  notSetUp,
-  OFFER_FIELDS,
-  offerFromForm,
-  restoreOffer as restoreToSet,
-  retireOffer as retireFromSet,
-  saveOffer as saveInSet,
-  switchAutomation,
-  switchTexts,
-  type AutomationType,
-  type OfferSetFailure,
-  type TextSwitch
+	AUTOMATION_TYPES,
+	listAutomations,
+	REWARD_CAP_MAX,
+	setRewardCap,
+	switchAutomation,
+	switchTexts,
+	textSwitchCount,
+	type Automation
 } from '#lib/server/automations.js';
-import { rewardCapProblem, setRewardCap } from '#lib/server/referrals.js';
-import { stageFollows } from '#lib/server/stages.js';
-import { wanted } from '#lib/server/validation.js';
+import { getCampaign, GIFT_LIMIT } from '#lib/server/campaigns.js';
+import { requireRestaurant } from '#lib/server/guards.js';
+import { listPartners } from '#lib/server/partners.js';
+import { referralFunnel } from '#lib/server/referral-rewards.js';
+import { automationPreviews } from '../../previews.server.js';
 
-/** The page's `[type]`, validated as the load validates it. */
-const automationType = () => automationTypeOf(getRequestEvent().params.type);
+const slug = v.pipe(v.string(), v.minLength(1));
+// A string, so an unknown type is the page's 404 rather than a validation error.
+const type = v.string();
+const column = v.picklist(['channels', 'reminderChannels', 'reviewChannels']);
+// The state asked for, never a flip: a page gone stale cannot switch the wrong way.
+const on = v.pipe(
+	v.picklist(['true', 'false']),
+	v.transform((value) => value === 'true')
+);
 
-/**
- * A row's offer: `.for(offer.id)` posts it as `id`. Scoped by the restaurant's
- * own automation in every writer, so another's id matches nothing.
- */
-const row = { id: v.string() };
+const MISSING = 'This restaurant has no such automation. Ask your operator to set it up.';
 
-const OFFER_SET_MESSAGES: Record<OfferSetFailure, (type: AutomationType) => string> = {
-  'no-campaign': notSetUp,
-  missing: () => 'That offer is no longer here. Reload the page.',
-  cap: (type) =>
-    AUTOMATION_POLICY[type].maxOffers === 1
-      ? 'This automation sends one offer.'
-      : `You can send up to ${AUTOMATION_POLICY[type].maxOffers} ${type} offers at once. Retire one to make room.`,
-  last: (type) =>
-    `The ${type} offer needs at least one offer to send. Add another before retiring this one.`
+async function automation(slugValue: string, typeValue: string) {
+	const r = await requireRestaurant(slugValue);
+	if (!AUTOMATION_TYPES.some((t) => t === typeValue)) error(404, MISSING);
+	return { r, type: typeValue as Automation };
+}
+
+/** One automation's page: its state, gifts, figures, message previews and, for referrals, the funnel. */
+export const getAutomation = query(v.object({ slug, type }), async (args) => {
+	const { r, type } = await automation(args.slug, args.type);
+	const a = (await listAutomations(r.id)).find((x) => x.type === type);
+	if (!a) error(404, MISSING);
+	const origin = new URL(getRequestEvent().request.url).origin;
+	const referral = type === 'referral';
+	const [detail, funnel, partners] = await Promise.all([
+		getCampaign(r, a.campaignId),
+		referral ? referralFunnel(r.id) : null,
+		referral ? listPartners(r.id) : []
+	]);
+	if (!detail) error(404, MISSING);
+	return {
+		type,
+		campaignId: a.campaignId,
+		active: a.active,
+		canSwitchOff: a.canSwitchOff,
+		channels: a.channels,
+		reminderChannels: a.reminderChannels,
+		reviewChannels: a.reviewChannels,
+		rewardCap: a.rewardCap,
+		rewardCapMax: REWARD_CAP_MAX,
+		giftLimit: GIFT_LIMIT[type],
+		gifts: detail.gifts,
+		figures: {
+			sent: detail.sent,
+			failed: detail.failed,
+			issued: detail.issued,
+			used: detail.used,
+			rate: detail.rate,
+			clicked: detail.clicked,
+			redeemed: detail.redeemed
+		},
+		redemption: r.redemption,
+		previews: automationPreviews(r, a, origin),
+		funnel,
+		// Live codes only; retired ones are the operator's to see.
+		partners: partners
+			.filter((p) => p.retiredAt === null)
+			.map((p) => ({
+				key: p.key,
+				name: p.name,
+				signups: p.signups,
+				cardReady: p.qrPdfKey !== null
+			}))
+	};
+});
+
+/** Who turning this text switch on would text on the next hourly run. */
+export const getTextSwitchCount = query(v.object({ slug, type, column }), async (args) => {
+	const { r, type } = await automation(args.slug, args.type);
+	return textSwitchCount(r.id, type, args.column);
+});
+
+export const switchOn = form(v.object({ slug, type, on }), async (args) => {
+	const { r, type } = await automation(args.slug, args.type);
+	const result = await switchAutomation(r.id, type, args.on);
+	if (!result.ok) {
+		invalid(result.reason === 'always-on' ? 'The welcome offer is always on.' : MISSING);
+	}
+	return { active: result.active };
+});
+
+const TEXT_REFUSALS = {
+	'no-campaign': MISSING,
+	'no-such-switch': 'This automation has no such text.',
+	'text-only':
+		'This message goes by text only, so turning texts off would leave it no way to reach anyone. Ask your operator to change its channels.'
 };
 
-/** An offer-set writer's answer, as the form returns it. */
-function answered(
-  result: { ok: true } | { ok: false; reason: OfferSetFailure },
-  type: AutomationType
-) {
-  if (!result.ok) invalid(OFFER_SET_MESSAGES[result.reason](type));
-  return { ok: true as const };
-}
+export const switchText = form(v.object({ slug, type, column, on }), async (args) => {
+	const { r, type } = await automation(args.slug, args.type);
+	const result = await switchTexts(r.id, type, args.column, args.on);
+	if (!result.ok) invalid(TEXT_REFUSALS[result.reason]);
+	return { texts: result.texts };
+});
 
-/** What every switch on the page posts: the state its user asked for. */
-const SWITCH = v.object({ on: wanted });
-
-async function textSwitch(
-  restaurantId: string,
-  type: AutomationType,
-  column: TextSwitch,
-  on: boolean
-) {
-  const result = await switchTexts(restaurantId, type, column, on);
-  if (result.ok) return { texts: result.texts };
-  if (result.reason === 'no-campaign') invalid(notSetUp(type));
-  invalid(
-    'This campaign is set to send by text only, so this switch cannot turn texts off. That would leave it with no way to reach anyone. Change its channels first.'
-  );
-}
-
-export const saveOffer = ownerForm(
-  v.object({ ...row, ...OFFER_FIELDS }),
-  async (rest, { id, ...posted }) => {
-    const type = automationType();
-    const parsed = offerFromForm(posted);
-    if ('message' in parsed) invalid(parsed.message);
-    return answered(await saveInSet(rest.id, type, id, parsed.values), type);
-  }
+// An empty box posts nothing, which reads as no number at all.
+export const saveRewardCap = form(
+	v.object({ slug, cap: v.optional(v.number()) }),
+	async (args, issue) => {
+		const r = await requireRestaurant(args.slug);
+		if (!(await setRewardCap(r.id, args.cap ?? Number.NaN))) {
+			invalid(issue.cap(`Choose a whole number from 1 to ${REWARD_CAP_MAX}.`));
+		}
+		return { cap: args.cap };
+	}
 );
-
-export const addOffer = ownerForm(v.object(OFFER_FIELDS), async (rest, posted) => {
-  const type = automationType();
-  const parsed = offerFromForm(posted);
-  if ('message' in parsed) invalid(parsed.message);
-  return answered(await addToSet(rest.id, type, parsed.values), type);
-});
-
-// The direction is posted, not the position: a stale page can name a neighbour that moved.
-export const moveOffer = ownerForm(
-  v.object({ ...row, direction: v.picklist(['up', 'down'], 'That is not a direction.') }),
-  async (rest, { id, direction }) => {
-    const type = automationType();
-    return answered(await moveInSet(rest.id, type, id, direction), type);
-  }
-);
-
-export const retireOffer = ownerForm(v.object(row), async (rest, { id }) => {
-  const type = automationType();
-  return answered(await retireFromSet(rest.id, type, id), type);
-});
-
-export const restoreOffer = ownerForm(v.object(row), async (rest, { id }) => {
-  const type = automationType();
-  return answered(await restoreToSet(rest.id, type, id), type);
-});
-
-export const toggle = ownerForm(SWITCH, async (rest, { on }) => {
-  const type = automationType();
-  const result = await switchAutomation(rest.id, type, on);
-  if (result.ok) return { active: result.active };
-  invalid(
-    result.reason === 'always-on' ? 'The welcome offer cannot be switched off.' : notSetUp(type)
-  );
-});
-
-// Referral only: no other campaign reads the column. An empty box posts nothing.
-export const saveCap = ownerForm(
-  v.object({ cap: v.optional(v.number()) }),
-  async (rest, { cap }, issue) => {
-    if (automationType() !== 'referral') {
-      invalid(issue.cap('Only the referral programme has a reward limit.'));
-    }
-    const limit = cap ?? NaN;
-    const problem = rewardCapProblem(limit);
-    if (problem) invalid(issue.cap(problem));
-    if (!(await setRewardCap(rest.id, limit))) invalid(issue.cap(notSetUp('referral')));
-    return { capSaved: true as const };
-  }
-);
-
-// Three forms rather than one taking a column name: a posted column name is
-// a field somebody can post something else in.
-export const toggleText = ownerForm(SWITCH, async (rest, { on }) => {
-  return textSwitch(rest.id, automationType(), 'channels', on);
-});
-
-export const toggleReminderText = ownerForm(SWITCH, async (rest, { on }) => {
-  const type = automationType();
-  if (!stageFollows('reminder', type)) invalid(`The ${type} offer sends no reminder.`);
-  return textSwitch(rest.id, type, 'reminderChannels', on);
-});
-
-export const toggleReviewText = ownerForm(SWITCH, async (rest, { on }) => {
-  const type = automationType();
-  if (!stageFollows('review-request', type)) {
-    invalid('Only the welcome offer sends review request texts.');
-  }
-  return textSwitch(rest.id, type, 'reviewChannels', on);
-});

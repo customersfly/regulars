@@ -1,3 +1,0 @@
-# One line ending everywhere: the suite's snapshots and the prettier cache
-# compare file contents, and a CRLF checkout on Windows made them differ.
-* text=auto eol=lf

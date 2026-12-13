@@ -1,12 +1,12 @@
-import { restaurantOf } from '#lib/server/access.js';
-import { csvResponse, refuseDemoExport } from '#lib/server/csv.js';
-import { offerCsvRows } from '#lib/server/admin-lists.js';
+import { error } from '@sveltejs/kit';
+import { offerCsv } from '#lib/server/admin-lists.js';
+import { csvResponse } from '#lib/server/csv.js';
+import { requireRestaurantById } from '#lib/server/guards.js';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = async ({ locals, params }) => {
-  const rest = refuseDemoExport(restaurantOf({ locals, params }));
-  return csvResponse(
-    `customersfly-${rest.slug}-offers.csv`,
-    await offerCsvRows(rest.id, rest.timezone)
-  );
+// The demo's offers are generated, so there is nothing of anyone's to export.
+export const GET: RequestHandler = async ({ params }) => {
+	const r = await requireRestaurantById(params.id);
+	if (r.isDemo) error(403, 'The demo has no offers to export.');
+	return csvResponse(`${r.slug}-offers.csv`, await offerCsv(r));
 };

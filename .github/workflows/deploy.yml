@@ -1,0 +1,67 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+# The token reads the repository and nothing else; actions are pinned to commits, since a tag
+# can be moved to code that then receives the secrets.
+permissions:
+  contents: read
+
+jobs:
+  # A job's `if` cannot read secrets, so this job reads it and the deploy job skips without it.
+  configured:
+    runs-on: ubuntu-26.04
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"; else
+            echo "::notice::CLOUDFLARE_API_TOKEN is not set, so nothing was deployed."
+          fi
+
+  deploy:
+    needs: configured
+    if: needs.configured.outputs.ready == 'true'
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # A commit pushed straight to main never ran CI, and a migration must not run off an
+      # untested commit.
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Migrate
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        # Without DATABASE_URL drizzle-kit would migrate a throwaway local file and pass.
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "::error::Set the DATABASE_URL secret."; exit 1; fi
+          npm run db:migrate
+      - name: Deploy
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # After the app: its service binding names the app Worker. `--config` is required, or
+      # wrangler follows the build's redirect in .wrangler/deploy and deploys the app again.
+      - name: Deploy the jobs Worker
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy --config workers/jobs/wrangler.jsonc

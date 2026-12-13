@@ -1,43 +1,69 @@
 <script lang="ts">
-  import Seo from '#lib/components/seo.svelte';
-  import AlwaysOn from '#lib/components/broadcasts/always-on.svelte';
-  import BroadcastList from '#lib/components/broadcasts/broadcast-list.svelte';
-  import OfferLibrary from '#lib/components/broadcasts/offer-library.svelte';
-  import PartnerCodes from '#lib/components/broadcasts/partner-codes.svelte';
-  import { addTemplate, removeTemplate } from './campaigns.remote';
-  import type { PageData } from './$types';
+	import { USE_WORDING } from '#lib/redemption.js';
+	import Seo from '#lib/components/seo.svelte';
+	import AutomationCards from '#lib/components/campaigns/automation-cards.svelte';
+	import BroadcastList from '#lib/components/campaigns/broadcast-list.svelte';
+	import GiftSet from '#lib/components/campaigns/gift-set.svelte';
+	import { LIBRARY } from '#lib/components/campaigns/library.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import { getCampaigns } from './campaigns.remote';
+	import type { PageProps } from './$types';
 
-  let { data }: { data: PageData } = $props();
-  let basePath = $derived(`/dashboard/${data.restaurant.slug}/campaigns`);
-  // Keyed to the restaurant: the switcher reuses this page for another one.
-  let library = $derived({ add: addTemplate.for(data.restaurant.id), remove: removeTemplate });
+	let { data }: PageProps = $props();
+
+	let r = $derived(data.restaurant);
+	let campaigns = $derived(getCampaigns(r.slug));
+	const view = $derived(await campaigns);
+	let basePath = $derived(`/dashboard/${r.slug}/campaigns`);
+
+	// A campaign sending now moves on its own; its countdown follows without a reload.
+	let sending = $derived(view.broadcasts.some((b) => b.status === 'sending'));
+	$effect(() => {
+		if (!sending) return;
+		const timer = setInterval(() => campaigns.refresh(), 4_000);
+		return () => clearInterval(timer);
+	});
 </script>
 
-<Seo
-  title="Campaigns"
-  description="What goes out automatically, and what you send yourself."
-  noindex
-/>
+<Seo title="Campaigns" description="What goes out by itself, and what you send yourself." noindex />
 
-<div class="mx-auto flex w-full max-w-6xl flex-col gap-9 px-4 pt-7 pb-14 sm:px-6 sm:pb-20">
-  <!-- The screen's own action first: what you send yourself, then what runs by
-       itself, then the offers both draw on, then the read-only partner codes. -->
-  <BroadcastList
-    broadcasts={data.broadcasts}
-    recipients={data.recipients}
-    timezone={data.timezone}
-    paused={data.restaurant.paused}
-    {basePath}
-  />
-  <AlwaysOn
-    automations={data.automations}
-    paused={data.restaurant.paused}
-    redemption={data.redemption}
-    {basePath}
-  />
-  <OfferLibrary templates={data.templates} redemption={data.redemption} forms={library} />
-  <!-- Only once there is a partner code: a section about an unused feature is one to scroll past. -->
-  {#if data.partners.length > 0}
-    <PartnerCodes partners={data.partners} slug={data.restaurant.slug} />
-  {/if}
+<!-- What you send yourself first, then what runs by itself, then the gifts campaigns carry. -->
+<div class="flex flex-col gap-9">
+	<BroadcastList
+		broadcasts={view.broadcasts}
+		{basePath}
+		audience={view.audience}
+		timezone={view.timezone}
+		paused={r.paused}
+		redemption={view.redemption}
+	/>
+
+	<AutomationCards
+		automations={view.automations}
+		{basePath}
+		paused={r.paused}
+		redemption={view.redemption}
+	/>
+
+	<section class="flex flex-col gap-4" aria-labelledby="library">
+		<div>
+			<h2 id="library" class="font-display text-3xl">Gift library</h2>
+			<p class="mt-2 max-w-[62ch] text-small leading-relaxed text-pretty text-muted-foreground">
+				Gifts a one-off campaign can carry. The always-on campaigns keep their own, on their pages.
+			</p>
+		</div>
+		<Card.Root class="p-6 max-sm:px-4">
+			<GiftSet
+				gifts={view.library}
+				set={LIBRARY}
+				slug={r.slug}
+				limit={null}
+				redemption={view.redemption}
+				named
+				label="gift"
+				placeholder="A second pizza, half price"
+				usedWord={USE_WORDING[view.redemption].counted}
+			/>
+		</Card.Root>
+	</section>
 </div>

@@ -1,25 +1,31 @@
-import { restaurantChoicesFor, restaurantOf } from '#lib/server/access.js';
-import { isAdmin } from '#lib/server/auth.js';
+import { hasSignups, reachableRestaurants } from '#lib/server/dashboard.js';
+import { requireRestaurant, requireUser } from '#lib/server/guards.js';
 import type { LayoutServerLoad } from './$types';
 
-export const load: LayoutServerLoad = async ({ locals, params }) => {
-  const restaurant = restaurantOf({ locals, params });
-  const choices = await restaurantChoicesFor(locals.user!);
-
-  return {
-    // The header band is the layout's, so what it carries is loaded here.
-    restaurant: {
-      id: restaurant.id,
-      name: restaurant.name,
-      slug: restaurant.slug,
-      logoKey: restaurant.logoKey,
-      paused: restaurant.pausedAt !== null,
-      demo: restaurant.isDemo
-    },
-    // Only worth a switcher when there is something to switch to.
-    restaurants:
-      choices.length > 1 ? choices.map(({ id, name, slug }) => ({ id, name, slug })) : [],
-    // An admin gets a way back to the restaurant's admin page from here.
-    admin: isAdmin(locals.user)
-  };
+/**
+ * The band above every dashboard page: the restaurant, the others to switch to, whether the
+ * viewer is an admin, and whether Results has a range to offer yet. `restaurant` and `admin`
+ * are also what the phone menu reads from page data.
+ */
+export const load: LayoutServerLoad = async ({ params }) => {
+	const user = requireUser();
+	const [r, reachable] = await Promise.all([
+		requireRestaurant(params.slug),
+		reachableRestaurants(user)
+	]);
+	return {
+		restaurant: {
+			id: r.id,
+			name: r.name,
+			slug: r.slug,
+			logoKey: r.logoKey,
+			paused: r.pausedAt !== null,
+			isDemo: r.isDemo
+		},
+		// Only worth a switcher when there is somewhere to switch to.
+		restaurants: reachable.length > 1 ? reachable : [],
+		admin: user.role === 'admin',
+		// The demo's figures are generated, so it always has a range.
+		ranged: r.isDemo || (await hasSignups(r.id))
+	};
 };

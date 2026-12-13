@@ -1,8 +1,8 @@
 <script lang="ts">
-  import EmailPreference from '#lib/components/guest/email-preference.svelte';
-  import type { ActionData, PageData } from './$types';
+	import EmailPreference from '#lib/components/guest/email-preference.svelte';
+	import type { PageProps } from './$types';
 
-  let { data, form }: { data: PageData; form: ActionData } = $props();
+	let { data }: PageProps = $props();
 </script>
 
-<EmailPreference direction="resubscribe" {...data} done={form?.done ?? false} />
+<EmailPreference direction="resubscribe" {...data} />

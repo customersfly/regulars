@@ -1,157 +1,195 @@
-import { eq } from 'drizzle-orm';
-import { describe, expect } from 'vitest';
-import { ago, DAY } from '../../tests/support/clock';
-import { rewind } from '../../tests/support/db';
-import { makeCustomer, makeOffer, makeRestaurant, makeWelcome } from '../../tests/support/seed';
-import { test } from '../../tests/support/test';
-import { customer, demoLead, offer, offerTemplate, rateLimit, restaurant } from './db/schema';
-import { findAutomation } from './automations';
+import { and, eq } from 'drizzle-orm';
+import { describe, expect, it } from 'vitest';
+import { DEMO_OFFER_COOKIE } from '#lib/demo.js';
+import { addDays } from '#lib/dashboard/series.js';
+import { demoProgress, resumeStep } from '#lib/components/demo/steps.js';
+import { DAY_MS } from '#lib/wall-clock.js';
+import { db } from '#lib/server/db/index.js';
 import {
-  DEMO_RETENTION_DAYS,
-  DEMO_SLUG,
-  demoVisitor,
-  ensureDemoRestaurant,
-  forgetDemoRestaurant,
-  purgeDemoData
-} from './demo';
+	campaign,
+	customer,
+	demoLead,
+	offer,
+	offerTemplate,
+	restaurant
+} from '#lib/server/db/schema.js';
+import { setEnv } from '../../tests/support/env.ts';
+import { fakeEvent } from '../../tests/support/request.ts';
+import { makeCampaign, makeCustomer, makeOffer, makeRestaurant } from '../../tests/support/rows.ts';
+import { test } from '../../tests/support/test.ts';
+import { sampleHistory } from './demo-baseline.ts';
+import {
+	captureLead,
+	demoResults,
+	demoVisit,
+	ensureDemoRestaurant,
+	purgeDemo,
+	type DemoVisitor
+} from './demo.ts';
 
-/** A demo restaurant with a welcome campaign, as the walkthrough leaves it. */
-async function demoRestaurant() {
-  const rest = await makeRestaurant({ isDemo: true, slug: `${DEMO_SLUG}-${Date.now()}` });
-  const { campaign } = await makeWelcome(rest.id);
-  return { rest, campaign };
+const welcomeOf = async (restaurantId: string) =>
+	(
+		await db()
+			.select()
+			.from(campaign)
+			.where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, 'welcome')))
+	)[0];
+
+/** A demo guest who joined `daysAgo` with their welcome offer, as a signup leaves them. */
+async function demoGuest(daysAgo = 0) {
+	const r = await ensureDemoRestaurant();
+	const guest = await makeCustomer(r, { createdAt: new Date(Date.now() - daysAgo * DAY_MS) });
+	const held = await makeOffer(guest, await welcomeOf(r.id));
+	return { r, guest, offer: held };
 }
-
-/** A guest of `restaurantId` who joined `days` ago. The purge measures with SQL now(). */
-async function guestFrom(restaurantId: string, days: number) {
-  const guest = await makeCustomer(restaurantId);
-  await rewind(customer, customer.createdAt, guest.id, days * DAY);
-  return guest;
-}
-
-describe('purgeDemoData', () => {
-  test('deletes demo guests past the retention window, with their offers, and keeps the rest', async ({
-    db
-  }) => {
-    const { rest, campaign } = await demoRestaurant();
-    const old = await guestFrom(rest.id, DEMO_RETENTION_DAYS + 1);
-    await makeOffer({ restaurantId: rest.id, customerId: old.id, campaignId: campaign.id });
-    const recent = await guestFrom(rest.id, DEMO_RETENTION_DAYS - 1);
-
-    await purgeDemoData();
-
-    expect((await db.select().from(customer)).map((c) => c.id)).toEqual([recent.id]);
-    // The old guest's offer went with them, by cascade.
-    expect(await db.select().from(offer)).toEqual([]);
-  });
-
-  test('never touches a real restaurant’s guests, however old', async ({ db }) => {
-    const real = await makeRestaurant();
-    const guest = await guestFrom(real.id, 400);
-
-    await purgeDemoData();
-
-    expect(await db.select().from(customer).where(eq(customer.id, guest.id))).toHaveLength(1);
-  });
-
-  test('leaves sales leads alone, since they are not guest data', async ({ db }) => {
-    const [lead] = await db
-      .insert(demoLead)
-      .values({ name: 'Owner', email: 'owner@restaurant.test' })
-      .returning();
-    await rewind(demoLead, demoLead.createdAt, lead.id, 400 * DAY);
-
-    await purgeDemoData();
-
-    expect(await db.select().from(demoLead)).toHaveLength(1);
-  });
-
-  test('prunes stale rate-limit counters but keeps live ones', async ({ db }) => {
-    await db.insert(rateLimit).values([
-      { key: 'old', windowStart: ago(3 * DAY), count: 5 },
-      { key: 'fresh', windowStart: new Date(), count: 1 }
-    ]);
-
-    await purgeDemoData();
-
-    expect((await db.select().from(rateLimit)).map((r) => r.key)).toEqual(['fresh']);
-  });
-});
-
-describe('demoVisitor', () => {
-  test("resolves the demo guest's own offer", async ({ db: _db }) => {
-    const { rest, campaign } = await demoRestaurant();
-    const cust = await makeCustomer(rest.id, { name: 'Sofia Rossi' });
-    const off = await makeOffer({
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: campaign.id
-    });
-
-    const visitor = await demoVisitor(rest.id, off.token);
-
-    expect(visitor).toMatchObject({ token: off.token, name: 'Sofia Rossi' });
-    expect(visitor?.items.length).toBeGreaterThan(0);
-  });
-
-  test("refuses a real restaurant's token, whatever the cookie says", async ({ db: _db }) => {
-    // The cookie is the visitor's to edit. A forwarded /go link must not turn
-    // into the guest's name and unsubscribe credential on a public demo page.
-    const { rest: demo } = await demoRestaurant();
-    const real = await makeRestaurant();
-    const { campaign } = await makeWelcome(real.id);
-    const guest = await makeCustomer(real.id);
-    const off = await makeOffer({
-      restaurantId: real.id,
-      customerId: guest.id,
-      campaignId: campaign.id
-    });
-
-    expect(await demoVisitor(demo.id, off.token)).toBeNull();
-  });
-
-  test('has no visitor without a cookie, or with an unknown token', async ({ db: _db }) => {
-    const { rest } = await demoRestaurant();
-    expect(await demoVisitor(rest.id, undefined)).toBeNull();
-    expect(await demoVisitor(rest.id, 'not-a-token')).toBeNull();
-  });
-});
 
 describe('ensureDemoRestaurant', () => {
-  /** The memo is module state; each call here starts without one. */
-  function freshEnsure() {
-    forgetDemoRestaurant();
-    return ensureDemoRestaurant();
-  }
+	test('two callers who both find nothing build one restaurant, once', async ({ db }) => {
+		// Both miss the fast path before either writes: the slug's index makes the second wait,
+		// lose, and read the first's finished restaurant.
+		const [a, b] = await Promise.all([ensureDemoRestaurant(), ensureDemoRestaurant()]);
+		const again = await ensureDemoRestaurant();
 
-  test('builds the whole demo from nothing, and multiplies nothing on the next request', async ({
-    db
-  }) => {
-    // What makes an empty preview branch work with no seed step.
-    const rest = await freshEnsure();
+		expect(a.id).toBe(b.id);
+		expect(again.id).toBe(a.id);
+		expect(a).toMatchObject({ isDemo: true, redemption: 'both', orderingUrl: '/demo/ordering' });
+		expect(await db.select().from(restaurant)).toHaveLength(1);
+		const types = (await db.select().from(campaign)).map((c) => c.type).sort();
+		expect(types).toEqual(['birthday', 'referral', 'welcome']);
+		const welcome = await welcomeOf(a.id);
+		const gifts = await db
+			.select()
+			.from(offerTemplate)
+			.where(eq(offerTemplate.campaignId, welcome.id));
+		expect(gifts.map((g) => g.promoCode).sort()).toEqual(['PROSECCO', 'TIRAMISU']);
+	});
 
-    expect(rest).toMatchObject({ slug: DEMO_SLUG, isDemo: true });
-    const welcome = await findAutomation(rest.id, 'welcome');
-    // Both channels: the demo really does text the offer it emails.
-    expect(welcome?.channels).toBe('both');
-    expect(welcome?.offers.length).toBeGreaterThan(0);
-    const offers = await db.select().from(offerTemplate);
+	test('never takes over a real restaurant that holds the slug', async ({ db: _db }) => {
+		await makeRestaurant({ slug: 'trattoria-sole' });
+		await expect(ensureDemoRestaurant()).rejects.toThrow(/real restaurant/);
+	});
+});
 
-    // Called on every demo request. "The second pass added nothing", not a
-    // fixed count that goes stale with each automation.
-    await freshEnsure();
+describe('the demo dashboard', () => {
+	it('keeps the sample consistent with itself, day by day', () => {
+		const today = '2026-12-06';
+		const sample = sampleHistory(today);
+		expect(sampleHistory(today)).toEqual(sample);
+		sample.signups.forEach(({ day, value }, i) => {
+			expect(day).toBe(addDays(today, i - (sample.signups.length - 1)));
+			expect(sample.clicks[i].value + sample.redemptions[i].value).toBeLessThanOrEqual(value);
+		});
+	});
 
-    expect(await db.select().from(restaurant)).toHaveLength(1);
-    expect(await db.select().from(offerTemplate)).toHaveLength(offers.length);
-  });
+	test('lays real rows over the sample, and the visitor’s doors move the figures', async ({
+		db
+	}) => {
+		const { r, guest, offer: held } = await demoGuest();
+		const visitor = (stamps: Partial<DemoVisitor> = {}): DemoVisitor => ({
+			offerId: held.id,
+			token: held.token,
+			customerId: guest.id,
+			name: guest.name,
+			email: guest.email,
+			phone: guest.phone,
+			unsubscribeToken: guest.unsubscribeToken,
+			joinedAt: guest.createdAt,
+			clickedAt: null,
+			calledAt: null,
+			redeemedAt: null,
+			gift: null,
+			...stamps
+		});
 
-  test('reasserts the configured values over a drifted row', async ({ db }) => {
-    const first = await freshEnsure();
-    await db.update(restaurant).set({ name: 'Renamed By Hand' }).where(eq(restaurant.id, first.id));
+		const before = await demoResults(r, visitor());
+		await db.update(offer).set({ clickedAt: new Date() }).where(eq(offer.id, held.id));
+		const after = await demoResults(r, visitor({ clickedAt: new Date() }));
 
-    const again = await freshEnsure();
+		for (const { stats } of [before, after]) {
+			expect(stats.clicked + stats.redeemed).toBeLessThanOrEqual(stats.signups);
+			expect(stats.used).toBeLessThanOrEqual(stats.issued);
+			expect(stats.rate).toBe(stats.used / stats.issued);
+		}
+		expect(after.stats.signups).toBe(before.stats.signups);
+		expect(after.stats.clicked).toBe(before.stats.clicked + 1);
+		expect(after.stats.used).toBe(before.stats.used + 1);
+		const today = (s: typeof after.stats) => s.history.clicks.at(-1)!.value;
+		expect(today(after.stats)).toBe(today(before.stats) + 1);
+		expect(after.activity[0]).toMatchObject({ id: 'you-click', title: 'Offer link tapped' });
+		expect(before.activity.map((a) => a.id)).toContain('you-signup');
+	});
+});
 
-    expect(again.id).toBe(first.id);
-    expect(again.name).not.toBe('Renamed By Hand');
-  });
+describe('demoVisit', () => {
+	test('resumes where the cookie says, and a foreign or purged token starts over', async ({
+		db
+	}) => {
+		const { offer: held } = await demoGuest();
+		const visit = async (token: string) => {
+			const event = fakeEvent();
+			event.cookies.set(DEMO_OFFER_COOKIE, token, { path: '/' });
+			const { visitor } = await demoVisit(event.cookies);
+			return {
+				step: resumeStep(demoProgress(visitor)),
+				kept: event.cookieJar.has(DEMO_OFFER_COOKIE)
+			};
+		};
+
+		expect(await visit(held.token)).toEqual({ step: 'welcome', kept: true });
+		await db.update(offer).set({ redeemedAt: new Date() }).where(eq(offer.id, held.id));
+		expect(await visit(held.token)).toEqual({ step: 'dashboard', kept: true });
+
+		// A real guest's link pasted into the cookie must not become a demo visitor.
+		const real = await makeRestaurant();
+		const realGuest = await makeCustomer(real);
+		const foreign = await makeOffer(realGuest, await makeCampaign(real));
+		expect(await visit(foreign.token)).toEqual({ step: 'join', kept: false });
+
+		const { offer: stale } = await demoGuest(8);
+		expect(await visit(stale.token)).toEqual({ step: 'join', kept: false });
+	});
+});
+
+describe('purgeDemo', () => {
+	test('deletes only demo guests past the week, with their offers', async ({ db }) => {
+		const { guest: old } = await demoGuest(8);
+		const { guest: recent } = await demoGuest(6);
+		const real = await makeRestaurant();
+		const regular = await makeCustomer(real, { createdAt: new Date(Date.now() - 400 * DAY_MS) });
+		await db.insert(demoLead).values({ name: 'Dana', email: 'dana@restaurant.test' });
+
+		expect(await purgeDemo(new Date())).toEqual({ guests: 1 });
+
+		const left = (await db.select({ id: customer.id }).from(customer)).map((c) => c.id);
+		expect(left.sort()).toEqual([recent.id, regular.id].sort());
+		expect(await db.select().from(offer).where(eq(offer.customerId, old.id))).toEqual([]);
+		expect(await db.select().from(demoLead)).toHaveLength(1);
+	});
+});
+
+describe('captureLead', () => {
+	const lead = { name: 'Dana Marsh', email: 'Dana@Restaurant.test', phone: '617 555 0100' };
+
+	test('stores the lead and tells the notify list once', async ({ db, email }) => {
+		setEnv({ LEAD_NOTIFY_EMAIL: 'team@example.com' });
+		expect(await captureLead(lead, '203.0.113.5')).toBe('saved');
+		expect(await captureLead(lead, '203.0.113.6')).toBe('saved');
+
+		const [row] = await db.select().from(demoLead);
+		expect(row).toMatchObject({ email: 'dana@restaurant.test', phone: '+16175550100' });
+		expect(row.notifiedAt).not.toBeNull();
+		expect(email.sendEmail).toHaveBeenCalledTimes(1);
+		expect(email.sendEmail.mock.calls[0][0]).toMatchObject({
+			to: ['team@example.com'],
+			replyTo: 'dana@restaurant.test'
+		});
+	});
+
+	test('caps one address of origin at five an hour', async ({ db }) => {
+		for (let i = 0; i < 5; i++) {
+			expect(await captureLead({ ...lead, email: `l${i}@x.test` }, '198.51.100.7')).toBe('saved');
+		}
+		expect(await captureLead(lead, '198.51.100.7')).toBe('limited');
+		expect(await db.select().from(demoLead)).toHaveLength(5);
+	});
 });

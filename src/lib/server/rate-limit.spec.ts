@@ -1,45 +1,38 @@
 import { sql } from 'drizzle-orm';
-import { describe, expect } from 'vitest';
-import { test } from '../../tests/support/test';
-import { consumeRateLimit } from './rate-limit';
+import { expect } from 'vitest';
+import { test } from '../../tests/support/test.ts';
+import { db } from './db/index.ts';
+import { consumeRateLimit, sweepRateLimits } from './rate-limit.ts';
 
-/**
- * Doubles as the harness canary: if `.env.test` failed to load, the db mock
- * failed to install, the migrations failed to run against PGlite, or
- * `execute()` stopped returning `.rows`, this file is the first to say so.
- */
-describe('consumeRateLimit', () => {
-  test('allows calls up to the limit and refuses the one after', async ({ db: _db }) => {
-    expect(await consumeRateLimit('k', 3, 3600)).toBe(true);
-    expect(await consumeRateLimit('k', 3, 3600)).toBe(true);
-    expect(await consumeRateLimit('k', 3, 3600)).toBe(true);
-    expect(await consumeRateLimit('k', 3, 3600)).toBe(false);
-  });
+test('allows up to the limit in a window, then refuses', async ({ db: _db }) => {
+	const results = [];
+	for (let i = 0; i < 4; i++) results.push(await consumeRateLimit('signin:ip:x', 3, 60));
+	expect(results).toEqual([true, true, true, false]);
+	expect(await consumeRateLimit('signin:ip:y', 3, 60), 'keys count apart').toBe(true);
+});
 
-  test('keeps counting once over the limit, so it stays refused', async ({ db: _db }) => {
-    await consumeRateLimit('k', 1, 3600);
-    expect(await consumeRateLimit('k', 1, 3600)).toBe(false);
-    expect(await consumeRateLimit('k', 1, 3600)).toBe(false);
-  });
+test('a new window starts the count again', async ({ db: _db }) => {
+	for (let i = 0; i < 2; i++) await consumeRateLimit('k', 2, 60);
+	expect(await consumeRateLimit('k', 2, 60)).toBe(false);
+	await db().execute(sql`update rate_limit set window_start = now() - interval '61 seconds'`);
+	expect(await consumeRateLimit('k', 2, 60)).toBe(true);
+});
 
-  test('starts a fresh window once the old one has aged out', async ({ db }) => {
-    await consumeRateLimit('k', 1, 3600);
-    expect(await consumeRateLimit('k', 1, 3600)).toBe(false);
+test('a check without a charge says whether one more fits and counts nothing', async ({
+	db: _db
+}) => {
+	await consumeRateLimit('k', 2, 60);
+	expect(await consumeRateLimit('k', 2, 60, false)).toBe(true);
+	await consumeRateLimit('k', 2, 60);
+	expect(await consumeRateLimit('k', 2, 60, false)).toBe(false);
+});
 
-    // The window is measured with SQL now(), so a test cannot fake the clock:
-    // it rewinds the stored timestamp instead.
-    await db.execute(
-      sql`update rate_limit set window_start = now() - interval '2 hours' where key = 'k'`
-    );
-
-    expect(await consumeRateLimit('k', 1, 3600)).toBe(true);
-    // ...and the count restarted rather than continuing from two.
-    expect(await consumeRateLimit('k', 1, 3600)).toBe(false);
-  });
-
-  test('does not let one key exhaust another', async ({ db: _db }) => {
-    await consumeRateLimit('a', 1, 3600);
-    expect(await consumeRateLimit('a', 1, 3600)).toBe(false);
-    expect(await consumeRateLimit('b', 1, 3600)).toBe(true);
-  });
+test('the sweep deletes windows older than two days and counts them', async ({ db: _db }) => {
+	await consumeRateLimit('old', 1, 86_400);
+	await consumeRateLimit('recent', 1, 86_400);
+	await db().execute(
+		sql`update rate_limit set window_start = now() - interval '49 hours' where key = 'old'`
+	);
+	expect(await sweepRateLimits(new Date())).toBe(1);
+	expect(await consumeRateLimit('recent', 1, 86_400), 'the recent window is kept').toBe(false);
 });

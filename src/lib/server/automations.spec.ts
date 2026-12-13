@@ -1,232 +1,136 @@
 import { eq } from 'drizzle-orm';
-import { describe, expect } from 'vitest';
-import { testDb } from '../../tests/support/db';
-import { makeAutomation, makeRestaurant, makeWelcome } from '../../tests/support/seed';
-import { test } from '../../tests/support/test';
-import { campaign, offerTemplate } from './db/schema';
+import { expect } from 'vitest';
+import { DAY_MS as DAY } from '#lib/wall-clock.js';
 import {
-  automationRow,
-  automationTemplates,
-  ensureAutomations,
-  findAutomation,
-  restoreOffer,
-  retireOffer,
-  saveOffer,
-  writeSeedOffers
-} from './automations';
+	makeCustomer,
+	makeMessage,
+	makeOffer,
+	makeOfferItems,
+	makeRestaurant
+} from '../../tests/support/rows.ts';
+import { test } from '../../tests/support/test.ts';
+import {
+	ensureAutomations,
+	listAutomations,
+	setRewardCap,
+	switchAutomation,
+	switchTexts,
+	textSwitchCount
+} from './automations.ts';
+import { db } from './db/index.ts';
+import { campaign } from './db/schema.ts';
+import { runFollowUps } from './sequence.ts';
 
-/** Every campaign and offer of a restaurant, as the rows stand. */
-async function rowsOf(restaurantId: string) {
-  const db = await testDb();
-  return {
-    campaigns: await db.select().from(campaign).where(eq(campaign.restaurantId, restaurantId)),
-    offers: await db
-      .select()
-      .from(offerTemplate)
-      .where(eq(offerTemplate.restaurantId, restaurantId))
-  };
+// The owner's automation switches, and the text-switch count read from the stage records.
+
+const NOW = new Date('2026-07-22T16:00:00Z');
+
+async function restaurant(values: Parameters<typeof makeRestaurant>[0] = {}) {
+	const r = await makeRestaurant({ googleReviewUrl: 'https://g.page/r/review', ...values });
+	await ensureAutomations(r.id, { welcome: { description: 'A free tiramisu', promoCode: null } });
+	const automations = await listAutomations(r.id);
+	const of = (type: string) => automations.find((a) => a.type === type)!;
+	return { r, welcome: of('welcome'), birthday: of('birthday'), referral: of('referral') };
 }
 
-const firstOf = async (restaurantId: string, type: 'welcome' | 'birthday' | 'referral') => {
-  const found = await findAutomation(restaurantId, type);
-  return found && { ...found, first: found.offers[0] };
-};
+test('lists each automation with its state and only the stage switches that follow it', async ({
+	db: _db
+}) => {
+	const { welcome, birthday, referral } = await restaurant();
 
-describe('ensureAutomations, creating a restaurant', () => {
-  test('starts it with all three, each in its policy’s state, texting', async ({ db: _db }) => {
-    const rest = await makeRestaurant();
-    await ensureAutomations(rest.id, { description: 'A free starter', promoCode: 'HELLO' });
-
-    expect(await firstOf(rest.id, 'welcome')).toMatchObject({
-      status: 'active',
-      channels: 'both',
-      // The schema's stage defaults: reviews text, reminders do not.
-      reminderChannels: 'email',
-      reviewChannels: 'both',
-      first: { description: 'A free starter', promoCode: 'HELLO' }
-    });
-    // The birthday opens on the welcome's words, without its code.
-    expect(await firstOf(rest.id, 'birthday')).toMatchObject({
-      status: 'active',
-      channels: 'both',
-      first: { description: 'A free starter', promoCode: null }
-    });
-    // Ready but off: the restaurant has to honour the reward.
-    expect(await firstOf(rest.id, 'referral')).toMatchObject({
-      status: 'draft',
-      channels: 'both',
-      first: { description: '$5 off $15' }
-    });
-  });
-
-  test('creates nothing twice, and leaves what exists as it is', async ({ db: _db }) => {
-    const rest = await makeRestaurant();
-    await ensureAutomations(rest.id, { description: 'First', promoCode: null });
-    await ensureAutomations(rest.id, { description: 'Second', promoCode: 'NEW' });
-
-    const { campaigns, offers } = await rowsOf(rest.id);
-    expect(campaigns).toHaveLength(3);
-    expect(offers).toHaveLength(3);
-    expect((await firstOf(rest.id, 'welcome'))?.first).toMatchObject({
-      description: 'First',
-      promoCode: null
-    });
-  });
+	expect(welcome).toMatchObject({
+		active: true,
+		canSwitchOff: false,
+		channels: 'both',
+		reminderChannels: 'email',
+		reviewChannels: 'both',
+		rewardCap: null,
+		gifts: [{ description: 'A free tiramisu' }]
+	});
+	expect(birthday).toMatchObject({ reminderChannels: 'email', reviewChannels: null });
+	expect(referral).toMatchObject({ active: false, rewardCap: 5, reviewChannels: null });
 });
 
-describe('ensureAutomations, repairing a restaurant', () => {
-  test('gives it the birthday and programme it never got, switched off', async ({ db: _db }) => {
-    const rest = await makeRestaurant();
-    await makeWelcome(rest.id, {}, [{ description: 'A free starter', promoCode: 'HELLO' }]);
+test('switches post the state asked for, never a flip', async ({ db: _db }) => {
+	const { r } = await restaurant();
 
-    await ensureAutomations(rest.id);
+	expect(await switchAutomation(r.id, 'referral', true)).toEqual({ ok: true, active: true });
+	expect(await switchAutomation(r.id, 'referral', true)).toEqual({ ok: true, active: true });
+	expect(await switchAutomation(r.id, 'welcome', false)).toEqual({
+		ok: false,
+		reason: 'always-on'
+	});
+	expect(await switchTexts(r.id, 'welcome', 'reminderChannels', true)).toEqual({
+		ok: true,
+		texts: true
+	});
+	expect(await switchTexts(r.id, 'welcome', 'reminderChannels', true)).toEqual({
+		ok: true,
+		texts: true
+	});
+	expect(await switchTexts(r.id, 'birthday', 'reviewChannels', true)).toEqual({
+		ok: false,
+		reason: 'no-such-switch'
+	});
+	await db().update(campaign).set({ channels: 'sms' }).where(eq(campaign.restaurantId, r.id));
+	expect(await switchTexts(r.id, 'birthday', 'channels', false)).toEqual({
+		ok: false,
+		reason: 'text-only'
+	});
+	expect(await setRewardCap(r.id, 51)).toBe(false);
+	expect(await setRewardCap(r.id, 12)).toBe(true);
 
-    expect(await firstOf(rest.id, 'birthday')).toMatchObject({
-      status: 'draft',
-      first: { description: 'A free starter', promoCode: null }
-    });
-    expect(await firstOf(rest.id, 'referral')).toMatchObject({
-      status: 'draft',
-      first: { description: '$5 off $15' }
-    });
-  });
-
-  test('restores the seeded, else the first, welcome offer when every one was retired', async ({
-    db
-  }) => {
-    const rest = await makeRestaurant();
-    const { campaign: welcome } = await makeWelcome(rest.id, {}, [
-      { description: 'A free starter' },
-      { description: 'A free dessert' }
-    ]);
-    await db
-      .update(offerTemplate)
-      .set({ retiredAt: new Date() })
-      .where(eq(offerTemplate.campaignId, welcome.id));
-    expect(await findAutomation(rest.id, 'welcome')).toBeUndefined();
-
-    await ensureAutomations(rest.id);
-
-    expect((await findAutomation(rest.id, 'welcome'))?.offers.map((o) => o.description)).toEqual([
-      'A free starter'
-    ]);
-  });
-
-  test('leaves the owner’s wording, and a programme with its reward retired, alone', async ({
-    db
-  }) => {
-    const rest = await makeRestaurant();
-    await makeWelcome(rest.id);
-    await makeAutomation(rest.id, 'birthday', { status: 'active' }, [{ description: 'Mine' }]);
-    const { campaign: programme } = await makeAutomation(rest.id, 'referral');
-    await db
-      .update(offerTemplate)
-      .set({ retiredAt: new Date() })
-      .where(eq(offerTemplate.campaignId, programme.id));
-
-    await ensureAutomations(rest.id);
-
-    expect(await firstOf(rest.id, 'birthday')).toMatchObject({
-      status: 'active',
-      first: { description: 'Mine' }
-    });
-    expect(await automationRow(rest.id, 'referral')).toBeDefined();
-    expect(await findAutomation(rest.id, 'referral')).toBeUndefined();
-  });
+	const states = await listAutomations(r.id);
+	expect(states.map((a) => [a.type, a.active, a.reminderChannels, a.rewardCap])).toEqual([
+		['welcome', true, 'both', null],
+		['birthday', true, 'email', null],
+		['referral', true, 'email', 12]
+	]);
 });
 
-describe('writeSeedOffers, the demo’s code-defined offers', () => {
-  test('rewrites the same rows on every run, and brings a retired one back', async ({
-    db: _db
-  }) => {
-    const rest = await makeRestaurant();
-    await ensureAutomations(rest.id, { description: 'Old', promoCode: null });
-    await writeSeedOffers(rest.id, 'welcome', [
-      { description: 'Tiramisù', promoCode: 'TIRAMISU' },
-      { description: 'Prosecco' }
-    ]);
-    const [, second] = (await findAutomation(rest.id, 'welcome'))!.offers;
-    await retireOffer(rest.id, 'welcome', second.id);
+test('counts exactly the guests the next run then texts', async ({ db: _db, sms }) => {
+	const { r, welcome } = await restaurant();
+	const reminded = await makeCustomer(r, { smsConsentAt: new Date() });
+	const offer = await makeOffer(
+		reminded,
+		{ id: welcome.campaignId },
+		{
+			issuedAt: new Date(NOW.getTime() - 4.5 * DAY)
+		}
+	);
+	await makeOfferItems(offer, [{ description: 'A free tiramisu' }]);
+	// Already texted (a failed row counts): no longer owed.
+	const texted = await makeCustomer(r, { smsConsentAt: new Date() });
+	const old = await makeOffer(
+		texted,
+		{ id: welcome.campaignId },
+		{
+			issuedAt: new Date(NOW.getTime() - 4.5 * DAY)
+		}
+	);
+	await makeMessage(
+		texted,
+		{ id: welcome.campaignId },
+		{
+			offerId: old.id,
+			kind: 'reminder',
+			channel: 'sms',
+			status: 'failed',
+			recipient: texted.phone
+		}
+	);
 
-    await writeSeedOffers(rest.id, 'welcome', [
-      { description: 'Tiramisù, reworded', promoCode: 'TIRAMISU' },
-      { description: 'Prosecco' }
-    ]);
+	const count = await textSwitchCount(r.id, 'welcome', 'reminderChannels', NOW);
+	expect(count).toBe(1);
+	expect(await textSwitchCount(r.id, 'welcome', 'channels', NOW)).toBe(0);
 
-    expect(
-      (await findAutomation(rest.id, 'welcome'))?.offers.map((o) => [o.description, o.promoCode])
-    ).toEqual([
-      ['Tiramisù, reworded', 'TIRAMISU'],
-      ['Prosecco', null]
-    ]);
-    expect((await rowsOf(rest.id)).offers).toHaveLength(4);
-  });
+	await switchTexts(r.id, 'welcome', 'reminderChannels', true);
+	await runFollowUps({
+		now: NOW,
+		origin: 'https://regulars.example',
+		deadline: Date.now() + 60_000
+	});
 
-  test('retires an offer the set held under an older id, so nothing shows twice', async ({
-    db: _db
-  }) => {
-    // Guards #151: the production demo's first welcome offer predates the derived ids.
-    const rest = await makeRestaurant();
-    const { campaign: welcome } = await makeWelcome(rest.id, {}, [{ description: 'Tiramisù' }]);
-
-    await writeSeedOffers(rest.id, 'welcome', [
-      { description: 'Tiramisù', promoCode: 'TIRAMISU' },
-      { description: 'Prosecco' }
-    ]);
-
-    const offers = (await findAutomation(rest.id, 'welcome'))!.offers;
-    expect(offers.map((o) => o.description)).toEqual(['Tiramisù', 'Prosecco']);
-    expect(offers.every((o) => o.id.startsWith(welcome.id))).toBe(true);
-  });
-});
-
-describe('an automation’s offer set', () => {
-  test('lets only one of two racing retires take the second-to-last offer', async ({ db: _db }) => {
-    // Both retires read the set of two before either writes, so a check made
-    // before the write would pass for both and leave the set empty. The count
-    // inside the UPDATE is what refuses the second.
-    const rest = await makeRestaurant();
-    const { campaign: welcome, templates } = await makeWelcome(rest.id, {}, [
-      { description: 'A free starter' },
-      { description: 'A free dessert' }
-    ]);
-    const [starter, dessert] = templates;
-
-    const results = await Promise.all([
-      retireOffer(rest.id, 'welcome', starter.id),
-      retireOffer(rest.id, 'welcome', dessert.id)
-    ]);
-
-    expect(results).toContainEqual({ ok: true });
-    expect(results).toContainEqual({ ok: false, reason: 'last' });
-    expect(await automationTemplates(welcome.id)).toHaveLength(1);
-  });
-
-  test('keeps a restored offer’s position clear of the live ones', async ({ db: _db }) => {
-    const rest = await makeRestaurant();
-    const { campaign: welcome, templates } = await makeWelcome(rest.id, {}, [
-      { description: 'First' },
-      { description: 'Second' },
-      { description: 'Third' }
-    ]);
-
-    await retireOffer(rest.id, 'welcome', templates[0].id);
-    await restoreOffer(rest.id, 'welcome', templates[0].id);
-
-    const positions = (await automationTemplates(welcome.id)).map((t) => t.position);
-    expect(new Set(positions).size).toBe(3);
-  });
-
-  test('keeps the promo code when an edit does not mention it, and clears it on null', async ({
-    db: _db
-  }) => {
-    const rest = await makeRestaurant();
-    const { template } = await makeWelcome(rest.id, {}, [{ promoCode: 'WELCOME10' }]);
-
-    await saveOffer(rest.id, 'welcome', template.id, { description: 'Reworded' });
-    expect((await firstOf(rest.id, 'welcome'))?.first.promoCode).toBe('WELCOME10');
-
-    await saveOffer(rest.id, 'welcome', template.id, { description: 'Reworded', promoCode: null });
-    expect((await firstOf(rest.id, 'welcome'))?.first.promoCode).toBeNull();
-  });
+	expect(sms.sendSms).toHaveBeenCalledTimes(count);
+	expect(await textSwitchCount(r.id, 'welcome', 'reminderChannels', NOW)).toBe(0);
 });

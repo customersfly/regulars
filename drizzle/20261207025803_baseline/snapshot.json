@@ -1,0 +1,6229 @@
+{
+  "type": "base",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f04c77e4-ab5d-4412-a349-d96378f592da",
+  "prevIds": [
+    "00000000-0000-0000-0000-000000000000"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "campaign"
+      ],
+      "writes": [
+        "s|tbl|public.campaign",
+        "n|tbl|public.campaign",
+        "e|tbl|public.campaign",
+        "n|rel|public.campaign",
+        "n|type|public.campaign",
+        "n|rel|public.campaign_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "campaign_run"
+      ],
+      "writes": [
+        "s|tbl|public.campaign_run",
+        "n|tbl|public.campaign_run",
+        "e|tbl|public.campaign_run",
+        "n|rel|public.campaign_run",
+        "n|type|public.campaign_run",
+        "n|rel|public.campaign_run_pkey",
+        "n|rel|public.campaign_run_id_campaign_uq"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "customer"
+      ],
+      "writes": [
+        "s|tbl|public.customer",
+        "n|tbl|public.customer",
+        "e|tbl|public.customer",
+        "n|rel|public.customer",
+        "n|type|public.customer",
+        "n|rel|public.customer_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "demo_lead"
+      ],
+      "writes": [
+        "s|tbl|public.demo_lead",
+        "n|tbl|public.demo_lead",
+        "e|tbl|public.demo_lead",
+        "n|rel|public.demo_lead",
+        "n|type|public.demo_lead",
+        "n|rel|public.demo_lead_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "job_run"
+      ],
+      "writes": [
+        "s|tbl|public.job_run",
+        "n|tbl|public.job_run",
+        "e|tbl|public.job_run",
+        "n|rel|public.job_run",
+        "n|type|public.job_run",
+        "n|rel|public.job_run_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "message"
+      ],
+      "writes": [
+        "s|tbl|public.message",
+        "n|tbl|public.message",
+        "e|tbl|public.message",
+        "n|rel|public.message",
+        "n|type|public.message",
+        "n|rel|public.message_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "offer"
+      ],
+      "writes": [
+        "s|tbl|public.offer",
+        "n|tbl|public.offer",
+        "e|tbl|public.offer",
+        "n|rel|public.offer",
+        "n|type|public.offer",
+        "n|rel|public.offer_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "offer_item"
+      ],
+      "writes": [
+        "s|tbl|public.offer_item",
+        "n|tbl|public.offer_item",
+        "e|tbl|public.offer_item",
+        "n|rel|public.offer_item",
+        "n|type|public.offer_item",
+        "n|rel|public.offer_item_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "offer_template"
+      ],
+      "writes": [
+        "s|tbl|public.offer_template",
+        "n|tbl|public.offer_template",
+        "e|tbl|public.offer_template",
+        "n|rel|public.offer_template",
+        "n|type|public.offer_template",
+        "n|rel|public.offer_template_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "partner"
+      ],
+      "writes": [
+        "s|tbl|public.partner",
+        "n|tbl|public.partner",
+        "e|tbl|public.partner",
+        "n|rel|public.partner",
+        "n|type|public.partner",
+        "n|rel|public.partner_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "rate_limit"
+      ],
+      "writes": [
+        "s|tbl|public.rate_limit",
+        "n|tbl|public.rate_limit",
+        "e|tbl|public.rate_limit",
+        "n|rel|public.rate_limit",
+        "n|type|public.rate_limit",
+        "n|rel|public.rate_limit_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "referral_reward"
+      ],
+      "writes": [
+        "s|tbl|public.referral_reward",
+        "n|tbl|public.referral_reward",
+        "e|tbl|public.referral_reward",
+        "n|rel|public.referral_reward",
+        "n|type|public.referral_reward",
+        "n|rel|public.referral_reward_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "restaurant"
+      ],
+      "writes": [
+        "s|tbl|public.restaurant",
+        "n|tbl|public.restaurant",
+        "e|tbl|public.restaurant",
+        "n|rel|public.restaurant",
+        "n|type|public.restaurant",
+        "n|rel|public.restaurant_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "restaurant_member"
+      ],
+      "writes": [
+        "s|tbl|public.restaurant_member",
+        "n|tbl|public.restaurant_member",
+        "e|tbl|public.restaurant_member",
+        "n|rel|public.restaurant_member",
+        "n|type|public.restaurant_member",
+        "n|rel|public.restaurant_member_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "review_count_entry"
+      ],
+      "writes": [
+        "s|tbl|public.review_count_entry",
+        "n|tbl|public.review_count_entry",
+        "e|tbl|public.review_count_entry",
+        "n|rel|public.review_count_entry",
+        "n|type|public.review_count_entry",
+        "n|rel|public.review_count_entry_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "account"
+      ],
+      "writes": [
+        "s|tbl|public.account",
+        "n|tbl|public.account",
+        "e|tbl|public.account",
+        "n|rel|public.account",
+        "n|type|public.account",
+        "n|rel|public.account_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "session"
+      ],
+      "writes": [
+        "s|tbl|public.session",
+        "n|tbl|public.session",
+        "e|tbl|public.session",
+        "n|rel|public.session",
+        "n|type|public.session",
+        "n|rel|public.session_pkey",
+        "n|rel|public.session_token_key"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "user"
+      ],
+      "writes": [
+        "s|tbl|public.user",
+        "n|tbl|public.user",
+        "e|tbl|public.user",
+        "n|rel|public.user",
+        "n|type|public.user",
+        "n|rel|public.user_pkey",
+        "n|rel|public.user_email_key"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "verification"
+      ],
+      "writes": [
+        "s|tbl|public.verification",
+        "n|tbl|public.verification",
+        "e|tbl|public.verification",
+        "n|rel|public.verification",
+        "n|type|public.verification",
+        "n|rel|public.verification_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "campaign",
+        "campaign_restaurant_idx"
+      ],
+      "writes": [
+        "s|idx|public.campaign_restaurant_idx",
+        "n|idx|public.campaign_restaurant_idx",
+        "e|idx|public.campaign_restaurant_idx",
+        "n|rel|public.campaign_restaurant_idx"
+      ],
+      "reads": [
+        "n|tbl|public.campaign",
+        "n|sch|public",
+        "n|col|public.campaign.restaurant_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "campaign",
+        "campaign_welcome_uq"
+      ],
+      "writes": [
+        "s|idx|public.campaign_welcome_uq",
+        "n|idx|public.campaign_welcome_uq",
+        "e|idx|public.campaign_welcome_uq",
+        "n|rel|public.campaign_welcome_uq"
+      ],
+      "reads": [
+        "n|tbl|public.campaign",
+        "n|sch|public",
+        "n|col|public.campaign.restaurant_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "campaign",
+        "campaign_birthday_uq"
+      ],
+      "writes": [
+        "s|idx|public.campaign_birthday_uq",
+        "n|idx|public.campaign_birthday_uq",
+        "e|idx|public.campaign_birthday_uq",
+        "n|rel|public.campaign_birthday_uq"
+      ],
+      "reads": [
+        "n|tbl|public.campaign",
+        "n|sch|public",
+        "n|col|public.campaign.restaurant_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "campaign",
+        "campaign_referral_uq"
+      ],
+      "writes": [
+        "s|idx|public.campaign_referral_uq",
+        "n|idx|public.campaign_referral_uq",
+        "e|idx|public.campaign_referral_uq",
+        "n|rel|public.campaign_referral_uq"
+      ],
+      "reads": [
+        "n|tbl|public.campaign",
+        "n|sch|public",
+        "n|col|public.campaign.restaurant_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "campaign",
+        "campaign_due_idx"
+      ],
+      "writes": [
+        "s|idx|public.campaign_due_idx",
+        "n|idx|public.campaign_due_idx",
+        "e|idx|public.campaign_due_idx",
+        "n|rel|public.campaign_due_idx"
+      ],
+      "reads": [
+        "n|tbl|public.campaign",
+        "n|sch|public",
+        "n|col|public.campaign.status",
+        "n|col|public.campaign.scheduled_for"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "campaign_run",
+        "campaign_run_live_uq"
+      ],
+      "writes": [
+        "s|idx|public.campaign_run_live_uq",
+        "n|idx|public.campaign_run_live_uq",
+        "e|idx|public.campaign_run_live_uq",
+        "n|rel|public.campaign_run_live_uq"
+      ],
+      "reads": [
+        "n|tbl|public.campaign_run",
+        "n|sch|public",
+        "n|col|public.campaign_run.campaign_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "campaign_run",
+        "campaign_run_day_uq"
+      ],
+      "writes": [
+        "s|idx|public.campaign_run_day_uq",
+        "n|idx|public.campaign_run_day_uq",
+        "e|idx|public.campaign_run_day_uq",
+        "n|rel|public.campaign_run_day_uq"
+      ],
+      "reads": [
+        "n|tbl|public.campaign_run",
+        "n|sch|public",
+        "n|col|public.campaign_run.campaign_id",
+        "n|col|public.campaign_run.local_date"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "customer",
+        "customer_restaurant_email_uq"
+      ],
+      "writes": [
+        "s|idx|public.customer_restaurant_email_uq",
+        "n|idx|public.customer_restaurant_email_uq",
+        "e|idx|public.customer_restaurant_email_uq",
+        "n|rel|public.customer_restaurant_email_uq"
+      ],
+      "reads": [
+        "n|tbl|public.customer",
+        "n|sch|public",
+        "n|col|public.customer.restaurant_id",
+        "n|col|public.customer.email"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "customer",
+        "customer_restaurant_phone_uq"
+      ],
+      "writes": [
+        "s|idx|public.customer_restaurant_phone_uq",
+        "n|idx|public.customer_restaurant_phone_uq",
+        "e|idx|public.customer_restaurant_phone_uq",
+        "n|rel|public.customer_restaurant_phone_uq"
+      ],
+      "reads": [
+        "n|tbl|public.customer",
+        "n|sch|public",
+        "n|col|public.customer.restaurant_id",
+        "n|col|public.customer.phone"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "customer",
+        "customer_unsubscribe_token_uq"
+      ],
+      "writes": [
+        "s|idx|public.customer_unsubscribe_token_uq",
+        "n|idx|public.customer_unsubscribe_token_uq",
+        "e|idx|public.customer_unsubscribe_token_uq",
+        "n|rel|public.customer_unsubscribe_token_uq"
+      ],
+      "reads": [
+        "n|tbl|public.customer",
+        "n|sch|public",
+        "n|col|public.customer.unsubscribe_token"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "customer",
+        "customer_referral_code_uq"
+      ],
+      "writes": [
+        "s|idx|public.customer_referral_code_uq",
+        "n|idx|public.customer_referral_code_uq",
+        "e|idx|public.customer_referral_code_uq",
+        "n|rel|public.customer_referral_code_uq"
+      ],
+      "reads": [
+        "n|tbl|public.customer",
+        "n|sch|public",
+        "n|col|public.customer.referral_code"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "customer",
+        "customer_restaurant_created_idx"
+      ],
+      "writes": [
+        "s|idx|public.customer_restaurant_created_idx",
+        "n|idx|public.customer_restaurant_created_idx",
+        "e|idx|public.customer_restaurant_created_idx",
+        "n|rel|public.customer_restaurant_created_idx"
+      ],
+      "reads": [
+        "n|tbl|public.customer",
+        "n|sch|public",
+        "n|col|public.customer.restaurant_id",
+        "n|col|public.customer.created_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "customer",
+        "customer_partner_idx"
+      ],
+      "writes": [
+        "s|idx|public.customer_partner_idx",
+        "n|idx|public.customer_partner_idx",
+        "e|idx|public.customer_partner_idx",
+        "n|rel|public.customer_partner_idx"
+      ],
+      "reads": [
+        "n|tbl|public.customer",
+        "n|sch|public",
+        "n|col|public.customer.partner_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "customer",
+        "customer_referred_by_idx"
+      ],
+      "writes": [
+        "s|idx|public.customer_referred_by_idx",
+        "n|idx|public.customer_referred_by_idx",
+        "e|idx|public.customer_referred_by_idx",
+        "n|rel|public.customer_referred_by_idx"
+      ],
+      "reads": [
+        "n|tbl|public.customer",
+        "n|sch|public",
+        "n|col|public.customer.referred_by_customer_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "customer",
+        "customer_birthday_idx"
+      ],
+      "writes": [
+        "s|idx|public.customer_birthday_idx",
+        "n|idx|public.customer_birthday_idx",
+        "e|idx|public.customer_birthday_idx",
+        "n|rel|public.customer_birthday_idx"
+      ],
+      "reads": [
+        "n|tbl|public.customer",
+        "n|sch|public",
+        "n|col|public.customer.restaurant_id",
+        "n|col|public.customer.birthday_month",
+        "n|col|public.customer.birthday_day"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "demo_lead",
+        "demo_lead_email_uq"
+      ],
+      "writes": [
+        "s|idx|public.demo_lead_email_uq",
+        "n|idx|public.demo_lead_email_uq",
+        "e|idx|public.demo_lead_email_uq",
+        "n|rel|public.demo_lead_email_uq"
+      ],
+      "reads": [
+        "n|tbl|public.demo_lead",
+        "n|sch|public",
+        "n|col|public.demo_lead.email"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "message",
+        "message_offer_claim_uq"
+      ],
+      "writes": [
+        "s|idx|public.message_offer_claim_uq",
+        "n|idx|public.message_offer_claim_uq",
+        "e|idx|public.message_offer_claim_uq",
+        "n|rel|public.message_offer_claim_uq"
+      ],
+      "reads": [
+        "n|tbl|public.message",
+        "n|sch|public",
+        "n|col|public.message.offer_id",
+        "n|col|public.message.kind",
+        "n|col|public.message.channel"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "message",
+        "message_run_claim_uq"
+      ],
+      "writes": [
+        "s|idx|public.message_run_claim_uq",
+        "n|idx|public.message_run_claim_uq",
+        "e|idx|public.message_run_claim_uq",
+        "n|rel|public.message_run_claim_uq"
+      ],
+      "reads": [
+        "n|tbl|public.message",
+        "n|sch|public",
+        "n|col|public.message.run_id",
+        "n|col|public.message.customer_id",
+        "n|col|public.message.channel"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "message",
+        "message_offer_kind_idx"
+      ],
+      "writes": [
+        "s|idx|public.message_offer_kind_idx",
+        "n|idx|public.message_offer_kind_idx",
+        "e|idx|public.message_offer_kind_idx",
+        "n|rel|public.message_offer_kind_idx"
+      ],
+      "reads": [
+        "n|tbl|public.message",
+        "n|sch|public",
+        "n|col|public.message.offer_id",
+        "n|col|public.message.kind"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "message",
+        "message_restaurant_created_idx"
+      ],
+      "writes": [
+        "s|idx|public.message_restaurant_created_idx",
+        "n|idx|public.message_restaurant_created_idx",
+        "e|idx|public.message_restaurant_created_idx",
+        "n|rel|public.message_restaurant_created_idx"
+      ],
+      "reads": [
+        "n|tbl|public.message",
+        "n|sch|public",
+        "n|col|public.message.restaurant_id",
+        "n|col|public.message.created_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "message",
+        "message_failed_idx"
+      ],
+      "writes": [
+        "s|idx|public.message_failed_idx",
+        "n|idx|public.message_failed_idx",
+        "e|idx|public.message_failed_idx",
+        "n|rel|public.message_failed_idx"
+      ],
+      "reads": [
+        "n|tbl|public.message",
+        "n|sch|public",
+        "n|col|public.message.restaurant_id",
+        "n|col|public.message.created_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "message",
+        "message_pending_idx"
+      ],
+      "writes": [
+        "s|idx|public.message_pending_idx",
+        "n|idx|public.message_pending_idx",
+        "e|idx|public.message_pending_idx",
+        "n|rel|public.message_pending_idx"
+      ],
+      "reads": [
+        "n|tbl|public.message",
+        "n|sch|public",
+        "n|col|public.message.created_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "message",
+        "message_provider_idx"
+      ],
+      "writes": [
+        "s|idx|public.message_provider_idx",
+        "n|idx|public.message_provider_idx",
+        "e|idx|public.message_provider_idx",
+        "n|rel|public.message_provider_idx"
+      ],
+      "reads": [
+        "n|tbl|public.message",
+        "n|sch|public",
+        "n|col|public.message.provider_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "offer",
+        "offer_token_uq"
+      ],
+      "writes": [
+        "s|idx|public.offer_token_uq",
+        "n|idx|public.offer_token_uq",
+        "e|idx|public.offer_token_uq",
+        "n|rel|public.offer_token_uq"
+      ],
+      "reads": [
+        "n|tbl|public.offer",
+        "n|sch|public",
+        "n|col|public.offer.token"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "offer",
+        "offer_customer_send_uq"
+      ],
+      "writes": [
+        "s|idx|public.offer_customer_send_uq",
+        "n|idx|public.offer_customer_send_uq",
+        "e|idx|public.offer_customer_send_uq",
+        "n|rel|public.offer_customer_send_uq"
+      ],
+      "reads": [
+        "n|tbl|public.offer",
+        "n|sch|public",
+        "n|col|public.offer.customer_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "offer",
+        "offer_customer_idx"
+      ],
+      "writes": [
+        "s|idx|public.offer_customer_idx",
+        "n|idx|public.offer_customer_idx",
+        "e|idx|public.offer_customer_idx",
+        "n|rel|public.offer_customer_idx"
+      ],
+      "reads": [
+        "n|tbl|public.offer",
+        "n|sch|public",
+        "n|col|public.offer.customer_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "offer",
+        "offer_restaurant_issued_idx"
+      ],
+      "writes": [
+        "s|idx|public.offer_restaurant_issued_idx",
+        "n|idx|public.offer_restaurant_issued_idx",
+        "e|idx|public.offer_restaurant_issued_idx",
+        "n|rel|public.offer_restaurant_issued_idx"
+      ],
+      "reads": [
+        "n|tbl|public.offer",
+        "n|sch|public",
+        "n|col|public.offer.restaurant_id",
+        "n|col|public.offer.issued_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "offer",
+        "offer_unclicked_issued_idx"
+      ],
+      "writes": [
+        "s|idx|public.offer_unclicked_issued_idx",
+        "n|idx|public.offer_unclicked_issued_idx",
+        "e|idx|public.offer_unclicked_issued_idx",
+        "n|rel|public.offer_unclicked_issued_idx"
+      ],
+      "reads": [
+        "n|tbl|public.offer",
+        "n|sch|public",
+        "n|col|public.offer.issued_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "offer",
+        "offer_engaged_idx"
+      ],
+      "writes": [
+        "s|idx|public.offer_engaged_idx",
+        "n|idx|public.offer_engaged_idx",
+        "e|idx|public.offer_engaged_idx",
+        "n|rel|public.offer_engaged_idx"
+      ],
+      "reads": [
+        "n|tbl|public.offer",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "offer",
+        "offer_chosen_item_idx"
+      ],
+      "writes": [
+        "s|idx|public.offer_chosen_item_idx",
+        "n|idx|public.offer_chosen_item_idx",
+        "e|idx|public.offer_chosen_item_idx",
+        "n|rel|public.offer_chosen_item_idx"
+      ],
+      "reads": [
+        "n|tbl|public.offer",
+        "n|sch|public",
+        "n|col|public.offer.chosen_item_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "offer_item",
+        "offer_item_offer_template_uq"
+      ],
+      "writes": [
+        "s|idx|public.offer_item_offer_template_uq",
+        "n|idx|public.offer_item_offer_template_uq",
+        "e|idx|public.offer_item_offer_template_uq",
+        "n|rel|public.offer_item_offer_template_uq"
+      ],
+      "reads": [
+        "n|tbl|public.offer_item",
+        "n|sch|public",
+        "n|col|public.offer_item.offer_id",
+        "n|col|public.offer_item.template_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "offer_item",
+        "offer_item_template_idx"
+      ],
+      "writes": [
+        "s|idx|public.offer_item_template_idx",
+        "n|idx|public.offer_item_template_idx",
+        "e|idx|public.offer_item_template_idx",
+        "n|rel|public.offer_item_template_idx"
+      ],
+      "reads": [
+        "n|tbl|public.offer_item",
+        "n|sch|public",
+        "n|col|public.offer_item.template_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "offer_template",
+        "offer_template_restaurant_idx"
+      ],
+      "writes": [
+        "s|idx|public.offer_template_restaurant_idx",
+        "n|idx|public.offer_template_restaurant_idx",
+        "e|idx|public.offer_template_restaurant_idx",
+        "n|rel|public.offer_template_restaurant_idx"
+      ],
+      "reads": [
+        "n|tbl|public.offer_template",
+        "n|sch|public",
+        "n|col|public.offer_template.restaurant_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "offer_template",
+        "offer_template_campaign_idx"
+      ],
+      "writes": [
+        "s|idx|public.offer_template_campaign_idx",
+        "n|idx|public.offer_template_campaign_idx",
+        "e|idx|public.offer_template_campaign_idx",
+        "n|rel|public.offer_template_campaign_idx"
+      ],
+      "reads": [
+        "n|tbl|public.offer_template",
+        "n|sch|public",
+        "n|col|public.offer_template.campaign_id",
+        "n|col|public.offer_template.position"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "partner",
+        "partner_restaurant_key_uq"
+      ],
+      "writes": [
+        "s|idx|public.partner_restaurant_key_uq",
+        "n|idx|public.partner_restaurant_key_uq",
+        "e|idx|public.partner_restaurant_key_uq",
+        "n|rel|public.partner_restaurant_key_uq"
+      ],
+      "reads": [
+        "n|tbl|public.partner",
+        "n|sch|public",
+        "n|col|public.partner.restaurant_id",
+        "n|col|public.partner.key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "referral_reward",
+        "referral_reward_friend_uq"
+      ],
+      "writes": [
+        "s|idx|public.referral_reward_friend_uq",
+        "n|idx|public.referral_reward_friend_uq",
+        "e|idx|public.referral_reward_friend_uq",
+        "n|rel|public.referral_reward_friend_uq"
+      ],
+      "reads": [
+        "n|tbl|public.referral_reward",
+        "n|sch|public",
+        "n|col|public.referral_reward.friend_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "referral_reward",
+        "referral_reward_referrer_idx"
+      ],
+      "writes": [
+        "s|idx|public.referral_reward_referrer_idx",
+        "n|idx|public.referral_reward_referrer_idx",
+        "e|idx|public.referral_reward_referrer_idx",
+        "n|rel|public.referral_reward_referrer_idx"
+      ],
+      "reads": [
+        "n|tbl|public.referral_reward",
+        "n|sch|public",
+        "n|col|public.referral_reward.referrer_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "restaurant",
+        "restaurant_slug_uq"
+      ],
+      "writes": [
+        "s|idx|public.restaurant_slug_uq",
+        "n|idx|public.restaurant_slug_uq",
+        "e|idx|public.restaurant_slug_uq",
+        "n|rel|public.restaurant_slug_uq"
+      ],
+      "reads": [
+        "n|tbl|public.restaurant",
+        "n|sch|public",
+        "n|col|public.restaurant.slug"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "restaurant_member",
+        "restaurant_member_user_restaurant_uq"
+      ],
+      "writes": [
+        "s|idx|public.restaurant_member_user_restaurant_uq",
+        "n|idx|public.restaurant_member_user_restaurant_uq",
+        "e|idx|public.restaurant_member_user_restaurant_uq",
+        "n|rel|public.restaurant_member_user_restaurant_uq"
+      ],
+      "reads": [
+        "n|tbl|public.restaurant_member",
+        "n|sch|public",
+        "n|col|public.restaurant_member.user_id",
+        "n|col|public.restaurant_member.restaurant_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "restaurant_member",
+        "restaurant_member_restaurant_idx"
+      ],
+      "writes": [
+        "s|idx|public.restaurant_member_restaurant_idx",
+        "n|idx|public.restaurant_member_restaurant_idx",
+        "e|idx|public.restaurant_member_restaurant_idx",
+        "n|rel|public.restaurant_member_restaurant_idx"
+      ],
+      "reads": [
+        "n|tbl|public.restaurant_member",
+        "n|sch|public",
+        "n|col|public.restaurant_member.restaurant_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "review_count_entry",
+        "review_count_restaurant_created_idx"
+      ],
+      "writes": [
+        "s|idx|public.review_count_restaurant_created_idx",
+        "n|idx|public.review_count_restaurant_created_idx",
+        "e|idx|public.review_count_restaurant_created_idx",
+        "n|rel|public.review_count_restaurant_created_idx"
+      ],
+      "reads": [
+        "n|tbl|public.review_count_entry",
+        "n|sch|public",
+        "n|col|public.review_count_entry.restaurant_id",
+        "n|col|public.review_count_entry.created_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "account",
+        "account_userId_idx"
+      ],
+      "writes": [
+        "s|idx|public.account_userId_idx",
+        "n|idx|public.account_userId_idx",
+        "e|idx|public.account_userId_idx",
+        "n|rel|public.account_userId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.account",
+        "n|sch|public",
+        "n|col|public.account.user_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "session",
+        "session_userId_idx"
+      ],
+      "writes": [
+        "s|idx|public.session_userId_idx",
+        "n|idx|public.session_userId_idx",
+        "e|idx|public.session_userId_idx",
+        "n|rel|public.session_userId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.session",
+        "n|sch|public",
+        "n|col|public.session.user_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "verification",
+        "verification_identifier_idx"
+      ],
+      "writes": [
+        "s|idx|public.verification_identifier_idx",
+        "n|idx|public.verification_identifier_idx",
+        "e|idx|public.verification_identifier_idx",
+        "n|rel|public.verification_identifier_idx"
+      ],
+      "reads": [
+        "n|tbl|public.verification",
+        "n|sch|public",
+        "n|col|public.verification.identifier"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "campaign"
+      ],
+      "writes": [
+        "s|fk|public.campaign.campaign_restaurant_id_restaurant_id_fkey",
+        "n|fk|public.campaign.campaign_restaurant_id_restaurant_id_fkey",
+        "e|fk|public.campaign.campaign_restaurant_id_restaurant_id_fkey",
+        "n|con|public.campaign.campaign_restaurant_id_restaurant_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.campaign",
+        "n|sch|public",
+        "n|tbl|public.restaurant",
+        "n|sch|public",
+        "n|col|public.campaign.restaurant_id",
+        "n|col|public.restaurant.id",
+        "e|uniqueness|public.restaurant.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "campaign"
+      ],
+      "writes": [
+        "s|fk|public.campaign.campaign_template_id_offer_template_id_fkey",
+        "n|fk|public.campaign.campaign_template_id_offer_template_id_fkey",
+        "e|fk|public.campaign.campaign_template_id_offer_template_id_fkey",
+        "n|con|public.campaign.campaign_template_id_offer_template_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.campaign",
+        "n|sch|public",
+        "n|tbl|public.offer_template",
+        "n|sch|public",
+        "n|col|public.campaign.template_id",
+        "n|col|public.offer_template.id",
+        "e|uniqueness|public.offer_template.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "campaign_run"
+      ],
+      "writes": [
+        "s|fk|public.campaign_run.campaign_run_campaign_id_campaign_id_fkey",
+        "n|fk|public.campaign_run.campaign_run_campaign_id_campaign_id_fkey",
+        "e|fk|public.campaign_run.campaign_run_campaign_id_campaign_id_fkey",
+        "n|con|public.campaign_run.campaign_run_campaign_id_campaign_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.campaign_run",
+        "n|sch|public",
+        "n|tbl|public.campaign",
+        "n|sch|public",
+        "n|col|public.campaign_run.campaign_id",
+        "n|col|public.campaign.id",
+        "e|uniqueness|public.campaign.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "customer"
+      ],
+      "writes": [
+        "s|fk|public.customer.customer_restaurant_id_restaurant_id_fkey",
+        "n|fk|public.customer.customer_restaurant_id_restaurant_id_fkey",
+        "e|fk|public.customer.customer_restaurant_id_restaurant_id_fkey",
+        "n|con|public.customer.customer_restaurant_id_restaurant_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.customer",
+        "n|sch|public",
+        "n|tbl|public.restaurant",
+        "n|sch|public",
+        "n|col|public.customer.restaurant_id",
+        "n|col|public.restaurant.id",
+        "e|uniqueness|public.restaurant.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "customer"
+      ],
+      "writes": [
+        "s|fk|public.customer.customer_partner_id_partner_id_fkey",
+        "n|fk|public.customer.customer_partner_id_partner_id_fkey",
+        "e|fk|public.customer.customer_partner_id_partner_id_fkey",
+        "n|con|public.customer.customer_partner_id_partner_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.customer",
+        "n|sch|public",
+        "n|tbl|public.partner",
+        "n|sch|public",
+        "n|col|public.customer.partner_id",
+        "n|col|public.partner.id",
+        "e|uniqueness|public.partner.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "customer"
+      ],
+      "writes": [
+        "s|fk|public.customer.customer_referred_by_customer_id_customer_id_fkey",
+        "n|fk|public.customer.customer_referred_by_customer_id_customer_id_fkey",
+        "e|fk|public.customer.customer_referred_by_customer_id_customer_id_fkey",
+        "n|con|public.customer.customer_referred_by_customer_id_customer_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.customer",
+        "n|sch|public",
+        "n|tbl|public.customer",
+        "n|sch|public",
+        "n|col|public.customer.referred_by_customer_id",
+        "n|col|public.customer.id",
+        "e|uniqueness|public.customer.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "message"
+      ],
+      "writes": [
+        "s|fk|public.message.message_restaurant_id_restaurant_id_fkey",
+        "n|fk|public.message.message_restaurant_id_restaurant_id_fkey",
+        "e|fk|public.message.message_restaurant_id_restaurant_id_fkey",
+        "n|con|public.message.message_restaurant_id_restaurant_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.message",
+        "n|sch|public",
+        "n|tbl|public.restaurant",
+        "n|sch|public",
+        "n|col|public.message.restaurant_id",
+        "n|col|public.restaurant.id",
+        "e|uniqueness|public.restaurant.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "message"
+      ],
+      "writes": [
+        "s|fk|public.message.message_customer_id_customer_id_fkey",
+        "n|fk|public.message.message_customer_id_customer_id_fkey",
+        "e|fk|public.message.message_customer_id_customer_id_fkey",
+        "n|con|public.message.message_customer_id_customer_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.message",
+        "n|sch|public",
+        "n|tbl|public.customer",
+        "n|sch|public",
+        "n|col|public.message.customer_id",
+        "n|col|public.customer.id",
+        "e|uniqueness|public.customer.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "message"
+      ],
+      "writes": [
+        "s|fk|public.message.message_offer_id_offer_id_fkey",
+        "n|fk|public.message.message_offer_id_offer_id_fkey",
+        "e|fk|public.message.message_offer_id_offer_id_fkey",
+        "n|con|public.message.message_offer_id_offer_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.message",
+        "n|sch|public",
+        "n|tbl|public.offer",
+        "n|sch|public",
+        "n|col|public.message.offer_id",
+        "n|col|public.offer.id",
+        "e|uniqueness|public.offer.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "message"
+      ],
+      "writes": [
+        "s|fk|public.message.message_campaign_id_campaign_id_fkey",
+        "n|fk|public.message.message_campaign_id_campaign_id_fkey",
+        "e|fk|public.message.message_campaign_id_campaign_id_fkey",
+        "n|con|public.message.message_campaign_id_campaign_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.message",
+        "n|sch|public",
+        "n|tbl|public.campaign",
+        "n|sch|public",
+        "n|col|public.message.campaign_id",
+        "n|col|public.campaign.id",
+        "e|uniqueness|public.campaign.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "message"
+      ],
+      "writes": [
+        "s|fk|public.message.message_run_campaign_fk",
+        "n|fk|public.message.message_run_campaign_fk",
+        "e|fk|public.message.message_run_campaign_fk",
+        "n|con|public.message.message_run_campaign_fk"
+      ],
+      "reads": [
+        "n|tbl|public.message",
+        "n|sch|public",
+        "n|tbl|public.campaign_run",
+        "n|sch|public",
+        "n|col|public.message.run_id",
+        "n|col|public.message.campaign_id",
+        "n|col|public.campaign_run.id",
+        "n|col|public.campaign_run.campaign_id",
+        "e|uniqueness|public.campaign_run.campaign_id.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "offer"
+      ],
+      "writes": [
+        "s|fk|public.offer.offer_restaurant_id_restaurant_id_fkey",
+        "n|fk|public.offer.offer_restaurant_id_restaurant_id_fkey",
+        "e|fk|public.offer.offer_restaurant_id_restaurant_id_fkey",
+        "n|con|public.offer.offer_restaurant_id_restaurant_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.offer",
+        "n|sch|public",
+        "n|tbl|public.restaurant",
+        "n|sch|public",
+        "n|col|public.offer.restaurant_id",
+        "n|col|public.restaurant.id",
+        "e|uniqueness|public.restaurant.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "offer"
+      ],
+      "writes": [
+        "s|fk|public.offer.offer_customer_id_customer_id_fkey",
+        "n|fk|public.offer.offer_customer_id_customer_id_fkey",
+        "e|fk|public.offer.offer_customer_id_customer_id_fkey",
+        "n|con|public.offer.offer_customer_id_customer_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.offer",
+        "n|sch|public",
+        "n|tbl|public.customer",
+        "n|sch|public",
+        "n|col|public.offer.customer_id",
+        "n|col|public.customer.id",
+        "e|uniqueness|public.customer.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "offer"
+      ],
+      "writes": [
+        "s|fk|public.offer.offer_campaign_id_campaign_id_fkey",
+        "n|fk|public.offer.offer_campaign_id_campaign_id_fkey",
+        "e|fk|public.offer.offer_campaign_id_campaign_id_fkey",
+        "n|con|public.offer.offer_campaign_id_campaign_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.offer",
+        "n|sch|public",
+        "n|tbl|public.campaign",
+        "n|sch|public",
+        "n|col|public.offer.campaign_id",
+        "n|col|public.campaign.id",
+        "e|uniqueness|public.campaign.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "offer"
+      ],
+      "writes": [
+        "s|fk|public.offer.offer_reward_id_referral_reward_id_fkey",
+        "n|fk|public.offer.offer_reward_id_referral_reward_id_fkey",
+        "e|fk|public.offer.offer_reward_id_referral_reward_id_fkey",
+        "n|con|public.offer.offer_reward_id_referral_reward_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.offer",
+        "n|sch|public",
+        "n|tbl|public.referral_reward",
+        "n|sch|public",
+        "n|col|public.offer.reward_id",
+        "n|col|public.referral_reward.id",
+        "e|uniqueness|public.referral_reward.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "offer"
+      ],
+      "writes": [
+        "s|fk|public.offer.offer_chosen_item_id_offer_item_id_fkey",
+        "n|fk|public.offer.offer_chosen_item_id_offer_item_id_fkey",
+        "e|fk|public.offer.offer_chosen_item_id_offer_item_id_fkey",
+        "n|con|public.offer.offer_chosen_item_id_offer_item_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.offer",
+        "n|sch|public",
+        "n|tbl|public.offer_item",
+        "n|sch|public",
+        "n|col|public.offer.chosen_item_id",
+        "n|col|public.offer_item.id",
+        "e|uniqueness|public.offer_item.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "offer"
+      ],
+      "writes": [
+        "s|fk|public.offer.offer_run_campaign_fk",
+        "n|fk|public.offer.offer_run_campaign_fk",
+        "e|fk|public.offer.offer_run_campaign_fk",
+        "n|con|public.offer.offer_run_campaign_fk"
+      ],
+      "reads": [
+        "n|tbl|public.offer",
+        "n|sch|public",
+        "n|tbl|public.campaign_run",
+        "n|sch|public",
+        "n|col|public.offer.run_id",
+        "n|col|public.offer.campaign_id",
+        "n|col|public.campaign_run.id",
+        "n|col|public.campaign_run.campaign_id",
+        "e|uniqueness|public.campaign_run.campaign_id.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "offer_item"
+      ],
+      "writes": [
+        "s|fk|public.offer_item.offer_item_offer_id_offer_id_fkey",
+        "n|fk|public.offer_item.offer_item_offer_id_offer_id_fkey",
+        "e|fk|public.offer_item.offer_item_offer_id_offer_id_fkey",
+        "n|con|public.offer_item.offer_item_offer_id_offer_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.offer_item",
+        "n|sch|public",
+        "n|tbl|public.offer",
+        "n|sch|public",
+        "n|col|public.offer_item.offer_id",
+        "n|col|public.offer.id",
+        "e|uniqueness|public.offer.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "offer_item"
+      ],
+      "writes": [
+        "s|fk|public.offer_item.offer_item_template_id_offer_template_id_fkey",
+        "n|fk|public.offer_item.offer_item_template_id_offer_template_id_fkey",
+        "e|fk|public.offer_item.offer_item_template_id_offer_template_id_fkey",
+        "n|con|public.offer_item.offer_item_template_id_offer_template_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.offer_item",
+        "n|sch|public",
+        "n|tbl|public.offer_template",
+        "n|sch|public",
+        "n|col|public.offer_item.template_id",
+        "n|col|public.offer_template.id",
+        "e|uniqueness|public.offer_template.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "offer_template"
+      ],
+      "writes": [
+        "s|fk|public.offer_template.offer_template_restaurant_id_restaurant_id_fkey",
+        "n|fk|public.offer_template.offer_template_restaurant_id_restaurant_id_fkey",
+        "e|fk|public.offer_template.offer_template_restaurant_id_restaurant_id_fkey",
+        "n|con|public.offer_template.offer_template_restaurant_id_restaurant_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.offer_template",
+        "n|sch|public",
+        "n|tbl|public.restaurant",
+        "n|sch|public",
+        "n|col|public.offer_template.restaurant_id",
+        "n|col|public.restaurant.id",
+        "e|uniqueness|public.restaurant.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "offer_template"
+      ],
+      "writes": [
+        "s|fk|public.offer_template.offer_template_campaign_id_campaign_id_fkey",
+        "n|fk|public.offer_template.offer_template_campaign_id_campaign_id_fkey",
+        "e|fk|public.offer_template.offer_template_campaign_id_campaign_id_fkey",
+        "n|con|public.offer_template.offer_template_campaign_id_campaign_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.offer_template",
+        "n|sch|public",
+        "n|tbl|public.campaign",
+        "n|sch|public",
+        "n|col|public.offer_template.campaign_id",
+        "n|col|public.campaign.id",
+        "e|uniqueness|public.campaign.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "partner"
+      ],
+      "writes": [
+        "s|fk|public.partner.partner_restaurant_id_restaurant_id_fkey",
+        "n|fk|public.partner.partner_restaurant_id_restaurant_id_fkey",
+        "e|fk|public.partner.partner_restaurant_id_restaurant_id_fkey",
+        "n|con|public.partner.partner_restaurant_id_restaurant_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.partner",
+        "n|sch|public",
+        "n|tbl|public.restaurant",
+        "n|sch|public",
+        "n|col|public.partner.restaurant_id",
+        "n|col|public.restaurant.id",
+        "e|uniqueness|public.restaurant.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "referral_reward"
+      ],
+      "writes": [
+        "s|fk|public.referral_reward.referral_reward_restaurant_id_restaurant_id_fkey",
+        "n|fk|public.referral_reward.referral_reward_restaurant_id_restaurant_id_fkey",
+        "e|fk|public.referral_reward.referral_reward_restaurant_id_restaurant_id_fkey",
+        "n|con|public.referral_reward.referral_reward_restaurant_id_restaurant_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.referral_reward",
+        "n|sch|public",
+        "n|tbl|public.restaurant",
+        "n|sch|public",
+        "n|col|public.referral_reward.restaurant_id",
+        "n|col|public.restaurant.id",
+        "e|uniqueness|public.restaurant.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "referral_reward"
+      ],
+      "writes": [
+        "s|fk|public.referral_reward.referral_reward_campaign_id_campaign_id_fkey",
+        "n|fk|public.referral_reward.referral_reward_campaign_id_campaign_id_fkey",
+        "e|fk|public.referral_reward.referral_reward_campaign_id_campaign_id_fkey",
+        "n|con|public.referral_reward.referral_reward_campaign_id_campaign_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.referral_reward",
+        "n|sch|public",
+        "n|tbl|public.campaign",
+        "n|sch|public",
+        "n|col|public.referral_reward.campaign_id",
+        "n|col|public.campaign.id",
+        "e|uniqueness|public.campaign.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "referral_reward"
+      ],
+      "writes": [
+        "s|fk|public.referral_reward.referral_reward_referrer_id_customer_id_fkey",
+        "n|fk|public.referral_reward.referral_reward_referrer_id_customer_id_fkey",
+        "e|fk|public.referral_reward.referral_reward_referrer_id_customer_id_fkey",
+        "n|con|public.referral_reward.referral_reward_referrer_id_customer_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.referral_reward",
+        "n|sch|public",
+        "n|tbl|public.customer",
+        "n|sch|public",
+        "n|col|public.referral_reward.referrer_id",
+        "n|col|public.customer.id",
+        "e|uniqueness|public.customer.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "referral_reward"
+      ],
+      "writes": [
+        "s|fk|public.referral_reward.referral_reward_friend_id_customer_id_fkey",
+        "n|fk|public.referral_reward.referral_reward_friend_id_customer_id_fkey",
+        "e|fk|public.referral_reward.referral_reward_friend_id_customer_id_fkey",
+        "n|con|public.referral_reward.referral_reward_friend_id_customer_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.referral_reward",
+        "n|sch|public",
+        "n|tbl|public.customer",
+        "n|sch|public",
+        "n|col|public.referral_reward.friend_id",
+        "n|col|public.customer.id",
+        "e|uniqueness|public.customer.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "restaurant_member"
+      ],
+      "writes": [
+        "s|fk|public.restaurant_member.restaurant_member_user_id_user_id_fkey",
+        "n|fk|public.restaurant_member.restaurant_member_user_id_user_id_fkey",
+        "e|fk|public.restaurant_member.restaurant_member_user_id_user_id_fkey",
+        "n|con|public.restaurant_member.restaurant_member_user_id_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.restaurant_member",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.restaurant_member.user_id",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "restaurant_member"
+      ],
+      "writes": [
+        "s|fk|public.restaurant_member.restaurant_member_restaurant_id_restaurant_id_fkey",
+        "n|fk|public.restaurant_member.restaurant_member_restaurant_id_restaurant_id_fkey",
+        "e|fk|public.restaurant_member.restaurant_member_restaurant_id_restaurant_id_fkey",
+        "n|con|public.restaurant_member.restaurant_member_restaurant_id_restaurant_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.restaurant_member",
+        "n|sch|public",
+        "n|tbl|public.restaurant",
+        "n|sch|public",
+        "n|col|public.restaurant_member.restaurant_id",
+        "n|col|public.restaurant.id",
+        "e|uniqueness|public.restaurant.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "review_count_entry"
+      ],
+      "writes": [
+        "s|fk|public.review_count_entry.review_count_entry_restaurant_id_restaurant_id_fkey",
+        "n|fk|public.review_count_entry.review_count_entry_restaurant_id_restaurant_id_fkey",
+        "e|fk|public.review_count_entry.review_count_entry_restaurant_id_restaurant_id_fkey",
+        "n|con|public.review_count_entry.review_count_entry_restaurant_id_restaurant_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.review_count_entry",
+        "n|sch|public",
+        "n|tbl|public.restaurant",
+        "n|sch|public",
+        "n|col|public.review_count_entry.restaurant_id",
+        "n|col|public.restaurant.id",
+        "e|uniqueness|public.restaurant.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "account"
+      ],
+      "writes": [
+        "s|fk|public.account.account_user_id_user_id_fkey",
+        "n|fk|public.account.account_user_id_user_id_fkey",
+        "e|fk|public.account.account_user_id_user_id_fkey",
+        "n|con|public.account.account_user_id_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.account",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.account.user_id",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "session"
+      ],
+      "writes": [
+        "s|fk|public.session.session_user_id_user_id_fkey",
+        "n|fk|public.session.session_user_id_user_id_fkey",
+        "e|fk|public.session.session_user_id_user_id_fkey",
+        "n|con|public.session.session_user_id_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.session",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.session.user_id",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    }
+  ],
+  "ddl": [
+    {
+      "schema": "public",
+      "name": "campaign",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "campaign_run",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "customer",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "demo_lead",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "job_run",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "message",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "offer",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "offer_item",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "offer_template",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "partner",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "rate_limit",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "referral_reward",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "restaurant",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "restaurant_member",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "review_count_entry",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "account",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "session",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "user",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "verification",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "restaurant_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "type",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "template_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "channels",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "'email'",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "reminder_channels",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "'email'",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "review_channels",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "'both'",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "subject",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "body",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "sms_body",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "status",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "'draft'",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "reward_cap",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "scheduled_for",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "sent_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "campaign_run",
+      "name": "id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "campaign_run",
+      "name": "campaign_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "campaign_run",
+      "name": "status",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "'running'",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "campaign_run",
+      "name": "planned_recipients",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "0",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "campaign_run",
+      "name": "local_date",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "campaign_run",
+      "name": "started_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "campaign_run",
+      "name": "finished_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "restaurant_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "email",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "phone",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "birthday_month",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "birthday_day",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "email_consent_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "email_opted_out_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "sms_consent_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "sms_opted_out_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "unsubscribe_token",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "referral_code",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "left(replace(gen_random_uuid()::text, '-', ''), 12)",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "partner_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "referred_by_customer_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "demo_lead",
+      "name": "id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "demo_lead",
+      "name": "name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "demo_lead",
+      "name": "email",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "demo_lead",
+      "name": "phone",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "demo_lead",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "demo_lead",
+      "name": "notified_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "job_run",
+      "name": "job",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "job_run",
+      "name": "last_started_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "job_run",
+      "name": "last_finished_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "job_run",
+      "name": "last_succeeded_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "job_run",
+      "name": "last_error",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "job_run",
+      "name": "last_counts",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "restaurant_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "customer_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "offer_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "campaign_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "run_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "channel",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "kind",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "recipient",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "status",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "error",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "sent_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "provider_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "token",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "restaurant_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "customer_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "campaign_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "run_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "reward_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "clicked_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "called_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "redeemed_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "chosen_item_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "issued_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer_item",
+      "name": "id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer_item",
+      "name": "offer_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer_item",
+      "name": "template_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer_item",
+      "name": "position",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "0",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer_item",
+      "name": "description",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer_item",
+      "name": "promo_code",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer_item",
+      "name": "ordering_url",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer_template",
+      "name": "id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer_template",
+      "name": "restaurant_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer_template",
+      "name": "campaign_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer_template",
+      "name": "position",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "0",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer_template",
+      "name": "retired_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer_template",
+      "name": "name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer_template",
+      "name": "description",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer_template",
+      "name": "promo_code",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer_template",
+      "name": "ordering_url",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "offer_template",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "partner",
+      "name": "id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "partner",
+      "name": "restaurant_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "partner",
+      "name": "name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "partner",
+      "name": "key",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "partner",
+      "name": "qr_pdf_key",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "partner",
+      "name": "qr_pdf_uploaded_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "partner",
+      "name": "retired_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "partner",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "rate_limit",
+      "name": "key",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "rate_limit",
+      "name": "window_start",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "rate_limit",
+      "name": "count",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "referral_reward",
+      "name": "id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "referral_reward",
+      "name": "restaurant_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "referral_reward",
+      "name": "campaign_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "referral_reward",
+      "name": "referrer_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "referral_reward",
+      "name": "friend_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "referral_reward",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant",
+      "name": "id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant",
+      "name": "name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant",
+      "name": "slug",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant",
+      "name": "timezone",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "'UTC'",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant",
+      "name": "logo_key",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant",
+      "name": "qr_pdf_key",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant",
+      "name": "qr_pdf_uploaded_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant",
+      "name": "google_review_url",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant",
+      "name": "google_place_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant",
+      "name": "ordering_url",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant",
+      "name": "ordering_phone",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant",
+      "name": "redemption",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "'online'",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant",
+      "name": "contact_email",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant",
+      "name": "accent",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant",
+      "name": "address",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant",
+      "name": "paused_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant",
+      "name": "is_demo",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "false",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant_member",
+      "name": "id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant_member",
+      "name": "user_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant_member",
+      "name": "restaurant_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant_member",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "review_count_entry",
+      "name": "id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "review_count_entry",
+      "name": "restaurant_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "review_count_entry",
+      "name": "count",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "review_count_entry",
+      "name": "rating",
+      "type": "real",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "review_count_entry",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "account",
+      "name": "id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "account",
+      "name": "account_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "account",
+      "name": "provider_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "account",
+      "name": "user_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "account",
+      "name": "access_token",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "account",
+      "name": "refresh_token",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "account",
+      "name": "id_token",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "account",
+      "name": "access_token_expires_at",
+      "type": "timestamp",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "account",
+      "name": "refresh_token_expires_at",
+      "type": "timestamp",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "account",
+      "name": "scope",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "account",
+      "name": "password",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "account",
+      "name": "created_at",
+      "type": "timestamp",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "account",
+      "name": "updated_at",
+      "type": "timestamp",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "session",
+      "name": "id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "session",
+      "name": "expires_at",
+      "type": "timestamp",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "session",
+      "name": "token",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "session",
+      "name": "created_at",
+      "type": "timestamp",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "session",
+      "name": "updated_at",
+      "type": "timestamp",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "session",
+      "name": "ip_address",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "session",
+      "name": "user_agent",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "session",
+      "name": "user_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "user",
+      "name": "id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "user",
+      "name": "name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "user",
+      "name": "email",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "user",
+      "name": "email_verified",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "false",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "user",
+      "name": "image",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "user",
+      "name": "created_at",
+      "type": "timestamp",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "user",
+      "name": "updated_at",
+      "type": "timestamp",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "user",
+      "name": "role",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "verification",
+      "name": "id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "verification",
+      "name": "identifier",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "verification",
+      "name": "value",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "verification",
+      "name": "expires_at",
+      "type": "timestamp",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "verification",
+      "name": "created_at",
+      "type": "timestamp",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "verification",
+      "name": "updated_at",
+      "type": "timestamp",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "campaign_restaurant_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "restaurant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "campaign_welcome_uq",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "restaurant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": "type = 'welcome'",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "campaign_birthday_uq",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "restaurant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": "type = 'birthday'",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "campaign_referral_uq",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "restaurant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": "type = 'referral'",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "campaign_due_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "status",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "scheduled_for",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "campaign_run",
+      "name": "campaign_run_live_uq",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "campaign_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": "status = 'running'",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "campaign_run",
+      "name": "campaign_run_day_uq",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "campaign_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "local_date",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": "local_date is not null",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "customer_restaurant_email_uq",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "restaurant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "email",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "customer_restaurant_phone_uq",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "restaurant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "phone",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "customer_unsubscribe_token_uq",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "unsubscribe_token",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "customer_referral_code_uq",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "referral_code",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "customer_restaurant_created_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "restaurant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "created_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "customer_partner_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "partner_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "partner_id is not null",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "customer_referred_by_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "referred_by_customer_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "referred_by_customer_id is not null",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "customer_birthday_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "restaurant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "birthday_month",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "birthday_day",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "birthday_month is not null",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "demo_lead",
+      "name": "demo_lead_email_uq",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "email",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "message_offer_claim_uq",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "offer_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "kind",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "channel",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": "kind <> 'welcome'",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "message_run_claim_uq",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "run_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "customer_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "channel",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": "run_id is not null",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "message_offer_kind_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "offer_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "kind",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "message_restaurant_created_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "restaurant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "created_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "message_failed_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "restaurant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "created_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "status = 'failed'",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "message_pending_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "created_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "status = 'pending'",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "message_provider_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "provider_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "provider_id is not null",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "offer_token_uq",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "token",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "offer_customer_send_uq",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "customer_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "coalesce(\"run_id\", \"reward_id\", \"campaign_id\")",
+          "isExpression": true,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "offer_customer_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "customer_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "offer_restaurant_issued_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "restaurant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "issued_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "offer_unclicked_issued_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "issued_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "clicked_at is null",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "offer_engaged_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "least(\"clicked_at\", \"redeemed_at\")",
+          "isExpression": true,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "clicked_at is not null or redeemed_at is not null",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "offer_chosen_item_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "chosen_item_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "chosen_item_id is not null",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "offer_item",
+      "name": "offer_item_offer_template_uq",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "offer_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "template_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "offer_item",
+      "name": "offer_item_template_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "template_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "offer_template",
+      "name": "offer_template_restaurant_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "restaurant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "offer_template",
+      "name": "offer_template_campaign_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "campaign_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "position",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "partner",
+      "name": "partner_restaurant_key_uq",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "restaurant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "key",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "referral_reward",
+      "name": "referral_reward_friend_uq",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "friend_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "referral_reward",
+      "name": "referral_reward_referrer_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "referrer_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant",
+      "name": "restaurant_slug_uq",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "slug",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant_member",
+      "name": "restaurant_member_user_restaurant_uq",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "user_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "restaurant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant_member",
+      "name": "restaurant_member_restaurant_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "restaurant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "review_count_entry",
+      "name": "review_count_restaurant_created_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "restaurant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "created_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "account",
+      "name": "account_userId_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "user_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "session",
+      "name": "session_userId_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "user_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "verification",
+      "name": "verification_identifier_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "identifier",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "campaign_restaurant_id_restaurant_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "restaurant_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "restaurant",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "campaign_template_id_offer_template_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "template_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "offer_template",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "RESTRICT",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "campaign_run",
+      "name": "campaign_run_campaign_id_campaign_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "campaign_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "campaign",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "RESTRICT",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "customer_restaurant_id_restaurant_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "restaurant_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "restaurant",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "customer_partner_id_partner_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "partner_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "partner",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "SET NULL",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "customer_referred_by_customer_id_customer_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "referred_by_customer_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "customer",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "SET NULL",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "message_restaurant_id_restaurant_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "restaurant_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "restaurant",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "message_customer_id_customer_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "customer_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "customer",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "message_offer_id_offer_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "offer_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "offer",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "message_campaign_id_campaign_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "campaign_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "campaign",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "RESTRICT",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "message_run_campaign_fk",
+      "nameExplicit": true,
+      "columns": [
+        "run_id",
+        "campaign_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "campaign_run",
+      "columnsTo": [
+        "id",
+        "campaign_id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "RESTRICT",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "offer_restaurant_id_restaurant_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "restaurant_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "restaurant",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "offer_customer_id_customer_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "customer_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "customer",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "offer_campaign_id_campaign_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "campaign_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "campaign",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "RESTRICT",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "offer_reward_id_referral_reward_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "reward_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "referral_reward",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "offer_chosen_item_id_offer_item_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "chosen_item_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "offer_item",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "offer_run_campaign_fk",
+      "nameExplicit": true,
+      "columns": [
+        "run_id",
+        "campaign_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "campaign_run",
+      "columnsTo": [
+        "id",
+        "campaign_id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "RESTRICT",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "offer_item",
+      "name": "offer_item_offer_id_offer_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "offer_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "offer",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "offer_item",
+      "name": "offer_item_template_id_offer_template_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "template_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "offer_template",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "RESTRICT",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "offer_template",
+      "name": "offer_template_restaurant_id_restaurant_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "restaurant_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "restaurant",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "offer_template",
+      "name": "offer_template_campaign_id_campaign_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "campaign_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "campaign",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "partner",
+      "name": "partner_restaurant_id_restaurant_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "restaurant_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "restaurant",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "referral_reward",
+      "name": "referral_reward_restaurant_id_restaurant_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "restaurant_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "restaurant",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "referral_reward",
+      "name": "referral_reward_campaign_id_campaign_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "campaign_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "campaign",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "RESTRICT",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "referral_reward",
+      "name": "referral_reward_referrer_id_customer_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "referrer_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "customer",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "referral_reward",
+      "name": "referral_reward_friend_id_customer_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "friend_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "customer",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant_member",
+      "name": "restaurant_member_user_id_user_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "user_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "user",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant_member",
+      "name": "restaurant_member_restaurant_id_restaurant_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "restaurant_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "restaurant",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "review_count_entry",
+      "name": "review_count_entry_restaurant_id_restaurant_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "restaurant_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "restaurant",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "account",
+      "name": "account_user_id_user_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "user_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "user",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "session",
+      "name": "session_user_id_user_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "user_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "user",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "campaign_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "campaign_run",
+      "name": "campaign_run_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "customer_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "demo_lead",
+      "name": "demo_lead_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "job_run",
+      "name": "job_run_pkey",
+      "columns": [
+        "job"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "message_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "offer",
+      "name": "offer_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "offer_item",
+      "name": "offer_item_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "offer_template",
+      "name": "offer_template_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "partner",
+      "name": "partner_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "rate_limit",
+      "name": "rate_limit_pkey",
+      "columns": [
+        "key"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "referral_reward",
+      "name": "referral_reward_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant",
+      "name": "restaurant_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant_member",
+      "name": "restaurant_member_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "review_count_entry",
+      "name": "review_count_entry_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "account",
+      "name": "account_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "session",
+      "name": "session_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "user",
+      "name": "user_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "verification",
+      "name": "verification_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "campaign_run",
+      "name": "campaign_run_id_campaign_uq",
+      "nameExplicit": true,
+      "columns": [
+        "id",
+        "campaign_id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "public",
+      "table": "session",
+      "name": "session_token_key",
+      "nameExplicit": false,
+      "columns": [
+        "token"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "public",
+      "table": "user",
+      "name": "user_email_key",
+      "nameExplicit": false,
+      "columns": [
+        "email"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "campaign_type_valid",
+      "value": "\"type\" in ('welcome', 'birthday', 'referral', 'broadcast')",
+      "entityType": "checks"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "campaign_status_valid",
+      "value": "case when \"type\" = 'broadcast' then \"status\" in ('draft', 'scheduled', 'sending', 'sent', 'cancelled') else \"status\" in ('draft', 'active') end",
+      "entityType": "checks"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "campaign_channels_valid",
+      "value": "\"channels\" in ('email', 'sms', 'both')",
+      "entityType": "checks"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "campaign_reminder_channels_valid",
+      "value": "\"reminder_channels\" in ('email', 'sms', 'both')",
+      "entityType": "checks"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "campaign_review_channels_valid",
+      "value": "\"review_channels\" in ('email', 'sms', 'both')",
+      "entityType": "checks"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "campaign_template_broadcast_only",
+      "value": "\"type\" = 'broadcast' or \"template_id\" is null",
+      "entityType": "checks"
+    },
+    {
+      "schema": "public",
+      "table": "campaign",
+      "name": "campaign_reward_cap_valid",
+      "value": "\"reward_cap\" is null or \"reward_cap\" between 1 and 50",
+      "entityType": "checks"
+    },
+    {
+      "schema": "public",
+      "table": "campaign_run",
+      "name": "campaign_run_status_valid",
+      "value": "\"status\" in ('running', 'done', 'cancelled')",
+      "entityType": "checks"
+    },
+    {
+      "schema": "public",
+      "table": "customer",
+      "name": "customer_birthday_valid",
+      "value": "(\"birthday_month\" is null) = (\"birthday_day\" is null) and (\"birthday_month\" is null or (\"birthday_month\" between 1 and 12 and \"birthday_day\" between 1 and case \"birthday_month\" when 2 then 29 when 4 then 30 when 6 then 30 when 9 then 30 when 11 then 30 else 31 end))",
+      "entityType": "checks"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "message_channel_valid",
+      "value": "\"channel\" in ('email', 'sms')",
+      "entityType": "checks"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "message_status_valid",
+      "value": "\"status\" in ('pending', 'sent', 'failed', 'skipped')",
+      "entityType": "checks"
+    },
+    {
+      "schema": "public",
+      "table": "message",
+      "name": "message_kind_valid",
+      "value": "\"kind\" in ('welcome', 'reminder', 'review-request', 'referral-invite', 'referral-reward', 'birthday', 'broadcast')",
+      "entityType": "checks"
+    },
+    {
+      "schema": "public",
+      "table": "restaurant",
+      "name": "restaurant_redemption_valid",
+      "value": "\"redemption\" in ('online', 'in-store', 'both')",
+      "entityType": "checks"
+    }
+  ]
+}

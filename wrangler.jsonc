@@ -1,38 +1,18 @@
 {
-  "name": "customersfly",
-  "compatibility_date": "2026-12-01",
-  "observability": { "enabled": true },
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "regulars",
+	// From 2026-08-04 this date also turns on nodejs_compat, which `pg` and SvelteKit need.
+	"compatibility_date": "2026-12-01",
+	"observability": { "enabled": true },
 
-  "r2_buckets": [
-    {
-      "binding": "UPLOADS",
-      "bucket_name": "customersfly-uploads"
-    }
-  ],
+	"r2_buckets": [{ "binding": "UPLOADS", "bucket_name": "regulars-uploads" }],
 
-  // Every pull request gets its own Preview of this Worker (`wrangler preview
-  // --name pr-<number>`), with its own secrets and URL. Previews inherit nothing
-  // from the top level, so what they need is restated here.
-  "previews": {
-    "observability": { "enabled": true },
+	// Campaign batches (`src/lib/server/queue.ts`); the jobs Worker in workers/jobs consumes
+	// them. Create it with `npx wrangler queues create regulars-sends`, or delete this block
+	// and campaigns send inline instead. No cron triggers here: they live in workers/jobs.
+	"queues": { "producers": [{ "binding": "SENDS", "queue": "regulars-sends" }] }
 
-    // A preview's database is a Neon *branch* of production, so it holds
-    // production's `logo_key` and `qr_pdf_key` — naming objects that live
-    // only in production's bucket. R2 has no branching, so previews read
-    // through: UPLOADS is the previews' own bucket and takes every write,
-    // and a miss falls back to production's (docs/decisions.md, "Platform").
-    // App code enforces read-only fallback access; the binding does not.
-    // Order matters: UPLOADS is what gets written to. The bucket is shared by
-    // all previews: keys are random, nothing lists them, so they never collide.
-    "r2_buckets": [
-      {
-        "binding": "UPLOADS",
-        "bucket_name": "customersfly-uploads-preview"
-      },
-      {
-        "binding": "UPLOADS_FALLBACK",
-        "bucket_name": "customersfly-uploads"
-      }
-    ]
-  }
+	// Optional: pool Postgres connections near the Worker. With this binding the app
+	// connects through Hyperdrive and ignores DATABASE_URL.
+	// "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<your Hyperdrive config id>" }]
 }

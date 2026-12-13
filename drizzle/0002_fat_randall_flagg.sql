@@ -1,1 +1,0 @@
-ALTER TABLE "customer" ALTER COLUMN "phone" SET NOT NULL;

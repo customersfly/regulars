@@ -1,643 +1,405 @@
-import { and, count, desc, eq, inArray, isNull, lte, notExists, sql } from 'drizzle-orm';
-import { paged, type Paged, type PageRequest } from './admin-lists';
-import { db } from './db';
+import { and, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { gsm7, sendsEmail, sendsSms, septets } from '#lib/sms.js';
+import { db } from '#lib/server/db/index.js';
 import {
-  campaign,
-  campaignRun,
-  customer,
-  message,
-  offerItem,
-  offerTemplate,
-  restaurant
-} from './db/schema';
-import { sendEmail } from './email/resend';
-import { compose } from './messages';
-import { isPaused, notSentInRun, owedOn, reachableOn, sendsEmail } from './sending';
-import { smsBodyBudget } from './sms/templates';
-import { consumeRateLimit, refundRateLimit } from './rate-limit';
+	campaign,
+	campaignRun,
+	customer,
+	message,
+	offerTemplate,
+	restaurant,
+	type Channels,
+	type Restaurant
+} from '#lib/server/db/schema.js';
+import { configuredChannels, reachableOn, restaurantAutomates } from '#lib/server/eligibility.js';
+import { sendBudget, type SendBudget } from '#lib/server/delivery.js';
+import { consumeRateLimit } from '#lib/server/rate-limit.js';
+import { driveRun, type BatchCounts, type DriveResult } from '#lib/server/runs.js';
+import { smsBodyBudget } from '#lib/server/sms/templates.js';
+import { parseDateTimeLocalInZone } from '#lib/server/time.js';
 
 /**
- * Broadcast campaigns: a composed message fanned out to a restaurant's VIP list.
- *
- * Every function a route reaches takes `restaurantId` first and scopes its own
- * lookups by it; a function that takes only a campaign id is one route bug away
- * from a leak. `ensureRun` is the exception, called only once a scoped caller
- * (`startBroadcast`, the drain) has found the campaign.
- * See docs/decisions.md, "A broadcast is a campaign_run".
+ * One-off campaigns ("broadcasts"): a written message to a restaurant's list, with one gift or
+ * none. A draft is edited until it starts; starting (now, or at its scheduled time) moves it to
+ * `sending` and opens its run in one transaction, and the run's batches do the rest. Every
+ * function takes the restaurant first and scopes its lookups by it.
  */
 
-/** A runaway guard, not a product limit. */
-const MAX_RECIPIENTS_PER_RUN = 20_000;
-
-/** Broadcasts a restaurant may start in a day. Applies to admins too. */
+/** Broadcasts a restaurant may start in a day, charged as a draft first leaves draft. */
 export const SENDS_PER_DAY = 10;
+/** A runaway guard, not a product limit. */
+export const MAX_RECIPIENTS = 20_000;
 
-/** The `[campaignId]` of a broadcast that does not exist yet; its first save redirects to the real id. */
-export const NEW = 'new';
+const MAX_SUBJECT = 150;
+const MAX_BODY = 4_000;
+const EDITABLE = ['draft', 'scheduled'] as const;
+const CHANNELS: readonly Channels[] = ['email', 'both', 'sms'];
 
-/**
- * The septets a text has left. Its offer link and promo code come out of the
- * same 160, and the link's host is longer on a preview than in production.
- */
-export const smsBudget = (
-  restaurantName: string,
-  origin: string,
-  offer?: { promoCode: string | null }
-) =>
-  smsBodyBudget({
-    restaurantName,
-    origin,
-    hasOffer: offer !== undefined,
-    promoCode: offer?.promoCode
-  });
-
-export type BroadcastStatus = 'draft' | 'scheduled' | 'sending' | 'sent' | 'cancelled';
-
+/** The composer's fields as posted. `templateId` is '' for an announcement. */
 export interface BroadcastInput {
-  name: string;
-  channels: BroadcastChannels;
-  /** The text copy. Carried even on an email-only broadcast so toggling the picker loses nothing. */
-  smsBody: string;
-  subject: string;
-  body: string;
-  /** Set = offer drop, null = announcement. Presence IS the distinction. */
-  templateId: string | null;
+	name: string;
+	channels: string;
+	subject: string;
+	body: string;
+	smsBody: string;
+	templateId: string;
+}
+
+export type BroadcastField = keyof BroadcastInput | 'form';
+export type Problems = { problems: [BroadcastField, string][] };
+
+/** A library gift a broadcast may carry: the restaurant's own, outside any automation, live. */
+async function libraryGift(restaurantId: string, templateId: string) {
+	const [row] = await db()
+		.select({ id: offerTemplate.id, promoCode: offerTemplate.promoCode })
+		.from(offerTemplate)
+		.where(
+			and(
+				eq(offerTemplate.id, templateId),
+				eq(offerTemplate.restaurantId, restaurantId),
+				isNull(offerTemplate.campaignId),
+				isNull(offerTemplate.retiredAt)
+			)
+		)
+		.limit(1);
+	return row;
 }
 
 /**
- * `sent`, `failed` and `pending` count distinct recipients, not messages, and
- * overlap on a two-channel run. `worked` is overlap-free but only a floor;
- * `remaining` (a running run read on its own page, null otherwise) is the true
- * countdown, counted by the drain's own due rule. `smsSent`/`smsFailed` are message counts.
+ * Creates a draft, or rewrites a draft or a schedule that has not started. Email fields are
+ * checked only when email is on, texts only when texts are; anything but a known channel
+ * reads as email, so a typo never starts texting a list. `origin` sizes the text's budget.
  */
-export interface BroadcastProgress {
-  sent: number;
-  failed: number;
-  pending: number;
-  worked: number;
-  remaining: number | null;
-  smsSent: number;
-  smsFailed: number;
-}
-
-/** What a broadcast sends on. 'sms' is text-only — no email is built at all. */
-export type BroadcastChannels = 'email' | 'both' | 'sms';
-
-export const BROADCAST_CHANNELS: BroadcastChannels[] = ['email', 'both', 'sms'];
-
-export interface BroadcastSummary {
-  id: string;
-  name: string;
-  channels: BroadcastChannels;
-  /** The text copy. Empty on an email-only broadcast. */
-  smsBody: string;
-  subject: string;
-  body: string;
-  status: BroadcastStatus;
-  templateId: string | null;
-  scheduledFor: Date | null;
-  sentAt: Date | null;
-  createdAt: Date;
-  run: { id: string; status: string; plannedRecipients: number } | null;
-  progress: BroadcastProgress;
-}
-
-export type StartFailure =
-  | 'rate-limited'
-  | 'too-many-recipients'
-  | 'no-recipients'
-  | 'not-startable'
-  | 'paused'
-  | 'demo'
-  | 'past-schedule';
-
-export type StartResult = { ok: true; scheduled: boolean } | { ok: false; reason: StartFailure };
-
-/** Statuses a broadcast can still be edited or started from. */
-const EDITABLE: BroadcastStatus[] = ['draft', 'scheduled'];
-
-function isEditable(status: string): boolean {
-  return EDITABLE.includes(status as BroadcastStatus);
-}
-
-interface AudienceOptions {
-  /** Freeze the audience at this instant, the run's start. Omitted means "as of now". */
-  before?: Date;
-  /** The campaign's `channels`. Defaults to email. */
-  channels?: string;
-}
-
-/**
- * Everyone a run would mail. Offers a guest already holds are deliberately no
- * part of this: an offer never expires, so skipping on it would exclude anyone
- * ever sent one for good. The message-claim anti-join in the drain's due query
- * is what prevents a double send.
- */
-function audienceWhere(restaurantId: string, opts: AudienceOptions = {}) {
-  const { before, channels = 'email' } = opts;
-  return and(
-    eq(customer.restaurantId, restaurantId),
-    reachableOn(channels),
-    before ? lte(customer.createdAt, before) : undefined
-  );
-}
-
-export async function countRecipients(
-  restaurantId: string,
-  opts: AudienceOptions = {}
-): Promise<number> {
-  const [row] = await db
-    .select({ n: count() })
-    .from(customer)
-    .where(audienceWhere(restaurantId, opts));
-  return row.n;
-}
-
-/** A run in progress, as the drain and the progress count read it. */
-export interface LiveRun {
-  id: string;
-  /** Where the audience is frozen. */
-  startedAt: Date;
-}
-
-/** Everyone a run is for: the audience as it stood when the run started. */
-export function runAudience(restaurantId: string, run: LiveRun, channels: string) {
-  return audienceWhere(restaurantId, { before: run.startedAt, channels });
-}
-
-/**
- * Recipients of a running broadcast still owed something, by the rule the drain
- * sends by. `worked` cannot answer this: a settled email marks the recipient
- * worked while their text stays owed.
- */
-async function countRemainingRecipients(
-  restaurantId: string,
-  run: LiveRun,
-  channels: string
-): Promise<number> {
-  const [row] = await db
-    .select({ n: count() })
-    .from(customer)
-    .where(and(runAudience(restaurantId, run, channels), owedOn(channels, notSentInRun(run.id))));
-  return row.n;
-}
-
-/** Recipients by state, messages by channel, per run. */
-const PROGRESS_COLUMNS = {
-  sent: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} = 'sent')::int`,
-  failed: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} = 'failed')::int`,
-  pending: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} = 'pending')::int`,
-  // The per-status counts overlap on a two-channel run; `worked` is the overlap-free one.
-  worked: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} <> 'pending')::int`,
-  smsSent: sql<number>`count(*) filter (where ${message.channel} = 'sms' and ${message.status} = 'sent')::int`,
-  smsFailed: sql<number>`count(*) filter (where ${message.channel} = 'sms' and ${message.status} = 'failed')::int`
-} as const;
-
-type RunCounts = Omit<BroadcastProgress, 'remaining'>;
-
-const NO_RUN: RunCounts = { sent: 0, failed: 0, pending: 0, worked: 0, smsSent: 0, smsFailed: 0 };
-
-/** A run's counts, or zeros for a campaign with no run yet. Always a fresh object. */
-function toProgress(counts: RunCounts = NO_RUN): BroadcastProgress {
-  return { ...counts, remaining: null };
-}
-
-/**
- * These campaigns with their latest run and its progress, counted from the
- * ledger so it cannot disagree with what was sent. Two queries however many
- * there are: neon-http pays a round trip per statement. `remaining` adds one
- * per running run, for the composer's progress bar; the list draws none.
- */
-async function summarize(
-  restaurantId: string,
-  campaigns: (typeof campaign.$inferSelect)[],
-  opts: { remaining: boolean }
-): Promise<BroadcastSummary[]> {
-  if (campaigns.length === 0) return [];
-
-  const campaignIds = campaigns.map((c) => c.id);
-  const runs = await db
-    .selectDistinctOn([campaignRun.campaignId])
-    .from(campaignRun)
-    .where(inArray(campaignRun.campaignId, campaignIds))
-    .orderBy(campaignRun.campaignId, desc(campaignRun.startedAt));
-  const runByCampaign = new Map(runs.map((r) => [r.campaignId, r]));
-
-  const runIds = runs.map((r) => r.id);
-  const counts = runIds.length
-    ? await db
-        .select({ runId: message.runId, ...PROGRESS_COLUMNS })
-        .from(message)
-        .where(inArray(message.runId, runIds))
-        .groupBy(message.runId)
-    : [];
-  const countsByRun = new Map(counts.map(({ runId, ...c }) => [runId, c]));
-
-  return Promise.all(
-    campaigns.map(async (c) => {
-      const run = runByCampaign.get(c.id);
-      const progress = toProgress(run && countsByRun.get(run.id));
-      // Only for a running run: `worked` alone reads 100% with texts still owed.
-      if (opts.remaining && run?.status === 'running') {
-        progress.remaining = await countRemainingRecipients(restaurantId, run, c.channels);
-      }
-      return shape(c, run, progress);
-    })
-  );
-}
-
-/** A page of the restaurant's one-time campaigns, newest first. */
-export async function listBroadcasts(
-  restaurantId: string,
-  req: PageRequest
-): Promise<Paged<BroadcastSummary>> {
-  const where = and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, 'broadcast'));
-  const [rows, [{ total }]] = await Promise.all([
-    db
-      .select()
-      .from(campaign)
-      .where(where)
-      // The id settles a tie, so a row cannot sit on two pages.
-      .orderBy(desc(campaign.createdAt), desc(campaign.id))
-      .limit(req.perPage)
-      .offset(req.offset),
-    db.select({ total: count() }).from(campaign).where(where)
-  ]);
-  return paged(await summarize(restaurantId, rows, { remaining: false }), total, req);
-}
-
-export async function getBroadcast(
-  restaurantId: string,
-  campaignId: string
-): Promise<BroadcastSummary | undefined> {
-  const rows = await db
-    .select()
-    .from(campaign)
-    // Scoped by restaurant as well as id: a crafted post naming another's campaign finds nothing.
-    .where(
-      and(
-        eq(campaign.id, campaignId),
-        eq(campaign.restaurantId, restaurantId),
-        eq(campaign.type, 'broadcast')
-      )
-    )
-    .limit(1);
-  const [found] = await summarize(restaurantId, rows, { remaining: true });
-  return found;
-}
-
-function shape(
-  c: typeof campaign.$inferSelect,
-  run: typeof campaignRun.$inferSelect | undefined,
-  progress: BroadcastProgress
-): BroadcastSummary {
-  return {
-    id: c.id,
-    name: c.name,
-    channels: c.channels as BroadcastChannels,
-    smsBody: c.smsBody ?? '',
-    subject: c.subject ?? '',
-    body: c.body ?? '',
-    status: c.status as BroadcastStatus,
-    templateId: c.templateId,
-    scheduledFor: c.scheduledFor,
-    sentAt: c.sentAt,
-    createdAt: c.createdAt,
-    run: run ? { id: run.id, status: run.status, plannedRecipients: run.plannedRecipients } : null,
-    progress
-  };
-}
-
-/** An unsaved draft, shaped like a saved one so the composer needs no branch. */
-export function emptyBroadcast(): BroadcastSummary {
-  return {
-    id: '',
-    name: '',
-    channels: 'email',
-    smsBody: '',
-    subject: '',
-    body: '',
-    status: 'draft',
-    templateId: null,
-    scheduledFor: null,
-    sentAt: null,
-    createdAt: new Date(),
-    run: null,
-    progress: toProgress()
-  };
-}
-
-/** A library offer as the composer and the library list show it. */
-export interface LibraryOffer {
-  id: string;
-  name: string;
-  description: string;
-  promoCode: string | null;
-  /** This offer's own online destination; null means the restaurant's ordering page. */
-  orderingUrl: string | null;
-}
-
-/** The restaurant's offer templates, automations' own included; `campaignId` tells them apart. */
-export async function listTemplates(restaurantId: string) {
-  return db
-    .select({
-      id: offerTemplate.id,
-      name: offerTemplate.name,
-      description: offerTemplate.description,
-      promoCode: offerTemplate.promoCode,
-      orderingUrl: offerTemplate.orderingUrl,
-      /** Set on an automation's own offers; null on a library one. */
-      campaignId: offerTemplate.campaignId,
-      // Carried so the campaigns list can order an automation's set without a second query.
-      position: offerTemplate.position,
-      retiredAt: offerTemplate.retiredAt,
-      createdAt: offerTemplate.createdAt
-    })
-    .from(offerTemplate)
-    .where(eq(offerTemplate.restaurantId, restaurantId))
-    .orderBy(offerTemplate.name);
-}
-
-/** One of the restaurant's library templates. An automation's own offer is not attachable. */
-async function libraryTemplate(restaurantId: string, templateId: string) {
-  const [row] = await db
-    .select({ description: offerTemplate.description, promoCode: offerTemplate.promoCode })
-    .from(offerTemplate)
-    .where(
-      and(
-        eq(offerTemplate.id, templateId),
-        eq(offerTemplate.restaurantId, restaurantId),
-        isNull(offerTemplate.campaignId)
-      )
-    )
-    .limit(1);
-  return row;
-}
-
-/** Creates a template. An automation's own are managed in `automations.ts`. */
-export async function createTemplate(
-  restaurantId: string,
-  values: {
-    name: string;
-    description: string;
-    promoCode: string | null;
-    orderingUrl: string | null;
-  }
-): Promise<string> {
-  const [row] = await db
-    .insert(offerTemplate)
-    .values({ restaurantId, ...values })
-    .returning({ id: offerTemplate.id });
-  return row.id;
-}
-
-/**
- * Deletes a library template nothing has used: no broadcast built on it, no
- * gift issued from it (the RESTRICT foreign keys would refuse either). `campaign_id
- * is null` is load-bearing: an automation's offers are retired, never deleted.
- */
-export async function deleteTemplate(restaurantId: string, templateId: string): Promise<boolean> {
-  const one = { one: sql`1` };
-  const deleted = await db
-    .delete(offerTemplate)
-    .where(
-      and(
-        eq(offerTemplate.id, templateId),
-        eq(offerTemplate.restaurantId, restaurantId),
-        isNull(offerTemplate.campaignId),
-        notExists(db.select(one).from(campaign).where(eq(campaign.templateId, templateId))),
-        notExists(db.select(one).from(offerItem).where(eq(offerItem.templateId, templateId)))
-      )
-    )
-    .returning({ id: offerTemplate.id });
-  return deleted.length > 0;
-}
-
-export type SaveFailure = 'not-editable';
-
-export type SaveResult = { ok: true; id: string } | { ok: false; reason: SaveFailure };
-
-/** Creates a draft, or updates a draft or a not-yet-sent schedule. */
 export async function saveBroadcast(
-  restaurantId: string,
-  input: BroadcastInput,
-  campaignId?: string
-): Promise<SaveResult> {
-  if (input.templateId && !(await libraryTemplate(restaurantId, input.templateId))) {
-    return { ok: false, reason: 'not-editable' };
-  }
+	r: Pick<Restaurant, 'id' | 'name'>,
+	input: BroadcastInput,
+	origin: string,
+	campaignId?: string
+): Promise<{ id: string } | Problems> {
+	const channels = CHANNELS.find((c) => c === input.channels) ?? 'email';
+	const problems: [BroadcastField, string][] = [];
+	const gift = input.templateId ? await libraryGift(r.id, input.templateId) : null;
+	if (input.templateId && !gift) problems.push(['templateId', 'Choose a gift from your list.']);
+	if (!input.name.trim()) problems.push(['name', 'Name this campaign, so you can find it later.']);
+	if (sendsEmail(channels)) {
+		if (!input.subject.trim()) problems.push(['subject', 'Write a subject line.']);
+		else if (input.subject.length > MAX_SUBJECT) {
+			problems.push(['subject', `Keep the subject to ${MAX_SUBJECT} characters or fewer.`]);
+		}
+		if (!input.body.trim()) problems.push(['body', 'Write the email.']);
+		else if (input.body.length > MAX_BODY) {
+			problems.push(['body', `Keep the email to ${MAX_BODY} characters or fewer.`]);
+		}
+	}
+	if (sendsSms(channels)) {
+		const budget = smsBodyBudget({
+			restaurantName: r.name,
+			origin,
+			hasOffer: Boolean(gift),
+			promoCode: gift?.promoCode
+		});
+		const used = septets(gsm7(input.smsBody));
+		if (!input.smsBody.trim()) problems.push(['smsBody', 'Write the text message.']);
+		else if (used > budget) {
+			problems.push([
+				'smsBody',
+				`Shorten the text by ${used - budget} characters. It has to fit one message with your name, the link, the code and the STOP notice.`
+			]);
+		}
+	}
+	if (problems.length) return { problems };
 
-  if (campaignId) {
-    // A sent broadcast is the ledger's history; it is not rewritten. Checked in
-    // the update itself, so a save cannot land on a campaign the drain promoted
-    // to `sending` after the page was read.
-    const saved = await db
-      .update(campaign)
-      .set({
-        name: input.name,
-        channels: input.channels,
-        smsBody: input.smsBody,
-        subject: input.subject,
-        body: input.body,
-        templateId: input.templateId
-      })
-      .where(
-        and(
-          eq(campaign.id, campaignId),
-          eq(campaign.restaurantId, restaurantId),
-          eq(campaign.type, 'broadcast'),
-          inArray(campaign.status, EDITABLE)
-        )
-      )
-      .returning({ id: campaign.id });
-    return saved.length > 0 ? { ok: true, id: campaignId } : { ok: false, reason: 'not-editable' };
-  }
-
-  const [created] = await db
-    .insert(campaign)
-    .values({
-      restaurantId,
-      type: 'broadcast',
-      status: 'draft',
-      name: input.name,
-      subject: input.subject,
-      body: input.body,
-      templateId: input.templateId,
-      channels: input.channels,
-      smsBody: input.smsBody
-    })
-    .returning({ id: campaign.id });
-  return { ok: true, id: created.id };
+	const values = {
+		name: input.name.trim(),
+		channels,
+		subject: input.subject.trim(),
+		body: input.body.trim(),
+		smsBody: input.smsBody.trim(),
+		templateId: gift?.id ?? null
+	};
+	if (!campaignId) {
+		const [created] = await db()
+			.insert(campaign)
+			.values({ restaurantId: r.id, type: 'broadcast', status: 'draft', ...values })
+			.returning({ id: campaign.id });
+		return created;
+	}
+	// Checked in the update itself, so a save cannot land on a broadcast that started since.
+	const [saved] = await db()
+		.update(campaign)
+		.set(values)
+		.where(and(ownBroadcast(r.id, campaignId), inArray(campaign.status, EDITABLE)))
+		.returning({ id: campaign.id });
+	return (
+		saved ?? { problems: [['form', 'This campaign has started, so it can no longer be edited.']] }
+	);
 }
 
-/** Drafts only. Once a broadcast has a run, its history stops being disposable. */
-export async function deleteBroadcast(restaurantId: string, campaignId: string): Promise<boolean> {
-  const deleted = await db
-    .delete(campaign)
-    .where(
-      and(
-        eq(campaign.id, campaignId),
-        eq(campaign.restaurantId, restaurantId),
-        eq(campaign.type, 'broadcast'),
-        eq(campaign.status, 'draft')
-      )
-    )
-    .returning({ id: campaign.id });
-  return deleted.length > 0;
+function ownBroadcast(restaurantId: string, campaignId: string) {
+	return and(
+		eq(campaign.id, campaignId),
+		eq(campaign.restaurantId, restaurantId),
+		eq(campaign.type, 'broadcast')
+	);
 }
 
-/** Creates the live run for a campaign, or returns the one already there. Idempotent by `campaign_run_live_uq`. */
-export async function ensureRun(campaignId: string, plannedRecipients: number): Promise<LiveRun> {
-  const columns = { id: campaignRun.id, startedAt: campaignRun.startedAt };
-  // Two passes: the winner's run can finish between our failed insert and our lookup.
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    const [created] = await db
-      .insert(campaignRun)
-      .values({ campaignId, status: 'running', plannedRecipients })
-      .onConflictDoNothing({ target: [campaignRun.campaignId], where: sql`status = 'running'` })
-      .returning(columns);
-    if (created) return created;
-
-    const [live] = await db
-      .select(columns)
-      .from(campaignRun)
-      .where(and(eq(campaignRun.campaignId, campaignId), eq(campaignRun.status, 'running')))
-      .limit(1);
-    if (live) return live;
-  }
-  throw new Error(`ensureRun: no live run for campaign ${campaignId} after two attempts`);
-}
-
-/** Starts a broadcast, now or at a time. Does not send: the drain picks it up on its next minute. */
-export async function startBroadcast(
-  restaurantId: string,
-  campaignId: string,
-  scheduledFor: Date | null = null
-): Promise<StartResult> {
-  const existing = await getBroadcast(restaurantId, campaignId);
-  // A broadcast sends once; the database no longer forces this (the active-offer index keys on the run).
-  if (!existing || !isEditable(existing.status)) return { ok: false, reason: 'not-startable' };
-
-  const [rest] = await db
-    .select({ pausedAt: restaurant.pausedAt, isDemo: restaurant.isDemo })
-    .from(restaurant)
-    .where(eq(restaurant.id, restaurantId))
-    .limit(1);
-  if (!rest || isPaused(rest)) return { ok: false, reason: 'paused' };
-  // Refused here as well as filtered in the drain, so the UI says why.
-  if (rest.isDemo) return { ok: false, reason: 'demo' };
-
-  // A past time would be promoted to `sending` by the next tick, turning "Schedule" into "Send now".
-  if (scheduledFor && scheduledFor <= new Date()) return { ok: false, reason: 'past-schedule' };
-
-  const recipients = await countRecipients(restaurantId, { channels: existing.channels });
-  if (recipients === 0) return { ok: false, reason: 'no-recipients' };
-  if (recipients > MAX_RECIPIENTS_PER_RUN) return { ok: false, reason: 'too-many-recipients' };
-
-  // A start is charged once, as a draft leaves draft: moving a scheduled time, or
-  // sending a scheduled campaign now, is the same start. The day's limit first,
-  // handed back if the compare-and-set loses: a refused start then leaves the
-  // campaign untouched, which a rollback write could not promise.
-  const limitKey = `broadcast:${restaurantId}:send`;
-  const charged = existing.status === 'draft';
-  if (charged && !(await consumeRateLimit(limitKey, SENDS_PER_DAY, 86_400))) {
-    return { ok: false, reason: 'rate-limited' };
-  }
-
-  const target = scheduledFor
-    ? { status: 'scheduled' as const, scheduledFor }
-    : { status: 'sending' as const, scheduledFor: null };
-
-  const started = await db
-    .update(campaign)
-    .set(target)
-    .where(
-      and(
-        eq(campaign.id, campaignId),
-        eq(campaign.restaurantId, restaurantId),
-        // Re-checked in the update rather than trusting the `existing` snapshot.
-        inArray(campaign.status, EDITABLE)
-      )
-    )
-    .returning({ id: campaign.id });
-  if (started.length === 0) {
-    if (charged) await refundRateLimit(limitKey);
-    return { ok: false, reason: 'not-startable' };
-  }
-
-  if (scheduledFor) return { ok: true, scheduled: true };
-
-  await ensureRun(campaignId, recipients);
-  return { ok: true, scheduled: false };
+/** Deletes a draft. Anything that has been scheduled or sent is history and stays. */
+export async function deleteDraft(restaurantId: string, campaignId: string): Promise<boolean> {
+	const deleted = await db()
+		.delete(campaign)
+		.where(and(ownBroadcast(restaurantId, campaignId), eq(campaign.status, 'draft')))
+		.returning({ id: campaign.id });
+	return deleted.length > 0;
 }
 
 /**
- * Stops a broadcast and its live run in one statement, so no crash can leave a
- * run `running` under a cancelled campaign (it would block every later run
- * through `campaign_run_live_uq`). Recipients already reached stay reached;
- * stranded offers need no cleanup.
+ * Who a broadcast would reach now: every guest reachable on a channel it uses. Offers a guest
+ * already holds play no part, since an offer never expires.
+ */
+export async function audienceSize(restaurantId: string, channels: Channels): Promise<number> {
+	const [row] = await db()
+		.select({ n: sql<number>`count(*)::int` })
+		.from(customer)
+		.where(and(eq(customer.restaurantId, restaurantId), reachableOn(channels)));
+	return row.n;
+}
+
+export type StartRefusal =
+	| 'not-startable'
+	| 'paused'
+	| 'demo'
+	| 'gift-retired'
+	| 'unconfigured'
+	| 'no-recipients'
+	| 'too-many-recipients'
+	| 'rate-limited'
+	| 'invalid-time'
+	| 'past-schedule';
+
+/** What each refusal tells the owner. */
+export const START_MESSAGES: Record<StartRefusal, string> = {
+	'not-startable': 'This campaign has already been sent or stopped.',
+	paused: 'This restaurant is paused, so nothing automated is going out.',
+	demo: 'The demo restaurant never sends campaigns: its guests are real visitors.',
+	'gift-retired': 'The gift on this campaign has been retired. Choose another and save.',
+	unconfigured: 'This site cannot send on this campaign’s channels yet. Ask your operator.',
+	'no-recipients': 'There is nobody to send to yet: your list is empty.',
+	'too-many-recipients': `This list is larger than one campaign can send to (${MAX_RECIPIENTS.toLocaleString('en-US')}).`,
+	'rate-limited': `That is ${SENDS_PER_DAY} campaigns today already. You can send more tomorrow.`,
+	'invalid-time': 'Enter a valid send time.',
+	'past-schedule': 'Choose a send time in the future.'
+};
+
+export type StartOutcome =
+	| { status: 'refused'; reason: StartRefusal }
+	| { status: 'scheduled'; scheduledFor: Date }
+	| { status: 'started'; runId: string; recipients: number; progress: DriveResult };
+
+type Checked = { recipients: number; fromDraft: boolean } | { refused: StartRefusal };
+
+/** Every rule a start must pass, before anything is written. Charges the day's allowance last. */
+async function startable(r: Restaurant, campaignId: string): Promise<Checked> {
+	const [found] = await db()
+		.select({
+			status: campaign.status,
+			channels: campaign.channels,
+			templateId: campaign.templateId
+		})
+		.from(campaign)
+		.where(ownBroadcast(r.id, campaignId))
+		.limit(1);
+	if (!found || !EDITABLE.some((s) => s === found.status)) return { refused: 'not-startable' };
+	if (r.pausedAt) return { refused: 'paused' };
+	if (r.isDemo) return { refused: 'demo' };
+	if (found.templateId && !(await libraryGift(r.id, found.templateId))) {
+		return { refused: 'gift-retired' };
+	}
+	const configured = configuredChannels();
+	if (
+		!(sendsEmail(found.channels) && configured.email) &&
+		!(sendsSms(found.channels) && configured.sms)
+	) {
+		return { refused: 'unconfigured' };
+	}
+	const recipients = await audienceSize(r.id, found.channels);
+	if (recipients === 0) return { refused: 'no-recipients' };
+	if (recipients > MAX_RECIPIENTS) return { refused: 'too-many-recipients' };
+	// Moving a schedule, or sending a scheduled broadcast now, is the same start: charged once.
+	const fromDraft = found.status === 'draft';
+	if (fromDraft && !(await consumeRateLimit(`broadcast:day:${r.id}`, SENDS_PER_DAY, 86_400))) {
+		return { refused: 'rate-limited' };
+	}
+	return { recipients, fromDraft };
+}
+
+/**
+ * Schedules a draft (or moves a schedule) to `when`, a `datetime-local` value on the
+ * restaurant's clock. The hourly job starts it once the time has passed.
+ */
+export async function scheduleBroadcast(
+	r: Restaurant,
+	campaignId: string,
+	when: string,
+	now = new Date()
+): Promise<StartOutcome> {
+	const scheduledFor = parseDateTimeLocalInZone(when, r.timezone);
+	if (!scheduledFor) return { status: 'refused', reason: 'invalid-time' };
+	if (scheduledFor <= now) return { status: 'refused', reason: 'past-schedule' };
+	const checked = await startable(r, campaignId);
+	if ('refused' in checked) return { status: 'refused', reason: checked.refused };
+	const [moved] = await db()
+		.update(campaign)
+		.set({ status: 'scheduled', scheduledFor })
+		.where(and(ownBroadcast(r.id, campaignId), inArray(campaign.status, EDITABLE)))
+		.returning({ id: campaign.id });
+	return moved
+		? { status: 'scheduled', scheduledFor }
+		: { status: 'refused', reason: 'not-startable' };
+}
+
+/**
+ * Starts a draft or a schedule now: `sending` and its run in one transaction, then the run's
+ * first batch queued (or, with no queue, batches sent here until `deadline`). Of two
+ * concurrent starts the compare-and-set lets one through.
+ */
+export async function sendNow(
+	r: Restaurant,
+	campaignId: string,
+	{ origin, deadline }: { origin: string; deadline: number }
+): Promise<StartOutcome> {
+	const checked = await startable(r, campaignId);
+	if ('refused' in checked) return { status: 'refused', reason: checked.refused };
+	const runId = await begin(campaignId, checked.recipients, [...EDITABLE]);
+	if (!runId) return { status: 'refused', reason: 'not-startable' };
+	const progress = await driveRun(runId, { origin, deadline });
+	return { status: 'started', runId, recipients: checked.recipients, progress };
+}
+
+/** Moves the campaign to `sending` from one of `from` and opens its run, or nothing at all. */
+async function begin(
+	campaignId: string,
+	recipients: number,
+	from: ('draft' | 'scheduled')[]
+): Promise<string | null> {
+	return db().transaction(async (tx) => {
+		const [moved] = await tx
+			.update(campaign)
+			.set({ status: 'sending', scheduledFor: null })
+			.where(and(eq(campaign.id, campaignId), inArray(campaign.status, from)))
+			.returning({ id: campaign.id });
+		if (!moved) return null;
+		const [run] = await tx
+			.insert(campaignRun)
+			.values({ campaignId, plannedRecipients: recipients })
+			.returning({ id: campaignRun.id });
+		return run.id;
+	});
+}
+
+/**
+ * Stops a scheduled or sending broadcast and its live run in one statement, so no crash can
+ * leave a run `running` under a stopped campaign. A batch already sending finishes; the next
+ * sends nothing. Guests already reached keep their message and offer.
  */
 export async function cancelBroadcast(restaurantId: string, campaignId: string): Promise<boolean> {
-  const cancelled = await db.execute<{ n: number }>(sql`
-    with stopped as (
-      update ${campaign} set "status" = 'cancelled'
-      where ${campaign}."id" = ${campaignId} and ${campaign}."restaurant_id" = ${restaurantId}
-        and ${campaign}."type" = 'broadcast' and ${campaign}."status" <> 'sent'
-      returning ${campaign}."id"
-    ), run as (
-      update ${campaignRun} set "status" = 'cancelled', "finished_at" = now()
-      from stopped
-      where ${campaignRun}."campaign_id" = stopped."id" and ${campaignRun}."status" = 'running'
-    )
-    select count(*)::int as "n" from stopped
-  `);
-  return cancelled.rows[0].n > 0;
+	const [row] = await db().execute<{ n: number }>(
+		sql`
+			with stopped as (
+				update ${campaign} set "status" = 'cancelled'
+				where ${campaign.id} = ${campaignId} and ${campaign.restaurantId} = ${restaurantId}
+					and ${campaign.type} = 'broadcast' and ${campaign.status} in ('scheduled', 'sending')
+				returning ${campaign.id}
+			), run as (
+				update ${campaignRun} set "status" = 'cancelled', "finished_at" = now()
+				from stopped
+				where ${campaignRun.campaignId} = stopped."id" and ${campaignRun.status} = 'running'
+			)
+			select count(*)::int as "n" from stopped
+		`,
+		'objects'
+	);
+	return row.n > 0;
 }
 
-/** The composed email, built by the catalogue the drain sends through, so a preview cannot drift. */
-async function buildSample(restaurantId: string, found: BroadcastSummary, origin: string) {
-  const [rest] = await db.select().from(restaurant).where(eq(restaurant.id, restaurantId)).limit(1);
-  if (!rest) return null;
+/** A run left without a batch this long is picked up again by the hourly job. */
+const STALLED_MINUTES = 10;
 
-  const gift = found.templateId ? await libraryTemplate(restaurantId, found.templateId) : undefined;
+/**
+ * The hourly job's part: starts every schedule whose time has come, then moves every broadcast
+ * run that has stalled (its queue message lost, its texts capped, its restaurant paused and
+ * resumed). A paused restaurant's schedule waits for it. A schedule that fails a start's other
+ * checks (a retired gift, no provider, nobody or too many to send to) goes back to draft, where
+ * the owner sees the refusal's reason when they schedule it again; it is never retried.
+ */
+export async function startDueBroadcasts({
+	now,
+	origin,
+	deadline,
+	budget = sendBudget()
+}: {
+	now: Date;
+	origin: string;
+	deadline: number;
+	budget?: SendBudget;
+}): Promise<Record<string, number>> {
+	const counts: Record<string, number> = { started: 0, refused: 0, resumed: 0, queued: 0 };
+	const due = await db()
+		.select({ id: campaign.id, restaurant })
+		.from(campaign)
+		.innerJoin(restaurant, eq(restaurant.id, campaign.restaurantId))
+		.where(
+			and(
+				eq(campaign.type, 'broadcast'),
+				eq(campaign.status, 'scheduled'),
+				lte(campaign.scheduledFor, now),
+				restaurantAutomates()
+			)
+		);
+	const started: string[] = [];
+	for (const c of due) {
+		// A scheduled broadcast left draft when it was scheduled, so this charges no start.
+		const checked = await startable(c.restaurant, c.id);
+		if ('refused' in checked) {
+			const [unscheduled] = await db()
+				.update(campaign)
+				.set({ status: 'draft', scheduledFor: null })
+				.where(and(eq(campaign.id, c.id), eq(campaign.status, 'scheduled')))
+				.returning({ id: campaign.id });
+			if (unscheduled) counts.refused += 1;
+			continue;
+		}
+		const runId = await begin(c.id, checked.recipients, ['scheduled']);
+		if (runId) started.push(runId);
+	}
+	counts.started = started.length;
 
-  return compose(
-    {
-      type: 'broadcast',
-      copy: { subject: found.subject, body: found.body, smsBody: found.smsBody },
-      offer: gift ? { token: 'sample', gift } : null
-    },
-    rest,
-    { name: 'there', unsubscribeToken: 'sample' },
-    origin
-  ).email();
-}
+	const stalled = await db()
+		.select({ id: campaignRun.id })
+		.from(campaignRun)
+		.innerJoin(campaign, eq(campaign.id, campaignRun.campaignId))
+		.innerJoin(restaurant, eq(restaurant.id, campaign.restaurantId))
+		.where(
+			and(
+				eq(campaignRun.status, 'running'),
+				eq(campaign.type, 'broadcast'),
+				eq(campaign.status, 'sending'),
+				restaurantAutomates(),
+				sql`coalesce((select max(${message.createdAt}) from ${message} where ${message.runId} = ${campaignRun.id}), ${campaignRun.startedAt}) < ${new Date(now.getTime() - STALLED_MINUTES * 60_000).toISOString()}::timestamptz`
+			)
+		);
+	counts.resumed = stalled.length;
 
-/** Rendered HTML for the composer's preview pane. */
-export async function previewBroadcast(
-  restaurantId: string,
-  found: BroadcastSummary,
-  origin: string
-): Promise<string> {
-  const built = await buildSample(restaurantId, found, origin);
-  return built?.html ?? '';
-}
-
-/** Sends one copy to a chosen address. Not recorded in `message`: the ledger is guest delivery history. */
-export async function sendTestBroadcast(
-  restaurantId: string,
-  campaignId: string,
-  to: string,
-  origin: string
-): Promise<boolean> {
-  const found = await getBroadcast(restaurantId, campaignId);
-  if (!found) return false;
-  // The test is the email, and a text-only broadcast has none.
-  if (!sendsEmail(found.channels)) return false;
-
-  const built = await buildSample(restaurantId, found, origin);
-  if (!built) return false;
-
-  const sent = await sendEmail(to, { ...built, subject: `[Test] ${built.subject}` });
-  return sent.ok;
+	for (const runId of [...started, ...stalled.map((s) => s.id)]) {
+		if (Date.now() >= deadline || budget.left <= 0) {
+			counts.stopped = 1;
+			break;
+		}
+		const { status, ...sent } = await driveRun(runId, { origin, deadline, budget });
+		if (status === 'queued') counts.queued += 1;
+		if (status === 'more') counts.stopped = 1;
+		for (const [key, n] of Object.entries(sent) as [keyof BatchCounts, number][]) {
+			counts[key] = (counts[key] ?? 0) + n;
+		}
+	}
+	return counts;
 }

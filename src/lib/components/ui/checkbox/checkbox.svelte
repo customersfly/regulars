@@ -1,49 +1,49 @@
 <script lang="ts">
-  import { describedBy, getFieldContext } from '#lib/components/ui/field/field-context.svelte.js';
-  import { Checkbox as CheckboxPrimitive } from 'bits-ui';
-  import { cn, type WithoutChildrenOrChild } from '#lib/utils.js';
-  import CheckIcon from '@lucide/svelte/icons/check';
-  import MinusIcon from '@lucide/svelte/icons/minus';
+	import { describedBy, getFieldContext } from '#lib/components/ui/field/field-context.svelte.js';
+	import { Checkbox as CheckboxPrimitive } from 'bits-ui';
+	import { cn, type WithoutChildrenOrChild } from '#lib/utils.js';
+	import CheckIcon from '@lucide/svelte/icons/check';
+	import MinusIcon from '@lucide/svelte/icons/minus';
 
-  let {
-    ref = $bindable(null),
-    checked = $bindable(false),
-    indeterminate = $bindable(false),
-    class: className,
-    size = 'default',
-    ...restProps
-  }: WithoutChildrenOrChild<CheckboxPrimitive.RootProps> & {
-    /** `lg` is a guest's tap size. */
-    size?: 'default' | 'lg';
-  } = $props();
+	let {
+		ref = $bindable(null),
+		checked = $bindable(false),
+		indeterminate = $bindable(false),
+		class: className,
+		size = 'default',
+		...restProps
+	}: WithoutChildrenOrChild<CheckboxPrimitive.RootProps> & {
+		/** `lg` is a guest's tap size. */
+		size?: 'default' | 'lg';
+	} = $props();
 
-  // A hint or error in the same `Field` describes the control.
-  const field = getFieldContext();
+	// A hint or error in the same `Field` describes the control.
+	const field = getFieldContext();
 </script>
 
 <CheckboxPrimitive.Root
-  bind:ref
-  data-slot="checkbox"
-  data-size={size}
-  class={cn(
-    'peer relative flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-input transition-colors group-has-disabled/field:opacity-50 after:absolute after:-inset-x-3 after:-inset-y-2 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 aria-invalid:aria-checked:border-primary data-[size=lg]:size-6 data-[size=lg]:rounded-[6px] data-[size=lg]:border-2 dark:bg-input/30 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground dark:data-checked:bg-primary',
-    className
-  )}
-  bind:checked
-  bind:indeterminate
-  {...restProps}
-  aria-describedby={describedBy(restProps['aria-describedby'], field)}
+	bind:ref
+	data-slot="checkbox"
+	data-size={size}
+	class={cn(
+		'peer relative flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-input transition-colors group-has-disabled/field:opacity-50 after:absolute after:-inset-x-3 after:-inset-y-2 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 aria-invalid:aria-checked:border-primary data-[size=lg]:size-6 data-[size=lg]:rounded-[6px] data-[size=lg]:border-2 dark:bg-input/30 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground dark:data-checked:bg-primary',
+		className
+	)}
+	bind:checked
+	bind:indeterminate
+	{...restProps}
+	aria-describedby={describedBy(restProps['aria-describedby'], field)}
 >
-  {#snippet children({ checked, indeterminate })}
-    <div
-      data-slot="checkbox-indicator"
-      class="grid place-content-center text-current transition-none [&>svg]:size-3.5"
-    >
-      {#if checked}
-        <CheckIcon />
-      {:else if indeterminate}
-        <MinusIcon />
-      {/if}
-    </div>
-  {/snippet}
+	{#snippet children({ checked, indeterminate })}
+		<div
+			data-slot="checkbox-indicator"
+			class="grid place-content-center text-current transition-none [&>svg]:size-3.5"
+		>
+			{#if checked}
+				<CheckIcon />
+			{:else if indeterminate}
+				<MinusIcon />
+			{/if}
+		</div>
+	{/snippet}
 </CheckboxPrimitive.Root>

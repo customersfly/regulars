@@ -1,269 +1,226 @@
 import { error } from '@sveltejs/kit';
-import { sql } from 'drizzle-orm';
-import { CRON_SECRET } from '$app/env/private';
-import { SITE_URL } from '#lib/constants.js';
-import { db } from './db';
-import { jobRun } from './db/schema';
-import { platformNotifyRecipients } from './email/recipients';
-import { isEmailConfigured, sendEmail } from './email/resend';
-import { agedOutEmail, type AgedOutData } from './email/templates/aged-out';
-import { jobHealthEmail } from './email/templates/job-health';
-import { consumeRateLimit } from './rate-limit';
-import { secretMatches } from './secrets';
-import { formatAge } from './time';
-import { logError } from './log';
+import { JOBS_SECRET, ORIGIN } from '$app/env/private';
+import { asc, sql } from 'drizzle-orm';
+import { runBirthdays } from '#lib/server/birthdays.js';
+import { startDueBroadcasts } from '#lib/server/broadcasts.js';
+import { db } from '#lib/server/db/index.js';
+import { jobRun } from '#lib/server/db/schema.js';
+import { sendBudget, sweepStaleClaims } from '#lib/server/delivery.js';
+import { purgeDemo } from '#lib/server/demo.js';
+import { errorCode } from '#lib/server/error-code.js';
+import { queueBound } from '#lib/server/queue.js';
+import { sweepRateLimits } from '#lib/server/rate-limit.js';
+import { snapshotReviewCounts } from '#lib/server/reviews.js';
+import { runFollowUps } from '#lib/server/sequence.js';
 
 /**
- * The scheduled jobs: the wrapper every cron endpoint runs in, and the
- * dead-man's switch that notices when one stops. A run that never happens
- * leaves no row, so only the absence of a success detects it. Each job checks
- * another (`WATCHES`), since a job cannot notice its own silence; the admin
- * dashboard catches every job being down together. See docs/decisions.md, "A
- * job proves it is alive".
+ * The scheduled work. The jobs Worker (`workers/jobs`) calls `/api/jobs/hourly` and, for each
+ * queued campaign batch, `/api/jobs/send-batch`, with the bearer `JOBS_SECRET`. Each job runs
+ * through `runJob`, which writes its one `job_run` row; nothing alerts when a job goes quiet,
+ * the row on `/admin/jobs` is the record.
  */
 
-export type JobName = 'sequence' | 'broadcast-drain' | 'birthdays';
+export type JobCounts = Record<string, number>;
 
-interface JobConfig {
-  label: string;
-  /** No success within this many seconds means something is wrong. */
-  staleAfterSeconds: number;
-  /** Minimum gap between two alerts about the same outage. */
-  cooldownSeconds: number;
-  /** What stops working while it is down, quoted into the alert. */
-  consequence: string;
-}
+/** Every job the panel lists, in the order the hourly run takes them. */
+export const JOBS = {
+	'stale-claims': 'Settles sends whose provider never answered, for a person to look at.',
+	'scheduled-campaigns': 'Starts campaigns whose time has come and restarts stalled ones.',
+	birthdays: 'Sends birthday offers from 9am in each restaurant’s time zone.',
+	'follow-ups': 'Referral rewards and invites, review requests and reminders.',
+	'review-counts': 'Reads each restaurant’s Google review count once a day.',
+	'demo-purge': 'Deletes demo guests a week after they joined.',
+	'rate-limits': 'Clears rate-limit windows that have run out.',
+	'send-batch': 'One batch of a campaign, delivered by the queue.'
+} as const;
 
-/** Thresholds and cooldowns per job. Cloudflare promises cron triggers eventually, not punctually. */
-export const JOBS: Record<JobName, JobConfig> = {
-  sequence: {
-    label: 'the hourly message sequence',
-    staleAfterSeconds: 150 * 60,
-    cooldownSeconds: 6 * 60 * 60,
-    consequence:
-      'Reminders, review requests, referral invites and referral rewards are not going out.'
-  },
-  birthdays: {
-    label: 'the birthday automation',
-    // Not 150: the watcher (the sequence, at :07) only ever observes this heartbeat
-    // (at :37) at 30, 90, 150... minutes, so 120 sits clear of the grid.
-    staleAfterSeconds: 120 * 60,
-    // Tighter than the sequence's: during an outage a fresh block of timezones
-    // loses its day every few hours, irrecoverably until next year.
-    cooldownSeconds: 4 * 60 * 60,
-    consequence:
-      'Birthday offers are not going out, and a birthday missed today is missed until next year.'
-  },
-  'broadcast-drain': {
-    label: 'the broadcast drain',
-    staleAfterSeconds: 15 * 60,
-    cooldownSeconds: 3 * 60 * 60,
-    consequence: 'Any broadcast in progress has stalled part-way through its list.'
-  }
-};
+export type JobName = keyof typeof JOBS;
 
 /**
- * Who watches whom: a ring, so every job is watched by exactly one other and
- * none by itself. `Record<JobName, JobName>` means a fourth job cannot be added
- * without saying where it goes.
+ * The hourly run's clock: well inside the 15 minutes a cron invocation may wait on the app,
+ * so the request ends before the platform cuts it.
  */
-export const WATCHES: Record<JobName, JobName> = {
-  'broadcast-drain': 'sequence',
-  sequence: 'birthdays',
-  birthdays: 'broadcast-drain'
-};
+export const HOURLY_BUDGET_MS = 5 * 60_000;
 
-/** Reads a `Bearer <token>` Authorization header, or undefined if absent. */
-function bearerToken(request: Request): string | undefined {
-  const [scheme, ...rest] = (request.headers.get('authorization') ?? '').split(' ');
-  if (scheme.toLowerCase() !== 'bearer') return undefined;
-  return rest.join(' ').trim() || undefined;
+export interface JobOutcome {
+	ok: boolean;
+	counts: JobCounts | null;
+	error: string | null;
+	ms: number;
 }
 
 /**
- * One scheduled job's request from the `customersfly-cron` Worker (the adapter
- * regenerates the app's Worker entry, so there is no `scheduled` export here).
- * Guarded by a bearer key alone: the CSRF check covers only form content
- * types. `work` gets the public origin its links must point at and returns
- * the run summary, which is logged and answered.
+ * Runs one job and records its start, finish, counts and any error. Never throws: one job's
+ * failure must not stop the next, and a row that cannot be written is only logged.
  */
-export async function runCronJob(
-  job: JobName,
-  { request, url }: { request: Request; url: URL },
-  work: (origin: string) => Promise<object>
-): Promise<Response> {
-  if (!CRON_SECRET) {
-    // Unconfigured rather than unauthorized, so the cron logs say which it is.
-    error(503, 'The scheduled sender is not configured.');
-  }
-  if (!secretMatches(bearerToken(request), CRON_SECRET)) {
-    error(401, 'Not authorized.');
-  }
-  // Before anything is claimed: a claim without a working provider settles
-  // `failed`, and a failed row is never retried automatically.
-  if (!isEmailConfigured()) {
-    error(503, 'Email is not configured.');
-  }
-
-  const started = Date.now();
-  const result = await work(url.origin);
-
-  // The heartbeat and this job's turn in the ring. Both non-throwing, and
-  // recorded only after the work and past the guards, so a deployment that
-  // cannot send never looks alive.
-  await Promise.all([recordJobSuccess(job, url.origin), checkJobHealth(WATCHES[job], url.origin)]);
-
-  const summary = { ok: true as const, ms: Date.now() - started, ...result };
-  console.log(`cron: ${JSON.stringify(summary)}`);
-  return Response.json(summary);
+export async function runJob(name: JobName, work: () => Promise<JobCounts>): Promise<JobOutcome> {
+	const started = Date.now();
+	await record(name, { lastStartedAt: new Date(started), lastFinishedAt: null });
+	try {
+		const counts = await work();
+		const finished = new Date();
+		await record(name, {
+			lastFinishedAt: finished,
+			lastSucceededAt: finished,
+			lastError: null,
+			lastCounts: counts
+		});
+		return { ok: true, counts, error: null, ms: finished.getTime() - started };
+	} catch (e) {
+		const message = (e instanceof Error ? e.message : String(e)).slice(0, 500);
+		console.error(`jobs: ${name} failed: ${errorCode(e)}`);
+		await record(name, { lastFinishedAt: new Date(), lastError: message, lastCounts: null });
+		return { ok: false, counts: null, error: message, ms: Date.now() - started };
+	}
 }
 
-export type JobStatus = 'ok' | 'stale' | 'never';
-
-export interface JobHealthRow {
-  job: JobName;
-  label: string;
-  status: JobStatus;
-  /** "14 minutes ago", or null when it has never run. */
-  ageLabel: string | null;
+async function record(job: JobName, values: Partial<typeof jobRun.$inferInsert>): Promise<void> {
+	try {
+		await db()
+			.insert(jobRun)
+			.values({ job, ...values })
+			.onConflictDoUpdate({ target: jobRun.job, set: values });
+	} catch (e) {
+		console.error(`jobs: could not record ${job}: ${errorCode(e)}`);
+	}
 }
 
 /**
- * Who to mail, or null if nobody should be mailed from this deployment. The
- * origin gate is what stops a preview (no cron, stale `job_run`) mailing an outage.
+ * The hourly run, in order, under one deadline and one budget of provider calls. Inline
+ * campaign batches (no queue bound) get half of what is left of each, so a large list cannot
+ * crowd out birthdays and follow-ups.
  */
-function alertRecipients(origin: string): string[] | null {
-  if (origin !== SITE_URL || !isEmailConfigured()) return null;
-  const recipients = platformNotifyRecipients();
-  return recipients.length > 0 ? recipients : null;
-}
-
-/** Mails an outage or its end. Logs a failed send rather than throwing. */
-async function mailJobHealth(
-  kind: 'down' | 'recovered',
-  job: JobName,
-  lastSuccessAt: Date,
-  recipients: string[]
-): Promise<void> {
-  const { label, consequence } = JOBS[job];
-  const ageSeconds = Math.max(0, Math.round((Date.now() - lastSuccessAt.getTime()) / 1000));
-  const sent = await sendEmail(
-    recipients,
-    jobHealthEmail({ kind, label, lastSuccessAt, ageSeconds, consequence })
-  );
-  if (!sent.ok) {
-    const what = kind === 'down' ? 'outage' : 'recovery';
-    logError(`jobs: ${what} mail for ${job} failed`, sent.error);
-  }
+export async function runHourly({
+	now = new Date(),
+	origin,
+	budgetMs = HOURLY_BUDGET_MS
+}: {
+	now?: Date;
+	origin: string;
+	budgetMs?: number;
+}): Promise<Record<string, JobOutcome>> {
+	const deadline = Date.now() + budgetMs;
+	const half = () => Date.now() + (deadline - Date.now()) / 2;
+	const budget = sendBudget();
+	const campaignBudget = { left: Math.floor(budget.left / 2) };
+	budget.left -= campaignBudget.left;
+	return {
+		'stale-claims': await runJob('stale-claims', async () => ({
+			swept: await sweepStaleClaims()
+		})),
+		'scheduled-campaigns': await runJob('scheduled-campaigns', async () => {
+			const counts = await startDueBroadcasts({
+				now,
+				origin,
+				deadline: half(),
+				budget: campaignBudget
+			});
+			budget.left += campaignBudget.left;
+			return counts;
+		}),
+		birthdays: await runJob('birthdays', () => runBirthdays({ now, origin, deadline, budget })),
+		'follow-ups': await runJob('follow-ups', () => runFollowUps({ now, origin, deadline, budget })),
+		'review-counts': await runJob('review-counts', () => snapshotReviewCounts(now)),
+		'demo-purge': await runJob('demo-purge', () => purgeDemo(now)),
+		'rate-limits': await runJob('rate-limits', async () => ({
+			cleared: await sweepRateLimits(now)
+		}))
+	};
 }
 
 /**
- * Marks a job alive, and reports the outage it just ended. One statement, since
- * neon-http has no transactions: the `CASE` reads the locked row, so of two
- * concurrent successes only one gets `recovered_from` and mails. A CTE snapshot
- * would not: under READ COMMITTED both callers would see the alert still open.
+ * Lets a jobs request through or throws: 404 while `JOBS_SECRET` is unset (the endpoint does
+ * not exist on a deployment that has not set up jobs), 401 for a wrong or missing bearer.
  */
-export async function recordJobSuccess(job: JobName, origin: string): Promise<void> {
-  try {
-    const result = await db.execute<{ recovered_from: string | null }>(sql`
-      INSERT INTO job_run ("job", "last_success_at") VALUES (${job}, now())
-      ON CONFLICT ("job") DO UPDATE SET
-        "last_success_at" = now(),
-        "recovered_from" = CASE
-          WHEN job_run."alerted_at" IS NOT NULL THEN job_run."last_success_at" END,
-        "alerted_at" = NULL
-      RETURNING "recovered_from"
-    `);
-
-    const recoveredFrom = result.rows[0]?.recovered_from;
-    if (!recoveredFrom) return; // healthy already, or the very first run
-
-    const recipients = alertRecipients(origin);
-    if (!recipients) return;
-
-    await mailJobHealth('recovered', job, new Date(recoveredFrom), recipients);
-  } catch (e) {
-    // Never throws: losing a heartbeat must not turn a successful run into a 500.
-    logError(`jobs: recording ${job} failed`, e);
-  }
+export async function authorizeJobRequest(request: Request): Promise<void> {
+	if (!JOBS_SECRET) error(404, 'Not found');
+	const header = request.headers.get('authorization') ?? '';
+	const provided = header.startsWith('Bearer ') ? header.slice('Bearer '.length).trim() : '';
+	if (!provided || !(await sameSecret(provided, JOBS_SECRET))) error(401, 'Not authorized');
 }
 
 /**
- * Alerts if `job` has gone quiet, at most once per cooldown. The UPDATE claims
- * the right to alert before sending, so two concurrent checks mail once; a job
- * with no row matches nothing. A failed send keeps the claim, so the cooldown
- * doubles as the retry interval rather than a per-minute mail storm.
+ * Compares two secrets without an early exit: both are hashed first, so the comparison always
+ * runs over 32 bytes and leaks neither content nor length through its timing.
  */
-export async function checkJobHealth(job: JobName, origin: string): Promise<void> {
-  try {
-    // Gate before the claim, so a preview cannot burn production's cooldown.
-    const recipients = alertRecipients(origin);
-    if (!recipients) return;
-
-    const { staleAfterSeconds, cooldownSeconds } = JOBS[job];
-    const claimed = await db.execute<{ last_success_at: string }>(sql`
-      UPDATE job_run SET "alerted_at" = now()
-      WHERE "job" = ${job}
-        AND "last_success_at" < now() - make_interval(secs => ${staleAfterSeconds})
-        AND ("alerted_at" IS NULL OR "alerted_at" < now() - make_interval(secs => ${cooldownSeconds}))
-      RETURNING "last_success_at"
-    `);
-
-    const row = claimed.rows[0];
-    if (!row) return; // fresh, missing, or already alerted inside the cooldown
-
-    await mailJobHealth('down', job, new Date(row.last_success_at), recipients);
-  } catch (e) {
-    logError(`jobs: checking ${job} failed`, e);
-  }
+export async function sameSecret(a: string, b: string): Promise<boolean> {
+	const encoder = new TextEncoder();
+	const [x, y] = await Promise.all(
+		[a, b].map(
+			async (s) => new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(s)))
+		)
+	);
+	let diff = 0;
+	for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
+	return diff === 0;
 }
 
-/** Every job's current state, for the admin dashboard. The age is the database's clock, not the app's. */
-export async function jobHealth(): Promise<JobHealthRow[]> {
-  const rows = await db
-    .select({
-      job: jobRun.job,
-      ageSeconds: sql<number>`extract(epoch from (now() - ${jobRun.lastSuccessAt}))::int`
-    })
-    .from(jobRun);
-
-  const byJob = new Map(rows.map((row) => [row.job, row]));
-
-  // Driven by JOBS, not by the table: a job that has never run has no row and still has to appear.
-  return (Object.keys(JOBS) as JobName[]).map((job) => {
-    const row = byJob.get(job);
-    if (!row) {
-      return { job, label: JOBS[job].label, status: 'never', ageLabel: null };
-    }
-    return {
-      job,
-      label: JOBS[job].label,
-      status: row.ageSeconds > JOBS[job].staleAfterSeconds ? 'stale' : 'ok',
-      ageLabel: formatAge(row.ageSeconds)
-    };
-  });
-}
-
-/** A backlog drains over days, so the hourly job would otherwise mail hourly. */
-const AGED_OUT_COOLDOWN_SECONDS = 6 * 60 * 60;
+export const MISSING_ORIGIN =
+	'ORIGIN is not set, so messages would link to the jobs Worker’s placeholder host. Set ORIGIN to this site’s public address.';
 
 /**
- * Mails when guests reached the end of the sending window unsent. The origin
- * gate comes before the cooldown is spent, so a preview cannot burn the window.
+ * The origin links in a job request's messages point at: `ORIGIN`, never the request's own.
+ * The jobs Worker reaches `/api/jobs/*` through a service binding on a placeholder host, so a
+ * job request's URL is not a public address. Without `ORIGIN` the request fails before
+ * anything is sent, recorded against `jobs` for /admin/jobs. A page that runs a job by hand
+ * passes its own origin instead, which is real.
  */
-export async function alertAgedOut(counts: AgedOutData, origin: string): Promise<void> {
-  try {
-    if (counts.reminders + counts.reviewRequests + counts.referralInvites <= 0) return;
+export async function jobOrigin(jobs: JobName[]): Promise<string> {
+	if (ORIGIN) return ORIGIN;
+	for (const job of jobs) {
+		await runJob(job, async () => {
+			throw new Error(MISSING_ORIGIN);
+		});
+	}
+	error(500, MISSING_ORIGIN);
+}
 
-    const recipients = alertRecipients(origin);
-    if (!recipients) return;
+export interface JobPanelRow {
+	job: JobName;
+	description: string;
+	lastStartedAt: Date | null;
+	lastFinishedAt: Date | null;
+	lastSucceededAt: Date | null;
+	lastError: string | null;
+	lastCounts: JobCounts | null;
+	/** How long the last run took; null while it runs or before it ever has. */
+	ms: number | null;
+}
 
-    if (!(await consumeRateLimit('sequence:aged-out-alert', 1, AGED_OUT_COOLDOWN_SECONDS))) return;
-
-    const sent = await sendEmail(recipients, agedOutEmail(counts));
-    if (!sent.ok) logError('jobs: age-out mail failed', sent.error);
-  } catch (e) {
-    // Never throws: an alert must not turn a run that already delivered mail into a 500.
-    logError('jobs: could not raise the age-out alert', e);
-  }
+/** Every job with its last run, and whether the schedule can reach this deployment at all. */
+export async function jobsPanel(): Promise<{
+	jobs: JobPanelRow[];
+	secretConfigured: boolean;
+	queueBound: boolean;
+}> {
+	const rows = await db()
+		.select({
+			job: jobRun.job,
+			lastStartedAt: jobRun.lastStartedAt,
+			lastFinishedAt: jobRun.lastFinishedAt,
+			lastSucceededAt: jobRun.lastSucceededAt,
+			lastError: jobRun.lastError,
+			lastCounts: jobRun.lastCounts,
+			ms: sql<
+				number | null
+			>`(extract(epoch from (${jobRun.lastFinishedAt} - ${jobRun.lastStartedAt})) * 1000)::int`
+		})
+		.from(jobRun)
+		.orderBy(asc(jobRun.job));
+	const byJob = new Map(rows.map((row) => [row.job, row]));
+	// Driven by JOBS, not the table: a job that never ran has no row and still belongs here.
+	const jobs = (Object.keys(JOBS) as JobName[]).map((job) => {
+		const row = byJob.get(job);
+		return {
+			job,
+			description: JOBS[job],
+			lastStartedAt: row?.lastStartedAt ?? null,
+			lastFinishedAt: row?.lastFinishedAt ?? null,
+			lastSucceededAt: row?.lastSucceededAt ?? null,
+			lastError: row?.lastError ?? null,
+			lastCounts: row?.lastCounts ?? null,
+			ms: row?.lastFinishedAt ? row.ms : null
+		};
+	});
+	return { jobs, secretConfigured: Boolean(JOBS_SECRET), queueBound: queueBound() };
 }

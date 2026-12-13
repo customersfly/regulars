@@ -1,56 +1,38 @@
 <script lang="ts">
-  import { countOf, formatCount } from '#lib/format.js';
-  import Seo from '#lib/components/seo.svelte';
-  import CardRecipe from '#lib/components/admin/card-recipe.svelte';
-  import QrCodePanel from '#lib/components/admin/qr-code-panel.svelte';
-  import SectionHeading from '#lib/components/admin/section-heading.svelte';
-  import { removePdf, uploadPdf } from './partner.remote';
-  import type { PageData } from './$types';
+	import { page } from '$app/state';
+	import { countOf } from '#lib/format.js';
+	import Seo from '#lib/components/seo.svelte';
+	import PrintCard from '#lib/components/admin/print-card.svelte';
+	import SectionHeading from '#lib/components/admin/section-heading.svelte';
+	import { getPartnerPrint } from '../../qr.remote';
 
-  // A sub-page of QR & print: no back link and no restaurant name of its own.
-  let { data }: { data: PageData } = $props();
-
-  // The owner's endpoints, which admins reach too.
-  let downloads = $derived(`/dashboard/${data.restaurant.slug}/qr/partners/${data.partner.key}`);
-
-  // Keyed to this partner, since Kit keeps a form's state for the whole visit.
-  let card = $derived(`${data.restaurant.id}/${data.partner.key}`);
-  let forms = $derived({ upload: uploadPdf.for(card), remove: removePdf.for(card) });
+	// A sub-page of QR & print: no back link and no restaurant name of its own.
+	const data = $derived(await getPartnerPrint({ id: page.params.id!, key: page.params.key! }));
+	let p = $derived(data.partner);
+	let base = $derived(`/admin/restaurants/${data.restaurant.id}/qr`);
+	let query = $derived(`partner=${encodeURIComponent(p.key)}`);
 </script>
 
-<Seo title="{data.partner.name} partner code" description="A partner’s QR code and card." noindex />
+<Seo title="{p.name} partner code" description="A partner’s QR code and card." noindex />
 
-<SectionHeading title={data.partner.name}>
-  {#snippet description()}
-    Partner code · {countOf(data.partner.signups, 'signup')}, {formatCount(data.partner.used)} used their
-    gift{data.partner.retired ? ' · retired, still credited' : ''}.
-  {/snippet}
+<SectionHeading title={p.name}>
+	{#snippet description()}
+		Partner code · {countOf(p.signups, 'signup')}{p.retired ? ' · retired, still credited' : ''}.
+	{/snippet}
 </SectionHeading>
 
-<!-- The code first and the card recipe after it, as on the restaurant's own QR page. -->
 <div class="flex flex-col gap-4">
-  <QrCodePanel
-    qrSvg={data.qrSvg}
-    signupUrl={data.signupUrl}
-    downloadHref={downloads}
-    description="The restaurant’s signup page with this partner’s key on the end. It never changes."
-  />
-
-  <CardRecipe
-    title="Printable window card"
-    fileLabel="Window card"
-    prompt={data.prompt}
-    pdf={data.pdf}
-    pdfAccept={data.pdfAccept}
-    svgHref="{downloads}?format=svg"
-    pdfHref="{downloads}/pdf"
-    timezone={data.restaurant.timezone}
-    upload={forms.upload}
-    remove={forms.remove}
-  >
-    {#snippet description()}
-      A 5.5&nbsp;×&nbsp;8.5&nbsp;in card for {data.partner.name}’s window, made the same way as the
-      table card; the code on it credits this partner.
-    {/snippet}
-  </CardRecipe>
+	<PrintCard
+		restaurantId={data.restaurant.id}
+		timezone={data.restaurant.timezone}
+		print={data.print}
+		fileLabel="Window card"
+		codeHint="The restaurant’s signup page with this partner’s key on the end. It never changes."
+		cardHint="A 5.5 × 8.5 in card for {p.name}’s window, made the same way as the table card; the code on it credits this partner."
+		downloads={{
+			png: `${base}/download?${query}`,
+			svg: `${base}/download?format=svg&${query}`,
+			pdf: `${base}/card?${query}`
+		}}
+	/>
 </div>

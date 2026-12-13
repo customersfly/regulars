@@ -1,256 +1,184 @@
 import { eq } from 'drizzle-orm';
-import { describe, expect, vi } from 'vitest';
-import type { TestDb } from '../../../tests/support/db';
-import {
-  makeBroadcast,
-  makeCustomer,
-  makeMessage,
-  makeOffer,
-  makeRestaurant,
-  makeRun,
-  makeWelcomedOffer
-} from '../../../tests/support/seed';
-import { test } from '../../../tests/support/test';
-import { dueFor } from '../stages';
-import { customer, offer, offerItem } from './schema';
+import { describe, expect } from 'vitest';
+import { makeCustomer, makeRestaurant } from '../../../tests/support/rows.ts';
+import { test } from '../../../tests/support/test.ts';
+import { db } from './index.ts';
+import { campaign, campaignRun, message, offer, referralReward, type Campaign } from './schema.ts';
 
 /**
- * The constraints the code leans on, by name or by behaviour. Everything else
- * the schema declares is the schema's business; these are the ones whose loss
- * would let a flow do something it relies on the database to refuse.
+ * The unique indexes are the app's concurrency locks: each claim is an insert that loses to
+ * the first. These pin the locks that the sending code will lean on.
  */
 
-/** The constraint a write broke, as Postgres names it, or throws if it succeeded. */
-async function brokenBy(write: () => Promise<unknown>): Promise<string | undefined> {
-  try {
-    await write();
-  } catch (e) {
-    // Drizzle wraps the driver's error; PGlite puts the constraint name on it.
-    const cause = (e as { cause?: { code?: string; constraint?: string } }).cause;
-    // Unique, foreign key and check violations; anything else is a real failure.
-    if (cause?.code && ['23505', '23503', '23514'].includes(cause.code)) return cause.constraint;
-    throw e;
-  }
-  throw new Error('expected a constraint violation, but the write succeeded');
+/** Resolves to the name of the constraint the write broke. */
+async function broken(write: Promise<unknown>): Promise<string | undefined> {
+	const failure = await write.then(
+		() => undefined,
+		(e: { cause?: { constraint?: string } }) => e
+	);
+	expect(failure, 'the write should have been refused').toBeDefined();
+	return failure?.cause?.constraint;
 }
 
-/** Two broadcasts of one restaurant, a guest, and a live run of the second. */
-async function twoBroadcasts() {
-  const rest = await makeRestaurant();
-  const a = await makeBroadcast(rest.id, { status: 'sending' });
-  const b = await makeBroadcast(rest.id, { status: 'sending' });
-  const cust = await makeCustomer(rest.id);
-  const runOfB = await makeRun(b.id);
-  return { rest, a, b, cust, runOfB };
+async function scene() {
+	const place = await makeRestaurant();
+	const [welcome, birthday] = await db()
+		.insert(campaign)
+		.values([
+			{ restaurantId: place.id, type: 'welcome', name: 'Welcome' },
+			{ restaurantId: place.id, type: 'birthday', name: 'Birthday' }
+		])
+		.returning();
+	const guest = await makeCustomer(place);
+	return { place, welcome, birthday, guest };
 }
 
-interface Violation {
-  constraint: string;
-  refuses: string;
-  /** Builds the scene and hands back the write the constraint must refuse. */
-  arrange: (db: TestDb) => Promise<() => Promise<unknown>>;
+function issue(on: { place: { id: string }; guest: { id: string } }, from: Campaign, extra = {}) {
+	return db()
+		.insert(offer)
+		.values({
+			token: crypto.randomUUID(),
+			restaurantId: on.place.id,
+			customerId: on.guest.id,
+			campaignId: from.id,
+			...extra
+		})
+		.returning()
+		.then(([row]) => row);
 }
 
-const VIOLATIONS: Violation[] = [
-  {
-    // A double signup: enrollment inserts the guest `on conflict do nothing`
-    // and treats any unique violation on the table as the same guest again.
-    constraint: 'customer_restaurant_email_uq',
-    refuses: 'a second guest with one email at one restaurant',
-    arrange: async () => {
-      const rest = await makeRestaurant();
-      await makeCustomer(rest.id, { email: 'guest@example.test' });
-      return () => makeCustomer(rest.id, { email: 'guest@example.test' });
-    }
-  },
-  {
-    constraint: 'customer_restaurant_phone_uq',
-    refuses: 'a second guest with one phone at one restaurant',
-    arrange: async () => {
-      const rest = await makeRestaurant();
-      await makeCustomer(rest.id, { phone: '+12125550123' });
-      return () =>
-        makeCustomer(rest.id, { phone: '+12125550123', email: 'someone-else@example.test' });
-    }
-  },
-  {
-    // One offer per guest per send, forever: `issueOrAdopt` inserts `on conflict
-    // do nothing` against it, so two signups at once issue one welcome offer.
-    constraint: 'offer_customer_active_uq',
-    refuses: 'a second welcome offer, even once the first is used',
-    arrange: async () => {
-      // A used gift is spent, not vacated: nothing ever frees the slot.
-      const { rest, cust, welcome } = await makeWelcomedOffer({
-        clickedAt: new Date(),
-        redeemedAt: new Date()
-      });
-      return () =>
-        makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });
-    }
-  },
-  {
-    constraint: 'offer_customer_active_uq',
-    refuses: 'a second offer to one guest within one run',
-    arrange: async () => {
-      const { rest, b, cust, runOfB } = await twoBroadcasts();
-      const where = { restaurantId: rest.id, customerId: cust.id, campaignId: b.id };
-      await makeOffer({ ...where, runId: runOfB.id });
-      return () => makeOffer({ ...where, runId: runOfB.id });
-    }
-  },
-  {
-    // The CHECK leads with `(month is null) = (day is null)`: the obvious
-    // `(both null) or (both in range)` is NULL for a half pair, and a CHECK
-    // refuses only an explicit FALSE.
-    constraint: 'customer_birthday_valid',
-    refuses: 'a birthday month without a day',
-    arrange: async () => {
-      const rest = await makeRestaurant();
-      return () => makeCustomer(rest.id, { birthdayMonth: 6, birthdayDay: null });
-    }
-  },
-  {
-    constraint: 'customer_birthday_valid',
-    refuses: 'a birthday day without a month',
-    arrange: async () => {
-      const rest = await makeRestaurant();
-      return () => makeCustomer(rest.id, { birthdayMonth: null, birthdayDay: 12 });
-    }
-  },
-  {
-    constraint: 'customer_birthday_valid',
-    refuses: 'a date no calendar has',
-    arrange: async () => {
-      const rest = await makeRestaurant();
-      return () => makeCustomer(rest.id, { birthdayMonth: 4, birthdayDay: 31 });
-    }
-  },
-  {
-    // Without it the active-offer index would file the row under the wrong send.
-    constraint: 'offer_run_campaign_fk',
-    refuses: 'an offer citing a run of another campaign',
-    arrange: async () => {
-      const { rest, a, cust, runOfB } = await twoBroadcasts();
-      return () =>
-        makeOffer({
-          restaurantId: rest.id,
-          customerId: cust.id,
-          campaignId: a.id,
-          runId: runOfB.id
-        });
-    }
-  },
-  {
-    constraint: 'message_run_campaign_fk',
-    refuses: 'a message citing a run of another campaign',
-    arrange: async () => {
-      const { rest, a, cust, runOfB } = await twoBroadcasts();
-      return () =>
-        makeMessage({
-          restaurantId: rest.id,
-          customerId: cust.id,
-          campaignId: a.id,
-          runId: runOfB.id
-        });
-    }
-  },
-  {
-    constraint: 'offer_chosen_item_id_offer_item_id_fk',
-    refuses: 'deleting a picked gift out from under its offer',
-    arrange: async (db) => {
-      const { off } = await makeWelcomedOffer({ pick: 0 });
-      return () => db.delete(offerItem).where(eq(offerItem.id, off.items[0].id));
-    }
-  }
-];
+describe('guests', () => {
+	test('one guest per email in a restaurant, the same email elsewhere', async ({ db: _db }) => {
+		const { place, guest } = await scene();
+		expect(await broken(makeCustomer(place, { email: guest.email }))).toBe(
+			'customer_restaurant_email_uq'
+		);
+		await expect(
+			makeCustomer(await makeRestaurant(), { email: guest.email })
+		).resolves.toBeDefined();
+	});
 
-describe('the constraints the code relies on', () => {
-  test.for(VIOLATIONS)('$constraint refuses $refuses', async ({ constraint, arrange }, { db }) => {
-    const write = await arrange(db);
-    expect(await brokenBy(write)).toBe(constraint);
-  });
-
-  test('offer_customer_active_uq keys on the send, so a new run and another campaign both issue', async ({
-    db
-  }) => {
-    // A yearly automation's second year is a new run and must not collide with
-    // its first; the welcome, with no run, is keyed on its campaign.
-    const { rest, cust } = await makeWelcomedOffer();
-    const broadcast = await makeBroadcast(rest.id, { status: 'sending' });
-    const where = { restaurantId: rest.id, customerId: cust.id, campaignId: broadcast.id };
-    const lastYear = await makeRun(broadcast.id, { status: 'done' });
-    const thisYear = await makeRun(broadcast.id);
-
-    await makeOffer({ ...where, runId: lastYear.id });
-    await makeOffer({ ...where, runId: thisYear.id });
-
-    expect(await db.select().from(offer).where(eq(offer.customerId, cust.id))).toHaveLength(3);
-  });
-
-  test('the chosen-item key lets a guest with a picked offer be deleted by cascade', async ({
-    db
-  }) => {
-    // customer, offer and offer_item all cascade, and the offer points back at
-    // one of its items. NO ACTION is checked at the end of the statement, when
-    // the offer is already gone; RESTRICT would refuse the cascade.
-    const { cust, off } = await makeWelcomedOffer({ pick: 0 });
-
-    await db.delete(customer).where(eq(customer.id, cust.id));
-
-    expect(await db.select().from(offerItem).where(eq(offerItem.offerId, off.id))).toEqual([]);
-  });
+	test('a birthday is a whole real date or nothing', async ({ db: _db }) => {
+		const { place } = await scene();
+		const half = makeCustomer(place, { birthdayMonth: 3 });
+		expect(await broken(half)).toBe('customer_birthday_valid');
+		const impossible = makeCustomer(place, { birthdayMonth: 2, birthdayDay: 30 });
+		expect(await broken(impossible)).toBe('customer_birthday_valid');
+	});
 });
 
-/**
- * The plan for the one statement `run` sends, asked with sequential and bitmap
- * scans off: the question is "can the planner read this window from an index,
- * by range?" rather than which plan it prefers on an empty table.
- */
-async function planOf(db: TestDb, run: () => Promise<unknown>): Promise<string> {
-  const query = vi.spyOn(db.$client, 'query');
-  let sent: Parameters<typeof db.$client.query>;
-  try {
-    await run();
-    expect(query).toHaveBeenCalledOnce();
-    sent = query.mock.calls[0];
-  } finally {
-    // Restoring clears the recorded calls, so they are read first.
-    query.mockRestore();
-  }
-  const [text, params] = sent;
-  // `set local` inside a transaction: the suite shares one PGlite connection
-  // across files, so a bare `set` would cripple the planner for everything after.
-  return db.$client.transaction(async (tx) => {
-    await tx.exec('set local enable_seqscan = off; set local enable_bitmapscan = off;');
-    const plan = await tx.query<{ 'QUERY PLAN': string }>(`explain ${text}`, params);
-    return plan.rows.map((row) => row['QUERY PLAN']).join('\n');
-  });
-}
+describe('campaigns', () => {
+	test('one welcome campaign per restaurant', async ({ db: _db }) => {
+		const { place } = await scene();
+		const second = db()
+			.insert(campaign)
+			.values({ restaurantId: place.id, type: 'welcome', name: 'Again' });
+		expect(await broken(second)).toBe('campaign_welcome_uq');
+	});
 
-describe('the indexes the hourly sequence drains through', () => {
-  // The review request and the invite order by `least(clicked_at, redeemed_at)`
-  // since migration 0031, so they read `offer_engaged_idx`, not the click index.
-  test.for([
-    { kind: 'reminder', index: 'offer_unclicked_issued_idx', clock: 'issued_at >' },
-    {
-      kind: 'review-request',
-      index: 'offer_engaged_idx',
-      clock: 'LEAST(clicked_at, redeemed_at) >'
-    },
-    {
-      kind: 'referral-invite',
-      index: 'offer_engaged_idx',
-      clock: 'LEAST(clicked_at, redeemed_at) >'
-    }
-  ] as const)(
-    'reads the $kind window by range from $index',
-    async ({ kind, index, clock }, { db }) => {
-      const plan = await planOf(db, () => dueFor(kind, new Date(), { email: true, sms: true }));
+	test('an automation cannot take a broadcast status', async ({ db: _db }) => {
+		const { welcome } = await scene();
+		const sent = db().update(campaign).set({ status: 'sent' }).where(eq(campaign.id, welcome.id));
+		expect(await broken(sent)).toBe('campaign_status_valid');
+	});
 
-      const scan = plan.match(/Index Scan using (\w+) on offer\b.*\n\s*Index Cond: (.*)/);
-      expect(scan?.[1]).toBe(index);
-      // A range seek on the stage's own clock, not a filter over every engaged offer.
-      expect(scan?.[2]).toContain(clock);
-    }
-  );
+	test('one live run per campaign and one birthday run per local day', async ({ db: _db }) => {
+		const { birthday } = await scene();
+		await db().insert(campaignRun).values({ campaignId: birthday.id, localDate: '2026-12-06' });
+		const live = db().insert(campaignRun).values({ campaignId: birthday.id });
+		expect(await broken(live)).toBe('campaign_run_live_uq');
+		await db().update(campaignRun).set({ status: 'done' });
+		const sameDay = db()
+			.insert(campaignRun)
+			.values({ campaignId: birthday.id, localDate: '2026-12-06' });
+		expect(await broken(sameDay)).toBe('campaign_run_day_uq');
+	});
+});
+
+describe('offers', () => {
+	test('one welcome offer per guest', async ({ db: _db }) => {
+		const s = await scene();
+		await issue(s, s.welcome);
+		expect(await broken(issue(s, s.welcome))).toBe('offer_customer_send_uq');
+	});
+
+	test('one offer per guest per run, and only from that run’s campaign', async ({ db: _db }) => {
+		const s = await scene();
+		const [run] = await db().insert(campaignRun).values({ campaignId: s.birthday.id }).returning();
+		await issue(s, s.birthday, { runId: run.id });
+		expect(await broken(issue(s, s.birthday, { runId: run.id }))).toBe('offer_customer_send_uq');
+		const other = { place: s.place, guest: await makeCustomer(s.place) };
+		expect(await broken(issue(other, s.welcome, { runId: run.id }))).toBe('offer_run_campaign_fk');
+	});
+
+	test('a referrer earns one offer per friend, never two for the same friend', async ({
+		db: _db
+	}) => {
+		const s = await scene();
+		const [referral] = await db()
+			.insert(campaign)
+			.values({ restaurantId: s.place.id, type: 'referral', name: 'Referral' })
+			.returning();
+		const reward = (friendId: string) =>
+			db()
+				.insert(referralReward)
+				.values({
+					restaurantId: s.place.id,
+					campaignId: referral.id,
+					referrerId: s.guest.id,
+					friendId
+				})
+				.returning()
+				.then(([row]) => row);
+		const [first, second] = [await makeCustomer(s.place), await makeCustomer(s.place)];
+		const rewards = [await reward(first.id), await reward(second.id)];
+		for (const { id } of rewards) await issue(s, referral, { rewardId: id });
+		expect(await broken(reward(first.id))).toBe('referral_reward_friend_uq');
+		expect(await broken(issue(s, referral, { rewardId: rewards[0].id }))).toBe(
+			'offer_customer_send_uq'
+		);
+	});
+});
+
+describe('messages', () => {
+	test('a follow-up is claimed once per offer and channel; the welcome is exempt', async ({
+		db: _db
+	}) => {
+		const s = await scene();
+		const welcomeOffer = await issue(s, s.welcome);
+		const send = (kind: 'welcome' | 'reminder', channel: 'email' | 'sms' = 'email') =>
+			db().insert(message).values({
+				restaurantId: s.place.id,
+				customerId: s.guest.id,
+				offerId: welcomeOffer.id,
+				campaignId: s.welcome.id,
+				channel,
+				kind,
+				recipient: s.guest.email,
+				status: 'pending'
+			});
+		await send('welcome');
+		await expect(send('welcome')).resolves.toBeDefined();
+		await send('reminder');
+		await expect(send('reminder', 'sms')).resolves.toBeDefined();
+		expect(await broken(send('reminder'))).toBe('message_offer_claim_uq');
+	});
+
+	test('a run reaches a guest once per channel', async ({ db: _db }) => {
+		const s = await scene();
+		const [run] = await db().insert(campaignRun).values({ campaignId: s.birthday.id }).returning();
+		const send = () =>
+			db().insert(message).values({
+				restaurantId: s.place.id,
+				customerId: s.guest.id,
+				campaignId: s.birthday.id,
+				runId: run.id,
+				channel: 'sms',
+				kind: 'birthday',
+				recipient: s.guest.phone,
+				status: 'pending'
+			});
+		await send();
+		expect(await broken(send())).toBe('message_run_claim_uq');
+	});
 });

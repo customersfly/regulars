@@ -1,66 +1,79 @@
+import { DEMO_SLUG } from '#lib/demo.js';
+import { offerPath, signupPath } from '#lib/guest-links.js';
+
 /**
- * The walkthrough's four beats, written once; their order is their number, and
- * the hub's per-step icons, links and calls to action are arrays in the same
- * order. The tuple type pins the count to `DemoStepNumber`: a fifth step is a
- * type error here before it is a card with no link. Imports no component.
+ * The walkthrough's four steps, written once: the hub's list, the stepper on every demo page
+ * and the hub's resume button all read them. Their order is their number. Imports no component.
  */
+
+export type StepKey = 'join' | 'welcome' | 'gift' | 'dashboard';
+
 export interface DemoStep {
-  /** One or two words; the rail has room for no more. */
-  label: string;
-  title: string;
-  copy: string;
-  /** Roughly how long the beat takes. */
-  takes: string;
+	key: StepKey;
+	/** One word: the stepper has room for no more. */
+	label: string;
+	title: string;
+	copy: string;
 }
 
-export const DEMO_STEPS: readonly [DemoStep, DemoStep, DemoStep, DemoStep] = [
-  {
-    label: 'Sign up',
-    title: 'Scan the table card and join',
-    copy: 'Trattoria Sole’s own signup page, the one a real guest reaches from the code on the table. Submit it and a welcome text and a welcome email go out on the spot, to the number and the address you enter.',
-    takes: 'about a minute'
-  },
-  {
-    label: 'Message',
-    title: 'Read what lands on your phone',
-    copy: 'Your text and your email both carry your own tracked link and the promo code. The follow-ups that come days later are here too, rendered by the same templates that send the real ones.',
-    takes: 'a minute'
-  },
-  {
-    label: 'Use it',
-    title: 'Open your link and choose a door',
-    copy: 'The link opens your gifts: pick one, with two ways to use it. Order online sends you to the restaurant’s ordering site (a stand-in page here, since Trattoria Sole is not real). Redeem in store shows staff a countdown on your phone. Either one is the engagement signal, counted once.',
-    takes: 'a few seconds'
-  },
-  {
-    label: 'Dashboard',
-    title: 'Watch your own visit land',
-    copy: 'Your signup and whichever door you took appear on the owner dashboard, on top of six months of sample numbers. Signups, link clicks, in-store redemptions, the share of gifts used and Google reviews: the five things it reports for a restaurant with both doors, and nothing else.',
-    takes: 'as long as you like'
-  }
+export const DEMO_STEPS: readonly DemoStep[] = [
+	{
+		key: 'join',
+		label: 'Join',
+		title: 'Scan the QR code and join',
+		copy: 'The restaurant’s own signup page, the one a guest opens from the QR code on the table. Join, and the welcome goes out on the spot.'
+	},
+	{
+		key: 'welcome',
+		label: 'Welcome',
+		title: 'Read the welcome',
+		copy: 'The email and the text the signup sent, as they arrive, and the messages a real guest would get later.'
+	},
+	{
+		key: 'gift',
+		label: 'Gift',
+		title: 'Open your gift and use it',
+		copy: 'Pick one of two gifts, then use it: order online, or show it to staff in store.'
+	},
+	{
+		key: 'dashboard',
+		label: 'Results',
+		title: 'See it on the owner’s dashboard',
+		copy: 'Your signup and your tap land in the owner’s results, on top of months of sample history.'
+	}
 ];
 
-export type DemoStepNumber = 1 | 2 | 3 | 4;
+/** How far a visitor has come: nothing yet, joined with a gift waiting, or the gift used. */
+export type DemoProgress = 'none' | 'joined' | 'used';
 
-/** How far a visitor has come: nothing yet, an offer of their own, or that offer used. */
-export type DemoProgress = 'none' | 'offer' | 'used';
-
-/**
- * The visitor's progress from their demo offer. Either door counts as used:
- * the demo restaurant has both, and the walkthrough asks for whichever the
- * visitor prefers.
- */
+/** Either door counts: the demo restaurant has both. */
 export function demoProgress(
-  visitor: { clickedAt: Date | null; redeemedAt: Date | null } | null
+	visitor: { clickedAt: Date | null; redeemedAt: Date | null } | null
 ): DemoProgress {
-  if (!visitor) return 'none';
-  return visitor.clickedAt || visitor.redeemedAt ? 'used' : 'offer';
+	if (!visitor) return 'none';
+	return visitor.clickedAt || visitor.redeemedAt ? 'used' : 'joined';
 }
 
-/**
- * Steps finished at each point. Only the offer's existence and its use are
- * recorded, so four beats collapse onto three positions; `used` settles the
- * first three and the fourth never settles, since nothing marks the dashboard
- * as read.
- */
-export const STEPS_DONE: Record<DemoProgress, number> = { none: 0, offer: 1, used: 3 };
+/** Steps behind the visitor. Nothing records the welcome as read, so using the gift settles it. */
+export const STEPS_DONE: Record<DemoProgress, number> = { none: 0, joined: 1, used: 3 };
+
+/** Where the hub sends a visitor back in. */
+export function resumeStep(progress: DemoProgress): StepKey {
+	return progress === 'used' ? 'dashboard' : progress === 'joined' ? 'welcome' : 'join';
+}
+
+/** Where a step lives. The gift needs the visitor's own link, so without one it has none. */
+export function stepHref(key: StepKey, token: string | null): string | null {
+	switch (key) {
+		case 'join':
+			return signupPath(DEMO_SLUG);
+		case 'welcome':
+			return '/demo/messages';
+		case 'gift':
+			return token ? offerPath(token) : null;
+		case 'dashboard':
+			return '/demo/dashboard';
+	}
+}
+
+export const stepNumber = (key: StepKey): number => DEMO_STEPS.findIndex((s) => s.key === key) + 1;
