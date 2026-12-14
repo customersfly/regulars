@@ -4,7 +4,7 @@ export default defineConfig({
 	worker: {
 		name: 'regulars-jobs',
 		entrypoint: 'src/index.ts',
-		compatibilityDate: '2026-12-01',
+		compatibilityDate: '2026-12-10',
 		observability: { enabled: true },
 		triggers: [
 			// One message is one batch, so a batch never waits for others. One consumer at a time

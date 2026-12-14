@@ -4,7 +4,7 @@ export default defineConfig({
 	worker: {
 		name: 'regulars',
 		// From 2026-08-04 this date also turns on nodejs_compat, which `pg` and SvelteKit need.
-		compatibilityDate: '2026-12-01',
+		compatibilityDate: '2026-12-10',
 		observability: { enabled: true },
 		env: {
 			UPLOADS: bindings.r2({ name: 'regulars-uploads' }),
