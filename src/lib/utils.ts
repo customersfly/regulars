@@ -1,5 +1,5 @@
 import { createCn } from 'cn/config';
-import { createTV } from 'tailwind-variants';
+import { createTV } from 'tailwind-variants/config';
 
 /**
  * The type sizes `layout.css` adds to Tailwind's scale. Without them the merge
