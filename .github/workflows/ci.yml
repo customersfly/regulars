@@ -41,5 +41,10 @@ jobs:
             echo "::error::The schema changed without its migration. Run npm run db:generate (and npm run auth:schema) and commit the result."
             exit 1
           fi
+      # A dry run builds the Worker and checks its configuration; it uploads nothing and needs
+      # no secrets.
       - name: Build
-        run: npm run build
+        run: npx cf deploy --dry-run
+      - name: Build the jobs Worker
+        working-directory: workers/jobs
+        run: npx vite build && npx cf deploy --prebuilt --dry-run

@@ -3,7 +3,7 @@ import { errorCode } from '#lib/server/error-code.js';
 
 /**
  * Uploaded files (logos, printable table cards) in the R2 bucket bound as UPLOADS. `npm run
- * dev` gets a local bucket from the adapter's emulation, persisted under `.wrangler/`.
+ * dev` gets a local bucket from the adapter's emulation, persisted under `.cloudflare/`.
  */
 
 /** The part of an R2 bucket this app uses. */

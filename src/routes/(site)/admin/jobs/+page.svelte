@@ -77,8 +77,8 @@
 		<Alert.Title>The schedule cannot reach this site yet</Alert.Title>
 		<Alert.Description>
 			Set <code class="font-mono">JOBS_SECRET</code> on the app and on the jobs Worker, then turn
-			the schedule on in <code class="font-mono">workers/jobs/wrangler.jsonc</code>. Until then,
-			jobs run only from this page.
+			the schedule on in <code class="font-mono">workers/jobs/cloudflare.config.ts</code>. Until
+			then, jobs run only from this page.
 		</Alert.Description>
 	</Alert.Root>
 {/if}

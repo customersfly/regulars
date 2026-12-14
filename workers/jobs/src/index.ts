@@ -6,9 +6,9 @@
  */
 
 interface Env {
-	/** The app Worker (`regulars`), bound in wrangler.jsonc. */
+	/** The app Worker (`regulars`), bound in cloudflare.config.ts. */
 	APP: { fetch(request: Request): Promise<Response> };
-	/** Set with `wrangler secret put JOBS_SECRET`; must match the app's. */
+	/** A secret on this Worker; must match the app's. */
 	JOBS_SECRET?: string;
 }
 

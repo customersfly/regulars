@@ -6,7 +6,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 
 const testing = Boolean(process.env.VITEST);
 
-// The adapter starts wrangler's platform emulation, which a test run never needs.
+// The adapter starts a local Workers runtime, which a test run never needs.
 const adapter = testing ? undefined : (await import('@sveltejs/adapter-cloudflare')).default();
 
 export default defineConfig({

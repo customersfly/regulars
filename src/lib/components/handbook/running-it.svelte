@@ -22,8 +22,8 @@
 	<Topic id="the-schedule-switch" title="Turning the schedule on">
 		<p>
 			The follow-ups, birthdays, scheduled campaigns and the review-count refresh all hang off one
-			hourly cron trigger in <code>workers/jobs/wrangler.jsonc</code>, which ships empty. Add the
-			hourly trigger there and deploy the jobs Worker; it calls this app’s
+			hourly cron trigger in <code>workers/jobs/cloudflare.config.ts</code>, which ships without it.
+			Add the hourly trigger there and deploy the jobs Worker; it calls this app’s
 			<code>/api/jobs/*</code> endpoints with the <code>JOBS_SECRET</code> both share. Turning it on
 			can reach guests already inside a follow-up window on its first run. Until then,
 			<strong>Run the hourly job now</strong>

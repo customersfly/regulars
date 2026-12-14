@@ -51,7 +51,7 @@ included) to the terminal instead of sending it (see "The console transport" bel
 | `src/env.ts`                  | Every environment variable (`defineEnvVars`), all optional, read as `''` when unset. Code imports them from `$app/env/private`. A new variable is added here and in `.env.example`. |
 | `src/lib/brand.ts`            | The operator's identity: `brand.name`, `tagline`, `contactEmail`, `postalAddress`, `town`, `repoUrl`. Nothing else spells these out.                                                |
 | `src/cloudflare-workers.d.ts` | Types for `cloudflare:workers`: `env.UPLOADS`, optional `env.HYPERDRIVE`, optional `env.SENDS` (the campaign-batch queue).                                                          |
-| `wrangler.jsonc`              | The Worker: R2 `UPLOADS`, the `SENDS` queue producer, optional Hyperdrive. No cron triggers (they live in `workers/jobs/`).                                                         |
+| `cloudflare.config.ts`        | The Worker: R2 `UPLOADS`, the `SENDS` queue producer, optional Hyperdrive. No cron triggers (they live in `workers/jobs/`).                                                         |
 
 Bindings are read from `cloudflare:workers` in one module each: `UPLOADS` in `uploads.ts`,
 `HYPERDRIVE` in `db/index.ts`, `SENDS` in `queue.ts`.
@@ -217,7 +217,7 @@ function removeUpload(key: string, clear: () => Promise<unknown>): Promise<boole
 
 Store, then point the row, then delete the old object: a failure can orphan an object but never
 leave a row naming a missing one. `npm run dev` gets a local R2 bucket from the adapter's
-emulation (persisted under `.wrangler/`); there is no fallback binding.
+emulation (persisted under `.cloudflare/`); there is no fallback binding.
 
 ### Sending
 

@@ -14,32 +14,29 @@ long, its counts, any error) to the `job_run` table, shown at **/admin/jobs**.
 
 ## The schedule is off
 
-`triggers.crons` ships as `[]`, so nothing runs and nothing is billed until you choose to. Without
-it, welcome offers still go out at signup and "Send now" still sends; what waits is everything
-time-based: reminders, review requests, referral invites and rewards, birthdays, scheduled
-campaigns, the daily Google review count. Without the queue, a campaign sent now that runs out
+`cloudflare.config.ts` ships without a `triggers.scheduled` entry, so nothing runs and nothing is
+billed until you choose to. Without it, welcome offers still go out at signup and "Send now"
+still sends; what waits is everything time-based: reminders, review requests, referral invites
+and rewards, birthdays, scheduled campaigns, the daily Google review count. Without the queue, a campaign sent now that runs out
 of time or provider calls in its request also waits for the next hourly run. With the queue, a
 campaign held up by a provider's rate limit or the day's text limit tries again every 15 minutes
-for up to a day without it. To turn it on, set this in `wrangler.jsonc` and deploy:
-
-```jsonc
-"triggers": { "crons": ["0 * * * *"] }
-```
+for up to a day without it. To turn it on, uncomment the
+`triggers.scheduled({ schedule: '0 * * * *' })` line in `cloudflare.config.ts` and deploy.
 
 Cron times are UTC; birthdays and referral invites check each restaurant's own clock, so one
 hourly run serves every time zone. Changes take up to 15 minutes to reach Cloudflare.
 
 ## Setting it up
 
-1. Create the queue once: `npx wrangler queues create regulars-sends`. The app produces to it
-   (`SENDS` in the root `wrangler.jsonc`) and this Worker consumes it. To go without a queue,
-   delete the `queues` block from both configs: "Send now" then sends inline, as far as one
-   request allows, and the hourly job carries on with the rest.
+1. Create the queue once: `npx cf queues create --queue-name regulars-sends`. The app produces
+   to it (`SENDS` in the root `cloudflare.config.ts`) and this Worker consumes it
+   (`triggers.queue` in this one). To go without a queue, delete both entries: "Send now" then
+   sends inline, as far as one request allows, and the hourly job carries on with the rest.
 2. Pick a secret (`openssl rand -hex 32`) and set it on both Workers:
 
    ```sh
-   npx wrangler secret put JOBS_SECRET                                      # the app
-   npx wrangler secret put JOBS_SECRET --config workers/jobs/wrangler.jsonc # this Worker
+   npx cf workers secrets update JOBS_SECRET --worker regulars      # the app
+   npx cf workers secrets update JOBS_SECRET --worker regulars-jobs # this Worker
    ```
 
    The app answers `/api/jobs/*` with 404 while its `JOBS_SECRET` is unset, and 401 for a wrong
@@ -49,14 +46,14 @@ hourly run serves every time zone. Changes take up to 15 minutes to reach Cloudf
    queuing them (as it also does while its `JOBS_SECRET` is unset).
 
 3. Deploy the app first (the binding names it), then this Worker. CI does both on a push to
-   `main`; by hand, from the repository root:
+   `main`; by hand, from this directory:
 
    ```sh
-   npx wrangler deploy --config workers/jobs/wrangler.jsonc
+   npx vite build && npx cf deploy --prebuilt
    ```
 
-   Always pass `--config`. After an app build, wrangler finds the build's redirect in
-   `.wrangler/deploy/config.json` and would deploy the app instead.
+   Vite builds it because `cf deploy` only builds a project with its own `package.json`, and
+   this Worker shares the repository's.
 
 Queues are on the Workers Free plan (10,000 operations a day; a message is about three). A
 campaign to 1,000 guests is 50 batches, about 150 operations; a run held up by a limit adds a
@@ -79,8 +76,9 @@ is tight for rendering a batch of emails, and its 50 subrequests a request are w
   The answer is each job's outcome and counts. It needs `ORIGIN` set on the app, or it answers
   500 and runs nothing.
 
-- **This Worker's `scheduled` handler locally:** `npx wrangler dev --config workers/jobs/wrangler.jsonc`,
-  then `curl "http://localhost:8787/cdn-cgi/local/scheduled"`. Its `APP` binding reaches the app
-  only when the app runs under wrangler too (`npm run preview` in another terminal).
+- **This Worker's `scheduled` handler locally:** `npx vite dev` in this directory, then
+  `curl "http://localhost:5173/cdn-cgi/local/scheduled"` (on the port it prints). Its `APP`
+  binding reaches the app only when the app runs in the Workers runtime too (`npm run preview`
+  in another terminal).
 
 Configured providers send real messages from any of these.

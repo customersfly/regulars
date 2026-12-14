@@ -121,7 +121,7 @@
 		</p>
 		<Callout title="The schedule ships switched off">
 			The jobs Worker in <code>workers/jobs/</code> holds the cron triggers, and
-			<code>workers/jobs/wrangler.jsonc</code> ships them as an empty list. Until you add the hourly trigger
+			<code>workers/jobs/cloudflare.config.ts</code> ships with none. Until you add the hourly trigger
 			there and deploy that Worker, nothing above runs: no reminders, review requests, referrals, birthdays
 			or scheduled campaigns. Welcomes and campaigns sent now still go out.
 		</Callout>

@@ -10,7 +10,7 @@ come from `#lib/stages.ts`, never a copy. A new environment variable goes in `sr
 `.env.example`.
 
 Most of this stack had a recent major version (SvelteKit 3, Svelte 5, Drizzle 1.0, Better Auth
-1.7, Tailwind 4, Vitest 5, wrangler 4), so training data is likely stale. When unsure of an API,
+1.7, Tailwind 4, Vitest 5, the Cloudflare adapter 10 and the `cf` CLI), so training data is likely stale. When unsure of an API,
 read the installed source in `node_modules` or the official docs. Do not guess.
 
 ## Skills
