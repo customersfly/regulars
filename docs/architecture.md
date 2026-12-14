@@ -46,12 +46,12 @@ included) to the terminal instead of sending it (see "The console transport" bel
 
 ### Configuration
 
-| File                          | Owns                                                                                                                                                                                |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/env.ts`                  | Every environment variable (`defineEnvVars`), all optional, read as `''` when unset. Code imports them from `$app/env/private`. A new variable is added here and in `.env.example`. |
-| `src/lib/brand.ts`            | The operator's identity: `brand.name`, `tagline`, `contactEmail`, `postalAddress`, `town`, `repoUrl`. Nothing else spells these out.                                                |
-| `src/cloudflare-workers.d.ts` | Types for `cloudflare:workers`: `env.UPLOADS`, optional `env.HYPERDRIVE`, optional `env.SENDS` (the campaign-batch queue).                                                          |
-| `cloudflare.config.ts`        | The Worker: R2 `UPLOADS`, the `SENDS` queue producer, optional Hyperdrive. No cron triggers (they live in `workers/jobs/`).                                                         |
+| File                          | Owns                                                                                                                                                                                                 |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/env.ts`                  | Every environment variable (`defineEnvVars`), all optional, read as `''` when unset. Code imports them from `$app/env/private`. A new variable is added here and in `.env.example`.                  |
+| `src/lib/brand.ts`            | The operator's identity: `brand.name`, `tagline`, `contactEmail`, `postalAddress`, `town`, `repoUrl`. Nothing else spells these out.                                                                 |
+| `src/cloudflare-workers.d.ts` | Types for `cloudflare:workers`: `env.UPLOADS`, optional `env.HYPERDRIVE`, optional `env.SENDS` (the campaign-batch queue).                                                                           |
+| `cloudflare.config.ts`        | The Worker: R2 `UPLOADS`, the `SENDS` queue producer, optional Hyperdrive. No cron triggers (they live in `workers/jobs/`). A pull request's preview (`isPreview`) gets its own bucket and no queue. |
 
 Bindings are read from `cloudflare:workers` in one module each: `UPLOADS` in `uploads.ts`,
 `HYPERDRIVE` in `db/index.ts`, `SENDS` in `queue.ts`.
@@ -239,7 +239,7 @@ type EmailOutcome =
 	| { status: 'throttled'; error }
 	| { status: 'unconfigured' }
 	| { status: 'failed'; error };
-function sendEmail(email: Email): Promise<EmailOutcome>; // never throws
+function sendEmail(email: Email): Promise<EmailOutcome>; // never throws; `failed` outside SEND_ONLY_TO
 function isEmailConfigured(): boolean;
 
 // src/lib/server/sms/send.ts

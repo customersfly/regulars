@@ -87,6 +87,16 @@ To start over, stop the dev server and delete `.data/`. To use a real Postgres i
 
 5. **Point Resend's webhook** at `https://your-origin/api/resend` for the bounced, failed, suppressed and complained events, and set its signing secret as `RESEND_WEBHOOK_SECRET`.
 
+### Pull request previews
+
+`.github/workflows/deploy-preview.yml` gives each pull request its own copy of the app at `https://pr-<number>-regulars.<your-subdomain>.workers.dev`, on its own Neon branch: a copy of production's database that only that pull request migrates and writes to. The address shows on the pull request as a deployment, and closing the pull request deletes both. A preview has its own bucket and no queue or jobs Worker, so a campaign sent there goes out inline. To set previews up:
+
+1. **GitHub secrets** `NEON_API_KEY` and `NEON_PROJECT_ID`, beside the three the production deploy uses. The Cloudflare token must be allowed to edit the `regulars` Worker.
+2. **GitHub variable** `PREVIEW_SEND_ONLY_TO`: the domains (`@yourdomain.com`) or addresses a preview may email, comma-separated, including the one you sign in with. The branch holds production's guests and the preview a live email key, so every preview gets this as `SEND_ONLY_TO` and refuses to mail anyone else. Texts are not fenced: keep the `TWILIO_*` values out of the preview secrets.
+3. **A bucket for previews:** `npx cf r2 buckets create --name regulars-uploads-preview`. Previews share it, apart from production's files.
+4. **Preview secrets** on the `regulars` Worker, in the dashboard: `BETTER_AUTH_SECRET`, `RESEND_API_KEY` and `EMAIL_FROM`. Leave `DATABASE_URL` and `ORIGIN` out; the workflow sets them for each pull request.
+5. **Your workers.dev subdomain** in the workflow's `ORIGIN` line.
+
 ### Follow-up jobs
 
 Reminders, review requests, referral invites and rewards, birthdays, scheduled campaigns, the daily Google review count and the clean-up of spent rate limits run from an hourly job, and campaigns sent now go out in batches through the queue. Both are driven by a second small Worker in [`workers/jobs/`](workers/jobs/README.md), deployed with the app. **Its schedule ships switched off**: set `ORIGIN` on the app (job links come from it alone) and `JOBS_SECRET` on both Workers (`npx cf workers secrets update JOBS_SECRET --worker regulars-jobs` for the second), then add the `triggers.scheduled` line in `workers/jobs/cloudflare.config.ts` and deploy. Until then, run the hourly job from **/admin/jobs**, which is also how follow-ups run under `npm run dev`. The jobs README covers the secrets, the queue and running a job by hand.
