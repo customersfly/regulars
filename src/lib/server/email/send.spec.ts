@@ -52,6 +52,24 @@ it('without keys, a production build calls no provider and says so', async () =>
 	expect(fetch).not.toHaveBeenCalled();
 });
 
+it('SEND_ONLY_TO refuses email outside its domains and addresses before any provider call', async () => {
+	setEnv({ SEND_ONLY_TO: '@ours.test, Tester@else.test' });
+	vi.spyOn(console, 'warn').mockImplementation(() => {});
+	const fetch = vi
+		.spyOn(globalThis, 'fetch')
+		.mockImplementation(async () => Response.json({ id: 'email_1' }));
+	const send = (to: string | string[]) =>
+		email.sendEmail({ to, subject: 'Hi', html: '', text: 'Hi' });
+
+	expect(await send('guest@example.com')).toMatchObject({ status: 'failed' });
+	expect(await send(['a@ours.test', 'other@else.test'])).toMatchObject({ status: 'failed' });
+	expect(fetch).not.toHaveBeenCalled();
+	expect(await send(['A@Ours.test', 'tester@else.test'])).toEqual({
+		status: 'sent',
+		id: 'email_1'
+	});
+});
+
 it('puts each link on its own line, without a closing full stop', () => {
 	const block = consoleBlock(
 		'email',

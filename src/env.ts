@@ -17,6 +17,7 @@ export const variables = defineEnvVars({
 		'Resend API key. Blank prints email to the terminal in dev, sends none deployed.'
 	),
 	EMAIL_FROM: optional('Sending address on a Resend-verified domain.'),
+	SEND_ONLY_TO: optional('Domains or addresses email may go to, comma-separated. Blank is all.'),
 	RESEND_WEBHOOK_SECRET: optional('Signing secret (whsec_...) for the Resend webhook.'),
 	LEAD_NOTIFY_EMAIL: optional('Where contact messages and demo leads are sent, comma-separated.'),
 
