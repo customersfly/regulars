@@ -1,5 +1,10 @@
 # regulars
 
+[![CI](https://github.com/customersfly/regulars/actions/workflows/ci.yml/badge.svg)](https://github.com/customersfly/regulars/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+![regulars: turn first-time guests into regulars](static/social-preview.png)
+
 Open-source guest retention for restaurants. QR signup, welcome offers, follow-up texts and emails, review requests and referrals, with a dashboard that shows who came back.
 
 ## Tech Stack
@@ -112,6 +117,10 @@ Reminders, review requests, referral invites and rewards, birthdays, scheduled c
 
 [`docs/architecture.md`](docs/architecture.md) maps the modules, and [`AGENTS.md`](AGENTS.md) holds the rules for changing them.
 
+## Contributing
+
+Issues and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), and report security problems privately as [SECURITY.md](SECURITY.md) describes.
+
 ## License
 
-MIT
+[MIT](LICENSE)
