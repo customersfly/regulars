@@ -62,7 +62,7 @@
 			>
 				{#each sections as { id, title: sectionTitle } (id)}
 					<!-- The current section is marked only where the list stays in view. -->
-					{@const here = wide.current && current === id}
+					{const here = $derived(wide.current && current === id)}
 					<a
 						class={[
 							'w-fit py-0.5 text-sm transition-colors',

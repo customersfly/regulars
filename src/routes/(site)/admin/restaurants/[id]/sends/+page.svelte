@@ -172,8 +172,8 @@
 {/if}
 
 {#snippet sendAgainForm(row: (typeof list.rows)[number])}
-	{@const again = sendAgain.for(row.id)}
-	{@const busy = again.pending > 0}
+	{const again = $derived(sendAgain.for(row.id))}
+	{const busy = $derived(again.pending > 0)}
 	<form
 		{...again.enhance(async ({ submit }) => {
 			const done = await submit();

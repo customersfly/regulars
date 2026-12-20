@@ -125,10 +125,10 @@
 		<Card.Root class="gap-0 p-6 max-sm:px-4">
 			<ul class="flex flex-col divide-y divide-muted">
 				{#each broadcasts as b (b.id)}
-					{@const Icon = ICONS[b.status]}
-					{@const date = when(b)}
-					{@const line = figures(b)}
-					{@const filled = b.status === 'sent' || b.status === 'sending'}
+					{const Icon = $derived(ICONS[b.status])}
+					{const date = $derived(when(b))}
+					{const line = $derived(figures(b))}
+					{const filled = $derived(b.status === 'sent' || b.status === 'sending')}
 					<!-- The link is stretched over the row, so its accessible name is the name alone. -->
 					<li class="relative flex items-center gap-3.5 py-3.5 focus-ring-within">
 						<span

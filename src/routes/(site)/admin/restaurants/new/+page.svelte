@@ -177,13 +177,13 @@
 <nav {@attach rail} aria-label="Steps" class="-mx-4 mb-6 rail-fade overflow-x-auto px-4 py-1">
 	<ol class="flex min-w-max items-center gap-2">
 		{#each STEPS as s, i (s.label)}
-			{@const complete = done[i] && i < reached && i !== step}
-			{@const pill = [
+			{const complete = $derived(done[i] && i < reached && i !== step)}
+			{const pill = $derived([
 				'flex items-center gap-2 rounded-full py-2 text-sm font-bold whitespace-nowrap',
 				i === step ? 'bg-foreground pr-4 pl-2 text-background' : 'bg-card pr-2 pl-2 sm:pr-4',
 				i !== step && i <= reached && 'shadow-hard',
 				i > reached && 'text-muted-foreground'
-			]}
+			])}
 			<li class="flex items-center gap-2">
 				{#snippet inner()}
 					<span

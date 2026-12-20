@@ -27,7 +27,7 @@
 		{#if items.length}
 			<ul class="divide-y divide-muted border-t border-muted">
 				{#each items as item (item.id)}
-					{@const Icon = ICONS[item.kind]}
+					{const Icon = $derived(ICONS[item.kind])}
 					<li class="flex items-center gap-3.5 py-3">
 						<span
 							class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted"

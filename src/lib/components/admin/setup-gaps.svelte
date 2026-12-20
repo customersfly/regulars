@@ -18,7 +18,7 @@
 
 <ul class="flex flex-col divide-y divide-background">
 	{#each checks as check (check.key)}
-		{@const target = targets[check.key]}
+		{const target = $derived(targets[check.key])}
 		<li class="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
 			{#if check.missing}
 				<CircleAlertIcon class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />

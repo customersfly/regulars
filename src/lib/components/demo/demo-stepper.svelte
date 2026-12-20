@@ -46,8 +46,8 @@
 
 		<ol class="flex flex-1 items-center justify-center" aria-label="Demo steps">
 			{#each DEMO_STEPS as step, i (step.key)}
-				{@const n = i + 1}
-				{@const href = stepHref(step.key, token)}
+				{const n = $derived(i + 1)}
+				{const href = $derived(stepHref(step.key, token))}
 				<li class="flex items-center">
 					{#if i > 0}
 						<span class="h-0.5 w-2.5 bg-border sm:w-8" aria-hidden="true"></span>

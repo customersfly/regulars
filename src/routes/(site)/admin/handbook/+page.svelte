@@ -63,8 +63,8 @@
 	<nav aria-label="Handbook contents" class="hidden lg:block">
 		<ul class="sticky top-24 flex flex-col gap-2">
 			{#each HANDBOOK_SECTIONS as section (section.id)}
-				{@const Icon = ICON[section.id]}
-				{@const here = current === section.id}
+				{const Icon = $derived(ICON[section.id])}
+				{const here = $derived(current === section.id)}
 				<li>
 					<!-- The section being read is a card; the rest sit flat on the ground. -->
 					<a
@@ -93,7 +93,7 @@
 		)}
 	>
 		{#each HANDBOOK_SECTIONS as section (section.id)}
-			{@const Body = BODY[section.id]}
+			{const Body = $derived(BODY[section.id])}
 			<section id={section.id} class="max-lg:scroll-mt-32 lg:scroll-mt-24">
 				<h2 class="font-display text-2xl text-balance">{section.title}</h2>
 				<p class="mt-2 text-small leading-relaxed text-pretty text-muted-foreground">

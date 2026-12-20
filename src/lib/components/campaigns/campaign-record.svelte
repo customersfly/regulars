@@ -213,7 +213,7 @@
 					<h4 class="text-sm font-bold">{campaign.runs.length === 1 ? 'Its run' : 'Its runs'}</h4>
 					<ul class="flex flex-col divide-y divide-muted">
 						{#each campaign.runs as run (run.id)}
-							{@const state = RUN_STATUS[run.status]}
+							{const state = $derived(RUN_STATUS[run.status])}
 							<li class="flex flex-col gap-1.5 py-2.5 text-caption">
 								<div class="flex flex-wrap items-center gap-2">
 									<Badge variant={state.tone} lit={state.tone === 'ink'} size="sm">

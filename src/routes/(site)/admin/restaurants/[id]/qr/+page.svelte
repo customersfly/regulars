@@ -86,7 +86,7 @@
 			{#if data.partners.length}
 				<ul class="flex flex-col gap-3">
 					{#each data.partners as partner (partner.id)}
-						{@const toggle = retirePartner.for(partner.id)}
+						{const toggle = $derived(retirePartner.for(partner.id))}
 						<li class="flex flex-col gap-4 rounded-xl bg-background p-4 sm:flex-row sm:items-start">
 							<div
 								class="mx-auto size-24 shrink-0 rounded-lg bg-white p-1.5 sm:mx-0 [&_svg]:size-full"

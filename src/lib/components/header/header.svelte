@@ -76,7 +76,7 @@
 							)}
 					>
 						{#each LANDING_SECTIONS as { id, title } (id)}
-							{@const isCurrent = activeSection === id}
+							{const isCurrent = $derived(activeSection === id)}
 							<NavigationMenu.Item>
 								<NavigationMenu.Link>
 									{#snippet child()}
