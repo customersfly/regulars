@@ -86,15 +86,18 @@
 			<AlertDialog.Description class="flex flex-col gap-2">
 				{#if open}
 					<span aria-live="polite">
-						{#await count()}
-							<span class="inline-flex items-center gap-2">
-								<Spinner /> Counting who it would reach…
-							</span>
-						{:then n}
-							{audience(n)}
-						{:catch}
-							We could not count who it would reach just now. Close this and try again.
-						{/await}
+						<!-- The boundary's pending state keeps the dialog from waiting on the count to open. -->
+						<svelte:boundary>
+							{audience(await count())}
+							{#snippet pending()}
+								<span class="inline-flex items-center gap-2">
+									<Spinner /> Counting who it would reach…
+								</span>
+							{/snippet}
+							{#snippet failed()}
+								We could not count who it would reach just now. Close this and try again.
+							{/snippet}
+						</svelte:boundary>
 					</span>
 				{/if}
 				<span>
