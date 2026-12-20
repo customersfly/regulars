@@ -9,9 +9,10 @@ landing page and pitch deck (`src/lib/components/{landing,pitch}/`) make product
 come from `#lib/stages.ts`, never a copy. A new environment variable goes in `src/env.ts` and
 `.env.example`.
 
-Most of this stack had a recent major version (SvelteKit 3, Svelte 5, Drizzle 1.0, Better Auth
-1.7, Tailwind 4, Vitest 5, the Cloudflare adapter 10 and the `cf` CLI), so training data is likely stale. When unsure of an API,
-read the installed source in `node_modules` or the official docs. Do not guess.
+Most of this stack had a recent major version (SvelteKit 3, Svelte 5, TypeScript 7, Drizzle 1.0,
+Better Auth 1.7, Tailwind 4, Vitest 5, the Cloudflare adapter 10 and the `cf` CLI), so training
+data is likely stale. When unsure of an API, read the installed source in `node_modules` or the
+official docs. Do not guess.
 
 ## Skills
 
