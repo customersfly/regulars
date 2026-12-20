@@ -51,7 +51,7 @@
 	>
 		{#if form === 'bar'}
 			{#each values as value, i (i)}
-				{@const height = Math.max(H - y(value), 0.75)}
+				{const height = $derived(Math.max(H - y(value), 0.75))}
 				<rect
 					x={values.length < 2 ? 0 : (i / values.length) * W}
 					y={H - height}

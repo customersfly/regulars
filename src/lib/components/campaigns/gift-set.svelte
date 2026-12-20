@@ -108,9 +108,9 @@
 	{/if}
 	<ol class="flex flex-col divide-y divide-muted">
 		{#each live as gift, index (gift.id)}
-			{@const moving = moveGift.for(gift.id)}
-			{@const retire = retireGift.for(gift.id)}
-			{@const busy = moving.pending > 0 || retire.pending > 0}
+			{const moving = $derived(moveGift.for(gift.id))}
+			{const retire = $derived(retireGift.for(gift.id))}
+			{const busy = $derived(moving.pending > 0 || retire.pending > 0)}
 			<li
 				class="flex flex-wrap items-start gap-x-3 gap-y-2.5 py-3.5 sm:flex-nowrap sm:items-center sm:gap-x-3.5"
 			>
@@ -334,7 +334,7 @@
 			<h4 class="text-sm font-bold text-muted-foreground">Retired</h4>
 			<ul class="mt-2 flex flex-col divide-y divide-muted">
 				{#each retired as gift (gift.id)}
-					{@const restore = restoreGift.for(gift.id)}
+					{const restore = $derived(restoreGift.for(gift.id))}
 					<li class="flex flex-wrap items-center gap-3 py-3 text-sm text-muted-foreground">
 						<div class="min-w-0 flex-1">
 							<span class="block truncate line-through">{gift.description}</span>

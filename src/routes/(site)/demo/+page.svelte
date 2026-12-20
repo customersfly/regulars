@@ -129,9 +129,9 @@
 
 		<ol class="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 lg:grid-cols-4">
 			{#each DEMO_STEPS as step, i (step.key)}
-				{@const n = i + 1}
-				{@const href = stepHref(step.key, data.token)}
-				{@const Icon = ICONS[step.key]}
+				{const n = $derived(i + 1)}
+				{const href = $derived(stepHref(step.key, data.token))}
+				{const Icon = $derived(ICONS[step.key])}
 				<li
 					class="flex flex-col gap-3 rounded-3xl bg-card p-5 text-card-foreground shadow-hard sm:p-6"
 					aria-current={n === at ? 'step' : undefined}

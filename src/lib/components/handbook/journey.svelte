@@ -92,7 +92,7 @@
 	<!-- An `ol`, so the page's bulleted-list rule leaves it alone. -->
 	<ol class="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Three ways in">
 		{#each DOORS as door (door.key)}
-			{@const DoorIcon = door.key === 'friend' ? LinkIcon : QrCodeIcon}
+			{const DoorIcon = $derived(door.key === 'friend' ? LinkIcon : QrCodeIcon)}
 			<li class={['flex flex-col gap-2 rounded-3xl p-4', SURFACE[door.key].tile]}>
 				<DoorIcon class="size-9 p-1.5" aria-hidden="true" />
 				<p class="text-sm font-bold">{door.title}</p>
@@ -137,8 +137,8 @@
 	<!-- The spine: a rule down the left from `sm`, with a dot per node. -->
 	<ol class="relative flex flex-col gap-5 sm:ml-32 sm:border-l sm:border-border sm:pl-6">
 		{#each TIMELINE as node (node.key)}
-			{@const Icon = ICON[node.key]}
-			{@const pivot = node.key === 'first-use'}
+			{const Icon = $derived(ICON[node.key])}
+			{const pivot = $derived(node.key === 'first-use')}
 			<li class="relative">
 				{@render rail(node.when, node.clock)}
 				<span

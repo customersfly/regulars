@@ -146,7 +146,7 @@
 
 	<ol class="mt-6">
 		{#each data.later as { kind, preview } (kind)}
-			{@const stage = LATER[kind]}
+			{const stage = $derived(LATER[kind])}
 			<li
 				class="grid grid-cols-[minmax(0,1fr)] gap-6 border-t-2 border-border py-7 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] lg:gap-8"
 			>

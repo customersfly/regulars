@@ -86,12 +86,14 @@
 			</Table.Header>
 			<Table.Body>
 				{#each list.rows as guest (guest.id)}
-					{@const born = birthday(guest)}
-					{@const used = [
-						// The head says "used"; a call is a click, so both are "online".
-						guest.clicked ? `${formatCount(guest.clicked)} online` : '',
-						guest.redeemed ? `${formatCount(guest.redeemed)} in store` : ''
-					].filter(Boolean)}
+					{const born = $derived(birthday(guest))}
+					{const used = $derived(
+						[
+							// The head says "used"; a call is a click, so both are "online".
+							guest.clicked ? `${formatCount(guest.clicked)} online` : '',
+							guest.redeemed ? `${formatCount(guest.redeemed)} in store` : ''
+						].filter(Boolean)
+					)}
 					<Table.Row>
 						<!-- The birthday rides on the name: most guests have none, so it earns no column. -->
 						<Table.Cell>

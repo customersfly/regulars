@@ -74,8 +74,8 @@
 
 	<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
 		{#each automations as a (a.type)}
-			{@const copy = AUTOMATION_COPY[a.type]}
-			{@const state = stateOf(a.active)}
+			{const copy = $derived(AUTOMATION_COPY[a.type])}
+			{const state = $derived(stateOf(a.active))}
 			<!-- The link is stretched over the card, so its accessible name is the title alone. -->
 			<Card.Root class="relative gap-3.5 p-5 focus-ring-within transition-colors hover:bg-muted/40">
 				<div class="flex items-center gap-3">
