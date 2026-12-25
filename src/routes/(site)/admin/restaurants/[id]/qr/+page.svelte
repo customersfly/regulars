@@ -194,7 +194,7 @@
             required
             aria-invalid={addErrors.name ? true : undefined}
           />
-          {#if addErrors.name}<Field.FieldError>{addErrors.name}</Field.FieldError>{/if}
+          <Field.FieldError errors={[{ message: addErrors.name }]} />
           <Field.FieldDescription>
             What you and the owner see. Guests never do.
           </Field.FieldDescription>
@@ -211,7 +211,7 @@
             spellcheck={false}
             aria-invalid={addErrors.key ? true : undefined}
           />
-          {#if addErrors.key}<Field.FieldError>{addErrors.key}</Field.FieldError>{/if}
+          <Field.FieldError errors={[{ message: addErrors.key }]} />
           <Field.FieldDescription>
             The code opens <code class="break-all">{signupPath(r.slug)}?via={key || '…'}</code>, and
             cannot change once printed.

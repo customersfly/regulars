@@ -28,6 +28,14 @@
     if (channels === 'both') return 'Email and text';
     return channels === 'sms' ? 'Text only' : 'Email only';
   }
+
+  /** The automation's chip. Off outranks paused: lifting the pause does not start it. */
+  export function automationState(active: boolean, paused: boolean) {
+    if (!active) return { label: 'Off', tone: 'off' } as const;
+    return paused
+      ? ({ label: 'Paused', tone: 'alert' } as const)
+      : ({ label: 'Active', tone: 'ink' } as const);
+  }
 </script>
 
 <script lang="ts">
@@ -54,14 +62,6 @@
     redemption,
   }: { automations: AutomationCard[]; basePath: string; paused: boolean; redemption: Redemption } =
     $props();
-
-  // Paused outranks active: nothing goes out while the restaurant is paused.
-  function stateOf(active: boolean) {
-    if (!active) return { label: 'Off', tone: 'off' as const };
-    return paused
-      ? { label: 'Paused', tone: 'alert' as const }
-      : { label: 'Active', tone: 'ink' as const };
-  }
 </script>
 
 <section class="flex flex-col gap-4" aria-labelledby="always-on">
@@ -75,7 +75,7 @@
   <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
     {#each automations as a (a.type)}
       {const copy = $derived(AUTOMATION_COPY[a.type])}
-      {const state = $derived(stateOf(a.active))}
+      {const state = $derived(automationState(a.active, paused))}
       <!-- The link is stretched over the card, so its accessible name is the title alone. -->
       <Card.Root class="relative gap-3.5 p-5 focus-ring-within transition-colors hover:bg-muted/40">
         <div class="flex items-center gap-3">

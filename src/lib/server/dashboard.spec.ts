@@ -133,7 +133,8 @@ test('recent activity lists the newest six real events, newest first', async ({ 
   const [gift] = await makeOfferItems(anaOffer, [{ description: 'A free tiramisù' }]);
   await db().update(offer).set({ chosenItemId: gift.id }).where(eq(offer.id, anaOffer.id));
   // The first tap was a call.
-  await makeOffer(ben, welcome, { clickedAt: ago(4 * HOUR_MS), calledAt: ago(4 * HOUR_MS) });
+  const called = ago(4 * HOUR_MS);
+  await makeOffer(ben, welcome, { clickedAt: called, calledAt: called });
   const reading = (count: number, hours: number) =>
     db()
       .insert(reviewCountEntry)

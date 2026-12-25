@@ -3,7 +3,16 @@
   import { Badge, type BadgeVariant } from '#lib/components/ui/badge/index.js';
 
   /** A one-off campaign's state. On the page's ground, the plain chip takes the card fill. */
-  let { status, ground = false }: { status: CampaignStatus; ground?: boolean } = $props();
+  let {
+    status,
+    paused,
+    ground = false,
+  }: {
+    status: CampaignStatus;
+    /** The restaurant is paused: a sending campaign waits. */
+    paused: boolean;
+    ground?: boolean;
+  } = $props();
 
   const LABELS: Record<CampaignStatus, { text: string; tone: BadgeVariant }> = {
     draft: { text: 'Draft', tone: 'plain' },
@@ -14,7 +23,9 @@
     active: { text: 'Active', tone: 'ink' },
   };
 
-  let label = $derived(LABELS[status]);
+  let label = $derived<{ text: string; tone: BadgeVariant }>(
+    paused && status === 'sending' ? { text: 'Paused', tone: 'alert' } : LABELS[status],
+  );
 </script>
 
 <Badge

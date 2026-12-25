@@ -1,6 +1,8 @@
-import { asc, eq } from 'drizzle-orm';
-import { describe, expect } from 'vitest';
+import { asc, eq, sql } from 'drizzle-orm';
+import { env } from 'cloudflare:workers';
+import { describe, expect, onTestFinished, vi } from 'vitest';
 import type { RestaurantInput } from '#lib/validation.js';
+import { partsInZone } from '#lib/wall-clock.js';
 import { makeCustomer, makeMember, makeRestaurant, makeUser } from '../../tests/support/rows.ts';
 import { test } from '../../tests/support/test.ts';
 import { getUpload } from './uploads.ts';
@@ -62,9 +64,33 @@ describe('createRestaurant', () => {
     ['online with neither site nor phone', { orderingUrl: '' }, 'orderingUrl'],
     ['a reserved slug', { slug: 'admin' }, 'slug'],
     ['a slug of the wrong shape', { slug: 'Luigi’s!' }, 'slug'],
+    ['a name no text could carry', { name: '寿司屋' }, 'name'],
+    // Postgres reads an offset's sign the other way round, and an abbreviation has no seasons.
+    ['a bare offset as the time zone', { timezone: '+05:00' }, 'timezone'],
+    ['an abbreviation as the time zone', { timezone: 'EST' }, 'timezone'],
+    ['a time zone that does not exist', { timezone: 'America/Springfield' }, 'timezone'],
   ] as const)('refuses %s on its field', async ([, values, field], { db: _db }) => {
     const outcome = await createRestaurant(input(values));
     expect(outcome).toMatchObject({ problems: [[field, expect.any(String)]] });
+  });
+
+  // One runtime lists only the first of each pair and another only the second.
+  test.for([
+    ['America/Indianapolis', 'America/Indiana/Indianapolis'],
+    ['America/Louisville', 'America/Kentucky/Louisville'],
+    ['Asia/Calcutta', 'Asia/Kolkata'],
+    ['Europe/Kiev', 'Europe/Kyiv'],
+  ])('takes %s and its other name %s, and Postgres reads both alike', async (names, { db }) => {
+    for (const [i, timezone] of names.entries()) {
+      expect(await createRestaurant(input({ slug: `zone-${i}`, timezone }))).toHaveProperty('id');
+    }
+    const at = new Date('2026-07-04T18:30:00Z');
+    const rows = await db.execute<{ hour: number }>(
+      sql`select extract(hour from ${at.toISOString()}::timestamptz at time zone ${restaurant.timezone})::int as hour from ${restaurant}`,
+      'objects',
+    );
+    const { hour } = partsInZone(at, names[0]);
+    expect(rows).toEqual([{ hour }, { hour }]);
   });
 
   test('takes a phone alone as the online door', async ({ db: _db }) => {
@@ -93,6 +119,17 @@ describe('createRestaurant', () => {
       problems: [['logo', expect.any(String)]],
     });
   });
+
+  test('answers a failed logo store on the form, so the same file can be sent again', async ({
+    db: _db,
+  }) => {
+    vi.spyOn(env.UPLOADS, 'put').mockRejectedValueOnce(new Error('R2 down'));
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    expect(await createRestaurant(input(), png())).toMatchObject({
+      problems: [['form', expect.stringContaining('Try again')]],
+    });
+    expect(await createRestaurant(input(), png())).toHaveProperty('id');
+  });
 });
 
 test('updateRestaurant holds the online door to the same rule', async ({ db: _db }) => {
@@ -101,8 +138,11 @@ test('updateRestaurant holds the online door to the same rule', async ({ db: _db
   expect(await updateRestaurant(r.id, settings)).toMatchObject({
     problems: [['orderingUrl', expect.any(String)]],
   });
-  expect(await updateRestaurant(r.id, { ...settings, redemption: 'in-store' })).toEqual({
+  // The page settles its fields on `stored`, so it is what the row holds, not what was typed.
+  const typed = { ...settings, redemption: 'in-store', orderingPhone: '617 555 0142' };
+  expect(await updateRestaurant(r.id, typed)).toMatchObject({
     saved: true,
+    stored: { orderingUrl: null, orderingPhone: '+16175550142' },
   });
 });
 
@@ -142,4 +182,20 @@ describe('setup gaps', () => {
     expect(card.setup?.find((check) => check.key === 'owner')?.missing).toBe(false);
     expect(card.signupDays).toEqual([0, 0, 0, 0, 0, 0, 1]);
   });
+
+  test.for([
+    // 23:30 the evening after clocks went back, and 00:30 two nights after they went forward.
+    ['back', '2026-11-03T04:30:00Z', '2026-11-01T17:00:00Z', [0, 0, 0, 0, 0, 1, 0]],
+    ['forward', '2027-03-16T04:30:00Z', '2027-03-14T17:00:00Z', [0, 0, 0, 0, 1, 0, 0]],
+  ] as const)(
+    'the week shows each day once after clocks go %s',
+    async ([, now, joined, days], { db: _db }) => {
+      const r = await makeRestaurant({ timezone: 'America/New_York' });
+      await makeCustomer(r, { createdAt: new Date(joined) });
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) });
+      onTestFinished(() => void vi.useRealTimers());
+      const [card] = await restaurantCards([r.id]);
+      expect(card.signupDays).toEqual(days);
+    },
+  );
 });

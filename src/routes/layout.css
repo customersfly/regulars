@@ -186,12 +186,14 @@
 }
 
 /* The one shadow: a 2px hard drop in the line colour under tiles on the light ground.
-   Dark tiles are lighter than the ground and need none. */
+   Dark tiles are lighter than the ground and need none. A `ring-*` beside it still draws. */
 @utility shadow-hard {
-  box-shadow: 0 2px 0 var(--border);
+  box-shadow:
+    var(--tw-ring-shadow, 0 0 #0000),
+    0 2px 0 var(--border);
 
   @variant dark {
-    box-shadow: none;
+    box-shadow: var(--tw-ring-shadow, 0 0 #0000);
   }
 }
 

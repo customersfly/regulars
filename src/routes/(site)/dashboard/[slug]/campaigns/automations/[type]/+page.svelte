@@ -5,11 +5,15 @@
   import { sendsEmail, sendsSms } from '#lib/sms.js';
   import Seo from '#lib/components/seo.svelte';
   import StatTile from '#lib/components/stat-tile.svelte';
-  import { AUTOMATION_COPY } from '#lib/components/campaigns/automation-cards.svelte';
+  import {
+    AUTOMATION_COPY,
+    automationState,
+  } from '#lib/components/campaigns/automation-cards.svelte';
   import GiftSet from '#lib/components/campaigns/gift-set.svelte';
   import MessagePreviews from '#lib/components/campaigns/message-previews.svelte';
   import PartnerCodes from '#lib/components/campaigns/partner-codes.svelte';
   import TextSwitch from '#lib/components/campaigns/text-switch.svelte';
+  import { switchAudience } from '#lib/components/campaigns/text-switch-audience.js';
   import UndeliveredNotice from '#lib/components/campaigns/undelivered-notice.svelte';
   import { fieldIssues, formIssue } from '#lib/components/admin/issues.js';
   import * as Alert from '#lib/components/ui/alert/index.js';
@@ -37,6 +41,7 @@
   let r = $derived(data.restaurant);
   const a = $derived(await getAutomation({ slug: data.restaurant.slug, type: params.type }));
   let copy = $derived(AUTOMATION_COPY[a.type]);
+  let status = $derived(automationState(a.active, r.paused));
   let key = $derived(`${r.slug}/${a.type}`);
   // Keyed to the restaurant and automation: the switcher and the other automations reuse this page.
   let forms = $derived({ on: switchOn.for(key), cap: saveRewardCap.for(key) });
@@ -59,30 +64,6 @@
     birthday: 'A free dessert for your birthday',
     referral: '$5 off $15',
   };
-
-  /** The text switch's dialog, in words: who the next run would text. */
-  function audience(column: 'channels' | 'reminderChannels' | 'reviewChannels') {
-    return (n: number) => {
-      if (column === 'channels' && a.type === 'welcome') {
-        return 'Nobody already on your list is texted by this. The welcome text goes out as guests join, to those who agree to texts.';
-      }
-      if (column === 'channels' && a.type === 'birthday') {
-        return 'Nobody is texted at once. From now on, guests who agreed to texts also get a text on their birthday.';
-      }
-      const window = {
-        channels: 'the invite window',
-        reminderChannels: 'the reminder window',
-        reviewChannels: 'the review request window',
-      }[column];
-      const now =
-        n === 0
-          ? `Nobody is inside ${window} right now, so nothing goes out at once.`
-          : `${countOf(n, 'guest')} ${n === 1 ? 'is' : 'are'} inside ${window} now and would be texted on the next hourly run, not only guests from here on.`;
-      const rewards =
-        column === 'channels' ? ' Each reward a guest earns from now on goes by text too.' : '';
-      return `${now}${rewards}`;
-    };
-  }
 
   let offOpen = $state(false);
   let toggling = $derived(forms.on.pending > 0);
@@ -123,9 +104,7 @@
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <!-- `h2`: the layout's band is the page's `h1`. -->
         <h2 class="font-display text-3xl text-balance sm:text-4xl">{copy.title}</h2>
-        <Badge variant={r.paused ? 'alert' : a.active ? 'ink' : 'off'} lit={!r.paused && a.active}>
-          {r.paused ? 'Paused' : a.active ? 'Active' : 'Off'}
-        </Badge>
+        <Badge variant={status.tone} lit={status.tone === 'ink'}>{status.label}</Badge>
       </div>
       <p class="mt-2 max-w-[62ch] text-small leading-relaxed text-pretty text-muted-foreground">
         {SUBTITLES[a.type]}
@@ -291,36 +270,35 @@
           <Card.Content>
             <form
               novalidate
-              class="flex flex-wrap items-start gap-3"
               {...forms.cap.enhance(async ({ submit }) => {
                 if (await submit()) toast.success('Reward limit saved.');
               })}
             >
               <input {...forms.cap.fields.slug.as('hidden', r.slug)} />
-              <Field.Field class="w-40" data-invalid={capIssue ? true : undefined}>
+              <Field.Field data-invalid={capIssue ? true : undefined}>
                 <Field.FieldLabel for="reward-cap">Rewards per guest</Field.FieldLabel>
-                <Input
-                  id="reward-cap"
-                  {...forms.cap.fields.cap.as('number', a.rewardCap)}
-                  inputmode="numeric"
-                  min="1"
-                  max={a.rewardCapMax}
-                  step="1"
-                />
+                <div class="flex flex-wrap items-center gap-3">
+                  <Input
+                    id="reward-cap"
+                    {...forms.cap.fields.cap.as('number', a.rewardCap)}
+                    inputmode="numeric"
+                    min="1"
+                    max={a.rewardCapMax}
+                    step="1"
+                    class="w-40"
+                  />
+                  <Button
+                    type="submit"
+                    variant="cta-charcoal"
+                    size="cta-sm"
+                    pending={forms.cap.pending > 0}
+                  >
+                    {#if forms.cap.pending > 0}<Spinner data-icon="inline-start" />{/if}
+                    Save limit
+                  </Button>
+                </div>
+                <Field.FieldError errors={forms.cap.fields.cap.issues()} />
               </Field.Field>
-              <Button
-                type="submit"
-                variant="cta-charcoal"
-                size="cta-sm"
-                class="sm:mt-7.5"
-                pending={forms.cap.pending > 0}
-              >
-                {#if forms.cap.pending > 0}<Spinner data-icon="inline-start" />{/if}
-                Save limit
-              </Button>
-              {#if capIssue}
-                <Field.FieldError class="basis-full">{capIssue}</Field.FieldError>
-              {/if}
             </form>
           </Card.Content>
         </Card.Root>
@@ -427,6 +405,6 @@
     {label}
     {hint}
     count={() => getTextSwitchCount({ slug: r.slug, type: a.type, column })}
-    audience={audience(column)}
+    audience={(n) => switchAudience(a.type, column, n, { paused: r.paused, active: a.active })}
   />
 {/snippet}

@@ -41,7 +41,7 @@
         <a
           href={parts.url}
           class="text-primary-ink underline underline-offset-2"
-          data-sveltekit-preload-data="off"
+          data-sveltekit-preload-data={false}
         >
           {parts.url}
         </a>

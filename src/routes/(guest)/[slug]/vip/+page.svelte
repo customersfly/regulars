@@ -456,6 +456,14 @@
             {#if signup.pending > 0}<Spinner />{/if}
             Join the club
           </Button>
+          <!-- Outside the consent row, so the consent a guest ticks reads as it always has. -->
+          <p class="text-center text-caption text-muted-foreground">
+            Our
+            <a class="underline underline-offset-2 hover:text-foreground" href="/terms">
+              Terms of service
+            </a>
+            apply when you join.
+          </p>
         </Field.Group>
       </form>
     </section>

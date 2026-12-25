@@ -158,17 +158,35 @@ async function isAccount(address: string): Promise<boolean> {
 
 /**
  * Signs in with an emailed code, setting the session cookie on the current request. Null for a
- * wrong, expired or used-up code: one answer for all, so the form reveals nothing.
+ * wrong, expired or used-up code: one answer for all, so the form reveals nothing. 'limited'
+ * once this client has entered too many wrong ones, whether or not the address has an account.
  */
-export async function verifySignInCode(email: string, code: string): Promise<SessionUser | null> {
+export async function verifySignInCode(
+  email: string,
+  code: string,
+  ip: string,
+): Promise<SessionUser | 'limited' | null> {
+  const address = email.trim().toLowerCase();
+  const client = clientKey(ip);
+  // Three wrong guesses use a code up, so each client gets few. Never counted on the address
+  // alone: that would let a stranger lock it.
+  const caps = [
+    { key: `signin:wrong:ip:${client}`, limit: 20 },
+    { key: `signin:wrong:email:${await contactKey(address)}:ip:${client}`, limit: 5 },
+  ];
+  for (const { key, limit } of caps) {
+    if (!(await consumeRateLimit(key, limit, 3600, false))) return 'limited';
+  }
   try {
     const { user } = await auth().api.signInEmailOTP({
-      body: { email: email.trim().toLowerCase(), otp: code.trim() },
+      body: { email: address, otp: code.trim() },
     });
     return toSessionUser(user);
   } catch (e) {
-    if (e instanceof APIError) return null;
-    throw e;
+    if (!(e instanceof APIError)) throw e;
+    // Expired and used-up codes count too: only an account has those, so sparing them would tell.
+    for (const { key, limit } of caps) await consumeRateLimit(key, limit, 3600);
+    return null;
   }
 }
 

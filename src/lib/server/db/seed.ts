@@ -684,8 +684,8 @@ function failedSends(h: History): void {
   fail(r2, 'suppressed: bounce');
   fail(r3, 'Request timed out');
   const [s1, s2] = recent('review-request', 'sms');
-  fail(s1, `The 'To' number ${s1?.recipient} is not a valid phone number.`);
-  fail(s2, "'To' number is not a valid mobile number");
+  fail(s1, `21211: The 'To' number ${s1?.recipient} is not a valid phone number.`);
+  fail(s2, "21614: 'To' number is not a valid mobile number");
   const [b1, b2] = recent('broadcast', 'email');
   fail(b1, 'bounced: Transient/MailboxFull', true);
   fail(b2, 'No answer from the provider was recorded. Check before sending again.');
@@ -766,13 +766,16 @@ const dayString = (ago: number) => daysAgo(ago).toISOString().slice(0, 10);
 const past = (ms: number) => new Date(Math.min(ms, Date.now() - 60_000));
 const earliest = (a: Date | null, b: Date | null) => (a && b ? (a < b ? a : b) : (a ?? b));
 
-/** An instant inside `day` between the given local hours. Today's is clamped to before now. */
+/**
+ * An instant inside `day` between the given local hours. Today's is clamped to before now; a
+ * later day is a schedule and stays ahead.
+ */
 function instantOn(day: string, salt: string, utcOffset: number, fromHour = 11, toHour = 21): Date {
   const hour = fromHour + Math.floor(hash(day, `${salt}:h`) * (toHour - fromHour));
   const minute = Math.floor(hash(day, `${salt}:m`) * 60);
   const at = Date.parse(`${day}T00:00:00Z`) + (hour + utcOffset) * HOUR_MS + minute * 60_000;
-  // A day ahead is a schedule and stays in the future.
-  return at > Date.now() + DAY_MS ? new Date(at) : past(at);
+  // Decided by the day: early in a UTC day, today's local evening is over 24 hours ahead.
+  return Date.parse(day) > Date.now() ? new Date(at) : past(at);
 }
 
 /** The most recent past date (`YYYY-MM-DD`, before today) with this month and day. */

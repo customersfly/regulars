@@ -1,5 +1,5 @@
 import type { Cookies } from '@sveltejs/kit';
-import { and, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { brand } from '#lib/brand.js';
 import { DEMO_OFFER_COOKIE, DEMO_RETENTION_DAYS, DEMO_SLUG } from '#lib/demo.js';
 import { ACTIVITY_LIMIT, type ActivityItem, type DashboardStats } from '#lib/dashboard/stats.js';
@@ -146,17 +146,13 @@ export async function demoVisitor(restaurantId: string, token: string | undefine
   return row ?? null;
 }
 
-/** Purges here too, because the hourly job may be off, and drops a cookie that names nobody. */
+/** Purges first and drops a cookie that names nobody. */
 export async function demoVisit(
   cookies: Cookies,
   now = new Date(),
 ): Promise<{ restaurant: Restaurant; visitor: DemoVisitor | null }> {
   const r = await ensureDemoRestaurant();
-  try {
-    await purgeDemo(now);
-  } catch (e) {
-    console.error(`demo: purge failed: ${errorCode(e)}`);
-  }
+  await tryPurgeDemo(now);
   const token = cookies.get(DEMO_OFFER_COOKIE);
   const visitor = await demoVisitor(r.id, token);
   if (token && !visitor) cookies.delete(DEMO_OFFER_COOKIE, { path: '/' });
@@ -178,6 +174,15 @@ export async function purgeDemo(now: Date): Promise<{ guests: number }> {
     .where(and(inArray(customer.restaurantId, demos), lt(customer.createdAt, cutoff)))
     .returning({ id: customer.id });
   return { guests: gone.length };
+}
+
+/** The purge for a visit or a signup, because the hourly job may be off. A failure stops neither. */
+export async function tryPurgeDemo(now = new Date()): Promise<void> {
+  try {
+    await purgeDemo(now);
+  } catch (e) {
+    console.error(`demo: purge failed: ${errorCode(e)}`);
+  }
 }
 
 /**
@@ -212,7 +217,18 @@ export async function demoMessages(r: Restaurant, visitor: DemoVisitor | null, o
   const welcome = automations.find((c) => c.type === 'welcome')!;
   const birthday = automations.find((c) => c.type === 'birthday');
   const [gifts, birthdayGifts, legs] = await Promise.all([
-    visitor ? giftsOf(visitor.offerId) : campaignGifts(welcome.id),
+    // Every gift, not `giftsOf`: that narrows to the pick, and the welcome sent offered them all.
+    visitor
+      ? db()
+          .select({
+            id: offerItem.id,
+            description: offerItem.description,
+            promoCode: offerItem.promoCode,
+          })
+          .from(offerItem)
+          .where(eq(offerItem.offerId, visitor.offerId))
+          .orderBy(asc(offerItem.position), asc(offerItem.id))
+      : campaignGifts(welcome.id),
     birthday ? campaignGifts(birthday.id) : [],
     visitor
       ? db()
@@ -365,7 +381,9 @@ export function leadProblems(input: LeadInput): [keyof LeadInput, string][] {
 /**
  * Keeps a checked lead (one per address) and tells `LEAD_NOTIFY_EMAIL` once. The alert is
  * keyed on `notified_at`, not on the row, so a lead whose first alert failed is retried when
- * they ask again. 'limited' when a rate limit refused it; nothing is stored then.
+ * they ask again. Asking again fills in a missing phone and changes nothing else: the form is
+ * public, so anyone can type the address. 'limited' when a rate limit refused it; nothing is
+ * stored then.
  */
 export async function captureLead(input: LeadInput, ip: string): Promise<'saved' | 'limited'> {
   const email = input.email.toLowerCase();
@@ -375,15 +393,15 @@ export async function captureLead(input: LeadInput, ip: string): Promise<'saved'
   if (!allowed) return 'limited';
 
   const phone = toE164(input.phone);
-  const [inserted] = await db()
+  const [lead] = await db()
     .insert(demoLead)
     .values({ name: input.name, email, phone })
-    .onConflictDoNothing({ target: demoLead.email })
+    .onConflictDoUpdate({
+      target: demoLead.email,
+      set: { phone: sql`coalesce(${demoLead.phone}, excluded.phone)` },
+    })
     .returning();
-  const [lead] = inserted
-    ? [inserted]
-    : await db().select().from(demoLead).where(eq(demoLead.email, email)).limit(1);
-  if (!lead || lead.notifiedAt) return 'saved';
+  if (lead.notifiedAt) return 'saved';
 
   const rows = [
     { label: 'Name', value: lead.name },
@@ -410,4 +428,13 @@ export async function captureLead(input: LeadInput, ip: string): Promise<'saved'
       .where(and(eq(demoLead.id, lead.id), isNull(demoLead.notifiedAt)));
   }
   return 'saved';
+}
+
+/** Deletes one lead, for a deletion request. False when it is already gone. */
+export async function deleteLead(id: string): Promise<boolean> {
+  const deleted = await db()
+    .delete(demoLead)
+    .where(eq(demoLead.id, id))
+    .returning({ id: demoLead.id });
+  return deleted.length > 0;
 }

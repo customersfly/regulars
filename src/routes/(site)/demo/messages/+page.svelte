@@ -46,6 +46,9 @@
     unsent: 'Not sent to',
   };
 
+  // Either channel counts; the lines under the badge say which.
+  let arrived = $derived(data.delivery?.email === 'sent' || data.delivery?.sms === 'sent');
+
   let next = $derived(
     data.progress === 'used'
       ? { href: '/demo/dashboard', label: 'See the owner’s dashboard', gift: false }
@@ -76,10 +79,20 @@
 
 <div class="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
   <h1 class="font-display text-[clamp(2.25rem,5.5vw,4rem)] leading-[0.9] text-balance">
-    {data.name ? 'Your welcome, as it arrived.' : 'The welcome, as a guest gets it.'}
+    {#if !data.name}
+      The welcome, as a guest gets it.
+    {:else if arrived}
+      Your welcome, as it arrived.
+    {:else}
+      Your welcome, as it would arrive.
+    {/if}
   </h1>
   <p class="mt-5 max-w-2xl text-lg leading-relaxed text-pretty text-muted-foreground">
-    {#if data.name}
+    {#if data.name && !arrived}
+      It could not be sent to you this time, {data.name}. This is what {data.restaurantName} would
+      have sent, word for word, and what a real guest would get after it. Nobody at the restaurant
+      writes, schedules or remembers any of it.
+    {:else if data.name}
       This is what {data.restaurantName} sent you, {data.name}, word for word, and what a real guest
       would get after it. Nobody at the restaurant writes, schedules or remembers any of it.
     {:else}
@@ -96,7 +109,11 @@
       <p class="text-caption text-muted-foreground">The moment they join</p>
       <h2 id="welcome-heading" class="text-2xl font-bold tracking-tight">The welcome</h2>
       {#if data.delivery}
-        <Badge variant="ink">Really sent</Badge>
+        {#if arrived}
+          <Badge variant="ink">Really sent</Badge>
+        {:else}
+          <Badge variant="ground">Not sent</Badge>
+        {/if}
         <ul class="flex flex-col gap-1.5 text-caption leading-relaxed">
           {@render sendLine(data.delivery.email, data.delivery.to)}
           {#if data.welcome.sms}

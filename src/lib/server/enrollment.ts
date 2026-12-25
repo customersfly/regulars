@@ -12,6 +12,7 @@ import {
 import { clientKey } from '#lib/server/client-address.js';
 import { generateToken } from '#lib/server/codes.js';
 import { deliver, SMS_DAILY_CAP, type DeliveryOutcome } from '#lib/server/delivery.js';
+import { tryPurgeDemo } from '#lib/server/demo.js';
 import { canEmail, canSms } from '#lib/server/eligibility.js';
 import { errorCode } from '#lib/server/error-code.js';
 import { confirmResubscribe } from '#lib/server/email-preference.js';
@@ -148,6 +149,7 @@ export async function enroll(
   const templates = welcome ? await campaignGifts(welcome.id) : [];
   if (!welcome || templates.length === 0) return { status: 'unavailable' };
 
+  if (r.isDemo) await tryPurgeDemo();
   const existing = await match(r.id, input, policy);
 
   // The address on file, never the one typed: a phone match must not let a form fan sends

@@ -65,8 +65,10 @@ export async function sendSms(to: string, body: string): Promise<SmsOutcome> {
     } | null;
     if (response.ok && payload?.sid) return { status: 'sent', id: payload.sid };
 
-    const error = payload?.message ?? `HTTP ${response.status}`;
-    console.error(`sms: send failed: ${payload?.code ?? response.status}: ${scrub(error)}`);
+    const detail = payload?.message ?? `HTTP ${response.status}`;
+    console.error(`sms: send failed: ${payload?.code ?? response.status}: ${scrub(detail)}`);
+    // Twilio's message leaves its code out, and the failed-sends page sorts a row by the code.
+    const error = payload?.code ? `${payload.code}: ${detail}` : detail;
     if (payload?.code === 21610) return { status: 'opted-out', error };
     if (response.status === 429 || payload?.code === 20429) return { status: 'throttled', error };
     return { status: 'failed', error };

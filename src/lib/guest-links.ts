@@ -20,6 +20,9 @@ export function offerUrl(origin: string, token: string): string {
   return `${origin}${offerPath(token)}`;
 }
 
+/** A made-up token as long as a real one, so a sample text on a page is as long as the sent one. */
+export const SAMPLE_OFFER_TOKEN = 'K3xQ8vLmR7tYp2WcZ9nBd4HsJ6fGqA1e';
+
 /**
  * `/review/{token}`: the review request text's short link, redirecting to the restaurant's
  * Google review page. Short for the SMS budget; the email links to Google directly.

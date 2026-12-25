@@ -51,6 +51,20 @@ test('refuses a text-only campaign and a draft with no email yet, sending nothin
   expect(email.sendEmail).not.toHaveBeenCalled();
 });
 
+test('refuses a draft whose gift was retired, and spends none of the day’s tests', async ({
+  email,
+}) => {
+  const r = await makeRestaurant();
+  const gift = await makeTemplate(r, { retiredAt: new Date() });
+
+  for (let i = 0; i <= TESTS_PER_DAY; i++) {
+    expect(
+      await sendTestEmail(r, { ...DRAFT, templateId: gift.id }, 'me@example.test', ORIGIN),
+    ).toEqual({ status: 'refused', reason: 'gift-retired' });
+  }
+  expect(email.sendEmail).not.toHaveBeenCalled();
+});
+
 test(`allows ${TESTS_PER_DAY} tests a day per restaurant`, async ({ email }) => {
   const [r, other] = [await makeRestaurant(), await makeRestaurant()];
   for (let i = 0; i < TESTS_PER_DAY; i++) await sendTestEmail(r, DRAFT, 'me@example.test', ORIGIN);

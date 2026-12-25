@@ -17,12 +17,20 @@ export const TESTS_PER_DAY = 20;
 /** The token in a test's gift link: no offer has it, so the link opens "this gift link doesn't work". */
 export const SAMPLE_TOKEN = 'sample';
 
-export type TestSendRefusal = 'text-only' | 'incomplete' | 'unconfigured' | 'limit' | 'failed';
+export type TestSendRefusal =
+  | 'text-only'
+  | 'incomplete'
+  | 'unconfigured'
+  | 'gift-retired'
+  | 'limit'
+  | 'failed';
 
 export const TEST_SEND_MESSAGES: Record<TestSendRefusal, string> = {
   'text-only': 'A test goes by email, and this campaign sends texts only. Add email to test it.',
   incomplete: 'Write a subject and the email first, then send yourself a test.',
   unconfigured: 'Email is not set up on this site yet, so a test cannot go out.',
+  'gift-retired':
+    'The gift on this campaign has been retired. Choose another, then send yourself a test.',
   limit: `That is ${TESTS_PER_DAY} tests today for this restaurant. You can send more tomorrow.`,
   failed: 'The test did not go out. Try again in a minute.',
 };
@@ -38,12 +46,13 @@ export async function sendTestEmail(
   const body = draft.body.replace(/\r\n?/g, '\n').trim();
   if (!subject || !body) return { status: 'refused', reason: 'incomplete' };
   if (!isEmailConfigured()) return { status: 'refused', reason: 'unconfigured' };
-  if (!(await consumeRateLimit(`test-send:${r.id}`, TESTS_PER_DAY, 86_400))) {
-    return { status: 'refused', reason: 'limit' };
-  }
   const gift = draft.templateId
     ? (await listGifts(r.id, null)).find((g) => g.id === draft.templateId)
     : undefined;
+  if (draft.templateId && !gift) return { status: 'refused', reason: 'gift-retired' };
+  if (!(await consumeRateLimit(`test-send:${r.id}`, TESTS_PER_DAY, 86_400))) {
+    return { status: 'refused', reason: 'limit' };
+  }
   const email = compose(
     {
       kind: 'broadcast',

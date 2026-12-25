@@ -21,12 +21,21 @@ function codeSentTo(to: string): string {
   return /Sign-in code: (\d{6})/.exec(text)?.[1] ?? 'none sent';
 }
 
+/** One wrong code for `to`, from `ip`. */
+function guess(to: string, ip: string) {
+  const wrong = codeSentTo(to) === '000000' ? '111111' : '000000';
+  return asRequest({}, () => verifySignInCode(to, wrong, ip));
+}
+
+const signIn = (to: string, ip: string) =>
+  asRequest({}, () => verifySignInCode(to, codeSentTo(to), ip));
+
 describe('signing in with an emailed code', () => {
   test('a code signs the account in and the cookie carries the session', async ({ admin }) => {
     expect(await requestSignInCode(admin.email, '198.51.100.7')).toBe('sent');
     const event = fakeEvent();
     const signedIn = await asRequest(event, () =>
-      verifySignInCode(` ${admin.email.toUpperCase()} `, codeSentTo(admin.email)),
+      verifySignInCode(` ${admin.email.toUpperCase()} `, codeSentTo(admin.email), '198.51.100.7'),
     );
     expect(signedIn).toEqual(admin);
 
@@ -37,15 +46,14 @@ describe('signing in with an emailed code', () => {
   test('a code works once', async ({ owner }) => {
     await requestSignInCode(owner.email, '198.51.100.7');
     const code = codeSentTo(owner.email);
-    const verify = () => asRequest({}, () => verifySignInCode(owner.email, code));
+    const verify = () => asRequest({}, () => verifySignInCode(owner.email, code, '198.51.100.7'));
     expect(await verify()).toEqual(owner);
     expect(await verify()).toBeNull();
   });
 
   test('a wrong code fails', async ({ owner }) => {
     await requestSignInCode(owner.email, '198.51.100.7');
-    const wrong = codeSentTo(owner.email) === '000000' ? '111111' : '000000';
-    expect(await asRequest({}, () => verifySignInCode(owner.email, wrong))).toBeNull();
+    expect(await guess(owner.email, '198.51.100.7')).toBeNull();
   });
 
   test('codes are stored hashed', async ({ owner }) => {
@@ -103,6 +111,54 @@ describe('rate limits', () => {
     for (let i = 0; i < 10; i++) await ask(`nobody-${i}@example.com`);
     expect(await ask(known.email)).toBe('limited');
     expect(email.sendEmail).not.toHaveBeenCalled();
+  });
+
+  test('a stranger’s wrong codes cannot keep a person from signing in', async ({ owner }) => {
+    const stranger = async () => {
+      for (let i = 0; i < 40; i++) await guess(owner.email, '198.51.100.66');
+    };
+    await requestSignInCode(owner.email, '198.51.100.7');
+    await stranger();
+    await requestSignInCode(owner.email, '198.51.100.7');
+    await stranger();
+    expect(await signIn(owner.email, '198.51.100.7')).toEqual(owner);
+    expect(await guess(owner.email, '198.51.100.66')).toBe('limited');
+  });
+
+  test('two mistypes and a new code still leave a person their three tries', async ({ owner }) => {
+    const home = '198.51.100.7';
+    await requestSignInCode(owner.email, home);
+    for (let i = 0; i < 2; i++) expect(await guess(owner.email, home)).toBeNull();
+    await requestSignInCode(owner.email, home);
+    for (let i = 0; i < 2; i++) expect(await guess(owner.email, home)).toBeNull();
+    expect(await signIn(owner.email, home)).toEqual(owner);
+  });
+
+  test('only a wrong code counts: five an hour for an address from one client, known or not', async ({
+    owner,
+  }) => {
+    const ip = (n: number) => `2001:db8:1:2::${n}`; // one client, across its /64
+    for (let i = 0; i < 6; i++) {
+      await requestSignInCode(owner.email, `198.51.100.${i}`);
+      expect(await signIn(owner.email, ip(i))).toEqual(owner);
+    }
+    for (const address of [owner.email, 'stranger@example.com']) {
+      for (let i = 0; i < 5; i++) expect(await guess(address, ip(i))).toBeNull();
+      expect(await guess(address, ip(9))).toBe('limited');
+    }
+    await requestSignInCode(owner.email, '198.51.100.9');
+    expect(await signIn(owner.email, ip(9)), 'the right code is refused too').toBe('limited');
+  });
+
+  test('twenty wrong codes an hour from one client over all addresses', async ({ owner }) => {
+    for (let i = 0; i < 20; i++) await guess(`nobody-${i}@example.com`, '198.51.100.66');
+    expect(await guess(owner.email, '198.51.100.66')).toBe('limited');
+    expect(await guess(owner.email, '198.51.100.7'), 'another client is not').toBeNull();
+  });
+
+  test('wrong codes sent all at once are all counted', async ({ owner }) => {
+    await Promise.all(Array.from({ length: 10 }, () => guess(owner.email, '198.51.100.66')));
+    expect(await guess(owner.email, '198.51.100.66')).toBe('limited');
   });
 });
 

@@ -32,9 +32,10 @@
   import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
 
   /**
-   * The restaurant's time zone, picked from the zones the server's runtime knows (the only
-   * ones it accepts), searchable by city, region or name, the United States first. A hidden
-   * input posts the IANA name, so it sits in a remote form like any field.
+   * The restaurant's time zone, picked from the zones the server's runtime lists, searchable by
+   * city, region or name, the United States first. A Places lookup may fill in a zone's other
+   * name, which is as good. A hidden input posts the name, so it sits in a remote form like any
+   * field.
    */
   let {
     value = $bindable(),

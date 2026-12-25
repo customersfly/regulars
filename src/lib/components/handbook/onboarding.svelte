@@ -23,6 +23,10 @@
       </p>
       <ul>
         <li>
+          <strong>Name:</strong> include a form in Latin letters. Texts can only carry those, and
+          the name is how a guest knows who is writing.
+        </li>
+        <li>
           <strong>Slug:</strong> check it before saving. It is permanent and printed in every QR
           code.
         </li>

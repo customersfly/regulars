@@ -110,7 +110,13 @@ test('"Send again" from another restaurant finds nothing and changes nothing', a
 test.for([
   ['bounced: Permanent/General', 'futile'],
   ['suppressed', 'futile'],
-  ['Twilio 21614: not a mobile number', 'futile'],
+  ["21211: Invalid 'To' Phone Number: +1617555XXXX", 'futile'],
+  ["21614: 'To' number is not a valid mobile number", 'futile'],
+  // Rows written before the code was kept.
+  ["The 'To' number +16175550100 is not a valid phone number.", 'futile'],
+  ["'To' number is not a valid mobile number", 'futile'],
+  // The digits of 21614 inside the guest's own number are not the code.
+  ["21612: The 'To' phone number: +16172161455, is not currently reachable", 'safe'],
   ['Request timed out', 'may-duplicate'],
   ['No answer from the provider was recorded. Check before sending again.', 'may-duplicate'],
 ] as const)('reads "%s" as a send again that is %s', async ([error, retry], { admin }) => {

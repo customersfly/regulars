@@ -88,6 +88,7 @@ const NEW_ADDRESS = 'Only a new email address from the guest would help.';
 const NEW_NUMBER = 'Only a new mobile number from the guest would help.';
 
 // What the providers and the ledger write, read for an operator. Unmatched text shows as is.
+// A Twilio code leads its row; older rows have the wording alone.
 const READINGS: [RegExp, Reading][] = [
   [
     /^bounced: ?permanent/i,
@@ -107,11 +108,11 @@ const READINGS: [RegExp, Reading][] = [
     },
   ],
   [
-    /(21211|not a valid phone number)/i,
+    /^21211:|not a valid phone number/i,
     { reason: 'The number is not a valid phone number.', retry: 'futile', next: NEW_NUMBER },
   ],
   [
-    /(21614|not a (valid )?mobile|landline)/i,
+    /^21614:|not a (valid )?mobile|landline/i,
     {
       reason: 'The number cannot receive texts, likely a landline.',
       retry: 'futile',
@@ -119,7 +120,7 @@ const READINGS: [RegExp, Reading][] = [
     },
   ],
   [
-    /(21408|21612|cannot be routed|permission to send)/i,
+    /^(21408|21612):|cannot be routed|permission to send/i,
     { reason: 'Texts cannot reach that number.', retry: 'safe' },
   ],
   [

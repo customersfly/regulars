@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { describe, expect } from 'vitest';
 import {
   makeCampaign,
@@ -16,6 +17,7 @@ import {
   retireGift,
   restoreGift,
 } from './campaigns.ts';
+import { db } from './db/index.ts';
 
 // The campaign screens' readers and the gift sets' rules.
 
@@ -40,6 +42,35 @@ describe('gift sets', () => {
     });
     expect(await restoreGift(r.id, gifts[1].id)).toEqual({ restored: true });
     expect((await listGifts(r.id, welcome.id)).map((g) => g.id)).toEqual([first.id, gifts[1].id]);
+  });
+
+  // One connection cannot race itself, so this reads the row lock each change leaves on the set.
+  test('locks the set for every change that counts it, so two at once take turns', async ({
+    db: _db,
+  }) => {
+    const r = await makeRestaurant();
+    const birthday = await makeCampaign(r, { type: 'birthday' });
+    const first = await makeTemplate(r, { campaignId: birthday.id });
+    const second = await makeTemplate(r, { campaignId: birthday.id });
+    const lockedBy = async () => {
+      const [row] = await db().execute<{ xmax: string }>(
+        sql`select xmax::text as xmax from campaign where id = ${birthday.id}`,
+        'objects',
+      );
+      return row.xmax;
+    };
+
+    for (const change of [
+      () => retireGift(r.id, second.id),
+      () => retireGift(r.id, first.id),
+      () => restoreGift(r.id, second.id),
+      () => addGift(r.id, birthday.id, GIFT),
+    ]) {
+      const before = await lockedBy();
+      await change();
+      expect(await lockedBy()).not.toBe(before);
+    }
+    expect((await listGifts(r.id, birthday.id)).map((g) => g.id)).toEqual([first.id]);
   });
 
   test('checks a gift’s code and link, and names library gifts', async ({ db: _db }) => {

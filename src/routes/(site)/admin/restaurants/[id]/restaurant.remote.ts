@@ -5,12 +5,30 @@ import { requireRestaurantById } from '#lib/server/guards.js';
 import * as members from '#lib/server/members.js';
 import { isPlacesConfigured } from '#lib/server/places.js';
 import { refuse } from '#lib/server/refuse.js';
-import { setPaused, setupGaps, updateRestaurant } from '#lib/server/restaurants.js';
+import {
+  setPaused,
+  setupGaps,
+  updateRestaurant,
+  type StoredSettings,
+} from '#lib/server/restaurants.js';
 import { BATCH_BUDGET_MS, resumeRuns } from '#lib/server/runs.js';
 
 const text = v.optional(v.string(), '');
 // The restaurant a form belongs to, posted by `.for(restaurant.id)` and checked by the guard.
 const id = v.pipe(v.string(), v.minLength(1));
+
+/** The provisioning facts as the settings form shows them. */
+const shown = (r: StoredSettings) => ({
+  name: r.name,
+  timezone: r.timezone,
+  address: r.address ?? '',
+  googlePlaceId: r.googlePlaceId ?? '',
+  googleReviewUrl: r.googleReviewUrl ?? '',
+  redemption: r.redemption,
+  orderingUrl: r.orderingUrl ?? '',
+  // As people read it, the owner's settings too; stored as E.164.
+  orderingPhone: formatPhone(r.orderingPhone ?? ''),
+});
 
 /** The overview: owners, setup and the provisioning facts the settings form edits. */
 export const getOverview = query(id, async (restaurantId) => {
@@ -19,18 +37,10 @@ export const getOverview = query(id, async (restaurantId) => {
   return {
     restaurant: {
       id: r.id,
-      name: r.name,
       slug: r.slug,
       isDemo: r.isDemo,
       paused: r.pausedAt !== null,
-      timezone: r.timezone,
-      address: r.address ?? '',
-      googlePlaceId: r.googlePlaceId ?? '',
-      googleReviewUrl: r.googleReviewUrl ?? '',
-      redemption: r.redemption,
-      orderingUrl: r.orderingUrl ?? '',
-      // As people read it, the owner's settings too; stored as E.164.
-      orderingPhone: formatPhone(r.orderingPhone ?? ''),
+      ...shown(r),
     },
     owners,
     setup: setupGaps(r, owners.length > 0),
@@ -56,6 +66,8 @@ export const saveSettings = form(
     const r = await requireRestaurantById(restaurantId);
     const outcome = await updateRestaurant(r.id, input);
     if ('problems' in outcome) refuse(issue, outcome.problems);
+    // What was stored, so the page's fields can settle on it.
+    return shown(outcome.stored);
   },
 );
 

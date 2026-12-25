@@ -4,7 +4,7 @@
   import Seo from '#lib/components/seo.svelte';
   import Legal from '#lib/components/legal.svelte';
 
-  const updated = 'December 6, 2026';
+  const updated = 'December 25, 2026';
 
   // Must match the section ids below, in page order.
   const sections = [
@@ -37,7 +37,8 @@
     <p>
       Message frequency varies, typically up to around six messages a month. Message and data rates
       may apply. Reply <span class="font-bold">STOP</span> to opt out or
-      <span class="font-bold">HELP</span> for help. Carriers are not liable for delayed or
+      <span class="font-bold">HELP</span> for help. Every restaurant here texts from the same
+      sender, so STOP ends texts from all of them. Carriers are not liable for delayed or
       undelivered messages.
     </p>
   </section>

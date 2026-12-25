@@ -28,6 +28,7 @@ import {
 import { compose, type GuestMessage } from '#lib/server/messages.js';
 import { campaignGifts, giftsOf, issueOffer, type GiftTemplate } from '#lib/server/offers.js';
 import { enqueueBatch } from '#lib/server/queue.js';
+import { consumeRateLimit } from '#lib/server/rate-limit.js';
 
 /**
  * A `campaign_run` is one execution of a broadcast or of a day's birthdays. It is worked in
@@ -55,6 +56,8 @@ export const BATCH_DELAY_SECONDS = 2;
  * trying and is left to the hourly job and the operator.
  */
 export const STALLED_DELAY_SECONDS = 900;
+/** How long a queued retry counts as waiting: a minute short, so its own turn may queue the next. */
+const RETRY_WINDOW_SECONDS = STALLED_DELAY_SECONDS - 60;
 
 export type Run = typeof campaignRun.$inferSelect;
 
@@ -181,7 +184,7 @@ function openFor(channels: Campaign['channels']): OpenChannels {
   const configured = configuredChannels();
   return {
     email: sendsEmail(channels) && configured.email,
-    sms: sendsSms(channels) && configured.sms !== false,
+    sms: sendsSms(channels) && configured.sms,
   };
 }
 
@@ -256,6 +259,8 @@ export async function sendBatch(runId: string, pass: Pass): Promise<BatchResult>
   const { run, campaign: c, restaurant: r } = context;
 
   const open = openFor(c.channels);
+  // With no provider at all nobody reads as owed, which would close the run on the guests left.
+  if (!open.email && !open.sms) return { status: 'stalled', ...counts };
   for (const channel of closed) open[channel] = false;
   const audience = runAudience(run, c);
   const gift = await plannedGift(c);
@@ -394,10 +399,18 @@ export interface DriveResult extends BatchCounts {
 /**
  * Starts a run moving: with the `SENDS` queue, its first batch is queued and the consumer
  * carries it from there; without, batches run here until the run is done, stuck or out of
- * time or calls, and the hourly job carries on with what is left.
+ * time or calls, and the hourly job carries on with what is left. A queue that refuses the
+ * first batch must not strand a campaign already marked `sending`: batches run here too, and
+ * the queue is asked again for what is left.
  */
 export async function driveRun(runId: string, pass: Pass): Promise<DriveResult> {
-  if (await enqueueBatch(runId)) return { status: 'queued', ...noCounts() };
+  let refused = false;
+  try {
+    if (await enqueueBatch(runId)) return { status: 'queued', ...noCounts() };
+  } catch (e) {
+    refused = true;
+    console.error(`runs: could not queue ${runId}, sending inline: ${errorCode(e)}`);
+  }
   const { origin, deadline, budget = sendBudget(), closed = new Set<Channel>() } = pass;
   const totals = noCounts();
   let status: BatchStatus = 'more';
@@ -405,6 +418,13 @@ export async function driveRun(runId: string, pass: Pass): Promise<DriveResult> 
     const batch = await sendBatch(runId, { origin, deadline, budget, closed });
     add(totals, batch);
     status = batch.status;
+  }
+  if (refused) {
+    try {
+      if (await queueNext(runId, status)) return { status: 'queued', ...totals };
+    } catch (e) {
+      console.error(`runs: could not queue the rest of ${runId}: ${errorCode(e)}`);
+    }
   }
   return { status, ...totals };
 }
@@ -415,11 +435,24 @@ export async function driveRun(runId: string, pass: Pass): Promise<DriveResult> 
  */
 export async function stepRun(runId: string, origin: string): Promise<BatchResult> {
   const batch = await sendBatch(runId, { origin, deadline: Date.now() + BATCH_BUDGET_MS });
-  if (batch.status === 'more') await enqueueBatch(runId, BATCH_DELAY_SECONDS);
-  else if (batch.status === 'stalled' && (await movedToday(runId))) {
-    await enqueueBatch(runId, STALLED_DELAY_SECONDS);
-  }
+  await queueNext(runId, batch.status);
   return batch;
+}
+
+/**
+ * Queues what should follow a batch that ended in `status`, and says whether it did. A stalled
+ * run keeps one retry waiting: the hourly job and a resume queue batches of their own, and each
+ * that stalled would otherwise start another 15-minute chain beside the first.
+ */
+async function queueNext(runId: string, status: BatchStatus): Promise<boolean> {
+  if (status === 'more') return enqueueBatch(runId, BATCH_DELAY_SECONDS);
+  if (status !== 'stalled' || !(await movedToday(runId))) return false;
+  const waiting = [`run-retry:${runId}`, 1, RETRY_WINDOW_SECONDS] as const;
+  if (!(await consumeRateLimit(...waiting, false))) return false;
+  // Charged once it is queued, so a queue that refuses leaves the next attempt free to try.
+  const queued = await enqueueBatch(runId, STALLED_DELAY_SECONDS);
+  if (queued) await consumeRateLimit(...waiting);
+  return queued;
 }
 
 /** Whether a running run sent anything, or started, within the last day. */
@@ -493,18 +526,23 @@ export async function runCounts(runIds: string[]): Promise<Map<string, RunCounts
   return new Map(rows.map(({ runId, ...counts }) => [runId, counts]));
 }
 
-/** Guests a running run still owes on a channel with a provider: the countdown on its page. */
+/**
+ * Guests a running run still owes, the countdown on its page: on a channel with a provider, or on
+ * any while there is none and the run waits for one.
+ */
 export async function owedCount(runId: string): Promise<number> {
   const context = await loadRun(runId);
   if (!context || context.run.status !== 'running') return 0;
   const audience = runAudience(context.run, context.campaign);
+  const { channels } = context.campaign;
+  const open = openFor(channels);
   const [row] = await db()
     .select({ n: sql<number>`count(*)::int` })
     .from(customer)
     .where(
       and(
         audience.where,
-        owedOn(context.campaign.channels, audience.notReached, openFor(context.campaign.channels)),
+        owedOn(channels, audience.notReached, open.email || open.sms ? open : undefined),
       ),
     );
   return row.n;

@@ -4,6 +4,7 @@
   import CampaignRecord from '#lib/components/campaigns/campaign-record.svelte';
   import CampaignStatus from '#lib/components/campaigns/campaign-status.svelte';
   import Composer from '#lib/components/campaigns/composer.svelte';
+  import PreviewFailed from '#lib/components/campaigns/preview-failed.svelte';
   import * as Alert from '#lib/components/ui/alert/index.js';
   import { Spinner } from '#lib/components/ui/spinner/index.js';
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
@@ -26,7 +27,8 @@
   let r = $derived(data.restaurant);
   let id = $derived(params.campaignId);
   let composer = $derived(getComposer({ slug: data.restaurant.slug, id: params.campaignId }));
-  const view = $derived(await composer);
+  // A refresh that fails keeps the last figures; only a first load that fails is the error page.
+  const view = $derived(await composer.catch((e) => composer.current ?? Promise.reject(e)));
   let campaign = $derived(view.campaign);
   let editable = $derived(
     !campaign || campaign.status === 'draft' || campaign.status === 'scheduled',
@@ -67,10 +69,16 @@
         <Spinner /> Rendering the preview…
       </p>
     {/snippet}
-    {#snippet failed()}
-      <p class="text-caption text-muted-foreground">
-        The preview could not be rendered just now. It comes back as you keep typing.
-      </p>
+    {#snippet failed(_error, reset)}
+      <PreviewFailed
+        {copy}
+        {editable}
+        retry={() => {
+          // Kit may still hold this copy's failed answer, which a reset alone would show again.
+          void previewCampaign({ slug: r.slug, ...copy }).refresh();
+          reset();
+        }}
+      />
     {/snippet}
   </svelte:boundary>
 {/snippet}
@@ -89,7 +97,7 @@
     <h2 class="min-w-0 font-display text-3xl text-balance break-words sm:text-4xl">
       {campaign?.name || 'New campaign'}
     </h2>
-    {#if campaign}<CampaignStatus status={campaign.status} ground />{/if}
+    {#if campaign}<CampaignStatus status={campaign.status} paused={r.paused} ground />{/if}
   </div>
 
   {#if r.paused && editable}
@@ -111,6 +119,7 @@
         {campaign}
         timezone={view.timezone}
         redemption={view.redemption}
+        paused={r.paused}
         cancel={forms.cancel}
       >
         {#snippet preview()}
@@ -129,6 +138,7 @@
         draft={campaign}
         library={view.library}
         audience={view.audience}
+        open={view.open}
         smsBudget={view.smsBudget}
         restaurantName={view.restaurantName}
         timezone={view.timezone}
