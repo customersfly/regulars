@@ -7,7 +7,7 @@ import type { PageServerLoad } from './$types';
  * the guest's offer token. It only resolves; 302, since the review URL is editable.
  */
 export const load: PageServerLoad = async ({ params }) => {
-	const url = await reviewDestination(params.token);
-	if (!url) error(404, 'This review link doesn’t work');
-	redirect(302, url, { external: true });
+  const url = await reviewDestination(params.token);
+  if (!url) error(404, 'This review link doesn’t work');
+  redirect(302, url, { external: true });
 };

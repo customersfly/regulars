@@ -7,16 +7,16 @@ import type { LayoutServerLoad } from './$types';
  * from page data. `failedSends` rides the rail on every tab.
  */
 export const load: LayoutServerLoad = async ({ params }) => {
-	const r = await requireRestaurantById(params.id);
-	return {
-		restaurant: {
-			id: r.id,
-			name: r.name,
-			slug: r.slug,
-			logoKey: r.logoKey,
-			paused: r.pausedAt !== null,
-			isDemo: r.isDemo
-		},
-		failedSends: await failedSendCount(r.id)
-	};
+  const r = await requireRestaurantById(params.id);
+  return {
+    restaurant: {
+      id: r.id,
+      name: r.name,
+      slug: r.slug,
+      logoKey: r.logoKey,
+      paused: r.pausedAt !== null,
+      isDemo: r.isDemo,
+    },
+    failedSends: await failedSendCount(r.id),
+  };
 };

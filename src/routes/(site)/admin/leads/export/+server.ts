@@ -4,6 +4,6 @@ import { requireAdmin } from '#lib/server/guards.js';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async () => {
-	requireAdmin();
-	return csvResponse('demo-leads.csv', await leadCsv());
+  requireAdmin();
+  return csvResponse('demo-leads.csv', await leadCsv());
 };

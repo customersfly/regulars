@@ -28,47 +28,47 @@ const DAILY_READINGS = 1000;
  * Never throws for one restaurant: a bad place id must not cost the others their reading.
  */
 export async function snapshotReviewCounts(now: Date): Promise<Record<string, number>> {
-	const counts = { due: 0, written: 0, missing: 0, errors: 0, unconfigured: 0 };
-	if (!isPlacesConfigured()) {
-		counts.unconfigured = 1;
-		return counts;
-	}
-	const rows = await db()
-		.select({
-			id: restaurant.id,
-			placeId: restaurant.googlePlaceId,
-			timezone: restaurant.timezone,
-			last: max(reviewCountEntry.createdAt)
-		})
-		.from(restaurant)
-		.leftJoin(reviewCountEntry, eq(reviewCountEntry.restaurantId, restaurant.id))
-		.where(and(isNotNull(restaurant.googlePlaceId), restaurantAutomates()))
-		.groupBy(restaurant.id);
-	// Compared in JS: `todayInZone` reads an unusable zone as UTC where SQL would throw.
-	const due = rows.filter(
-		(r) => !r.last || todayInZone(r.last, r.timezone).date !== todayInZone(now, r.timezone).date
-	);
-	counts.due = due.length;
+  const counts = { due: 0, written: 0, missing: 0, errors: 0, unconfigured: 0 };
+  if (!isPlacesConfigured()) {
+    counts.unconfigured = 1;
+    return counts;
+  }
+  const rows = await db()
+    .select({
+      id: restaurant.id,
+      placeId: restaurant.googlePlaceId,
+      timezone: restaurant.timezone,
+      last: max(reviewCountEntry.createdAt),
+    })
+    .from(restaurant)
+    .leftJoin(reviewCountEntry, eq(reviewCountEntry.restaurantId, restaurant.id))
+    .where(and(isNotNull(restaurant.googlePlaceId), restaurantAutomates()))
+    .groupBy(restaurant.id);
+  // Compared in JS: `todayInZone` reads an unusable zone as UTC where SQL would throw.
+  const due = rows.filter(
+    (r) => !r.last || todayInZone(r.last, r.timezone).date !== todayInZone(now, r.timezone).date,
+  );
+  counts.due = due.length;
 
-	for (const r of due) {
-		if (!(await consumeRateLimit('places:readings', DAILY_READINGS, 86_400))) break;
-		try {
-			const stats = await placeReviewStats(r.placeId!);
-			if (stats.userRatingCount === null) {
-				counts.missing += 1;
-				continue;
-			}
-			await db().insert(reviewCountEntry).values({
-				restaurantId: r.id,
-				count: stats.userRatingCount,
-				rating: stats.rating,
-				createdAt: now
-			});
-			counts.written += 1;
-		} catch (e) {
-			counts.errors += 1;
-			console.error(`reviews: the reading for ${r.id} failed: ${errorCode(e)}`);
-		}
-	}
-	return counts;
+  for (const r of due) {
+    if (!(await consumeRateLimit('places:readings', DAILY_READINGS, 86_400))) break;
+    try {
+      const stats = await placeReviewStats(r.placeId!);
+      if (stats.userRatingCount === null) {
+        counts.missing += 1;
+        continue;
+      }
+      await db().insert(reviewCountEntry).values({
+        restaurantId: r.id,
+        count: stats.userRatingCount,
+        rating: stats.rating,
+        createdAt: now,
+      });
+      counts.written += 1;
+    } catch (e) {
+      counts.errors += 1;
+      console.error(`reviews: the reading for ${r.id} failed: ${errorCode(e)}`);
+    }
+  }
+  return counts;
 }

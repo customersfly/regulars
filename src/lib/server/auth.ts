@@ -19,11 +19,11 @@ import { consumeRateLimit, contactKey } from '#lib/server/rate-limit.js';
 
 /** Who is signed in, as `locals.user` and the root layout carry it. */
 export interface SessionUser {
-	id: string;
-	email: string;
-	name: string;
-	/** Owners have no role: what they reach is their `restaurant_member` rows. */
-	role: 'admin' | null;
+  id: string;
+  email: string;
+  name: string;
+  /** Owners have no role: what they reach is their `restaurant_member` rows. */
+  role: 'admin' | null;
 }
 
 export const CODE_EXPIRY_SECONDS = 600;
@@ -41,53 +41,53 @@ const HTTP_PATHS = new Set(['/api/auth/get-session', '/api/auth/sign-out']);
  * signs with a public default unless NODE_ENV says production, which nothing sets on Workers.
  */
 export function authConfigProblem(secret: string, origin: string): string | null {
-	if (secret.length < 32) {
-		return 'BETTER_AUTH_SECRET is unset or shorter than 32 characters. Set it to a random secret (openssl rand -hex 32).';
-	}
-	if (!origin)
-		return 'ORIGIN is unset. Set it to the public origin, e.g. https://regulars.example.com.';
-	return null;
+  if (secret.length < 32) {
+    return 'BETTER_AUTH_SECRET is unset or shorter than 32 characters. Set it to a random secret (openssl rand -hex 32).';
+  }
+  if (!origin)
+    return 'ORIGIN is unset. Set it to the public origin, e.g. https://regulars.example.com.';
+  return null;
 }
 
 // `npm run auth:schema` mirrors the table-shaping options here (the role field, the plugin).
 function createAuth(database: Db) {
-	const problem = dev ? null : authConfigProblem(BETTER_AUTH_SECRET, ORIGIN);
-	if (problem) throw new Error(`auth: refusing to start sessions. ${problem}`);
-	return betterAuth({
-		// In dev, whichever local host the server answers on; the fallback serves server calls.
-		baseURL: ORIGIN || {
-			allowedHosts: ['localhost:*', '*.localhost:*', '127.0.0.1:*'],
-			protocol: 'http',
-			fallback: 'http://localhost:5173'
-		},
-		secret: BETTER_AUTH_SECRET || undefined,
-		database: drizzleAdapter(database, {
-			provider: 'pg',
-			schema: { user, session, account, verification }
-		}),
-		user: { additionalFields: { role: { type: 'string', required: false, input: false } } },
-		advanced: {
-			useSecureCookies: !dev,
-			// The code email goes out after the answer, so a known address answers as fast as
-			// an unknown one. The send touches no database, so the closed connection is fine.
-			backgroundTasks: { handler: waitUntil }
-		},
-		plugins: [
-			emailOTP({
-				// Only provisioned accounts sign in; an unknown address is sent nothing.
-				disableSignUp: true,
-				storeOTP: 'hashed',
-				expiresIn: CODE_EXPIRY_SECONDS,
-				async sendVerificationOTP({ email, otp }) {
-					const outcome = await sendEmail(signInCodeEmail(email, otp, CODE_EXPIRY_SECONDS / 60));
-					if (outcome.status === 'failed' || outcome.status === 'throttled') {
-						console.error(`auth: a sign-in code email was not sent (${outcome.status})`);
-					}
-				}
-			}),
-			sveltekitCookies(getRequestEvent) // must be the last plugin
-		]
-	});
+  const problem = dev ? null : authConfigProblem(BETTER_AUTH_SECRET, ORIGIN);
+  if (problem) throw new Error(`auth: refusing to start sessions. ${problem}`);
+  return betterAuth({
+    // In dev, whichever local host the server answers on; the fallback serves server calls.
+    baseURL: ORIGIN || {
+      allowedHosts: ['localhost:*', '*.localhost:*', '127.0.0.1:*'],
+      protocol: 'http',
+      fallback: 'http://localhost:5173',
+    },
+    secret: BETTER_AUTH_SECRET || undefined,
+    database: drizzleAdapter(database, {
+      provider: 'pg',
+      schema: { user, session, account, verification },
+    }),
+    user: { additionalFields: { role: { type: 'string', required: false, input: false } } },
+    advanced: {
+      useSecureCookies: !dev,
+      // The code email goes out after the answer, so a known address answers as fast as
+      // an unknown one. The send touches no database, so the closed connection is fine.
+      backgroundTasks: { handler: waitUntil },
+    },
+    plugins: [
+      emailOTP({
+        // Only provisioned accounts sign in; an unknown address is sent nothing.
+        disableSignUp: true,
+        storeOTP: 'hashed',
+        expiresIn: CODE_EXPIRY_SECONDS,
+        async sendVerificationOTP({ email, otp }) {
+          const outcome = await sendEmail(signInCodeEmail(email, otp, CODE_EXPIRY_SECONDS / 60));
+          if (outcome.status === 'failed' || outcome.status === 'throttled') {
+            console.error(`auth: a sign-in code email was not sent (${outcome.status})`);
+          }
+        },
+      }),
+      sveltekitCookies(getRequestEvent), // must be the last plugin
+    ],
+  });
 }
 
 type Auth = ReturnType<typeof createAuth>;
@@ -96,28 +96,28 @@ type Auth = ReturnType<typeof createAuth>;
 const instances = new WeakMap<Db, Auth>();
 
 export function auth(): Auth {
-	const database = db();
-	let instance = instances.get(database);
-	if (!instance) {
-		instance = createAuth(database);
-		instances.set(database, instance);
-	}
-	return instance;
+  const database = db();
+  let instance = instances.get(database);
+  if (!instance) {
+    instance = createAuth(database);
+    instances.set(database, instance);
+  }
+  return instance;
 }
 
 /** Serves /api/auth/*: the paths in `HTTP_PATHS`, and 404 for the rest. */
 export async function authHandler(request: Request): Promise<Response> {
-	if (!HTTP_PATHS.has(new URL(request.url).pathname)) {
-		return new Response('Not Found', { status: 404 });
-	}
-	return auth().handler(request);
+  if (!HTTP_PATHS.has(new URL(request.url).pathname)) {
+    return new Response('Not Found', { status: 404 });
+  }
+  return auth().handler(request);
 }
 
 /** The signed-in user, or null. Touches the database only when a session cookie is present. */
 export async function sessionUser(headers: Headers): Promise<SessionUser | null> {
-	if (!getSessionCookie(headers)) return null;
-	const found = await auth().api.getSession({ headers });
-	return found ? toSessionUser(found.user) : null;
+  if (!getSessionCookie(headers)) return null;
+  const found = await auth().api.getSession({ headers });
+  return found ? toSessionUser(found.user) : null;
 }
 
 /**
@@ -126,34 +126,34 @@ export async function sessionUser(headers: Headers): Promise<SessionUser | null>
  * are accounts.
  */
 export async function requestSignInCode(email: string, ip: string): Promise<'sent' | 'limited'> {
-	const address = email.trim().toLowerCase();
-	const client = clientKey(ip);
-	const inbox = await contactKey(address);
-	// Narrowest first: a client over its own cap must not spend the ones others share. An
-	// address is counted per client, under a looser ceiling, so one client cannot lock it.
-	const allowed =
-		(await consumeRateLimit(`signin:ip:${client}`, 10, 3600)) &&
-		(await consumeRateLimit(`signin:email:${inbox}:ip:${client}`, 5, 3600)) &&
-		(await consumeRateLimit(`signin:email:${inbox}`, 20, 3600)) &&
-		// Only a code that will be sent spends the shared day; an unknown address checks it with
-		// the same one statement and no charge, so strangers cannot lock every account out.
-		(await consumeRateLimit('signin:global', 500, 86_400, await isAccount(address)));
-	if (!allowed) return 'limited';
-	try {
-		await auth().api.sendVerificationOTP({ body: { email: address, type: 'sign-in' } });
-	} catch (e) {
-		console.error(`auth: requesting a sign-in code failed: ${errorCode(e)}`);
-	}
-	return 'sent';
+  const address = email.trim().toLowerCase();
+  const client = clientKey(ip);
+  const inbox = await contactKey(address);
+  // Narrowest first: a client over its own cap must not spend the ones others share. An
+  // address is counted per client, under a looser ceiling, so one client cannot lock it.
+  const allowed =
+    (await consumeRateLimit(`signin:ip:${client}`, 10, 3600)) &&
+    (await consumeRateLimit(`signin:email:${inbox}:ip:${client}`, 5, 3600)) &&
+    (await consumeRateLimit(`signin:email:${inbox}`, 20, 3600)) &&
+    // Only a code that will be sent spends the shared day; an unknown address checks it with
+    // the same one statement and no charge, so strangers cannot lock every account out.
+    (await consumeRateLimit('signin:global', 500, 86_400, await isAccount(address)));
+  if (!allowed) return 'limited';
+  try {
+    await auth().api.sendVerificationOTP({ body: { email: address, type: 'sign-in' } });
+  } catch (e) {
+    console.error(`auth: requesting a sign-in code failed: ${errorCode(e)}`);
+  }
+  return 'sent';
 }
 
 async function isAccount(address: string): Promise<boolean> {
-	const [found] = await db()
-		.select({ id: user.id })
-		.from(user)
-		.where(eq(user.email, address))
-		.limit(1);
-	return Boolean(found);
+  const [found] = await db()
+    .select({ id: user.id })
+    .from(user)
+    .where(eq(user.email, address))
+    .limit(1);
+  return Boolean(found);
 }
 
 /**
@@ -161,22 +161,22 @@ async function isAccount(address: string): Promise<boolean> {
  * wrong, expired or used-up code: one answer for all, so the form reveals nothing.
  */
 export async function verifySignInCode(email: string, code: string): Promise<SessionUser | null> {
-	try {
-		const { user } = await auth().api.signInEmailOTP({
-			body: { email: email.trim().toLowerCase(), otp: code.trim() }
-		});
-		return toSessionUser(user);
-	} catch (e) {
-		if (e instanceof APIError) return null;
-		throw e;
-	}
+  try {
+    const { user } = await auth().api.signInEmailOTP({
+      body: { email: email.trim().toLowerCase(), otp: code.trim() },
+    });
+    return toSessionUser(user);
+  } catch (e) {
+    if (e instanceof APIError) return null;
+    throw e;
+  }
 }
 
 function toSessionUser(found: { id: string; email: string; name: string; role?: unknown }) {
-	return {
-		id: found.id,
-		email: found.email,
-		name: found.name,
-		role: found.role === 'admin' ? 'admin' : null
-	} satisfies SessionUser;
+  return {
+    id: found.id,
+    email: found.email,
+    name: found.name,
+    role: found.role === 'admin' ? 'admin' : null,
+  } satisfies SessionUser;
 }

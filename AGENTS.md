@@ -45,7 +45,7 @@ official docs. Do not guess.
   templates (no relational queries). Use `db().transaction()` when two writes belong together.
   Unique indexes are the concurrency locks: a claim commits before any provider call. Read raw
   SQL with `execute(query, 'objects')`. Schema changes: edit `schema.ts`, run `npm run
-db:generate`, commit the migration. Never edit `auth.schema.ts`; run `npm run auth:schema`.
+  db:generate`, commit the migration. Never edit `auth.schema.ts`; run `npm run auth:schema`.
 - **Sending:** only `email/send.ts` and `sms/send.ts` call the email and text providers; in a
   development build without keys they print instead (`console-transport.ts`). Guest messages are
   composed in `compose` and sent through `deliver`, the only writer of `message` rows. A loop

@@ -7,15 +7,15 @@ const id = v.pipe(v.string(), v.minLength(1));
 
 /** One page of a restaurant's failed sends, newest first, searched by guest. */
 export const getSends = query(
-	v.object({
-		id,
-		q: v.optional(v.string(), ''),
-		page: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1)), 1)
-	}),
-	async ({ id: restaurantId, q, page }) => {
-		const r = await requireRestaurantById(restaurantId);
-		return { timezone: r.timezone, sends: await listFailedSends(r.id, { query: q, page }) };
-	}
+  v.object({
+    id,
+    q: v.optional(v.string(), ''),
+    page: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1)), 1),
+  }),
+  async ({ id: restaurantId, q, page }) => {
+    const r = await requireRestaurantById(restaurantId);
+    return { timezone: r.timezone, sends: await listFailedSends(r.id, { query: q, page }) };
+  },
 );
 
 /**
@@ -24,9 +24,9 @@ export const getSends = query(
  * row is matched within the guarded restaurant, so an id from elsewhere is "not in this list".
  */
 export const sendAgain = form(
-	v.object({ id, restaurantId: id }),
-	async ({ id: messageId, restaurantId }) => {
-		const r = await requireRestaurantById(restaurantId);
-		return sendAgainReport(r.id, messageId, getRequestEvent().url.origin);
-	}
+  v.object({ id, restaurantId: id }),
+  async ({ id: messageId, restaurantId }) => {
+    const r = await requireRestaurantById(restaurantId);
+    return sendAgainReport(r.id, messageId, getRequestEvent().url.origin);
+  },
 );

@@ -8,12 +8,12 @@ import { resubscribe, unsubscribe } from '#lib/server/email-preference.js';
  * form says nothing about which tokens exist.
  */
 export const setEmailPreference = form(
-	v.object({
-		token: v.pipe(v.optional(v.string(), ''), v.trim()),
-		direction: v.picklist(['unsubscribe', 'resubscribe'])
-	}),
-	async ({ token, direction }) => {
-		await (direction === 'unsubscribe' ? unsubscribe(token) : resubscribe(token));
-		return { done: direction };
-	}
+  v.object({
+    token: v.pipe(v.optional(v.string(), ''), v.trim()),
+    direction: v.picklist(['unsubscribe', 'resubscribe']),
+  }),
+  async ({ token, direction }) => {
+    await (direction === 'unsubscribe' ? unsubscribe(token) : resubscribe(token));
+    return { done: direction };
+  },
 );

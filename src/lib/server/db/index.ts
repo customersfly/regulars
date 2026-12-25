@@ -16,12 +16,12 @@ let shared: Db | undefined;
 
 /** Points `db()` at one long-lived database: the dev PGlite file, or a test's in-memory one. */
 export function useDatabase(database: Db | undefined): void {
-	shared = database;
+  shared = database;
 }
 
 interface Connection {
-	db: Db;
-	client: pg.Client;
+  db: Db;
+  client: pg.Client;
 }
 
 // Keyed by `locals`, the one object every event of a request shares. A Worker may not reuse
@@ -30,25 +30,25 @@ const connections = new WeakMap<App.Locals, Connection>();
 
 /** The database for the current request, connecting on first use. */
 export function db(): Db {
-	if (shared) return shared;
-	const { locals } = getRequestEvent();
-	let connection = connections.get(locals);
-	if (!connection) {
-		connection = connect();
-		connections.set(locals, connection);
-	}
-	return connection.db;
+  if (shared) return shared;
+  const { locals } = getRequestEvent();
+  let connection = connections.get(locals);
+  if (!connection) {
+    connection = connect();
+    connections.set(locals, connection);
+  }
+  return connection.db;
 }
 
 function connect(): Connection {
-	const connectionString = env.HYPERDRIVE?.connectionString || DATABASE_URL;
-	if (!connectionString) {
-		throw new Error('No database configured: set DATABASE_URL or bind HYPERDRIVE.');
-	}
-	const client = new pg.Client({ connectionString });
-	// Queries queue until the connection is up, and fail with its error if it never is.
-	client.connect().catch(() => {});
-	return { db: drizzle({ client }) as unknown as Db, client };
+  const connectionString = env.HYPERDRIVE?.connectionString || DATABASE_URL;
+  if (!connectionString) {
+    throw new Error('No database configured: set DATABASE_URL or bind HYPERDRIVE.');
+  }
+  const client = new pg.Client({ connectionString });
+  // Queries queue until the connection is up, and fail with its error if it never is.
+  client.connect().catch(() => {});
+  return { db: drizzle({ client }) as unknown as Db, client };
 }
 
 /**
@@ -56,15 +56,15 @@ function connect(): Connection {
  * can still read. Called by the server hook on every response.
  */
 export function closeAfter(locals: App.Locals, response: Response): Response {
-	const connection = connections.get(locals);
-	if (!connection) return response;
-	connections.delete(locals);
-	const close = () => connection.client.end().catch(() => {});
-	if (!response.body) {
-		waitUntil(close());
-		return response;
-	}
-	const { readable, writable } = new TransformStream();
-	waitUntil(response.body.pipeTo(writable).finally(close));
-	return new Response(readable, response);
+  const connection = connections.get(locals);
+  if (!connection) return response;
+  connections.delete(locals);
+  const close = () => connection.client.end().catch(() => {});
+  if (!response.body) {
+    waitUntil(close());
+    return response;
+  }
+  const { readable, writable } = new TransformStream();
+  waitUntil(response.body.pipeTo(writable).finally(close));
+  return new Response(readable, response);
 }

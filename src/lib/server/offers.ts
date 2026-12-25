@@ -11,44 +11,44 @@ import { offer, offerItem, offerTemplate, type Offer } from '#lib/server/db/sche
 
 /** A template as issuing reads it: an `offer_template` row satisfies it. */
 export type GiftTemplate = Pick<
-	typeof offerTemplate.$inferSelect,
-	'id' | 'position' | 'description' | 'promoCode' | 'orderingUrl'
+  typeof offerTemplate.$inferSelect,
+  'id' | 'position' | 'description' | 'promoCode' | 'orderingUrl'
 >;
 
 /** One gift inside an offer, in the order the guest was given them. */
 export interface OfferGift {
-	id: string;
-	description: string;
-	promoCode: string | null;
-	/** This gift's own online destination; null means the restaurant's ordering page. */
-	orderingUrl: string | null;
+  id: string;
+  description: string;
+  promoCode: string | null;
+  /** This gift's own online destination; null means the restaurant's ordering page. */
+  orderingUrl: string | null;
 }
 
 export interface IssueTarget {
-	restaurantId: string;
-	customerId: string;
-	campaignId: string;
-	/** The broadcast or birthday run; leave out for the welcome and rewards. */
-	runId?: string | null;
-	/** The referral reward this offer pays. */
-	rewardId?: string | null;
-	/** The gifts to snapshot, at least one. */
-	templates: GiftTemplate[];
+  restaurantId: string;
+  customerId: string;
+  campaignId: string;
+  /** The broadcast or birthday run; leave out for the welcome and rewards. */
+  runId?: string | null;
+  /** The referral reward this offer pays. */
+  rewardId?: string | null;
+  /** The gifts to snapshot, at least one. */
+  templates: GiftTemplate[];
 }
 
 /** A campaign's live gifts in their set order: what its next offer carries. */
 export async function campaignGifts(campaignId: string, q: Db | Tx = db()) {
-	return q
-		.select({
-			id: offerTemplate.id,
-			position: offerTemplate.position,
-			description: offerTemplate.description,
-			promoCode: offerTemplate.promoCode,
-			orderingUrl: offerTemplate.orderingUrl
-		})
-		.from(offerTemplate)
-		.where(and(eq(offerTemplate.campaignId, campaignId), isNull(offerTemplate.retiredAt)))
-		.orderBy(asc(offerTemplate.position), asc(offerTemplate.createdAt));
+  return q
+    .select({
+      id: offerTemplate.id,
+      position: offerTemplate.position,
+      description: offerTemplate.description,
+      promoCode: offerTemplate.promoCode,
+      orderingUrl: offerTemplate.orderingUrl,
+    })
+    .from(offerTemplate)
+    .where(and(eq(offerTemplate.campaignId, campaignId), isNull(offerTemplate.retiredAt)))
+    .orderBy(asc(offerTemplate.position), asc(offerTemplate.createdAt));
 }
 
 /**
@@ -58,50 +58,50 @@ export async function campaignGifts(campaignId: string, q: Db | Tx = db()) {
  * link that leads nowhere.
  */
 export async function issueOffer(
-	q: Db | Tx,
-	{ templates, ...target }: IssueTarget
+  q: Db | Tx,
+  { templates, ...target }: IssueTarget,
 ): Promise<{ offer: Offer; created: boolean }> {
-	if (templates.length === 0) throw new Error('issueOffer: an offer needs at least one gift');
-	return q.transaction(async (tx) => {
-		const [created] = await tx
-			.insert(offer)
-			.values({
-				token: generateToken(),
-				restaurantId: target.restaurantId,
-				customerId: target.customerId,
-				campaignId: target.campaignId,
-				runId: target.runId ?? null,
-				rewardId: target.rewardId ?? null
-			})
-			.onConflictDoNothing()
-			.returning();
-		if (created) {
-			await tx.insert(offerItem).values(templates.map((t) => snapshot(created.id, t)));
-			return { offer: created, created: true };
-		}
-		// The send's key, as `offer_customer_send_uq` computes it.
-		const [held] = await tx
-			.select()
-			.from(offer)
-			.where(
-				and(
-					eq(offer.customerId, target.customerId),
-					sql`coalesce(${offer.runId}, ${offer.rewardId}, ${offer.campaignId}) = ${target.runId ?? target.rewardId ?? target.campaignId}`
-				)
-			)
-			.limit(1);
-		if (!held) throw new Error('issueOffer: the send is taken by an offer that is gone');
-		return { offer: held, created: false };
-	});
+  if (templates.length === 0) throw new Error('issueOffer: an offer needs at least one gift');
+  return q.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(offer)
+      .values({
+        token: generateToken(),
+        restaurantId: target.restaurantId,
+        customerId: target.customerId,
+        campaignId: target.campaignId,
+        runId: target.runId ?? null,
+        rewardId: target.rewardId ?? null,
+      })
+      .onConflictDoNothing()
+      .returning();
+    if (created) {
+      await tx.insert(offerItem).values(templates.map((t) => snapshot(created.id, t)));
+      return { offer: created, created: true };
+    }
+    // The send's key, as `offer_customer_send_uq` computes it.
+    const [held] = await tx
+      .select()
+      .from(offer)
+      .where(
+        and(
+          eq(offer.customerId, target.customerId),
+          sql`coalesce(${offer.runId}, ${offer.rewardId}, ${offer.campaignId}) = ${target.runId ?? target.rewardId ?? target.campaignId}`,
+        ),
+      )
+      .limit(1);
+    if (!held) throw new Error('issueOffer: the send is taken by an offer that is gone');
+    return { offer: held, created: false };
+  });
 }
 
 const snapshot = (offerId: string, t: GiftTemplate) => ({
-	offerId,
-	templateId: t.id,
-	position: t.position,
-	description: t.description,
-	promoCode: t.promoCode,
-	orderingUrl: t.orderingUrl
+  offerId,
+  templateId: t.id,
+  position: t.position,
+  description: t.description,
+  promoCode: t.promoCode,
+  orderingUrl: t.orderingUrl,
 });
 
 /**
@@ -109,40 +109,40 @@ const snapshot = (offerId: string, t: GiftTemplate) => ({
  * in the same statement, so a pick landing between a read and this write still wins.
  */
 export async function topUpOffer(
-	q: Db | Tx,
-	offerId: string,
-	templates: GiftTemplate[]
+  q: Db | Tx,
+  offerId: string,
+  templates: GiftTemplate[],
 ): Promise<void> {
-	if (templates.length === 0) return;
-	const rows = templates.map(
-		(t) =>
-			sql`(${crypto.randomUUID()}, ${t.id}, ${t.position}::integer, ${t.description}, ${t.promoCode}, ${t.orderingUrl})`
-	);
-	await q.execute(sql`
-		insert into ${offerItem} ("id", "offer_id", "template_id", "position", "description", "promo_code", "ordering_url")
-		select v.id, ${offerId}, v.template_id, v.position, v.description, v.promo_code, v.ordering_url
-		from (values ${sql.join(rows, sql`, `)}) as v (id, template_id, position, description, promo_code, ordering_url)
-		where not exists (select 1 from ${offer} where ${offer.id} = ${offerId} and ${offer.chosenItemId} is not null)
-		on conflict ("offer_id", "template_id") do nothing
-	`);
+  if (templates.length === 0) return;
+  const rows = templates.map(
+    (t) =>
+      sql`(${crypto.randomUUID()}, ${t.id}, ${t.position}::integer, ${t.description}, ${t.promoCode}, ${t.orderingUrl})`,
+  );
+  await q.execute(sql`
+    insert into ${offerItem} ("id", "offer_id", "template_id", "position", "description", "promo_code", "ordering_url")
+    select v.id, ${offerId}, v.template_id, v.position, v.description, v.promo_code, v.ordering_url
+    from (values ${sql.join(rows, sql`, `)}) as v (id, template_id, position, description, promo_code, ordering_url)
+    where not exists (select 1 from ${offer} where ${offer.id} = ${offerId} and ${offer.chosenItemId} is not null)
+    on conflict ("offer_id", "template_id") do nothing
+  `);
 }
 
 /** The offer's gifts in the order given: every one while the guest can choose, the pick alone after. */
 export async function giftsOf(offerId: string, q: Db | Tx = db()): Promise<OfferGift[]> {
-	return q
-		.select({
-			id: offerItem.id,
-			description: offerItem.description,
-			promoCode: offerItem.promoCode,
-			orderingUrl: offerItem.orderingUrl
-		})
-		.from(offerItem)
-		.innerJoin(offer, eq(offer.id, offerItem.offerId))
-		.where(
-			and(
-				eq(offerItem.offerId, offerId),
-				or(isNull(offer.chosenItemId), eq(offer.chosenItemId, offerItem.id))
-			)
-		)
-		.orderBy(asc(offerItem.position), asc(offerItem.id));
+  return q
+    .select({
+      id: offerItem.id,
+      description: offerItem.description,
+      promoCode: offerItem.promoCode,
+      orderingUrl: offerItem.orderingUrl,
+    })
+    .from(offerItem)
+    .innerJoin(offer, eq(offer.id, offerItem.offerId))
+    .where(
+      and(
+        eq(offerItem.offerId, offerId),
+        or(isNull(offer.chosenItemId), eq(offer.chosenItemId, offerItem.id)),
+      ),
+    )
+    .orderBy(asc(offerItem.position), asc(offerItem.id));
 }

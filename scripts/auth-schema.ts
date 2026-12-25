@@ -14,8 +14,8 @@ import { drizzle } from 'drizzle-orm/pglite';
 const file = 'src/lib/server/db/auth.schema.ts';
 
 const options: BetterAuthOptions = {
-	user: { additionalFields: { role: { type: 'string', required: false, input: false } } },
-	plugins: [emailOTP({ async sendVerificationOTP() {} })]
+  user: { additionalFields: { role: { type: 'string', required: false, input: false } } },
+  plugins: [emailOTP({ async sendVerificationOTP() {} })],
 };
 
 const adapter = drizzleAdapter(drizzle.mock(), { provider: 'pg' })(options);

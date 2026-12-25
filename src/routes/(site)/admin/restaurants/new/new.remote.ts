@@ -11,35 +11,35 @@ const text = v.optional(v.string(), '');
 
 /** What the form needs before anything is typed. */
 export const getNewRestaurantForm = query(async () => {
-	requireAdmin();
-	return {
-		timezones: Intl.supportedValuesOf('timeZone'),
-		placesEnabled: isPlacesConfigured(),
-		logoAccept: LOGO_ACCEPT
-	};
+  requireAdmin();
+  return {
+    timezones: Intl.supportedValuesOf('timeZone'),
+    placesEnabled: isPlacesConfigured(),
+    logoAccept: LOGO_ACCEPT,
+  };
 });
 
 /** All three steps in one POST, so the logo travels with the rest. */
 export const createRestaurant = form(
-	v.object({
-		name: text,
-		slug: text,
-		timezone: text,
-		address: text,
-		googlePlaceId: text,
-		googleReviewUrl: text,
-		redemption: text,
-		orderingUrl: text,
-		orderingPhone: text,
-		offerDescription: text,
-		welcomePromoCode: text,
-		contactEmail: text,
-		logo: v.optional(v.file())
-	}),
-	async ({ logo, ...input }, issue) => {
-		requireAdmin();
-		const outcome = await create(input, logo);
-		if ('problems' in outcome) refuse(issue, outcome.problems);
-		redirect(303, `/admin/restaurants/${outcome.id}`);
-	}
+  v.object({
+    name: text,
+    slug: text,
+    timezone: text,
+    address: text,
+    googlePlaceId: text,
+    googleReviewUrl: text,
+    redemption: text,
+    orderingUrl: text,
+    orderingPhone: text,
+    offerDescription: text,
+    welcomePromoCode: text,
+    contactEmail: text,
+    logo: v.optional(v.file()),
+  }),
+  async ({ logo, ...input }, issue) => {
+    requireAdmin();
+    const outcome = await create(input, logo);
+    if ('problems' in outcome) refuse(issue, outcome.problems);
+    redirect(303, `/admin/restaurants/${outcome.id}`);
+  },
 );

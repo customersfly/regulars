@@ -11,73 +11,73 @@ const sms = await vi.importActual<typeof SmsSend>('#lib/server/sms/send.js');
 const unkeyed = () => setEnv({ RESEND_API_KEY: '' }); // .env.test configures no Twilio
 
 afterEach(() => {
-	vi.unstubAllEnvs();
-	vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 async function sendBoth() {
-	const mailed = await email.sendEmail({
-		to: 'a@example.com',
-		subject: 'Hi',
-		html: '',
-		text: 'Open https://example.com/go/abc.'
-	});
-	const texted = await sms.sendSms('+16175550100', 'Hearth: 10% off https://example.com/go/abc');
-	return { mailed, texted };
+  const mailed = await email.sendEmail({
+    to: 'a@example.com',
+    subject: 'Hi',
+    html: '',
+    text: 'Open https://example.com/go/abc.',
+  });
+  const texted = await sms.sendSms('+16175550100', 'Hearth: 10% off https://example.com/go/abc');
+  return { mailed, texted };
 }
 
 it('without keys, a development build prints both channels and reports them sent locally', async () => {
-	unkeyed();
-	const fetch = vi.spyOn(globalThis, 'fetch');
-	const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  unkeyed();
+  const fetch = vi.spyOn(globalThis, 'fetch');
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
 
-	expect([email.isEmailConfigured(), sms.isSmsConfigured()]).toEqual([true, true]);
-	const { mailed, texted } = await sendBoth();
-	expect(mailed).toEqual({ status: 'sent', id: expect.stringMatching(/^dev-/) });
-	expect(texted).toEqual({ status: 'sent', id: expect.stringMatching(/^dev-/) });
-	expect(fetch).not.toHaveBeenCalled();
-	expect(log.mock.calls.join('\n')).toContain('\nhttps://example.com/go/abc\n');
+  expect([email.isEmailConfigured(), sms.isSmsConfigured()]).toEqual([true, true]);
+  const { mailed, texted } = await sendBoth();
+  expect(mailed).toEqual({ status: 'sent', id: expect.stringMatching(/^dev-/) });
+  expect(texted).toEqual({ status: 'sent', id: expect.stringMatching(/^dev-/) });
+  expect(fetch).not.toHaveBeenCalled();
+  expect(log.mock.calls.join('\n')).toContain('\nhttps://example.com/go/abc\n');
 });
 
 it('without keys, a production build calls no provider and says so', async () => {
-	unkeyed();
-	vi.stubEnv('DEV', false); // what Vite writes into a build
-	const fetch = vi.spyOn(globalThis, 'fetch');
-	vi.spyOn(console, 'warn').mockImplementation(() => {});
+  unkeyed();
+  vi.stubEnv('DEV', false); // what Vite writes into a build
+  const fetch = vi.spyOn(globalThis, 'fetch');
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-	expect([email.isEmailConfigured(), sms.isSmsConfigured()]).toEqual([false, false]);
-	const { mailed, texted } = await sendBoth();
-	expect(mailed).toEqual({ status: 'unconfigured' });
-	expect(texted).toEqual({ status: 'unconfigured' });
-	expect(fetch).not.toHaveBeenCalled();
+  expect([email.isEmailConfigured(), sms.isSmsConfigured()]).toEqual([false, false]);
+  const { mailed, texted } = await sendBoth();
+  expect(mailed).toEqual({ status: 'unconfigured' });
+  expect(texted).toEqual({ status: 'unconfigured' });
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it('SEND_ONLY_TO refuses email outside its domains and addresses before any provider call', async () => {
-	setEnv({ SEND_ONLY_TO: '@ours.test, Tester@else.test' });
-	vi.spyOn(console, 'warn').mockImplementation(() => {});
-	const fetch = vi
-		.spyOn(globalThis, 'fetch')
-		.mockImplementation(async () => Response.json({ id: 'email_1' }));
-	const send = (to: string | string[]) =>
-		email.sendEmail({ to, subject: 'Hi', html: '', text: 'Hi' });
+  setEnv({ SEND_ONLY_TO: '@ours.test, Tester@else.test' });
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const fetch = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async () => Response.json({ id: 'email_1' }));
+  const send = (to: string | string[]) =>
+    email.sendEmail({ to, subject: 'Hi', html: '', text: 'Hi' });
 
-	expect(await send('guest@example.com')).toMatchObject({ status: 'failed' });
-	expect(await send(['a@ours.test', 'other@else.test'])).toMatchObject({ status: 'failed' });
-	expect(fetch).not.toHaveBeenCalled();
-	expect(await send(['A@Ours.test', 'tester@else.test'])).toEqual({
-		status: 'sent',
-		id: 'email_1'
-	});
+  expect(await send('guest@example.com')).toMatchObject({ status: 'failed' });
+  expect(await send(['a@ours.test', 'other@else.test'])).toMatchObject({ status: 'failed' });
+  expect(fetch).not.toHaveBeenCalled();
+  expect(await send(['A@Ours.test', 'tester@else.test'])).toEqual({
+    status: 'sent',
+    id: 'email_1',
+  });
 });
 
 it('puts each link on its own line, without a closing full stop', () => {
-	const block = consoleBlock(
-		'email',
-		'a@example.com',
-		'See https://x.test/a. Or https://x.test/b',
-		'Hi'
-	);
-	expect(block.split('\n')).toEqual(
-		expect.arrayContaining(['https://x.test/a', 'https://x.test/b'])
-	);
+  const block = consoleBlock(
+    'email',
+    'a@example.com',
+    'See https://x.test/a. Or https://x.test/b',
+    'Hi',
+  );
+  expect(block.split('\n')).toEqual(
+    expect.arrayContaining(['https://x.test/a', 'https://x.test/b']),
+  );
 });

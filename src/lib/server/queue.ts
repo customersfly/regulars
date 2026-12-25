@@ -8,17 +8,17 @@ import { env } from 'cloudflare:workers';
  */
 
 export interface SendBatchMessage {
-	runId: string;
+  runId: string;
 }
 
 /** The part of a Cloudflare `Queue` binding this app uses. */
 export interface SendsQueue {
-	send(body: SendBatchMessage, options?: { delaySeconds?: number }): Promise<unknown>;
+  send(body: SendBatchMessage, options?: { delaySeconds?: number }): Promise<unknown>;
 }
 
 // `npm run dev` emulates a bound queue with nothing consuming it, so dev always sends inline.
 const sends = (): SendsQueue | undefined =>
-	import.meta.env.MODE === 'development' ? undefined : env.SENDS;
+  import.meta.env.MODE === 'development' ? undefined : env.SENDS;
 
 /**
  * Whether run batches go through the queue on this deployment: the binding, and what
@@ -26,13 +26,13 @@ const sends = (): SendsQueue | undefined =>
  * either, every queued batch would be refused and dropped after its retries.
  */
 export function queueBound(): boolean {
-	return sends() !== undefined && Boolean(JOBS_SECRET) && Boolean(ORIGIN);
+  return sends() !== undefined && Boolean(JOBS_SECRET) && Boolean(ORIGIN);
 }
 
 /** Queues one batch of `runId`. False when the queue cannot be used, so the caller sends inline. */
 export async function enqueueBatch(runId: string, delaySeconds = 0): Promise<boolean> {
-	const queue = sends();
-	if (!queue || !queueBound()) return false;
-	await queue.send({ runId }, { delaySeconds });
-	return true;
+  const queue = sends();
+  if (!queue || !queueBound()) return false;
+  await queue.send({ runId }, { delaySeconds });
+  return true;
 }

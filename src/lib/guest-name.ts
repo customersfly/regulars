@@ -3,5 +3,5 @@
  * speaks to the guest takes the first word through here, everything about them shows it whole.
  */
 export function firstName(name: string): string {
-	return name.trim().split(/\s+/)[0] ?? '';
+  return name.trim().split(/\s+/)[0] ?? '';
 }

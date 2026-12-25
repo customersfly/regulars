@@ -11,14 +11,14 @@ const Message = v.object({ runId: v.pipe(v.string(), v.minLength(1)) });
  * answers 500, so the consumer retries the message; a batch sent twice sends nothing twice.
  */
 export const POST: RequestHandler = async ({ request }) => {
-	await authorizeJobRequest(request);
-	const parsed = v.safeParse(Message, await request.json().catch(() => null));
-	if (!parsed.success) error(400, 'Expected { runId }');
-	const { runId } = parsed.output;
-	const origin = await jobOrigin(['send-batch']);
-	const outcome = await runJob('send-batch', async () => {
-		const { status, ...counts } = await stepRun(runId, origin);
-		return { ...counts, [status]: 1 };
-	});
-	return json(outcome, { status: outcome.ok ? 200 : 500 });
+  await authorizeJobRequest(request);
+  const parsed = v.safeParse(Message, await request.json().catch(() => null));
+  if (!parsed.success) error(400, 'Expected { runId }');
+  const { runId } = parsed.output;
+  const origin = await jobOrigin(['send-batch']);
+  const outcome = await runJob('send-batch', async () => {
+    const { status, ...counts } = await stepRun(runId, origin);
+    return { ...counts, [status]: 1 };
+  });
+  return json(outcome, { status: outcome.ok ? 200 : 500 });
 };
