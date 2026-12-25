@@ -5,7 +5,7 @@
   import { CONTACT_MESSAGE_MAX } from '#lib/validation.js';
   import Seo from '#lib/components/seo.svelte';
   import Refusal from '#lib/components/refusal.svelte';
-  import { formIssue } from '#lib/components/admin/issues.js';
+  import { formIssue } from '#lib/form-issues.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { Textarea } from '#lib/components/ui/textarea/index.js';

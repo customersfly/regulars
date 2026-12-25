@@ -3,7 +3,7 @@
   import { brand } from '#lib/brand.js';
   import { firstName } from '#lib/guest-name.js';
   import Refusal from '#lib/components/refusal.svelte';
-  import { formIssue } from '#lib/components/admin/issues.js';
+  import { formIssue } from '#lib/form-issues.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { Spinner } from '#lib/components/ui/spinner/index.js';

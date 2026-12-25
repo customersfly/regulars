@@ -12,6 +12,8 @@ import { queueBound } from '#lib/server/queue.js';
 import { sweepRateLimits } from '#lib/server/rate-limit.js';
 import { snapshotReviewCounts } from '#lib/server/reviews.js';
 import { runFollowUps } from '#lib/server/sequence.js';
+import { BIRTHDAY_SEND_HOUR } from '#lib/stages.js';
+import { clockHour } from '#lib/wall-clock.js';
 
 /**
  * The scheduled work. The jobs Worker (`workers/jobs`) calls `/api/jobs/hourly` and, for each
@@ -26,7 +28,7 @@ export type JobCounts = Record<string, number>;
 export const JOBS = {
   'stale-claims': 'Settles sends whose provider never answered, for a person to look at.',
   'scheduled-campaigns': 'Starts campaigns whose time has come and restarts stalled ones.',
-  birthdays: 'Sends birthday offers from 9am in each restaurant’s time zone.',
+  birthdays: `Sends birthday offers from ${clockHour(BIRTHDAY_SEND_HOUR)} in each restaurant’s time zone.`,
   'follow-ups': 'Referral rewards and invites, review requests and reminders.',
   'review-counts': 'Reads each restaurant’s Google review count once a day.',
   'demo-purge': 'Deletes demo guests a week after they joined.',

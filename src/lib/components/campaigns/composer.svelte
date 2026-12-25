@@ -17,7 +17,7 @@
   import type { CampaignDetail, GiftRow } from '#lib/server/campaigns.js';
   import Refusal from '#lib/components/refusal.svelte';
   import Segmented from '#lib/components/segmented.svelte';
-  import { fieldIssues, fieldName, formIssue } from '#lib/components/admin/issues.js';
+  import { fieldIssues, fieldName, formIssue } from '#lib/form-issues.js';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import * as Card from '#lib/components/ui/card/index.js';

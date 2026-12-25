@@ -3,7 +3,7 @@
   import type { Snippet } from 'svelte';
   import { tick } from 'svelte';
   import { redeemsInStore, redeemsOnline, type Redemption } from '#lib/redemption.js';
-  import { fieldIssues, formIssue } from '#lib/components/admin/issues.js';
+  import { fieldIssues, formIssue } from '#lib/form-issues.js';
   import Refusal from '#lib/components/refusal.svelte';
   import { Button } from '#lib/components/ui/button/index.js';
   import * as Dialog from '#lib/components/ui/dialog/index.js';

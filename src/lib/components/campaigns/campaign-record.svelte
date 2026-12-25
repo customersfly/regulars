@@ -6,7 +6,7 @@
   import { USE_WORDING, type Redemption } from '#lib/redemption.js';
   import { WEEKDAY_TIME, zonedDateFormat } from '#lib/wall-clock.js';
   import type { CampaignDetail } from '#lib/server/campaigns.js';
-  import { formIssue } from '#lib/components/admin/issues.js';
+  import { formIssue } from '#lib/form-issues.js';
   import Refusal from '#lib/components/refusal.svelte';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import { Badge } from '#lib/components/ui/badge/index.js';

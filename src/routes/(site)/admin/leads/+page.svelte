@@ -7,7 +7,7 @@
   import SectionHeading from '#lib/components/admin/section-heading.svelte';
   import Refusal from '#lib/components/refusal.svelte';
   import Seo from '#lib/components/seo.svelte';
-  import { formIssue } from '#lib/components/admin/issues.js';
+  import { formIssue } from '#lib/form-issues.js';
   import * as Alert from '#lib/components/ui/alert/index.js';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import { Badge } from '#lib/components/ui/badge/index.js';

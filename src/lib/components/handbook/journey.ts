@@ -1,10 +1,11 @@
+import { SAMPLE, SAMPLE_WELCOME_SMS } from '#lib/components/pitch/sample.js';
 import { offerUrl, reviewUrl, SAMPLE_OFFER_TOKEN } from '#lib/guest-links.js';
 import { BIRTHDAY_SEND_HOUR, REWARD_LOOKBACK_DAYS, STAGE_TIMING } from '#lib/stages.js';
 import { clockHour, DAY_MS, HOUR_MS } from '#lib/wall-clock.js';
 
 /** The guest journey the handbook draws. Shared with the browser: never imports `#lib/server`. */
 
-export const SAMPLE_RESTAURANT = 'Trattoria Sole';
+export const SAMPLE_RESTAURANT = SAMPLE.name;
 const SAMPLE_REWARD = '$5 off $15';
 // Short, like the landing page's: a long host would push a sample past the one text that is sent.
 const ORIGIN = 'https://example.com';
@@ -80,7 +81,7 @@ export const SIGNUP = {
     'A paused restaurant records the guest and sends nothing.',
   ],
   // The welcome alone leads with "VIP" when it fits.
-  sample: `${SAMPLE_RESTAURANT} VIP: Free tiramisu on your next order. Code: TIRAMISU ${offerUrl(ORIGIN, SAMPLE_OFFER_TOKEN)} Reply STOP to opt out`,
+  sample: SAMPLE_WELCOME_SMS,
 };
 
 const EVERY_DOOR = ['restaurant', 'partner', 'friend'] as const;

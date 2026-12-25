@@ -8,7 +8,7 @@
   import { LOGO_ACCEPT } from '#lib/validation.js';
   import Seo from '#lib/components/seo.svelte';
   import RestaurantMark from '#lib/components/restaurant-mark.svelte';
-  import { fieldIssues, fieldName, formIssue } from '#lib/components/admin/issues.js';
+  import { fieldIssues, fieldName, formIssue } from '#lib/form-issues.js';
   import { reseed } from '#lib/components/admin/reseed.js';
   import Refusal from '#lib/components/refusal.svelte';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';

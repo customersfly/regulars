@@ -16,7 +16,7 @@
   import TextSwitch from '#lib/components/campaigns/text-switch.svelte';
   import { switchAudience } from '#lib/components/campaigns/text-switch-audience.js';
   import UndeliveredNotice from '#lib/components/campaigns/undelivered-notice.svelte';
-  import { fieldIssues, formIssue } from '#lib/components/admin/issues.js';
+  import { fieldIssues, formIssue } from '#lib/form-issues.js';
   import * as Alert from '#lib/components/ui/alert/index.js';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import { Badge } from '#lib/components/ui/badge/index.js';

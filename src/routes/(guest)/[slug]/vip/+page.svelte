@@ -3,7 +3,7 @@
   import { brand } from '#lib/brand.js';
   import Seo from '#lib/components/seo.svelte';
   import Refusal from '#lib/components/refusal.svelte';
-  import { formIssue } from '#lib/components/admin/issues.js';
+  import { formIssue } from '#lib/form-issues.js';
   import GuestPage from '#lib/components/guest/guest-page.svelte';
   import Masthead from '#lib/components/guest/masthead.svelte';
   import Ticket from '#lib/components/guest/ticket.svelte';

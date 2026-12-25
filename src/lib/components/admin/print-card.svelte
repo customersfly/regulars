@@ -3,7 +3,7 @@
   import { toast } from 'svelte-sonner';
   import { DAY, zonedDateFormat } from '#lib/wall-clock.js';
   import CopyButton from './copy-button.svelte';
-  import { formIssue } from './issues.js';
+  import { formIssue } from '#lib/form-issues.js';
   import { removeCard, uploadCard } from './cards.remote';
   import * as Alert from '#lib/components/ui/alert/index.js';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';

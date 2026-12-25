@@ -2,7 +2,7 @@
   import { toast } from 'svelte-sonner';
   import { countOf, formatCount } from '#lib/format.js';
   import { redeemsOnline, type Redemption } from '#lib/redemption.js';
-  import { formIssue } from '#lib/components/admin/issues.js';
+  import { formIssue } from '#lib/form-issues.js';
   import Refusal from '#lib/components/refusal.svelte';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import { Badge } from '#lib/components/ui/badge/index.js';

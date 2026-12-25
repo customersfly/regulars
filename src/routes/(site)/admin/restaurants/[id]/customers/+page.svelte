@@ -15,7 +15,7 @@
   import CakeIcon from '@lucide/svelte/icons/cake';
   import UsersIcon from '@lucide/svelte/icons/users';
   import UserXIcon from '@lucide/svelte/icons/user-x';
-  import { formIssue } from '#lib/components/admin/issues.js';
+  import { formIssue } from '#lib/form-issues.js';
   import Refusal from '#lib/components/refusal.svelte';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import { Spinner } from '#lib/components/ui/spinner/index.js';

@@ -5,7 +5,7 @@
   import { brand } from '#lib/brand.js';
   import { monogramLetter } from '#lib/monogram.js';
   import Seo from '#lib/components/seo.svelte';
-  import { fieldIssues, fieldName, formIssue } from '#lib/components/admin/issues.js';
+  import { fieldIssues, fieldName, formIssue } from '#lib/form-issues.js';
   import { reseed } from '#lib/components/admin/reseed.js';
   import RestaurantFields, {
     type RestaurantSectionId,

@@ -165,10 +165,7 @@ export async function dueRewards(
  * The reward texts the next run would send if the programme's texts were on: each unused reward
  * not texted yet, and the new ones its referrer's cap leaves room for.
  */
-export async function countOwedRewardTexts(
-  restaurantId: string,
-  now = new Date(),
-): Promise<number> {
+export async function countOwedRewardTexts(restaurantId: string, now: Date): Promise<number> {
   const rows = await withJoins(
     db()
       .select({ referrerId: customer.id, issued: rewardOffer.id, room: roomLeft() })

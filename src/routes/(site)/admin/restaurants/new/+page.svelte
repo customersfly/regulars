@@ -11,7 +11,7 @@
     type RestaurantInput,
   } from '#lib/validation.js';
   import Seo from '#lib/components/seo.svelte';
-  import { fieldIssues, fieldName, formIssue } from '#lib/components/admin/issues.js';
+  import { fieldIssues, fieldName, formIssue } from '#lib/form-issues.js';
   import RestaurantFields, {
     type RestaurantFieldErrors,
     type RestaurantSectionId,

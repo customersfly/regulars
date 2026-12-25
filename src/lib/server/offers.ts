@@ -103,8 +103,8 @@ const snapshot = (offerId: string, t: GiftTemplate) => ({
 });
 
 /**
- * Adds the gifts the offer does not hold yet, only while nothing is picked. The pick is checked
- * in the same statement, so a pick landing between a read and this write still wins.
+ * Adds the gifts (at least one) the offer does not hold yet, only while nothing is picked. The
+ * pick is checked in the same statement, so a pick landing between a read and this write still wins.
  */
 export async function topUpOffer(
   q: Db | Tx,

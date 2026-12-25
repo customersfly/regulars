@@ -6,7 +6,7 @@
   import { slugify } from '#lib/slugify.js';
   import Seo from '#lib/components/seo.svelte';
   import CopyButton from '#lib/components/admin/copy-button.svelte';
-  import { fieldIssues, fieldName, formIssue } from '#lib/components/admin/issues.js';
+  import { fieldIssues, fieldName, formIssue } from '#lib/form-issues.js';
   import PrintCard from '#lib/components/admin/print-card.svelte';
   import SectionHeading from '#lib/components/admin/section-heading.svelte';
   import Refusal from '#lib/components/refusal.svelte';

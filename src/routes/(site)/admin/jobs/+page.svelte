@@ -36,7 +36,7 @@
     missing: (n) => `${formatCount(n)} not found on Google`,
     unconfigured: () => 'No Google Places key set',
     guests: (n) => `${countOf(n, 'demo guest')} deleted`,
-    cleared: (n) => `${formatCount(n)} spent rate ${n === 1 ? 'limit' : 'limits'} cleared`,
+    cleared: (n) => `${countOf(n, 'spent rate limit')} cleared`,
     // How a queued batch ended.
     more: () => 'More to send',
     closed: () => 'No more to send',
