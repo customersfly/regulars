@@ -8,32 +8,32 @@ const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
 const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]); // RIFF, size, WEBP
 
 describe('readLogo', () => {
-	it.each([
-		['no file', undefined, 'none'],
-		['an empty input', file('', ''), 'none'],
-		['a PNG by its bytes', file(PNG, ''), 'upload'],
-		['a WebP by its bytes', file(WEBP, 'image/png'), 'upload'],
-		['a page claiming to be a PNG', file('<html>', 'image/png'), 'problem'],
-		['an SVG, which can carry script', file('<svg/>', 'image/svg+xml'), 'problem'],
-		['over 2 MB', file(new Uint8Array(2 * 1024 * 1024 + 1), 'image/jpeg'), 'problem']
-	])('%s', async (_, input, outcome) => {
-		expect(await readLogo(input)).toHaveProperty(outcome);
-	});
+  it.each([
+    ['no file', undefined, 'none'],
+    ['an empty input', file('', ''), 'none'],
+    ['a PNG by its bytes', file(PNG, ''), 'upload'],
+    ['a WebP by its bytes', file(WEBP, 'image/png'), 'upload'],
+    ['a page claiming to be a PNG', file('<html>', 'image/png'), 'problem'],
+    ['an SVG, which can carry script', file('<svg/>', 'image/svg+xml'), 'problem'],
+    ['over 2 MB', file(new Uint8Array(2 * 1024 * 1024 + 1), 'image/jpeg'), 'problem'],
+  ])('%s', async (_, input, outcome) => {
+    expect(await readLogo(input)).toHaveProperty(outcome);
+  });
 
-	it('names and types the stored object by its bytes, not the browser’s claim', async () => {
-		const checked = await readLogo(file(JPEG, 'image/png'));
-		expect(checked).toMatchObject({
-			upload: { key: expect.stringMatching(/^logo-[\w-]+\.jpg$/), contentType: 'image/jpeg' }
-		});
-	});
+  it('names and types the stored object by its bytes, not the browser’s claim', async () => {
+    const checked = await readLogo(file(JPEG, 'image/png'));
+    expect(checked).toMatchObject({
+      upload: { key: expect.stringMatching(/^logo-[\w-]+\.jpg$/), contentType: 'image/jpeg' },
+    });
+  });
 });
 
 describe('readCardPdf', () => {
-	it.each([
-		['a PDF by its bytes', file('%PDF-1.4 x', ''), 'upload'],
-		['a page claiming to be a PDF', file('<html>', 'application/pdf'), 'problem'],
-		['over 10 MB', file(new Uint8Array(10 * 1024 * 1024 + 1), 'application/pdf'), 'problem']
-	])('%s', async (_, input, outcome) => {
-		expect(await readCardPdf(input)).toHaveProperty(outcome);
-	});
+  it.each([
+    ['a PDF by its bytes', file('%PDF-1.4 x', ''), 'upload'],
+    ['a page claiming to be a PDF', file('<html>', 'application/pdf'), 'problem'],
+    ['over 10 MB', file(new Uint8Array(10 * 1024 * 1024 + 1), 'application/pdf'), 'problem'],
+  ])('%s', async (_, input, outcome) => {
+    expect(await readCardPdf(input)).toHaveProperty(outcome);
+  });
 });

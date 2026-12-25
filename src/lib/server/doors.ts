@@ -24,58 +24,58 @@ type Gone = { kind: 'gone' };
 type Redirect = { kind: 'redirect'; to: string };
 /** A door that refused, with what to tell the guest. */
 export type Refused = {
-	kind: 'refused';
-	reason: 'chosen' | 'redeemed' | 'limited';
-	message: string;
+  kind: 'refused';
+  reason: 'chosen' | 'redeemed' | 'limited';
+  message: string;
 };
 
 interface Item {
-	id: string;
-	description: string;
-	promoCode: string | null;
-	orderingUrl: string | null;
+  id: string;
+  description: string;
+  promoCode: string | null;
+  orderingUrl: string | null;
 }
 
 /** The offer behind a token with every gift it was issued, or undefined for no such offer. */
 async function find(token: string) {
-	if (!token) return undefined;
-	const [row] = await db()
-		.select({
-			id: offer.id,
-			customerId: offer.customerId,
-			chosenItemId: offer.chosenItemId,
-			redeemedAt: offer.redeemedAt,
-			restaurant: {
-				id: restaurant.id,
-				name: restaurant.name,
-				logoKey: restaurant.logoKey,
-				accent: restaurant.accent,
-				timezone: restaurant.timezone,
-				redemption: restaurant.redemption,
-				orderingUrl: restaurant.orderingUrl,
-				orderingPhone: restaurant.orderingPhone,
-				googleReviewUrl: restaurant.googleReviewUrl,
-				isDemo: restaurant.isDemo,
-				pausedAt: restaurant.pausedAt
-			}
-		})
-		.from(offer)
-		.innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
-		.where(eq(offer.token, token))
-		.limit(1);
-	if (!row) return undefined;
-	const items: Item[] = await db()
-		.select({
-			id: offerItem.id,
-			description: offerItem.description,
-			promoCode: offerItem.promoCode,
-			orderingUrl: offerItem.orderingUrl
-		})
-		.from(offerItem)
-		.where(eq(offerItem.offerId, row.id))
-		.orderBy(asc(offerItem.position), asc(offerItem.id));
-	// An offer with no gifts is no issuer's doing; it is an unknown token to the guest.
-	return items.length ? { ...row, items } : undefined;
+  if (!token) return undefined;
+  const [row] = await db()
+    .select({
+      id: offer.id,
+      customerId: offer.customerId,
+      chosenItemId: offer.chosenItemId,
+      redeemedAt: offer.redeemedAt,
+      restaurant: {
+        id: restaurant.id,
+        name: restaurant.name,
+        logoKey: restaurant.logoKey,
+        accent: restaurant.accent,
+        timezone: restaurant.timezone,
+        redemption: restaurant.redemption,
+        orderingUrl: restaurant.orderingUrl,
+        orderingPhone: restaurant.orderingPhone,
+        googleReviewUrl: restaurant.googleReviewUrl,
+        isDemo: restaurant.isDemo,
+        pausedAt: restaurant.pausedAt,
+      },
+    })
+    .from(offer)
+    .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
+    .where(eq(offer.token, token))
+    .limit(1);
+  if (!row) return undefined;
+  const items: Item[] = await db()
+    .select({
+      id: offerItem.id,
+      description: offerItem.description,
+      promoCode: offerItem.promoCode,
+      orderingUrl: offerItem.orderingUrl,
+    })
+    .from(offerItem)
+    .where(eq(offerItem.offerId, row.id))
+    .orderBy(asc(offerItem.position), asc(offerItem.id));
+  // An offer with no gifts is no issuer's doing; it is an unknown token to the guest.
+  return items.length ? { ...row, items } : undefined;
 }
 
 type Found = NonNullable<Awaited<ReturnType<typeof find>>>;
@@ -85,15 +85,15 @@ const destinationOf = (item: Item, row: Found) => item.orderingUrl ?? row.restau
 
 /** The call door's number, or null: it needs a phone and an online door. */
 const callPhoneOf = (row: Found) =>
-	redeemsOnline(row.restaurant.redemption) ? row.restaurant.orderingPhone : null;
+  redeemsOnline(row.restaurant.redemption) ? row.restaurant.orderingPhone : null;
 
 /** The gift the guest holds once there is one answer: the pick, or the only gift. */
 const answerOf = (row: Found) =>
-	row.chosenItemId
-		? row.items.find((i) => i.id === row.chosenItemId)
-		: row.items.length === 1
-			? row.items[0]
-			: undefined;
+  row.chosenItemId
+    ? row.items.find((i) => i.id === row.chosenItemId)
+    : row.items.length === 1
+      ? row.items[0]
+      : undefined;
 
 /** How old the redemption is now: an age, so a skewed phone clock cannot move the countdown. */
 const ageOf = (redeemedAt: Date) => Math.max(0, Date.now() - redeemedAt.getTime());
@@ -103,40 +103,40 @@ const ageOf = (redeemedAt: Date) => Math.max(0, Date.now() - redeemedAt.getTime(
  * scanners fetch.
  */
 async function viewOf(row: Found) {
-	const online = redeemsOnline(row.restaurant.redemption);
-	const chosen = row.chosenItemId;
-	const [guest] = await db()
-		.select({ id: customer.id, partnerId: customer.partnerId, referralCode: customer.referralCode })
-		.from(customer)
-		.where(eq(customer.id, row.customerId));
-	return {
-		restaurantName: row.restaurant.name,
-		logoKey: row.restaurant.logoKey,
-		accent: row.restaurant.accent,
-		timezone: row.restaurant.timezone,
-		isDemo: row.restaurant.isDemo,
-		canRedeemInStore: redeemsInStore(row.restaurant.redemption),
-		/** The call door's number (E.164) on every gift, or null for no call door. */
-		callPhone: callPhoneOf(row),
-		/** `/review/{token}` resolves the URL, which stays out of the payload. */
-		hasReview: Boolean(row.restaurant.googleReviewUrl),
-		/** The guest's own link and what it earns, offered once the gift is spent. */
-		refer: guest ? await shareableReferral(row.restaurant, guest) : null,
-		/** Every gift this offer carries, whatever is shown: a refusal may name one no longer drawn. */
-		optionIds: row.items.map((i) => i.id),
-		/** The pick alone once there is one; every gift while there is a choice. */
-		items: row.items
-			.filter((i) => !chosen || i.id === chosen)
-			.map((i) => ({
-				id: i.id,
-				description: i.description,
-				promoCode: i.promoCode,
-				canOrderOnline: online && Boolean(destinationOf(i, row))
-			})),
-		/** The instant for the "Enjoyed" stamp; the age for the staff screen's countdown. */
-		redeemedAt: row.redeemedAt?.toISOString() ?? null,
-		redeemedAgoMs: row.redeemedAt ? ageOf(row.redeemedAt) : null
-	};
+  const online = redeemsOnline(row.restaurant.redemption);
+  const chosen = row.chosenItemId;
+  const [guest] = await db()
+    .select({ id: customer.id, partnerId: customer.partnerId, referralCode: customer.referralCode })
+    .from(customer)
+    .where(eq(customer.id, row.customerId));
+  return {
+    restaurantName: row.restaurant.name,
+    logoKey: row.restaurant.logoKey,
+    accent: row.restaurant.accent,
+    timezone: row.restaurant.timezone,
+    isDemo: row.restaurant.isDemo,
+    canRedeemInStore: redeemsInStore(row.restaurant.redemption),
+    /** The call door's number (E.164) on every gift, or null for no call door. */
+    callPhone: callPhoneOf(row),
+    /** `/review/{token}` resolves the URL, which stays out of the payload. */
+    hasReview: Boolean(row.restaurant.googleReviewUrl),
+    /** The guest's own link and what it earns, offered once the gift is spent. */
+    refer: guest ? await shareableReferral(row.restaurant, guest) : null,
+    /** Every gift this offer carries, whatever is shown: a refusal may name one no longer drawn. */
+    optionIds: row.items.map((i) => i.id),
+    /** The pick alone once there is one; every gift while there is a choice. */
+    items: row.items
+      .filter((i) => !chosen || i.id === chosen)
+      .map((i) => ({
+        id: i.id,
+        description: i.description,
+        promoCode: i.promoCode,
+        canOrderOnline: online && Boolean(destinationOf(i, row)),
+      })),
+    /** The instant for the "Enjoyed" stamp; the age for the staff screen's countdown. */
+    redeemedAt: row.redeemedAt?.toISOString() ?? null,
+    redeemedAgoMs: row.redeemedAt ? ageOf(row.redeemedAt) : null,
+  };
 }
 
 export type OfferView = Awaited<ReturnType<typeof viewOf>>;
@@ -148,44 +148,44 @@ export type OfferView = Awaited<ReturnType<typeof viewOf>>;
  * or HEAD (a mail client or scanner, never the guest) is redirected without a stamp.
  */
 export async function openOffer(
-	token: string,
-	{ prefetch }: { prefetch: boolean }
+  token: string,
+  { prefetch }: { prefetch: boolean },
 ): Promise<Gone | Redirect | { kind: 'page'; view: OfferView }> {
-	const row = await find(token);
-	if (!row) return { kind: 'gone' };
+  const row = await find(token);
+  if (!row) return { kind: 'gone' };
 
-	if (!redeemsInStore(row.restaurant.redemption) && !callPhoneOf(row)) {
-		const answer = answerOf(row);
-		if (answer) {
-			const to = destinationOf(answer, row);
-			if (!to) return { kind: 'gone' };
-			if (!prefetch) await stampOrGoOn(row.id, answer.id, 'click');
-			return { kind: 'redirect', to };
-		}
-		// A choice with nowhere to go on any gift is a dead end.
-		if (!row.items.some((i) => destinationOf(i, row))) return { kind: 'gone' };
-	}
-	return { kind: 'page', view: await viewOf(row) };
+  if (!redeemsInStore(row.restaurant.redemption) && !callPhoneOf(row)) {
+    const answer = answerOf(row);
+    if (answer) {
+      const to = destinationOf(answer, row);
+      if (!to) return { kind: 'gone' };
+      if (!prefetch) await stampOrGoOn(row.id, answer.id, 'click');
+      return { kind: 'redirect', to };
+    }
+    // A choice with nowhere to go on any gift is a dead end.
+    if (!row.items.some((i) => destinationOf(i, row))) return { kind: 'gone' };
+  }
+  return { kind: 'page', view: await viewOf(row) };
 }
 
 /** The pick holds: nothing picked yet, or this gift. */
 const pickAllows = (itemId: string) =>
-	or(isNull(offer.chosenItemId), eq(offer.chosenItemId, itemId));
+  or(isNull(offer.chosenItemId), eq(offer.chosenItemId, itemId));
 
 /** The gift is this offer's: a posted id from another offer can never become this pick. */
 const belongs = (itemId: string) =>
-	sql`exists (select 1 from ${offerItem} where ${offerItem.id} = ${itemId} and ${offerItem.offerId} = ${offer.id})`;
+  sql`exists (select 1 from ${offerItem} where ${offerItem.id} = ${itemId} and ${offerItem.offerId} = ${offer.id})`;
 
 type Door = 'click' | 'call' | 'redeem';
 
 // The redemption takes the app's clock, which its age on the page is measured against.
 const stampsOf = (door: Door) =>
-	door === 'redeem'
-		? { redeemedAt: new Date() }
-		: {
-				clickedAt: sql`coalesce(${offer.clickedAt}, now())`,
-				...(door === 'call' ? { calledAt: sql`coalesce(${offer.calledAt}, now())` } : {})
-			};
+  door === 'redeem'
+    ? { redeemedAt: new Date() }
+    : {
+        clickedAt: sql`coalesce(${offer.clickedAt}, now())`,
+        ...(door === 'call' ? { calledAt: sql`coalesce(${offer.calledAt}, now())` } : {}),
+      };
 
 /**
  * The one statement behind every door: its stamp and the pick, only for a gift of this offer
@@ -193,19 +193,19 @@ const stampsOf = (door: Door) =>
  * landed.
  */
 async function stamp(offerId: string, itemId: string, door: Door) {
-	const updated = await db()
-		.update(offer)
-		.set({ ...stampsOf(door), chosenItemId: itemId })
-		.where(
-			and(
-				eq(offer.id, offerId),
-				pickAllows(itemId),
-				belongs(itemId),
-				door === 'redeem' ? isNull(offer.redeemedAt) : undefined
-			)
-		)
-		.returning({ redeemedAt: offer.redeemedAt });
-	return updated[0];
+  const updated = await db()
+    .update(offer)
+    .set({ ...stampsOf(door), chosenItemId: itemId })
+    .where(
+      and(
+        eq(offer.id, offerId),
+        pickAllows(itemId),
+        belongs(itemId),
+        door === 'redeem' ? isNull(offer.redeemedAt) : undefined,
+      ),
+    )
+    .returning({ redeemedAt: offer.redeemedAt });
+  return updated[0];
 }
 
 const chosenElsewhere = (): Refused => ({ kind: 'refused', reason: 'chosen', message: CHOSEN });
@@ -215,31 +215,31 @@ const chosenElsewhere = (): Refused => ({ kind: 'refused', reason: 'chosen', mes
  * tried twice, then they go on unstamped. True unless the pick refused it.
  */
 async function stampOrGoOn(offerId: string, itemId: string, door: 'click' | 'call') {
-	for (let tries = 0; tries < 2; tries++) {
-		try {
-			return (await stamp(offerId, itemId, door)) !== undefined;
-		} catch (e) {
-			if (tries === 1) {
-				console.error(`doors: the ${door} on offer ${offerId} was not recorded: ${errorCode(e)}`);
-			}
-		}
-	}
-	return true;
+  for (let tries = 0; tries < 2; tries++) {
+    try {
+      return (await stamp(offerId, itemId, door)) !== undefined;
+    } catch (e) {
+      if (tries === 1) {
+        console.error(`doors: the ${door} on offer ${offerId} was not recorded: ${errorCode(e)}`);
+      }
+    }
+  }
+  return true;
 }
 
 /** The online door on one gift: picks it, stamps the first click, and says where to send the guest. */
 export async function stampClick(
-	token: string,
-	itemId: string
+  token: string,
+  itemId: string,
 ): Promise<Gone | Redirect | Refused> {
-	const row = await find(token);
-	const item = row?.items.find((i) => i.id === itemId);
-	if (!row || !item || !redeemsOnline(row.restaurant.redemption)) return { kind: 'gone' };
-	const to = destinationOf(item, row);
-	if (!to) return { kind: 'gone' };
-	return (await stampOrGoOn(row.id, item.id, 'click'))
-		? { kind: 'redirect', to }
-		: chosenElsewhere();
+  const row = await find(token);
+  const item = row?.items.find((i) => i.id === itemId);
+  if (!row || !item || !redeemsOnline(row.restaurant.redemption)) return { kind: 'gone' };
+  const to = destinationOf(item, row);
+  if (!to) return { kind: 'gone' };
+  return (await stampOrGoOn(row.id, item.id, 'click'))
+    ? { kind: 'redirect', to }
+    : chosenElsewhere();
 }
 
 /**
@@ -247,13 +247,13 @@ export async function stampClick(
  * click with a `called_at` of its own, so it picks the gift and counts as a use.
  */
 export async function stampCall(
-	token: string,
-	itemId: string
+  token: string,
+  itemId: string,
 ): Promise<Gone | { kind: 'called' } | Refused> {
-	const row = await find(token);
-	const item = row?.items.find((i) => i.id === itemId);
-	if (!row || !item || !callPhoneOf(row)) return { kind: 'gone' };
-	return (await stampOrGoOn(row.id, item.id, 'call')) ? { kind: 'called' } : chosenElsewhere();
+  const row = await find(token);
+  const item = row?.items.find((i) => i.id === itemId);
+  if (!row || !item || !callPhoneOf(row)) return { kind: 'gone' };
+  return (await stampOrGoOn(row.id, item.id, 'call')) ? { kind: 'called' } : chosenElsewhere();
 }
 
 /**
@@ -262,42 +262,42 @@ export async function stampCall(
  * venue's shared Wi-Fi cannot spend every guest's budget.
  */
 export async function redeem(
-	token: string,
-	itemId: string,
-	clientAddress: string
+  token: string,
+  itemId: string,
+  clientAddress: string,
 ): Promise<Gone | { kind: 'redeemed'; redeemedAgoMs: number } | Refused> {
-	const row = await find(token);
-	if (!row) {
-		if (!(await consumeRateLimit(`redeem:ip:${clientKey(clientAddress)}`, 60, 3600))) {
-			return { kind: 'refused', reason: 'limited', message: TOO_MANY };
-		}
-		return { kind: 'gone' };
-	}
-	const item = row.items.find((i) => i.id === itemId);
-	if (!item || !redeemsInStore(row.restaurant.redemption)) return { kind: 'gone' };
-	if (!(await consumeRateLimit(`redeem:offer:${row.id}`, 10, 3600))) {
-		return { kind: 'refused', reason: 'limited', message: TOO_MANY };
-	}
-	const landed = await stamp(row.id, item.id, 'redeem');
-	if (landed?.redeemedAt) return { kind: 'redeemed', redeemedAgoMs: ageOf(landed.redeemedAt) };
-	// Read again: the row this door started from predates the race it lost.
-	const [now] = await db()
-		.select({ chosenItemId: offer.chosenItemId })
-		.from(offer)
-		.where(eq(offer.id, row.id));
-	return now?.chosenItemId && now.chosenItemId !== item.id
-		? chosenElsewhere()
-		: { kind: 'refused', reason: 'redeemed', message: REDEEMED };
+  const row = await find(token);
+  if (!row) {
+    if (!(await consumeRateLimit(`redeem:ip:${clientKey(clientAddress)}`, 60, 3600))) {
+      return { kind: 'refused', reason: 'limited', message: TOO_MANY };
+    }
+    return { kind: 'gone' };
+  }
+  const item = row.items.find((i) => i.id === itemId);
+  if (!item || !redeemsInStore(row.restaurant.redemption)) return { kind: 'gone' };
+  if (!(await consumeRateLimit(`redeem:offer:${row.id}`, 10, 3600))) {
+    return { kind: 'refused', reason: 'limited', message: TOO_MANY };
+  }
+  const landed = await stamp(row.id, item.id, 'redeem');
+  if (landed?.redeemedAt) return { kind: 'redeemed', redeemedAgoMs: ageOf(landed.redeemedAt) };
+  // Read again: the row this door started from predates the race it lost.
+  const [now] = await db()
+    .select({ chosenItemId: offer.chosenItemId })
+    .from(offer)
+    .where(eq(offer.id, row.id));
+  return now?.chosenItemId && now.chosenItemId !== item.id
+    ? chosenElsewhere()
+    : { kind: 'refused', reason: 'redeemed', message: REDEEMED };
 }
 
 /** Where `/review/{token}` sends the guest: their restaurant's Google review page, or nowhere. */
 export async function reviewDestination(token: string): Promise<string | null> {
-	if (!token) return null;
-	const [row] = await db()
-		.select({ url: restaurant.googleReviewUrl })
-		.from(offer)
-		.innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
-		.where(eq(offer.token, token))
-		.limit(1);
-	return row?.url ?? null;
+  if (!token) return null;
+  const [row] = await db()
+    .select({ url: restaurant.googleReviewUrl })
+    .from(offer)
+    .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
+    .where(eq(offer.token, token))
+    .limit(1);
+  return row?.url ?? null;
 }

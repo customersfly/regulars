@@ -17,19 +17,19 @@ export { isUsed, USE_WORDING, type Redemption, type UseWording } from '#lib/rede
  * `offer_engaged_idx`'s predicate.
  */
 export function usedWhere(mode: Redemption): SQL {
-	switch (mode) {
-		case 'online':
-			return isNotNull(offer.clickedAt);
-		case 'in-store':
-			return isNotNull(offer.redeemedAt);
-		case 'both':
-			return sql`(${offer.clickedAt} is not null or ${offer.redeemedAt} is not null)`;
-	}
+  switch (mode) {
+    case 'online':
+      return isNotNull(offer.clickedAt);
+    case 'in-store':
+      return isNotNull(offer.redeemedAt);
+    case 'both':
+      return sql`(${offer.clickedAt} is not null or ${offer.redeemedAt} is not null)`;
+  }
 }
 
 /** When the guest first used the offer through either door; `offer_engaged_idx`'s expression. */
 export function firstUsedAt(): SQL<Date | null> {
-	return sql<Date | null>`least(${offer.clickedAt}, ${offer.redeemedAt})`;
+  return sql<Date | null>`least(${offer.clickedAt}, ${offer.redeemedAt})`;
 }
 
 /**
@@ -37,23 +37,23 @@ export function firstUsedAt(): SQL<Date | null> {
  * restaurants, where no one mode applies. Needs `restaurant` joined. It earns a referral reward.
  */
 export function qualifiedAt(): SQL<Date | null> {
-	return sql<Date | null>`case ${restaurant.redemption}
-		when 'online' then ${offer.clickedAt}
-		when 'in-store' then ${offer.redeemedAt}
-		else least(${offer.clickedAt}, ${offer.redeemedAt}) end`;
+  return sql<Date | null>`case ${restaurant.redemption}
+    when 'online' then ${offer.clickedAt}
+    when 'in-store' then ${offer.redeemedAt}
+    else least(${offer.clickedAt}, ${offer.redeemedAt}) end`;
 }
 
 /** How many offers in scope count as used. Counts `offer.id`, so a LEFT JOIN miss counts nothing. */
 export function countUsed(mode: Redemption): SQL<number> {
-	return sql<number>`(count(${offer.id}) filter (where ${usedWhere(mode)}))::int`;
+  return sql<number>`(count(${offer.id}) filter (where ${usedWhere(mode)}))::int`;
 }
 
 /** Each guest's welcome offer, as a LEFT JOIN condition from `customer`. */
 export function welcomeOfferJoin(welcomeCampaignId: string): SQL {
-	return and(eq(offer.customerId, customer.id), eq(offer.campaignId, welcomeCampaignId))!;
+  return and(eq(offer.customerId, customer.id), eq(offer.campaignId, welcomeCampaignId))!;
 }
 
 /** The share of issued gifts used. Null before anything is issued, so a page says so. */
 export function useRate({ used, issued }: { used: number; issued: number }): number | null {
-	return issued > 0 ? used / issued : null;
+  return issued > 0 ? used / issued : null;
 }

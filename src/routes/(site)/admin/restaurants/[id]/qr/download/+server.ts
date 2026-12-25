@@ -6,10 +6,10 @@ import type { RequestHandler } from './$types';
 
 /** A signup code as a PNG, or `?format=svg`; `?partner=key` for a partner's. */
 export const GET: RequestHandler = async ({ params, url }) => {
-	const r = await requireRestaurantById(params.id);
-	const key = url.searchParams.get('partner');
-	const p = key ? await findPartner(r.id, key) : undefined;
-	if (key && !p) error(404, 'That partner code was not found.');
-	const code = signupCode(url.origin, r, p);
-	return qrDownload(code.url, code.name, url.searchParams.get('format') === 'svg' ? 'svg' : 'png');
+  const r = await requireRestaurantById(params.id);
+  const key = url.searchParams.get('partner');
+  const p = key ? await findPartner(r.id, key) : undefined;
+  if (key && !p) error(404, 'That partner code was not found.');
+  const code = signupCode(url.origin, r, p);
+  return qrDownload(code.url, code.name, url.searchParams.get('format') === 'svg' ? 'svg' : 'png');
 };

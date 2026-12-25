@@ -71,7 +71,7 @@ function closeAfter(locals: App.Locals, response: Response): Response; // the ho
   `waitUntil` after the body is sent. A Worker cannot reuse a socket across requests. Real
   `db().transaction(async (tx) => ...)` is available: use it whenever two writes belong together.
 - Raw results differ by driver. Read raw SQL with `db().execute<Row>(sql\`...\`, 'objects')`,
-which returns `Row[]` on both.
+  which returns `Row[]` on both.
 - `HYPERDRIVE.connectionString` wins over `DATABASE_URL`. Neither set (outside dev): the first
   `db()` throws "No database configured".
 
@@ -173,10 +173,10 @@ function signOut(): Promise<void>;
 
 ```ts
 function consumeRateLimit(
-	key: string,
-	limit: number,
-	windowSeconds: number,
-	charge?: boolean // false: count nothing, say whether one more use fits
+  key: string,
+  limit: number,
+  windowSeconds: number,
+  charge?: boolean, // false: count nothing, say whether one more use fits
 ): Promise<boolean>;
 function contactKey(value: string): Promise<string>; // 16 hex of SHA-256 over BETTER_AUTH_SECRET and an email or number
 function sweepRateLimits(now: Date): Promise<number>; // windows older than two days, hourly
@@ -208,9 +208,9 @@ provider's text, never the error object whole. Email logs carry no subject.
 function getUpload(key: string, options?: ReadOptions): Promise<StoredUpload | null>;
 function uploadResponse(object: StoredUpload, headers?: Record<string, string>): Response; // nosniff
 function replaceUpload(
-	upload: Upload,
-	point: () => Promise<unknown>,
-	oldKey: string | null
+  upload: Upload,
+  point: () => Promise<unknown>,
+  oldKey: string | null,
 ): Promise<'store' | 'point' | null>; // the failed step, or null
 function removeUpload(key: string, clear: () => Promise<unknown>): Promise<boolean>;
 ```
@@ -224,31 +224,31 @@ emulation (persisted under `.cloudflare/`); there is no fallback binding.
 ```ts
 // src/lib/server/email/send.ts
 interface Email {
-	to: string | string[];
-	subject: string;
-	html: string;
-	text: string;
-	fromName?: string;
-	replyTo?: string;
-	headers?: Record<string, string>;
-	tags?: { name: string; value: string }[];
-	idempotencyKey?: string;
+  to: string | string[];
+  subject: string;
+  html: string;
+  text: string;
+  fromName?: string;
+  replyTo?: string;
+  headers?: Record<string, string>;
+  tags?: { name: string; value: string }[];
+  idempotencyKey?: string;
 }
 type EmailOutcome =
-	| { status: 'sent'; id }
-	| { status: 'throttled'; error }
-	| { status: 'unconfigured' }
-	| { status: 'failed'; error };
+  | { status: 'sent'; id }
+  | { status: 'throttled'; error }
+  | { status: 'unconfigured' }
+  | { status: 'failed'; error };
 function sendEmail(email: Email): Promise<EmailOutcome>; // never throws; `failed` outside SEND_ONLY_TO
 function isEmailConfigured(): boolean;
 
 // src/lib/server/sms/send.ts
 type SmsOutcome =
-	| { status: 'sent'; id }
-	| { status: 'throttled'; error }
-	| { status: 'opted-out'; error } /* Twilio 21610 */
-	| { status: 'unconfigured' }
-	| { status: 'failed'; error };
+  | { status: 'sent'; id }
+  | { status: 'throttled'; error }
+  | { status: 'opted-out'; error } /* Twilio 21610 */
+  | { status: 'unconfigured' }
+  | { status: 'failed'; error };
 function sendSms(to: string, body: string): Promise<SmsOutcome>; // never throws
 function isSmsConfigured(): boolean;
 
@@ -264,24 +264,24 @@ nothing and return `unconfigured`; in a development build they print the message
 
 ```ts
 interface Gift {
-	description: string;
-	promoCode: string | null;
-	orderingUrl?: string | null;
+  description: string;
+  promoCode: string | null;
+  orderingUrl?: string | null;
 }
 type GuestMessage =
-	// `kind` is the `message.kind` that records it
-	| { kind: 'welcome' | 'reminder'; token: string; gifts: Gift[] } // the pick alone once made
-	| { kind: 'birthday'; token: string; gift: Gift }
-	| { kind: 'review-request'; token: string } // needs restaurant.googleReviewUrl
-	| { kind: 'referral-invite'; referralCode: string; reward: string; cap: number }
-	| { kind: 'referral-reward'; token: string; gift: Gift; friendName: string }
-	| { kind: 'broadcast'; copy: { subject; body; smsBody }; offer: { token; gift } | null };
+  // `kind` is the `message.kind` that records it
+  | { kind: 'welcome' | 'reminder'; token: string; gifts: Gift[] } // the pick alone once made
+  | { kind: 'birthday'; token: string; gift: Gift }
+  | { kind: 'review-request'; token: string } // needs restaurant.googleReviewUrl
+  | { kind: 'referral-invite'; referralCode: string; reward: string; cap: number }
+  | { kind: 'referral-reward'; token: string; gift: Gift; friendName: string }
+  | { kind: 'broadcast'; copy: { subject; body; smsBody }; offer: { token; gift } | null };
 // Sender: a restaurant row (name, slug, logoKey, accent, contactEmail, address, redemption,
 // orderingUrl, orderingPhone, googleReviewUrl).
 type Recipient = Pick<Customer, 'name' | 'unsubscribeToken'>; // a customer row
 interface Composed {
-	email(): GuestEmail;
-	sms(): string;
+  email(): GuestEmail;
+  sms(): string;
 } // rendered lazily
 function compose(message: GuestMessage, from: Sender, to: Recipient, origin: string): Composed;
 function previewMessage(message, from, origin, opts?: { texts?: boolean; to?: Recipient }): Preview;
@@ -293,7 +293,7 @@ const DEFAULT_REWARD_CAP = 5; // `campaign.reward_cap` when null
 `origin` is the request's public origin; every link comes from `#lib/guest-links` (`signupUrl`,
 `offerUrl`, `reviewUrl`, `referralUrl`, `unsubscribeUrl`, `resubscribeUrl`, `logoUrl`), the only
 place those paths are spelled. Guest email layout is `email/templates/layout.ts`: the `markup`
-tagged template escapes every value but `Html` (named so prettier does not reformat the markup),
+tagged template escapes every value but `Html` (named so oxfmt does not reformat the markup),
 `guestEmail` adds the reason, "Sent by {brand.name} on behalf of ...", the restaurant's postal
 address (else `brand.postalAddress`), the unsubscribe link, a `List-Unsubscribe` header (a link
 only: there is no `List-Unsubscribe-Post` one-click endpoint) and `color-scheme: light`. Operator mail uses `operationalEmail({ to, subject, heading, paragraphs,
@@ -338,32 +338,32 @@ function useRate({ used, issued }): number | null;
 
 ```ts
 interface Leg {
-	channel: Channel;
-	kind: MessageKind;
-	restaurant: Pick<Restaurant, 'id' | 'isDemo'>;
-	customer: Pick<Customer, 'id' | 'email' | 'phone'>;
-	campaignId: string;
-	offerId: string | null;
-	runId?: string | null;
-	message: Composed;
-	// after the claim, before the call: skip settles the row, release gives the claim back
-	recheck?: () => Promise<'send' | 'skip' | 'release'>;
+  channel: Channel;
+  kind: MessageKind;
+  restaurant: Pick<Restaurant, 'id' | 'isDemo'>;
+  customer: Pick<Customer, 'id' | 'email' | 'phone'>;
+  campaignId: string;
+  offerId: string | null;
+  runId?: string | null;
+  message: Composed;
+  // after the claim, before the call: skip settles the row, release gives the claim back
+  recheck?: () => Promise<'send' | 'skip' | 'release'>;
 }
 type DeliveryOutcome =
-	| { status: 'sent'; messageId; providerId }
-	| { status: 'failed'; messageId; error }
-	| { status: 'skipped'; messageId; reason: 'opted-out' | 'undialable' | 'ineligible' }
-	| { status: 'unsent'; reason: 'throttled' | 'unconfigured' | 'capped' | 'paused' } // claim released
-	| { status: 'claimed-elsewhere' };
+  | { status: 'sent'; messageId; providerId }
+  | { status: 'failed'; messageId; error }
+  | { status: 'skipped'; messageId; reason: 'opted-out' | 'undialable' | 'ineligible' }
+  | { status: 'unsent'; reason: 'throttled' | 'unconfigured' | 'capped' | 'paused' } // claim released
+  | { status: 'claimed-elsewhere' };
 interface SendBudget {
-	left: number;
+  left: number;
 } // provider calls this request may still make
 function sendBudget(): SendBudget; // SENDS_PER_REQUEST; blank is 40 in a build, 10,000 in dev
 function deliver(leg: Leg, budget?: SendBudget): Promise<DeliveryOutcome>; // spends one per call
 function sendAgain(
-	restaurantId: string,
-	messageId: string,
-	origin: string
+  restaurantId: string,
+  messageId: string,
+  origin: string
 ): Promise<SendAgainOutcome>; // never `paused`
 function sweepStaleClaims(olderThanMinutes = 15): Promise<number>;
 const SMS_DAILY_CAP = { restaurant: 500, demo: 100, global: 1500 };
@@ -422,15 +422,15 @@ function enroll(r: Restaurant, input: SignupInput, context: SignupContext): Prom
 
 // src/lib/server/doors.ts (each door is ONE conditional UPDATE: stamp + pick, first write only)
 function openOffer(
-	token,
-	{ prefetch }
+  token,
+  { prefetch },
 ): Promise<Gone | Redirect | { kind: 'page'; view: OfferView }>;
 function stampClick(token, itemId): Promise<Gone | Redirect | Refused>;
 function stampCall(token, itemId): Promise<Gone | { kind: 'called' } | Refused>;
 function redeem(
-	token,
-	itemId,
-	clientAddress
+  token,
+  itemId,
+  clientAddress,
 ): Promise<Gone | { kind: 'redeemed'; redeemedAgoMs } | Refused>;
 function reviewDestination(token: string): Promise<string | null>;
 
@@ -777,8 +777,8 @@ function hasSignups(restaurantId: string): Promise<boolean>;
 
 // src/lib/server/owner-settings.ts
 function saveOwnerDetails(
-	r,
-	{ orderingUrl, orderingPhone, contactEmail }
+  r,
+  { orderingUrl, orderingPhone, contactEmail },
 ): Promise<{ saved: true; stored: StoredDetails } | Problems>; // stored: what the page reseeds from
 function saveAccent(restaurantId: string, key: string): Promise<boolean>; // a guest-accent key; amber is null
 function saveLogo(r, file?): Promise<{ saved: true } | { problem }>;
@@ -829,7 +829,7 @@ form saveCampaign, sendCampaign, scheduleCampaign, cancelCampaign, deleteCampaig
 // src/lib/server/test-send.ts
 const TESTS_PER_DAY = 20; // per restaurant (`test-send:{id}`)
 function sendTestEmail(r, draft: { channels; subject; body; templateId }, to, origin): Promise<
-	{ status: 'sent' } | { status: 'refused'; reason: 'text-only' | 'incomplete' | 'limit' | 'failed' }
+  { status: 'sent' } | { status: 'refused'; reason: 'text-only' | 'incomplete' | 'limit' | 'failed' }
 >;
 
 // src/lib/components/campaigns/gifts.remote.ts, keyed by campaign id or LIBRARY

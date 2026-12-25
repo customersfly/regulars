@@ -8,14 +8,14 @@ import type { PageServerLoad } from './$types';
  * ones in the message.
  */
 export const load: PageServerLoad = async ({ cookies }) => {
-	const { restaurant, visitor } = await demoVisit(cookies);
-	return {
-		restaurantName: restaurant.name,
-		accent: restaurant.accent,
-		gift: await orderingGift(restaurant, visitor),
-		progress: demoProgress(visitor),
-		// Only the online door's tap; a gift spent at the counter caused none of this.
-		tapped: Boolean(visitor?.clickedAt),
-		token: visitor?.token ?? null
-	};
+  const { restaurant, visitor } = await demoVisit(cookies);
+  return {
+    restaurantName: restaurant.name,
+    accent: restaurant.accent,
+    gift: await orderingGift(restaurant, visitor),
+    progress: demoProgress(visitor),
+    // Only the online door's tap; a gift spent at the counter caused none of this.
+    tapped: Boolean(visitor?.clickedAt),
+    token: visitor?.token ?? null,
+  };
 };

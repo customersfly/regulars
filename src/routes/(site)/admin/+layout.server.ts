@@ -6,7 +6,7 @@ import type { LayoutServerLoad } from './$types';
 
 // The guard for every console page; the leads tab carries their count.
 export const load: LayoutServerLoad = async () => {
-	requireAdmin();
-	const [{ leads }] = await db().select({ leads: count() }).from(demoLead);
-	return { leadCount: leads };
+  requireAdmin();
+  const [{ leads }] = await db().select({ leads: count() }).from(demoLead);
+  return { leadCount: leads };
 };

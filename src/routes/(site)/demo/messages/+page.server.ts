@@ -8,13 +8,13 @@ import type { PageServerLoad } from './$types';
  * guest would get later as previews. Without a cookie, a sample for the sample guest.
  */
 export const load: PageServerLoad = async ({ cookies, url }) => {
-	const { restaurant, visitor } = await demoVisit(cookies);
-	const messages = await demoMessages(restaurant, visitor, url.origin);
-	return {
-		restaurantName: restaurant.name,
-		name: visitor ? firstName(visitor.name) : null,
-		progress: demoProgress(visitor),
-		token: visitor?.token ?? null,
-		...messages
-	};
+  const { restaurant, visitor } = await demoVisit(cookies);
+  const messages = await demoMessages(restaurant, visitor, url.origin);
+  return {
+    restaurantName: restaurant.name,
+    name: visitor ? firstName(visitor.name) : null,
+    progress: demoProgress(visitor),
+    token: visitor?.token ?? null,
+    ...messages,
+  };
 };

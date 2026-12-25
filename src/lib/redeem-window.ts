@@ -11,21 +11,21 @@ export type LiveAnchor = { clientMs: number; ageMs: number };
 
 /** How old the redemption is at `nowMs`, in device time. Never negative. */
 export function liveElapsedMs(anchor: LiveAnchor, nowMs: number): number {
-	return Math.max(0, anchor.ageMs + (nowMs - anchor.clientMs));
+  return Math.max(0, anchor.ageMs + (nowMs - anchor.clientMs));
 }
 
 /** Whether the staff screen may show at `nowMs`. */
 export function isLive(anchor: LiveAnchor | null, nowMs: number): boolean {
-	return anchor !== null && liveElapsedMs(anchor, nowMs) < REDEEM_WINDOW_MS;
+  return anchor !== null && liveElapsedMs(anchor, nowMs) < REDEEM_WINDOW_MS;
 }
 
 /** What is left of the window at `nowMs`. Never negative. */
 export function remainingMs(anchor: LiveAnchor, nowMs: number): number {
-	return Math.max(0, REDEEM_WINDOW_MS - liveElapsedMs(anchor, nowMs));
+  return Math.max(0, REDEEM_WINDOW_MS - liveElapsedMs(anchor, nowMs));
 }
 
 /** The countdown, `m:ss`, rounded up, so it reads "0:00" only as the window closes. */
 export function countdown(ms: number): string {
-	const s = Math.ceil(Math.max(0, ms) / 1000);
-	return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const s = Math.ceil(Math.max(0, ms) / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }

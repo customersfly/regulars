@@ -1,5 +1,5 @@
 <script lang="ts">
-	import ErrorPage from '#lib/components/error-page.svelte';
+  import ErrorPage from '#lib/components/error-page.svelte';
 </script>
 
 <!-- The last resort, when nothing under the root layout is standing. Kit loads this with

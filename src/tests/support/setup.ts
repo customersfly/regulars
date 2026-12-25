@@ -12,29 +12,29 @@ process.loadEnvFile(new URL('../../../.env.test', import.meta.url));
 // The generated `$app/env/private` copies values at import; these getters read `setEnv`'s
 // current state instead, because vitest turns a named import into a property read.
 vi.mock('$app/env/private', async () => {
-	const [{ readEnv }, { variables }] = await Promise.all([
-		import('./env.ts'),
-		import('../../env.ts')
-	]);
-	const module = {};
-	for (const name of Object.keys(variables)) {
-		Object.defineProperty(module, name, { enumerable: true, get: () => readEnv(name) });
-	}
-	return module;
+  const [{ readEnv }, { variables }] = await Promise.all([
+    import('./env.ts'),
+    import('../../env.ts'),
+  ]);
+  const module = {};
+  for (const name of Object.keys(variables)) {
+    Object.defineProperty(module, name, { enumerable: true, get: () => readEnv(name) });
+  }
+  return module;
 });
 
 // The send primitives; the real ones are reached with `vi.importActual`.
 vi.mock(
-	'#lib/server/email/send.js',
-	async () => (await import('./providers.ts')).providers().email
+  '#lib/server/email/send.js',
+  async () => (await import('./providers.ts')).providers().email,
 );
 vi.mock('#lib/server/sms/send.js', async () => (await import('./providers.ts')).providers().sms);
 
 beforeEach(async () => {
-	const [{ resetEnv }, { resetBindings }] = await Promise.all([
-		import('./env.ts'),
-		import('./cloudflare-workers.ts')
-	]);
-	resetEnv();
-	resetBindings();
+  const [{ resetEnv }, { resetBindings }] = await Promise.all([
+    import('./env.ts'),
+    import('./cloudflare-workers.ts'),
+  ]);
+  resetEnv();
+  resetBindings();
 });

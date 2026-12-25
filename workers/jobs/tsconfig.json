@@ -1,14 +1,14 @@
 {
-	// Standalone: the app's tsconfig brings DOM and SvelteKit's generated types, which this
-	// one-file Worker shares neither of. Check it with `npx tsc -p workers/jobs`.
-	"compilerOptions": {
-		"target": "es2022",
-		"lib": ["es2022", "webworker"],
-		"module": "esnext",
-		"moduleResolution": "bundler",
-		"strict": true,
-		"noEmit": true,
-		"skipLibCheck": true
-	},
-	"include": ["src/**/*.ts"]
+  // Standalone: the app's tsconfig brings DOM and SvelteKit's generated types, which this
+  // one-file Worker shares neither of. Check it with `npx tsc -p workers/jobs`.
+  "compilerOptions": {
+    "target": "es2022",
+    "lib": ["es2022", "webworker"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["src/**/*.ts"]
 }

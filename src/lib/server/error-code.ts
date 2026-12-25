@@ -5,10 +5,10 @@
 
 /** Text for a log: anything shaped like an address or a phone number struck out, and bounded. */
 export function scrub(text: string): string {
-	return text
-		.replace(/[^\s<>"'(),;:]+@[^\s<>"'(),;:]+/g, '[address]')
-		.replace(/\+?\d[\d\s().-]{6,}\d/g, '[number]')
-		.slice(0, 200);
+  return text
+    .replace(/[^\s<>"'(),;:]+@[^\s<>"'(),;:]+/g, '[address]')
+    .replace(/\+?\d[\d\s().-]{6,}\d/g, '[number]')
+    .slice(0, 200);
 }
 
 /**
@@ -16,11 +16,11 @@ export function scrub(text: string): string {
  * database and the providers name a failure; otherwise its class and its scrubbed message.
  */
 export function errorCode(e: unknown): string {
-	if (!e || typeof e !== 'object') return scrub(String(e));
-	const { code, constraint, name, message } = e as Record<string, unknown>;
-	if (typeof code === 'string' || typeof code === 'number') {
-		return typeof constraint === 'string' ? `${code} (${constraint})` : String(code);
-	}
-	const kind = typeof name === 'string' ? name : 'unknown';
-	return typeof message === 'string' && message ? `${kind}: ${scrub(message)}` : kind;
+  if (!e || typeof e !== 'object') return scrub(String(e));
+  const { code, constraint, name, message } = e as Record<string, unknown>;
+  if (typeof code === 'string' || typeof code === 'number') {
+    return typeof constraint === 'string' ? `${code} (${constraint})` : String(code);
+  }
+  const kind = typeof name === 'string' ? name : 'unknown';
+  return typeof message === 'string' && message ? `${kind}: ${scrub(message)}` : kind;
 }

@@ -5,9 +5,9 @@ import type { Attachment } from 'svelte/attachments';
  * the file changes or the image goes, since it pins the whole file in memory until then.
  */
 export const fileSrc =
-	(file: File): Attachment<HTMLImageElement> =>
-	(img) => {
-		const url = URL.createObjectURL(file);
-		img.src = url;
-		return () => URL.revokeObjectURL(url);
-	};
+  (file: File): Attachment<HTMLImageElement> =>
+  (img) => {
+    const url = URL.createObjectURL(file);
+    img.src = url;
+    return () => URL.revokeObjectURL(url);
+  };

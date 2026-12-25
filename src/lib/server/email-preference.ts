@@ -15,29 +15,29 @@ import { letterhead, type Sender } from '#lib/server/messages.js';
 
 /** The token's guest as the two pages need them, or undefined for an unknown token. */
 export async function subscriptionFor(token: string) {
-	if (!token) return undefined;
-	const [row] = await db()
-		.select({
-			subscribed: sql<boolean>`${customer.emailOptedOutAt} is null`,
-			restaurantName: restaurant.name,
-			restaurantSlug: restaurant.slug,
-			logoKey: restaurant.logoKey,
-			accent: restaurant.accent
-		})
-		.from(customer)
-		.innerJoin(restaurant, eq(customer.restaurantId, restaurant.id))
-		.where(eq(customer.unsubscribeToken, token))
-		.limit(1);
-	return row;
+  if (!token) return undefined;
+  const [row] = await db()
+    .select({
+      subscribed: sql<boolean>`${customer.emailOptedOutAt} is null`,
+      restaurantName: restaurant.name,
+      restaurantSlug: restaurant.slug,
+      logoKey: restaurant.logoKey,
+      accent: restaurant.accent,
+    })
+    .from(customer)
+    .innerJoin(restaurant, eq(customer.restaurantId, restaurant.id))
+    .where(eq(customer.unsubscribeToken, token))
+    .limit(1);
+  return row;
 }
 
 /** Stops email. The first opt-out's timestamp is kept. */
 export async function unsubscribe(token: string): Promise<void> {
-	if (!token) return;
-	await db()
-		.update(customer)
-		.set({ emailOptedOutAt: new Date() })
-		.where(and(eq(customer.unsubscribeToken, token), isNull(customer.emailOptedOutAt)));
+  if (!token) return;
+  await db()
+    .update(customer)
+    .set({ emailOptedOutAt: new Date() })
+    .where(and(eq(customer.unsubscribeToken, token), isNull(customer.emailOptedOutAt)));
 }
 
 /**
@@ -45,11 +45,11 @@ export async function unsubscribe(token: string): Promise<void> {
  * on the list, since the public signup form cannot prove the inbox is theirs.
  */
 export async function resubscribe(token: string): Promise<void> {
-	if (!token) return;
-	await db()
-		.update(customer)
-		.set({ emailOptedOutAt: null, emailConsentAt: new Date() })
-		.where(and(eq(customer.unsubscribeToken, token), isNotNull(customer.emailOptedOutAt)));
+  if (!token) return;
+  await db()
+    .update(customer)
+    .set({ emailOptedOutAt: null, emailConsentAt: new Date() })
+    .where(and(eq(customer.unsubscribeToken, token), isNotNull(customer.emailOptedOutAt)));
 }
 
 /**
@@ -58,22 +58,22 @@ export async function resubscribe(token: string): Promise<void> {
  * Operational, so it writes no `message` row.
  */
 export async function confirmResubscribe(
-	guest: Pick<Customer, 'id' | 'email' | 'unsubscribeToken'>,
-	from: Sender & Pick<typeof restaurant.$inferSelect, 'pausedAt'>,
-	origin: string
+  guest: Pick<Customer, 'id' | 'email' | 'unsubscribeToken'>,
+  from: Sender & Pick<typeof restaurant.$inferSelect, 'pausedAt'>,
+  origin: string,
 ): Promise<boolean> {
-	if (isPaused(from)) return false;
-	const sent = await sendEmail({
-		...confirmResubscribeEmail({
-			...letterhead(from, origin),
-			resubscribeUrl: resubscribeUrl(origin, guest.unsubscribeToken)
-		}),
-		to: guest.email
-	});
-	if (sent.status !== 'sent') {
-		console.error(
-			`email-preference: confirmation not sent to customer ${guest.id}: ${sent.status}`
-		);
-	}
-	return sent.status === 'sent';
+  if (isPaused(from)) return false;
+  const sent = await sendEmail({
+    ...confirmResubscribeEmail({
+      ...letterhead(from, origin),
+      resubscribeUrl: resubscribeUrl(origin, guest.unsubscribeToken),
+    }),
+    to: guest.email,
+  });
+  if (sent.status !== 'sent') {
+    console.error(
+      `email-preference: confirmation not sent to customer ${guest.id}: ${sent.status}`,
+    );
+  }
+  return sent.status === 'sent';
 }

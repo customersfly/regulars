@@ -6,30 +6,30 @@ import { createContext, untrack } from 'svelte';
  * every caller wiring it.
  */
 class FieldState {
-	#ids = $state<string[]>([]);
+  #ids = $state<string[]>([]);
 
-	/** Registers an id and returns its removal. Called from an effect, so the list is read untracked. */
-	describe(id: string): () => void {
-		this.#ids = [...untrack(() => this.#ids), id];
-		return () => {
-			this.#ids = untrack(() => this.#ids).filter((other) => other !== id);
-		};
-	}
+  /** Registers an id and returns its removal. Called from an effect, so the list is read untracked. */
+  describe(id: string): () => void {
+    this.#ids = [...untrack(() => this.#ids), id];
+    return () => {
+      this.#ids = untrack(() => this.#ids).filter((other) => other !== id);
+    };
+  }
 
-	get describedBy(): string | undefined {
-		return this.#ids.length ? this.#ids.join(' ') : undefined;
-	}
+  get describedBy(): string | undefined {
+    return this.#ids.length ? this.#ids.join(' ') : undefined;
+  }
 }
 
 const [getContext, setContext, hasContext] = createContext<FieldState>();
 
 export function setFieldContext(): FieldState {
-	return setContext(new FieldState());
+  return setContext(new FieldState());
 }
 
 /** The enclosing field, or undefined for a control used on its own. */
 export function getFieldContext(): FieldState | undefined {
-	return hasContext() ? getContext() : undefined;
+  return hasContext() ? getContext() : undefined;
 }
 
 /**
@@ -37,11 +37,11 @@ export function getFieldContext(): FieldState | undefined {
  * registered. `false` from a `cond && id` expression counts as none.
  */
 export function describedBy(own: unknown, field: FieldState | undefined): string | undefined {
-	const ids = new Set(
-		[typeof own === 'string' ? own : '', field?.describedBy ?? '']
-			.join(' ')
-			.split(' ')
-			.filter(Boolean)
-	);
-	return ids.size ? [...ids].join(' ') : undefined;
+  const ids = new Set(
+    [typeof own === 'string' ? own : '', field?.describedBy ?? '']
+      .join(' ')
+      .split(' ')
+      .filter(Boolean),
+  );
+  return ids.size ? [...ids].join(' ') : undefined;
 }

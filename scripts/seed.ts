@@ -20,46 +20,46 @@ const url = process.env.DATABASE_URL;
 const SIGN_IN = 'Sign in as admin@example.com or owner@example.com.';
 
 if (!url) {
-	// PGlite allows one process: stop `npm run dev` first.
-	const dataDir = '.data/pglite';
-	mkdirSync(dataDir, { recursive: true });
-	const client = new PGlite(dataDir);
-	const database = drizzleLite({ client });
-	await migrate(database, { migrationsFolder: 'drizzle' });
-	const wrote = await seed(database);
-	await client.close();
-	console.log(
-		wrote
-			? `Migrated and seeded the dev database in ${dataDir}. ${SIGN_IN}`
-			: `Migrated the dev database in ${dataDir}. It already has users, so nothing was seeded.`
-	);
+  // PGlite allows one process: stop `npm run dev` first.
+  const dataDir = '.data/pglite';
+  mkdirSync(dataDir, { recursive: true });
+  const client = new PGlite(dataDir);
+  const database = drizzleLite({ client });
+  await migrate(database, { migrationsFolder: 'drizzle' });
+  const wrote = await seed(database);
+  await client.close();
+  console.log(
+    wrote
+      ? `Migrated and seeded the dev database in ${dataDir}. ${SIGN_IN}`
+      : `Migrated the dev database in ${dataDir}. It already has users, so nothing was seeded.`,
+  );
 } else {
-	if (!isLocal(url) && !process.argv.includes('--remote')) {
-		console.error(
-			'DATABASE_URL is not on this machine, so nothing was written: the seed is sample data ' +
-				'for development. Run `npm run db:seed -- --remote` if it is a development database; ' +
-				'for a first admin in production, run `npm run admin:create -- you@yourdomain.com`.'
-		);
-		process.exit(1);
-	}
-	const client = new pg.Client({ connectionString: url });
-	await client.connect();
-	try {
-		const wrote = await seed(drizzlePg({ client }) as unknown as Db);
-		console.log(
-			wrote ? `Seeded. ${SIGN_IN}` : 'The database already has users, so nothing was written.'
-		);
-	} finally {
-		await client.end();
-	}
+  if (!isLocal(url) && !process.argv.includes('--remote')) {
+    console.error(
+      'DATABASE_URL is not on this machine, so nothing was written: the seed is sample data ' +
+        'for development. Run `npm run db:seed -- --remote` if it is a development database; ' +
+        'for a first admin in production, run `npm run admin:create -- you@yourdomain.com`.',
+    );
+    process.exit(1);
+  }
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    const wrote = await seed(drizzlePg({ client }) as unknown as Db);
+    console.log(
+      wrote ? `Seeded. ${SIGN_IN}` : 'The database already has users, so nothing was written.',
+    );
+  } finally {
+    await client.end();
+  }
 }
 
 function isLocal(connectionString: string): boolean {
-	try {
-		const host = new URL(connectionString).hostname.replace(/^\[|\]$/g, '');
-		// No host is a Unix socket on this machine.
-		return ['', 'localhost', '127.0.0.1', '::1'].includes(host);
-	} catch {
-		return false;
-	}
+  try {
+    const host = new URL(connectionString).hostname.replace(/^\[|\]$/g, '');
+    // No host is a Unix socket on this machine.
+    return ['', 'localhost', '127.0.0.1', '::1'].includes(host);
+  } catch {
+    return false;
+  }
 }
