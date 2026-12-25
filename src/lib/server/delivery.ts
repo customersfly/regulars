@@ -36,10 +36,10 @@ import { sendSms } from '#lib/server/sms/send.js';
 import { textable } from '#lib/server/sms-countries.js';
 
 /**
- * One message to one guest on one channel, and its `message` row. The only writer of those
- * rows and the only caller of the providers for guest mail, so what a provider's answer means
- * is decided once, here. Never throws for provider trouble; a claim it cannot write throws,
- * because a send we cannot record is a send we must not make.
+ * One message to one guest on one channel, and its `message` row. The only code that sends and
+ * inserts those rows, so what a provider's answer means is decided once, here. Never throws for
+ * provider trouble; a claim it cannot write throws, because a send we cannot record is a send
+ * we must not make.
  */
 
 export interface Leg {
@@ -70,9 +70,8 @@ export interface SendBudget {
 }
 
 /**
- * The default ceiling: a queued batch (20 guests, both channels) is 40 calls, inside the
- * Workers Free plan's 50 subrequests. A development build runs in Node, which has no such
- * limit, so a local campaign is held back only by the request's deadline.
+ * A queued batch (20 guests, both channels) is 40 calls. A development build runs in Node,
+ * which has no subrequest limit.
  */
 const SENDS_PER_REQUEST_DEFAULT = import.meta.env.DEV ? 10_000 : 40;
 

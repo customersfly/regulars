@@ -1,7 +1,6 @@
 import { listOr } from '#lib/format.js';
 
 // Naming a set of gifts in a line of prose: the signup page, email preheaders and texts.
-// Shared with the browser.
 
 export interface OfferLike {
   description: string;

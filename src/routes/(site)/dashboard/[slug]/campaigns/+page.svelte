@@ -27,7 +27,6 @@
 
 <Seo title="Campaigns" description="What goes out by itself, and what you send yourself." noindex />
 
-<!-- What you send yourself first, then what runs by itself, then the gifts campaigns carry. -->
 <div class="flex flex-col gap-9">
   <BroadcastList
     broadcasts={view.broadcasts}

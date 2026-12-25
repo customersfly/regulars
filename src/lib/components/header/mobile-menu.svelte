@@ -21,13 +21,7 @@
   } from '#lib/navigation.js';
   import type { HeaderUser } from './session.js';
 
-  /**
-   * The phone menu: the landing sections (or, signed in, the pages of the restaurant or
-   * console on screen), the account or the two ways in, and the theme. A card that fades
-   * in over the page; its top row repeats the header bar's box, so the mark and the close
-   * button sit exactly where the mark and the menu button were. One flat amber disc,
-   * clear of every line of text.
-   */
+  /** The phone menu: landing sections or signed-in pages, the account or the ways in, the theme. */
   let { app, user, onsignout }: { app: boolean; user: HeaderUser | null; onsignout: () => void } =
     $props();
 

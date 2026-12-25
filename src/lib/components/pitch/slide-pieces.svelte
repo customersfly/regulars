@@ -8,10 +8,7 @@
 
   let { index }: { index: number } = $props();
 
-  /**
-   * Card stock, so literal values like every printed object: cream stock, the restaurant's
-   * ink, charcoal text and a hairline rule. A card on a table does not repaint with the deck.
-   */
+  // Literal colours: printed card stock does not repaint with the theme.
   const STOCK = 'oklch(0.985 0.012 85)';
   const INK = 'oklch(0.52 0.13 68)';
   const INK_SOFT = 'oklch(0.9 0.06 80)';
@@ -43,7 +40,6 @@
   );
 </script>
 
-<!-- The masthead every piece opens with: the ink disc and the restaurant's name. -->
 {#snippet masthead(size: 'lg' | 'sm')}
   <div class={['flex items-center', size === 'lg' ? 'gap-2.5' : 'gap-2']}>
     <span
@@ -59,7 +55,6 @@
   </div>
 {/snippet}
 
-<!-- The QR block every piece shares: a white square, corner marks, "scan me". -->
 {#snippet scan(size: string)}
   <div class="flex flex-col items-center">
     <div class="relative rounded-md bg-white p-[6%]">
@@ -110,7 +105,6 @@
         ]}
       >
         {#if shape === 'poster'}
-          <!-- Window poster: portrait, the biggest code, the full fine print. -->
           <div
             class="flex w-full max-w-64 flex-col rounded-3xl p-4 shadow-xl ring-1 shadow-black/15 ring-black/10"
             style={paper}
@@ -131,7 +125,6 @@
             </p>
           </div>
         {:else if shape === 'card'}
-          <!-- Counter card: a stand-up card beside the register, edged in the ink. -->
           <div
             class="w-full max-w-44 rounded-xl border-2 p-3.5 text-center shadow-lg shadow-black/15"
             style="{paper};border-color:{INK}"
@@ -145,7 +138,6 @@
             <p class="mt-2 text-[0.5rem] opacity-70">One per guest · never expires</p>
           </div>
         {:else if shape === 'sticker'}
-          <!-- Box sticker: a round label on the lid, the least copy. -->
           <div
             class="relative flex aspect-square w-full max-w-40 rotate-[-6deg] flex-col items-center justify-center rounded-full p-4 text-center shadow-lg shadow-black/20"
             style="background:{INK};color:{STOCK}"
@@ -164,7 +156,6 @@
             <p class="mt-1 text-[0.5rem] font-bold tracking-[0.2em] uppercase">Scan me</p>
           </div>
         {:else if shape === 'tray'}
-          <!-- Tray card: landscape, lands in front of a table of coworkers. -->
           <div
             class="flex w-full max-w-56 items-center gap-3 rounded-xl p-3.5 shadow-lg ring-1 shadow-black/15 ring-black/10"
             style={paper}

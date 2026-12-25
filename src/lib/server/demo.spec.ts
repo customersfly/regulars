@@ -13,7 +13,6 @@ import {
   offerTemplate,
   restaurant,
 } from '#lib/server/db/schema.js';
-import { setEnv } from '../../tests/support/env.ts';
 import { fakeEvent } from '../../tests/support/request.ts';
 import { makeCampaign, makeCustomer, makeOffer, makeRestaurant } from '../../tests/support/rows.ts';
 import { test } from '../../tests/support/test.ts';
@@ -22,9 +21,9 @@ import {
   captureLead,
   demoResults,
   demoVisit,
+  demoVisitor,
   ensureDemoRestaurant,
   purgeDemo,
-  type DemoVisitor,
 } from './demo.ts';
 
 const welcomeOf = async (restaurantId: string) =>
@@ -84,25 +83,11 @@ describe('the demo dashboard', () => {
   test('lays real rows over the sample, and the visitor’s doors move the figures', async ({
     db,
   }) => {
-    const { r, guest, offer: held } = await demoGuest();
-    const visitor = (stamps: Partial<DemoVisitor> = {}): DemoVisitor => ({
-      offerId: held.id,
-      token: held.token,
-      name: guest.name,
-      email: guest.email,
-      phone: guest.phone,
-      unsubscribeToken: guest.unsubscribeToken,
-      joinedAt: guest.createdAt,
-      clickedAt: null,
-      calledAt: null,
-      redeemedAt: null,
-      gift: null,
-      ...stamps,
-    });
+    const { r, offer: held } = await demoGuest();
 
-    const before = await demoResults(r, visitor());
+    const before = await demoResults(r, await demoVisitor(r.id, held.token));
     await db.update(offer).set({ clickedAt: new Date() }).where(eq(offer.id, held.id));
-    const after = await demoResults(r, visitor({ clickedAt: new Date() }));
+    const after = await demoResults(r, await demoVisitor(r.id, held.token));
 
     for (const { stats } of [before, after]) {
       expect(stats.clicked + stats.redeemed).toBeLessThanOrEqual(stats.signups);
@@ -170,7 +155,6 @@ describe('captureLead', () => {
   const lead = { name: 'Dana Marsh', email: 'Dana@Restaurant.test', phone: '617 555 0100' };
 
   test('stores the lead and tells the notify list once', async ({ db, email }) => {
-    setEnv({ LEAD_NOTIFY_EMAIL: 'team@example.com' });
     expect(await captureLead(lead, '203.0.113.5')).toBe('saved');
     expect(await captureLead(lead, '203.0.113.6')).toBe('saved');
 

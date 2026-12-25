@@ -3,10 +3,7 @@
   import { reveal } from '#lib/attachments/reveal.js';
   import SlideEyebrow from './slide-eyebrow.svelte';
 
-  /**
-   * The frame every light slide is built in: the eyebrow at the top edge, the body filling
-   * what is left. One title size for the whole deck, 64px at 1280 wide, whichever layout.
-   */
+  /** The frame of every light slide; the title is 64px at 1280 wide in either layout. */
   let {
     eyebrow,
     index,

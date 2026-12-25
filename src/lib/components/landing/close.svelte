@@ -3,12 +3,8 @@
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
 </script>
 
-<!--
-  The last door out of the page, and the second charcoal block. One flat amber disc, bottom
-  right, in the one corner no line of text reaches: the copy stops at the left column and the
-  one action sits at the top of the right one. It offers one thing, the people behind the
-  software running it for you, as a plain link: the demo keeps the page's only amber button.
--->
+<!-- The action is a plain link because the demo keeps the page's only amber button. The disc sits
+     in the one corner no line of text reaches. -->
 <section class="px-4 pb-10 sm:px-6 lg:px-10">
   <div
     class="relative mx-auto grid w-full max-w-7xl gap-10 overflow-hidden rounded-4xl bg-foreground px-6 py-12 text-background sm:px-10 sm:py-16 lg:min-h-[26rem] lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start lg:gap-14 lg:px-16"

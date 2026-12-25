@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { readCardPdf, readLogo } from './upload-rules.ts';
 
 const file = (bytes: BlobPart, type: string, name = 'f') => new File([bytes], name, { type });
+/** `start` and then `extra` more bytes, so only the size can refuse it. */
+const padded = (start: BlobPart, extra: number) => new Blob([start, new Uint8Array(extra)]);
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
@@ -15,7 +17,7 @@ describe('readLogo', () => {
     ['a WebP by its bytes', file(WEBP, 'image/png'), 'upload'],
     ['a page claiming to be a PNG', file('<html>', 'image/png'), 'problem'],
     ['an SVG, which can carry script', file('<svg/>', 'image/svg+xml'), 'problem'],
-    ['over 2 MB', file(new Uint8Array(2 * 1024 * 1024 + 1), 'image/jpeg'), 'problem'],
+    ['a PNG over 2 MB', file(padded(PNG, 2 * 1024 * 1024), 'image/png'), 'problem'],
   ])('%s', async (_, input, outcome) => {
     expect(await readLogo(input)).toHaveProperty(outcome);
   });
@@ -32,7 +34,7 @@ describe('readCardPdf', () => {
   it.each([
     ['a PDF by its bytes', file('%PDF-1.4 x', ''), 'upload'],
     ['a page claiming to be a PDF', file('<html>', 'application/pdf'), 'problem'],
-    ['over 10 MB', file(new Uint8Array(10 * 1024 * 1024 + 1), 'application/pdf'), 'problem'],
+    ['a PDF over 10 MB', file(padded('%PDF-', 10 * 1024 * 1024), 'application/pdf'), 'problem'],
   ])('%s', async (_, input, outcome) => {
     expect(await readCardPdf(input)).toHaveProperty(outcome);
   });

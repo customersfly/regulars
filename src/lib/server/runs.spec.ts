@@ -14,7 +14,6 @@ import { test } from '../../tests/support/test.ts';
 import { db } from './db/index.ts';
 import { campaign, campaignRun, message, offer } from './db/schema.ts';
 import { SMS_DAILY_CAP } from './delivery.ts';
-import { queueBound } from './queue.ts';
 import {
   BATCH_SIZE,
   driveRun,
@@ -165,7 +164,6 @@ describe('driving a run', () => {
     setEnv({ JOBS_SECRET: '' });
     const { run } = await sending(2);
 
-    expect(queueBound()).toBe(false);
     expect(await driveRun(run.id, later())).toMatchObject({ status: 'closed', sent: 2 });
     expect(queue.sent).toEqual([]);
     expect(email.sendEmail).toHaveBeenCalledTimes(2);

@@ -5,12 +5,8 @@
   import WelcomeText from './welcome-text.svelte';
 </script>
 
-<!--
-  The charcoal block with one flat amber disc. From `lg` the welcome text sits on the disc,
-  which is why its captions take the lamp's own ink there; narrower, the disc is a corner the
-  headline starts below and the text moves to step two of the loop. The headline's first line
-  has to stop short of the disc, so between `lg` and `xl` it scales with the window.
--->
+<!-- From `lg` the welcome text sits on the disc, so its captions take the lamp's ink. Between `lg`
+     and `xl` the headline scales with the window, so its first line stops short of the disc. -->
 <section class="px-4 pb-10 sm:px-6 lg:px-10">
   <div
     class="relative mx-auto flex w-full max-w-7xl flex-col justify-end gap-8 overflow-hidden rounded-4xl bg-foreground px-6 py-10 text-background sm:px-10 sm:py-14 lg:min-h-[40rem] lg:px-16 lg:py-18"
@@ -26,7 +22,7 @@
       class="relative mt-24 max-w-3xl font-display text-[clamp(2.75rem,8.5vw,6.5rem)] leading-[0.88] text-balance sm:mt-32 lg:mt-0 lg:text-[6vw] xl:text-[5.5rem]"
     >
       <!-- A non-breaking hyphen: "first-" alone at a line end reads as a typo. -->
-      Turn first‑time guests into regulars.
+      {brand.tagline.replace('-', '\u2011')}
     </h1>
 
     <div class="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-end lg:gap-12">

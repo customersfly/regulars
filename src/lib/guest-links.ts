@@ -1,6 +1,6 @@
 // Every link a guest is sent, spelled once. Shared with the browser (the offer page builds a
-// referral link on its own origin), so it imports nothing from the server. Links are built on
-// the request's origin, so a page served from a preview points at that preview.
+// referral link on its own origin), so it imports nothing from the server. A page passes its own
+// origin, so a preview's links point at that preview; a scheduled job passes `ORIGIN`.
 
 /** `/{slug}/vip`: the signup page its QR code, its partners' codes and referral links open. */
 export function signupPath(slug: string): string {

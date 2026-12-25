@@ -20,7 +20,6 @@
     hasPlaceId,
   }: {
     slug: string;
-    /** Server-rendered by `qrSvg`, dark on white. */
     qrSvg: string;
     cardReady: boolean;
     redemption: Redemption;

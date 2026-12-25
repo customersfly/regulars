@@ -8,7 +8,7 @@ import { captureLead, ensureDemoRestaurant, leadProblems, startOver } from '#lib
 const text = v.pipe(v.optional(v.string(), ''), v.trim());
 
 /**
- * "I run a restaurant": a demo visitor asking to hear more. Public by design: the honeypot and
+ * "Run a restaurant?": a demo visitor asking to hear more. Public by design: the honeypot and
  * the rate limits in `captureLead` are the guard.
  */
 export const askAboutIt = form(

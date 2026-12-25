@@ -5,12 +5,6 @@ import { restaurant } from '#lib/server/db/schema.js';
 import { getUpload, uploadResponse } from '#lib/server/uploads.js';
 import type { RequestHandler } from './$types';
 
-/**
- * A restaurant's current logo at an address that never changes: the URL emails carry, since
- * mail outlives the `/logos/<key>` object. `no-cache`, so a replaced logo is not served stale.
- * A removed logo is a transparent pixel rather than a 404: sent mail still carries the `<img>`.
- */
-
 // A 1×1 transparent PNG, hand-encoded: no raster library runs on workerd.
 // oxfmt-ignore
 const TRANSPARENT_PNG = new Uint8Array([
@@ -42,6 +36,10 @@ async function currentKey(slug: string): Promise<string | null | undefined> {
   return row ? row.logoKey : undefined;
 }
 
+/**
+ * `no-cache`, so a replaced logo is not served stale. A removed logo is a transparent pixel
+ * rather than a 404: sent mail still carries the `<img>`.
+ */
 export const GET: RequestHandler = async ({ params, request }) => {
   let key = await currentKey(params.slug);
   if (key === undefined) error(404, 'Not found');

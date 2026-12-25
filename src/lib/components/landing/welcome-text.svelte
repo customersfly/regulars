@@ -1,9 +1,7 @@
 <script lang="ts">
   /**
-   * A sample welcome text as a guest receives it: who sent it above, what it proves below.
-   * Written out at real length in the order the welcome template assembles one, since the
-   * template is server-only. The captions take the parent's ink, so the group reads on the
-   * hero's disc and on a step block alike.
+   * A sample welcome text, written out in the template's order because the template is
+   * server-only. Its captions take the parent's ink, to read on the hero's disc and a step block.
    */
   let { class: className = '' }: { class?: string } = $props();
 

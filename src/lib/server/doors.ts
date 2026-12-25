@@ -184,11 +184,7 @@ const stampsOf = (door: Door) =>
         ...(door === 'call' ? { calledAt: sql`coalesce(${offer.calledAt}, now())` } : {}),
       };
 
-/**
- * The one statement behind every door: its stamp and the pick, only for a gift of this offer
- * and while the pick allows it; a redemption also only while unredeemed. Returns whether it
- * landed.
- */
+/** The one statement behind every door; false when it did not land. */
 async function stamp(offerId: string, itemId: string, door: Door) {
   const updated = await db()
     .update(offer)
@@ -239,10 +235,7 @@ export async function stampClick(
     : chosenElsewhere();
 }
 
-/**
- * The call door on one gift: the stamp beside the dial the page already made. A call is a
- * click with a `called_at` of its own, so it picks the gift and counts as a use.
- */
+/** The call door on one gift: the stamp beside the dial the page already made. */
 export async function stampCall(
   token: string,
   itemId: string,

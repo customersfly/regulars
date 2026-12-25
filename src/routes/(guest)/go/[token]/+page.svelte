@@ -146,7 +146,6 @@
 ></form>
 <form id="door-store" {...redeemInStore.enhance(settle(redeemInStore))}></form>
 
-<!-- The demo walkthrough passes its stepper here (`stepper` on GuestPage). -->
 <GuestPage accent={data.accent}>
   {#snippet stepper()}
     {#if data.isDemo}

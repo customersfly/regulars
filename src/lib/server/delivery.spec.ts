@@ -40,7 +40,15 @@ async function scene(values: { phone?: string; isDemo?: boolean } = {}) {
     offerId: issued.id,
     message: COMPOSED,
   });
-  return { restaurant, welcome, guest, issued, leg };
+  /** A ledger row about the offer: a failed reminder by email unless told otherwise. */
+  const ledgerRow = (values: Parameters<typeof makeMessage>[2] = {}) =>
+    makeMessage(guest, welcome, {
+      offerId: issued.id,
+      kind: 'reminder',
+      status: 'failed',
+      ...values,
+    });
+  return { restaurant, guest, issued, leg, ledgerRow };
 }
 
 const rows = (offerId: string) => db().select().from(message).where(eq(message.offerId, offerId));
@@ -220,12 +228,7 @@ describe('sendAgain', () => {
     email,
   }) => {
     const s = await scene();
-    const failed = await makeMessage(s.guest, s.welcome, {
-      offerId: s.issued.id,
-      kind: 'reminder',
-      status: 'failed',
-      error: 'bounced',
-    });
+    const failed = await s.ledgerRow({ error: 'bounced' });
 
     const outcomes = await Promise.all([
       sendAgain(s.restaurant.id, failed.id, ORIGIN),
@@ -240,12 +243,7 @@ describe('sendAgain', () => {
 
   test('an old row being sent again is a fresh claim the sweep leaves alone', async ({ email }) => {
     const s = await scene();
-    const failed = await makeMessage(s.guest, s.welcome, {
-      offerId: s.issued.id,
-      kind: 'reminder',
-      status: 'failed',
-      createdAt: new Date(Date.now() - 60 * 60_000),
-    });
+    const failed = await s.ledgerRow({ createdAt: new Date(Date.now() - 60 * 60_000) });
     let swept = -1;
     email.sendEmail.mockImplementationOnce(async () => {
       swept = await sweepStaleClaims(15);
@@ -261,11 +259,7 @@ describe('sendAgain', () => {
   }) => {
     const s = await scene();
     const welcome = (minutesAgo: number) =>
-      makeMessage(s.guest, s.welcome, {
-        offerId: s.issued.id,
-        status: 'failed',
-        createdAt: new Date(Date.now() - minutesAgo * 60_000),
-      });
+      s.ledgerRow({ kind: 'welcome', createdAt: new Date(Date.now() - minutesAgo * 60_000) });
     const first = await welcome(30);
     const second = await welcome(20);
 
@@ -295,11 +289,7 @@ describe('sendAgain', () => {
     ['it belongs to another restaurant', 'not-found'],
   ] as const)('refuses when %s', async ([, reason], { email }) => {
     const s = await scene();
-    const failed = await makeMessage(s.guest, s.welcome, {
-      offerId: s.issued.id,
-      kind: 'reminder',
-      status: 'failed',
-    });
+    const failed = await s.ledgerRow();
     let restaurantId = s.restaurant.id;
     if (reason === 'opted-out') {
       await db().update(customer).set({ emailOptedOutAt: new Date() });
@@ -322,17 +312,9 @@ test('sweepStaleClaims fails pending rows older than the cutoff and leaves fresh
   db: _db,
 }) => {
   const s = await scene();
-  const stale = await makeMessage(s.guest, s.welcome, {
-    offerId: s.issued.id,
-    kind: 'reminder',
-    status: 'pending',
-    createdAt: new Date(Date.now() - 20 * 60_000),
-  });
-  const fresh = await makeMessage(s.guest, s.welcome, {
-    offerId: s.issued.id,
-    kind: 'review-request',
-    status: 'pending',
-  });
+  const old = new Date(Date.now() - 20 * 60_000);
+  const stale = await s.ledgerRow({ status: 'pending', createdAt: old });
+  const fresh = await s.ledgerRow({ kind: 'review-request', status: 'pending' });
 
   expect(await sweepStaleClaims(15)).toBe(1);
   const after = await rows(s.issued.id);

@@ -172,7 +172,6 @@
             {/snippet}
           </GiftDialog>
 
-          <!-- The direction is posted, not a position. The menu presses these buttons. -->
           <form {...moving.enhance(async ({ submit }) => void (await submit()))} class="hidden">
             <input {...moving.fields.slug.as('hidden', slug)} />
             {#each ['up', 'down'] as const as direction (direction)}

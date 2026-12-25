@@ -1,7 +1,7 @@
 import { asc, eq } from 'drizzle-orm';
 import { describe, expect } from 'vitest';
 import type { RestaurantInput } from '#lib/validation.js';
-import { makeMember, makeRestaurant, makeUser } from '../../tests/support/rows.ts';
+import { makeCustomer, makeMember, makeRestaurant, makeUser } from '../../tests/support/rows.ts';
 import { test } from '../../tests/support/test.ts';
 import { getUpload } from './uploads.ts';
 import { campaign, offerTemplate, restaurant } from './db/schema.ts';
@@ -132,11 +132,14 @@ describe('setup gaps', () => {
     expect(missing(true)).not.toContain('owner');
   });
 
-  test('the cards read memberships for the owner check', async ({ db: _db }) => {
+  test('the cards read memberships for the owner check, and count the week’s signups', async ({
+    db: _db,
+  }) => {
     const r = await makeRestaurant();
     await makeMember(await makeUser(), r);
+    await makeCustomer(r);
     const [card] = await restaurantCards();
     expect(card.setup?.find((check) => check.key === 'owner')?.missing).toBe(false);
-    expect(card.signupDays).toHaveLength(7);
+    expect(card.signupDays).toEqual([0, 0, 0, 0, 0, 0, 1]);
   });
 });

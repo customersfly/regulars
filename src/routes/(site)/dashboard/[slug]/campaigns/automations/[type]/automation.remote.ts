@@ -21,7 +21,6 @@ const slug = v.pipe(v.string(), v.minLength(1));
 // A string, so an unknown type is the page's 404 rather than a validation error.
 const type = v.string();
 const column = v.picklist(['channels', 'reminderChannels', 'reviewChannels']);
-// The state asked for, never a flip: a page gone stale cannot switch the wrong way.
 const on = v.pipe(
   v.picklist(['true', 'false']),
   v.transform((value) => value === 'true'),

@@ -73,8 +73,7 @@ is tight for rendering a batch of emails, and its 50 subrequests a request are w
     -H "authorization: Bearer $JOBS_SECRET" -H "content-type: application/json" -d '{}'
   ```
 
-  The answer is each job's outcome and counts. It needs `ORIGIN` set on the app, or it answers
-  500 and runs nothing.
+  The answer is each job's outcome and counts.
 
 - **This Worker's `scheduled` handler locally:** `npx vite dev` in this directory, then
   `curl "http://localhost:5173/cdn-cgi/local/scheduled"` (on the port it prints). Its `APP`

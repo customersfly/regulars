@@ -1,9 +1,6 @@
 import { partsInZone } from '#lib/wall-clock.js';
 
-/**
- * CSV for the console's exports. Which columns leave is the caller's decision, and never a
- * token: `customer.unsubscribe_token` and `offer.token` are live credentials.
- */
+/** CSV for the console's exports. The caller picks the columns, never a token: see `admin-lists.ts`. */
 
 /** One quoted cell. A leading = + - @ tab or CR gets a quote so a spreadsheet reads text, not a formula. */
 function csvCell(value: string): string {

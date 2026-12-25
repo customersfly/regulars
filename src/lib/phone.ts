@@ -4,10 +4,7 @@
 // North American numbering plan: area code and exchange both start 2-9.
 const NANP = /^[2-9]\d{2}[2-9]\d{6}$/;
 
-/**
- * A typed phone number as E.164, or null when it is not recognisable. Callers treat null as
- * "no SMS channel", never as a validation error.
- */
+/** A typed phone number as E.164, or null when it is not recognisable. */
 export function toE164(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();

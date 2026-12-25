@@ -143,7 +143,7 @@ export async function authorizeJobRequest(request: Request): Promise<void> {
  * Compares two secrets without an early exit: both are hashed first, so the comparison always
  * runs over 32 bytes and leaks neither content nor length through its timing.
  */
-export async function sameSecret(a: string, b: string): Promise<boolean> {
+async function sameSecret(a: string, b: string): Promise<boolean> {
   const encoder = new TextEncoder();
   const [x, y] = await Promise.all(
     [a, b].map(
@@ -159,11 +159,9 @@ export const MISSING_ORIGIN =
   'ORIGIN is not set, so messages would link to the jobs Worker’s placeholder host. Set ORIGIN to this site’s public address.';
 
 /**
- * The origin links in a job request's messages point at: `ORIGIN`, never the request's own.
- * The jobs Worker reaches `/api/jobs/*` through a service binding on a placeholder host, so a
- * job request's URL is not a public address. Without `ORIGIN` the request fails before
- * anything is sent, recorded against `jobs` for /admin/jobs. A page that runs a job by hand
- * passes its own origin instead, which is real.
+ * The origin a job request's links point at: `ORIGIN`, never the request's own, because the jobs
+ * Worker calls over a service binding on a placeholder host. Without it the request fails before
+ * anything is sent, recorded against `jobs` for /admin/jobs.
  */
 export async function jobOrigin(jobs: JobName[]): Promise<string> {
   if (ORIGIN) return ORIGIN;

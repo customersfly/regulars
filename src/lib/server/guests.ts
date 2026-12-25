@@ -5,9 +5,9 @@ import { customer, message, offer, referralReward } from '#lib/server/db/schema.
 /**
  * Erases one of a restaurant's guests, for a deletion request: the guest, their offers and
  * gifts, every message sent to them, the referral rewards on either side (with the reward
- * offers they paid), and the link from any friend they brought. One transaction, each table
- * named rather than left to the foreign keys, so an erasure never quietly keeps a row. False
- * when the guest is not that restaurant's.
+ * offers they paid), and the link from any friend they brought. One transaction. Gift
+ * lines and reward offers go by cascade; the rest is deleted by name, so an erasure never quietly
+ * keeps a row. False when the guest is not that restaurant's.
  */
 export async function forgetGuest(restaurantId: string, customerId: string): Promise<boolean> {
   return db().transaction(async (tx) => {

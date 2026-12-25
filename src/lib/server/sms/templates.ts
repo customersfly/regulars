@@ -13,12 +13,10 @@ import {
 } from '#lib/sms.js';
 
 /**
- * Every guest text, each fitted to one GSM-7 segment: the restaurant's name leads (one shared
- * number sends for every restaurant, so it is the only sender identification), and the tail
+ * Every guest text, each fitted to one GSM-7 segment: the restaurant's name leads and the tail
  * (code, link, STOP) is never trimmed. What sits between gives way in steps, and a description
  * that has to shorten does so through `asSentence`, so no text stops mid-phrase. The owner's
- * broadcast copy is the exception: it is sent whole (see `broadcastSms`). Each returns the
- * text's body.
+ * broadcast copy is the exception: it is sent whole (see `broadcastSms`).
  */
 
 /** What every text carrying an offer is built from. */

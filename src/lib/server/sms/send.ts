@@ -42,7 +42,6 @@ export async function sendSms(to: string, body: string): Promise<SmsOutcome> {
   if (import.meta.env.DEV && !hasTwilio()) return printText(to, body);
   if (!hasTwilio()) return { status: 'unconfigured' };
   try {
-    // The account SID is in the path; the API key is the Basic auth pair.
     const response = await fetch(
       `https://api.twilio.com/2010-04-01/Accounts/${TWILIO_ACCOUNT_SID}/Messages.json`,
       {

@@ -138,7 +138,7 @@ const clockOf = (stage: Stage): SQL =>
 const channelsOf = (stage: Stage) =>
   (stage.textSwitch.of === 'referral' ? referralCampaign : campaign)[stage.textSwitch.column];
 
-/** `now - closes < clock <= now - opens`. An ISO string: a raw parameter has no column to encode it. */
+/** `now - closes < clock <= now - opens`. */
 function inWindow(stage: Stage, now: Date): SQL {
   const at = (ms: number) => new Date(now.getTime() - ms);
   return and(

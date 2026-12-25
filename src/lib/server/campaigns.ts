@@ -16,12 +16,7 @@ import {
 import { owedCount, runCounts, type Run, type RunCounts } from '#lib/server/runs.js';
 import { countUsed, useRate } from '#lib/server/use-rule.js';
 
-/**
- * What the owner's campaign screens read and the small writes behind them: every campaign with
- * its figures, one campaign with its runs and gifts, and the gift sets. "Used" follows the
- * restaurant's doors (`use-rule.ts`). Gifts are retired, never deleted: an issued offer's
- * `offer_item` points at its template, and its snapshot keeps what the guest was promised.
- */
+// Gifts are retired, never deleted: an issued offer's `offer_item` points at its template.
 
 type Scope = Pick<Restaurant, 'id' | 'redemption'>;
 

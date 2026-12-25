@@ -33,6 +33,8 @@ const INPUT: BroadcastInput = {
   templateId: '',
 };
 const inTime = () => ({ origin: ORIGIN, deadline: Date.now() + 60_000 });
+/** The hourly run just after a schedule for 10:00 on 2099-01-01. */
+const due = () => ({ now: new Date('2099-01-01T10:30:00Z'), ...inTime() });
 
 async function draft(r: Restaurant, input: Partial<BroadcastInput> = {}) {
   const saved = await saveBroadcast(r, { ...INPUT, ...input }, ORIGIN);
@@ -50,6 +52,7 @@ describe('the audience', () => {
     await makeCustomer(r, { emailOptedOutAt: new Date() });
     await makeCustomer(r, { emailOptedOutAt: new Date(), smsConsentAt: new Date() });
     await makeCustomer(r, { smsConsentAt: new Date(), smsOptedOutAt: new Date() });
+    await makeCustomer(await makeRestaurant(), { smsConsentAt: new Date() });
 
     expect(await audienceSize(r.id, 'email')).toBe(2);
     expect(await audienceSize(r.id, 'sms')).toBe(1);
@@ -67,11 +70,7 @@ describe('the audience', () => {
     expect(run.plannedRecipients).toBe(1);
     await makeCustomer(queued);
 
-    await startDueBroadcasts({
-      now: new Date(Date.now() + 3_600_000),
-      origin: ORIGIN,
-      deadline: Date.now() + 60_000,
-    });
+    await startDueBroadcasts({ now: new Date(Date.now() + 3_600_000), ...inTime() });
     expect(email.sendEmail).toHaveBeenCalledTimes(1);
     expect(await statusOf(id)).toBe('sent');
   });
@@ -82,6 +81,7 @@ describe('starting', () => {
     const r = await makeRestaurant();
     await makeCustomer(r);
     await makeCustomer(r);
+    await makeCustomer(await makeRestaurant());
     const id = await draft(r);
 
     expect(await sendNow(r, id, inTime())).toMatchObject({
@@ -135,9 +135,12 @@ describe('starting', () => {
       status: 'scheduled',
       scheduledFor: new Date('2099-07-04T14:00:00Z'),
     });
-    expect(await scheduleBroadcast(r, id, '2099-07-05T10:00')).toMatchObject({
-      status: 'scheduled',
-    });
+    // With the first schedule charged, a charge per move would spend the day in this loop.
+    for (let i = 0; i < SENDS_PER_DAY; i++) {
+      expect(await scheduleBroadcast(r, id, '2099-07-05T10:00')).toMatchObject({
+        status: 'scheduled',
+      });
+    }
   });
 
   test('starts a due schedule once, however often the hourly job runs', async ({ email }) => {
@@ -145,11 +148,10 @@ describe('starting', () => {
     await makeCustomer(r);
     const id = await draft(r);
     await scheduleBroadcast(r, id, '2099-01-01T10:00');
-    const due = { now: new Date('2099-01-01T10:30:00Z'), origin: ORIGIN };
 
     const [first, second] = await Promise.all([
-      startDueBroadcasts({ ...due, deadline: Date.now() + 60_000 }),
-      startDueBroadcasts({ ...due, deadline: Date.now() + 60_000 }),
+      startDueBroadcasts(due()),
+      startDueBroadcasts(due()),
     ]);
     expect(first.started + second.started).toBe(1);
     expect(await db().select().from(campaignRun)).toHaveLength(1);
@@ -172,15 +174,9 @@ describe('starting', () => {
       .set({ retiredAt: new Date() })
       .where(eq(offerTemplate.id, gift.id));
     sms.isSmsConfigured.mockReturnValue(false);
-    const due = { now: new Date('2099-01-01T10:30:00Z'), origin: ORIGIN };
 
-    expect(await startDueBroadcasts({ ...due, deadline: Date.now() + 60_000 })).toMatchObject({
-      started: 0,
-      refused: 2,
-    });
-    expect(await startDueBroadcasts({ ...due, deadline: Date.now() + 60_000 })).toMatchObject({
-      refused: 0,
-    });
+    expect(await startDueBroadcasts(due())).toMatchObject({ started: 0, refused: 2 });
+    expect(await startDueBroadcasts(due())).toMatchObject({ refused: 0 });
     expect([await statusOf(retired), await statusOf(texts)]).toEqual(['draft', 'draft']);
     expect(await db().select().from(campaignRun)).toEqual([]);
     expect(email.sendEmail).not.toHaveBeenCalled();
@@ -209,9 +205,11 @@ describe('after the start', () => {
     const r = await makeRestaurant();
     await makeCustomer(r);
     const id = await draft(r);
-    expect(await saveBroadcast(r, { ...INPUT, subject: 'New subject' }, ORIGIN, id)).toEqual({
-      id,
-    });
+    const save = (subject: string) => saveBroadcast(r, { ...INPUT, subject }, ORIGIN, id);
+    expect(await save('New subject')).toEqual({ id });
+    await scheduleBroadcast(r, id, '2099-01-01T10:00');
+    expect(await statusOf(id)).toBe('scheduled');
+    expect(await save('Newer subject')).toEqual({ id });
 
     await sendNow(r, id, inTime());
     expect(await saveBroadcast(r, INPUT, ORIGIN, id)).toEqual({

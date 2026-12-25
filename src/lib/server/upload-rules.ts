@@ -1,9 +1,8 @@
 import type { Upload } from '#lib/server/uploads.js';
 
 /**
- * What an uploaded file must be before it is stored: a logo (the admin's create form, and the
- * owner's Settings later) and a printable card PDF. Checked by its bytes where a browser's
- * claimed type could lie about something we serve from our own origin.
+ * What an uploaded logo or printable card PDF must be before it is stored. Checked by its bytes
+ * where a browser's claimed type could lie about something we serve from our own origin.
  */
 
 export type Checked = { upload: Upload } | { problem: string } | { none: true };

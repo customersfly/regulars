@@ -129,10 +129,10 @@ export async function dueRewards(
 }
 
 /**
- * Claims the reward and issues its offer in one transaction, or adopts the one issued before.
- * Null when another caller holds this friend's reward or the referrer reached the cap. The
- * referrer's row is locked first, so two callers paying them for different friends count each
- * other's rewards and the cap holds exactly.
+ * Claims the reward and issues its offer in one transaction. Null when the friend's reward is
+ * already claimed, the programme has no gift or the referrer reached the cap. The referrer's
+ * row is locked first, so two callers paying them for different friends count each other's
+ * rewards and the cap holds exactly.
  */
 export async function claimReward(
   row: Pick<DueReward, 'restaurant' | 'referrer' | 'friendId' | 'programmeId'>,

@@ -10,9 +10,8 @@ import { openDayRun, runAudience, sendBatch, type BatchCounts } from '#lib/serve
 import { todayInZone } from '#lib/server/time.js';
 
 /**
- * The birthday automation, run by the hourly job. Each restaurant is evaluated on its own clock:
- * from 09:00 local, its guests whose birthday is today get one birthday offer through that day's
- * run (`campaign_run_day_uq`), at most once a year. A day the job missed is not carried over.
+ * The birthday automation, run by the hourly job on each restaurant's own clock. A day the job
+ * missed is not carried over.
  */
 
 /** Not midnight: a greeting at 00:05 reads as a machine. */

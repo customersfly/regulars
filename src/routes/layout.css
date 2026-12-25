@@ -47,8 +47,7 @@
   /* On a charcoal block the lamp itself is the ring; on a cream one (`bg-foreground` in
      the dark), the amber ink. */
   --ring-on-foreground: oklch(0.86 0.17 88);
-  /* Charcoal first, then amber at ink weight. Every step clears 3:1 on the card;
-     contrast is computed, never eyeballed. */
+  /* Charcoal first, then amber at ink weight; every step clears 3:1 on the card. */
   --chart-1: oklch(0.24 0.012 60); /* charcoal, 16.01:1 on the card */
   --chart-2: oklch(0.52 0.13 68); /* amber ink, 5.50:1 */
   --chart-3: oklch(0.42 0.11 60); /* 8.49:1 */
@@ -205,9 +204,8 @@
   }
 }
 
-/* The fading edge of a tab rail, driven by the `rail` attachment's `data-fade-start` /
-   `data-fade-end`. The mask fades everything the element paints, so the scroller carries
-   no background or border. The fade is the scroll cue, so no scrollbar. */
+/* A tab rail's fading edge, set by the `rail` attachment. The mask fades all the scroller paints,
+   so it has no background or border; the fade is the scroll cue, so no scrollbar. */
 @utility rail-fade {
   --rail-fade-start: #000;
   --rail-fade-end: #000;

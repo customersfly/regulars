@@ -4,7 +4,7 @@ import { csvResponse } from '#lib/server/csv.js';
 import { requireRestaurantById } from '#lib/server/guards.js';
 import type { RequestHandler } from './$types';
 
-// The demo's offers are generated, so there is nothing of anyone's to export.
+// The demo's offers name visitors who tried it: their details are not the operator's to export.
 export const GET: RequestHandler = async ({ params }) => {
   const r = await requireRestaurantById(params.id);
   if (r.isDemo) error(403, 'The demo has no offers to export.');

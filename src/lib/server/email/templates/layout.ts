@@ -49,7 +49,7 @@ const PALETTE = {
   card: '#fefbf8',
   ink: '#241e1a',
   muted: '#635c55',
-  hairline: '#dcd6cc',
+  hairline: '#d4d0ca',
   amber: '#ffc921',
   amberInk: '#985700',
 } as const;
@@ -89,7 +89,6 @@ const MONO = 'ui-monospace,Menlo,Consolas,monospace';
 const CAPS = `font-family:${FONT};font-size:12px;line-height:1.4;letter-spacing:0.12em;text-transform:uppercase;color:${PALETTE.muted};`;
 const TABLE = new Html('role="presentation" width="100%" cellpadding="0" cellspacing="0"');
 
-/** The one heading, in the display weight. */
 export function heading(text: string): Html {
   return markup`<h1 style="font-family:${FONT};font-size:30px;line-height:1.15;font-weight:800;letter-spacing:-0.02em;margin:0 0 14px;color:${PALETTE.ink};">${text}</h1>`;
 }
@@ -104,7 +103,6 @@ export function paragraph(
   return markup`<p style="font-family:${FONT};font-size:${size}px;line-height:1.55;margin:${opts.margin ?? '0 0 12px'};color:${color};">${content}</p>`;
 }
 
-/** A small muted sign-off. */
 export function note(text: string): Html {
   return paragraph(text, { muted: true, small: true, margin: '0' });
 }
@@ -320,7 +318,7 @@ ${unsubscribe}`;
 /**
  * The operator's own mail (sign-in codes, owner invites, lead alerts): the wordmark, plain
  * paragraphs or blocks, at most one lamp-lit action, and the operator's address.
- * No unsubscribe link: it only goes to someone who asked for it or runs the deployment.
+ * No unsubscribe link: this is operational mail, never marketing.
  */
 export function operationalEmail(opts: {
   to: string | string[];

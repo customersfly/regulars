@@ -1,13 +1,20 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect } from 'vitest';
-import { makeCustomer, makeRestaurant } from '../../../tests/support/rows.ts';
+import {
+  makeCampaign,
+  makeCustomer,
+  makeMessage,
+  makeOffer,
+  makeRestaurant,
+  makeRun,
+} from '../../../tests/support/rows.ts';
 import { test } from '../../../tests/support/test.ts';
 import { db } from './index.ts';
-import { campaign, campaignRun, message, offer, referralReward, type Campaign } from './schema.ts';
+import { campaign, campaignRun, referralReward } from './schema.ts';
 
 /**
  * The unique indexes are the app's concurrency locks: each claim is an insert that loses to
- * the first. These pin the locks that the sending code will lean on.
+ * the first. These pin the locks that the sending code leans on.
  */
 
 /** Resolves to the name of the constraint the write broke. */
@@ -22,29 +29,10 @@ async function broken(write: Promise<unknown>): Promise<string | undefined> {
 
 async function scene() {
   const place = await makeRestaurant();
-  const [welcome, birthday] = await db()
-    .insert(campaign)
-    .values([
-      { restaurantId: place.id, type: 'welcome', name: 'Welcome' },
-      { restaurantId: place.id, type: 'birthday', name: 'Birthday' },
-    ])
-    .returning();
+  const welcome = await makeCampaign(place);
+  const birthday = await makeCampaign(place, { type: 'birthday' });
   const guest = await makeCustomer(place);
   return { place, welcome, birthday, guest };
-}
-
-function issue(on: { place: { id: string }; guest: { id: string } }, from: Campaign, extra = {}) {
-  return db()
-    .insert(offer)
-    .values({
-      token: crypto.randomUUID(),
-      restaurantId: on.place.id,
-      customerId: on.guest.id,
-      campaignId: from.id,
-      ...extra,
-    })
-    .returning()
-    .then(([row]) => row);
 }
 
 describe('guests', () => {
@@ -72,9 +60,8 @@ describe('campaigns', () => {
     'one %s campaign per restaurant',
     async (type, { db: _db }) => {
       const place = await makeRestaurant();
-      const add = () => db().insert(campaign).values({ restaurantId: place.id, type, name: type });
-      await add();
-      expect(await broken(add())).toBe(`campaign_${type}_uq`);
+      await makeCampaign(place, { type });
+      expect(await broken(makeCampaign(place, { type }))).toBe(`campaign_${type}_uq`);
     },
   );
 
@@ -86,13 +73,10 @@ describe('campaigns', () => {
 
   test('one live run per campaign and one birthday run per local day', async ({ db: _db }) => {
     const { birthday } = await scene();
-    await db().insert(campaignRun).values({ campaignId: birthday.id, localDate: '2026-12-06' });
-    const live = db().insert(campaignRun).values({ campaignId: birthday.id });
-    expect(await broken(live)).toBe('campaign_run_live_uq');
+    await makeRun(birthday, { localDate: '2026-12-06' });
+    expect(await broken(makeRun(birthday))).toBe('campaign_run_live_uq');
     await db().update(campaignRun).set({ status: 'done' });
-    const sameDay = db()
-      .insert(campaignRun)
-      .values({ campaignId: birthday.id, localDate: '2026-12-06' });
+    const sameDay = makeRun(birthday, { localDate: '2026-12-06' });
     expect(await broken(sameDay)).toBe('campaign_run_day_uq');
   });
 });
@@ -100,27 +84,24 @@ describe('campaigns', () => {
 describe('offers', () => {
   test('one welcome offer per guest', async ({ db: _db }) => {
     const s = await scene();
-    await issue(s, s.welcome);
-    expect(await broken(issue(s, s.welcome))).toBe('offer_customer_send_uq');
+    await makeOffer(s.guest, s.welcome);
+    expect(await broken(makeOffer(s.guest, s.welcome))).toBe('offer_customer_send_uq');
   });
 
   test('one offer per guest per run, and only from that run’s campaign', async ({ db: _db }) => {
     const s = await scene();
-    const [run] = await db().insert(campaignRun).values({ campaignId: s.birthday.id }).returning();
-    await issue(s, s.birthday, { runId: run.id });
-    expect(await broken(issue(s, s.birthday, { runId: run.id }))).toBe('offer_customer_send_uq');
-    const other = { place: s.place, guest: await makeCustomer(s.place) };
-    expect(await broken(issue(other, s.welcome, { runId: run.id }))).toBe('offer_run_campaign_fk');
+    const runId = (await makeRun(s.birthday)).id;
+    await makeOffer(s.guest, s.birthday, { runId });
+    expect(await broken(makeOffer(s.guest, s.birthday, { runId }))).toBe('offer_customer_send_uq');
+    const other = await makeCustomer(s.place);
+    expect(await broken(makeOffer(other, s.welcome, { runId }))).toBe('offer_run_campaign_fk');
   });
 
   test('a referrer earns one offer per friend, never two for the same friend', async ({
     db: _db,
   }) => {
     const s = await scene();
-    const [referral] = await db()
-      .insert(campaign)
-      .values({ restaurantId: s.place.id, type: 'referral', name: 'Referral' })
-      .returning();
+    const referral = await makeCampaign(s.place, { type: 'referral' });
     const reward = (friendId: string) =>
       db()
         .insert(referralReward)
@@ -134,9 +115,9 @@ describe('offers', () => {
         .then(([row]) => row);
     const [first, second] = [await makeCustomer(s.place), await makeCustomer(s.place)];
     const rewards = [await reward(first.id), await reward(second.id)];
-    for (const { id } of rewards) await issue(s, referral, { rewardId: id });
+    for (const { id } of rewards) await makeOffer(s.guest, referral, { rewardId: id });
     expect(await broken(reward(first.id))).toBe('referral_reward_friend_uq');
-    expect(await broken(issue(s, referral, { rewardId: rewards[0].id }))).toBe(
+    expect(await broken(makeOffer(s.guest, referral, { rewardId: rewards[0].id }))).toBe(
       'offer_customer_send_uq',
     );
   });
@@ -147,18 +128,9 @@ describe('messages', () => {
     db: _db,
   }) => {
     const s = await scene();
-    const welcomeOffer = await issue(s, s.welcome);
+    const offerId = (await makeOffer(s.guest, s.welcome)).id;
     const send = (kind: 'welcome' | 'reminder', channel: 'email' | 'sms' = 'email') =>
-      db().insert(message).values({
-        restaurantId: s.place.id,
-        customerId: s.guest.id,
-        offerId: welcomeOffer.id,
-        campaignId: s.welcome.id,
-        channel,
-        kind,
-        recipient: s.guest.email,
-        status: 'pending',
-      });
+      makeMessage(s.guest, s.welcome, { offerId, kind, channel, status: 'pending' });
     await send('welcome');
     await expect(send('welcome')).resolves.toBeDefined();
     await send('reminder');
@@ -168,12 +140,9 @@ describe('messages', () => {
 
   test('a run reaches a guest once per channel', async ({ db: _db }) => {
     const s = await scene();
-    const [run] = await db().insert(campaignRun).values({ campaignId: s.birthday.id }).returning();
+    const run = await makeRun(s.birthday);
     const send = () =>
-      db().insert(message).values({
-        restaurantId: s.place.id,
-        customerId: s.guest.id,
-        campaignId: s.birthday.id,
+      makeMessage(s.guest, s.birthday, {
         runId: run.id,
         channel: 'sms',
         kind: 'birthday',

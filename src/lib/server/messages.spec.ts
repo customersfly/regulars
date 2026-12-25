@@ -1,18 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { brand } from '#lib/brand.js';
 import { offerUrl, referralUrl, reviewUrl, unsubscribeUrl } from '#lib/guest-links.js';
-import { segments, STOP_NOTICE } from '#lib/sms.js';
 import { escapeHtml } from './email/templates/layout.ts';
 import { compose, previewMessage, type GuestMessage, type Sender } from './messages.ts';
 
 // Every guest message as `compose` renders it on both channels: what every guest email owes
-// (why, unsubscribe, address, light only), escaping, and the text's one-segment rules. The
-// text budgets in detail are sms/templates.spec.ts's.
+// (why, unsubscribe, address, light only), escaping, and the sender and link each text carries.
+// The one-segment budget and the STOP notice are sms/templates.spec.ts's.
 
 const ORIGIN = 'https://regulars.example';
 const GOOGLE_URL = 'https://search.google.com/local/writereview?placeid=ChIJ-abc&hl=en';
 const TOKEN = 'a'.repeat(32);
-const LONG_NAME = 'The Extraordinarily Long Restaurant Name Company Limited';
 
 const sender: Sender = {
   name: 'Testaurant',
@@ -65,9 +63,10 @@ const label = (m: GuestMessage) =>
 
 describe('compose', () => {
   it.each(EXAMPLES.map((m) => [label(m), m] as const))(
-    'gives %s an unsubscribe link and header, the address, a reason and its link',
+    'gives %s its sender and link on both channels, and the email its unsubscribe, address and reason',
     (_, m) => {
-      const email = compose(m, sender, guest, ORIGIN).email();
+      const composed = compose(m, sender, guest, ORIGIN);
+      const email = composed.email();
       expect(email.headers).toEqual({ 'List-Unsubscribe': `<${UNSUBSCRIBE_URL}>` });
       expect(email.fromName).toBe(sender.name);
       expect(email.replyTo).toBe(sender.contactEmail);
@@ -79,9 +78,14 @@ describe('compose', () => {
         expect(body).toContain(sender.address);
         expect(body).toContain('you joined the Testaurant VIP list');
       }
-      const isOffer = !(m.kind === 'broadcast' && !m.offer);
-      if (isOffer) expect(email.html).toContain(`href="${escapeHtml(LINKS[m.kind].email)}"`);
-      else expect(email.html).not.toContain('/go/');
+      const text = composed.sms();
+      expect(text.startsWith(sender.name)).toBe(true);
+      if (m.kind === 'broadcast' && !m.offer) {
+        expect(email.html).not.toContain('/go/');
+      } else {
+        expect(email.html).toContain(`href="${escapeHtml(LINKS[m.kind].email)}"`);
+        expect(text).toContain(LINKS[m.kind].sms);
+      }
     },
   );
 
@@ -124,21 +128,6 @@ describe('compose', () => {
       expect(html, m.kind).toContain(escapeHtml(hostile));
       expect(html, m.kind).toContain(escapeHtml(name));
     }
-  });
-
-  it.each(EXAMPLES.map((m) => [label(m), m] as const))(
-    'texts %s in one segment under the longest name, name first, its link, then STOP',
-    (_, m) => {
-      const body = compose(m, { ...sender, name: LONG_NAME }, guest, ORIGIN).sms();
-      expect(segments(body)).toBe(1);
-      expect(body.startsWith('The Extraordinarily')).toBe(true);
-      if (m.kind !== 'broadcast' || m.offer) expect(body).toContain(LINKS[m.kind].sms);
-      expect(body.endsWith(` ${STOP_NOTICE}`)).toBe(true);
-    },
-  );
-
-  it('words the STOP notice exactly as the carriers require', () => {
-    expect(STOP_NOTICE).toBe('Reply STOP to opt out');
   });
 
   it('texts several gifts as a count with no code, and emails each with its code', () => {

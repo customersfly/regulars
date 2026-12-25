@@ -210,7 +210,7 @@
     </Card.Root>
 
     <!-- Last: the only control here that changes what guests receive the moment it is used. -->
-    <Card.Root id="sending" class="gap-0 p-6">
+    <Card.Root class="gap-0 p-6">
       <Card.Title>{r.paused ? 'Paused' : 'Sending'}</Card.Title>
       <p class="mt-1.5 text-caption leading-relaxed text-muted-foreground">
         {#if r.paused}
@@ -277,7 +277,7 @@
 >
   {#key r.id}
     {#each SECTIONS as section (section.id)}
-      <Card.Root id={section.id} class="gap-0 p-6">
+      <Card.Root class="gap-0 p-6">
         <Card.Title>{section.title}</Card.Title>
         <p class="mt-1.5 max-w-prose text-caption leading-relaxed text-muted-foreground">
           {section.blurb}

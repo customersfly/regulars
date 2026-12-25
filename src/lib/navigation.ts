@@ -1,8 +1,6 @@
 /**
- * Every list of links the chrome draws, in one place: the landing sections, the account
- * menu, the console and dashboard rails and the phone menu that repeats them. A page's
- * own rail and the phone menu read the same function, so the two cannot drift.
- * Shared with the browser; no server imports.
+ * Every list of links the chrome draws. A page's rail and the phone menu read the same
+ * function, so they cannot drift.
  */
 import ChartNoAxesColumnIcon from '@lucide/svelte/icons/chart-no-axes-column';
 import MonitorIcon from '@lucide/svelte/icons/monitor';
@@ -144,11 +142,7 @@ export function dashboardSections(
   ]);
 }
 
-/**
- * What the phone menu lists on a signed-in page: the restaurant's pages under
- * `/dashboard/[slug]` or `/admin/restaurants/[id]`, else the console's sections. Reads
- * `restaurant` and `admin` from the page's data when a layout provides them.
- */
+/** For the phone menu: `restaurant` and `admin` come from the page's data when a layout provides them. */
 export function appSections(
   route: string,
   path: string,

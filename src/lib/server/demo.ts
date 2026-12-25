@@ -39,8 +39,8 @@ import { formatAge } from '#lib/server/time.js';
 /**
  * The public walkthrough's server side. The demo restaurant is a real row with real
  * automations, so a visitor's signup, messages and doors run the product's own code; what the
- * demo does differently lives in `signupPolicy`, the eligibility rules (welcome only, its own
- * text cap) and here. Its guests are kept a week; leads are kept.
+ * demo does differently lives in `signupPolicy`, the eligibility rules (welcome only), delivery's
+ * text cap (`SMS_DAILY_CAP.demo`) and here. Its guests are kept a week; leads are kept.
  */
 
 const DEMO_RESTAURANT = {
@@ -146,11 +146,7 @@ export async function demoVisitor(restaurantId: string, token: string | undefine
   return row ?? null;
 }
 
-/**
- * What every demo page starts from: the restaurant, last week's guests swept out (the hourly
- * job may be switched off), and the visitor. A cookie that names nobody, foreign or purged, is
- * dropped, so the walkthrough starts over.
- */
+/** Purges here too, because the hourly job may be off, and drops a cookie that names nobody. */
 export async function demoVisit(
   cookies: Cookies,
   now = new Date(),
@@ -207,11 +203,7 @@ export interface LaterMessage {
   preview: Preview;
 }
 
-/**
- * The visitor's welcome as it was composed for them, and what became of each leg; then the
- * messages a real guest would get later, as previews. Without a visitor, the welcome is a
- * sample for the sample guest with a real-length token.
- */
+/** Without a visitor, the messages are samples for the sample guest, with a real-length token. */
 export async function demoMessages(r: Restaurant, visitor: DemoVisitor | null, origin: string) {
   const automations = await db()
     .select()
@@ -296,11 +288,7 @@ export async function orderingGift(r: Restaurant, visitor: DemoVisitor | null) {
   return { description: first?.description ?? '', promoCode: first?.promoCode ?? null, own: false };
 }
 
-/**
- * The owner's Results for the demo: the restaurant's real rows over the sample history, and
- * the visitor's own events above sample ones. Other visitors count in the figures but never
- * appear by name.
- */
+/** The demo's Results. Other visitors count in the figures but never appear by name. */
 export async function demoResults(
   r: Restaurant,
   visitor: DemoVisitor | null,

@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import { subscriptionFor } from '#lib/server/email-preference.js';
 import type { PageServerLoad } from './$types';
 
-// Opening the link only reads: link scanners issue GETs. The form beside it writes.
+// Opening the link only reads: link scanners issue GETs.
 export const load: PageServerLoad = async ({ url }) => {
   const token = url.searchParams.get('token') ?? '';
   const found = await subscriptionFor(token);

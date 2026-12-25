@@ -49,7 +49,7 @@ included) to the terminal instead of sending it (see "The console transport" bel
 | File                          | Owns                                                                                                                                                                                                 |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/env.ts`                  | Every environment variable (`defineEnvVars`), all optional, read as `''` when unset. Code imports them from `$app/env/private`. A new variable is added here and in `.env.example`.                  |
-| `src/lib/brand.ts`            | The operator's identity: `brand.name`, `tagline`, `contactEmail`, `postalAddress`, `town`, `repoUrl`. Nothing else spells these out.                                                                 |
+| `src/lib/brand.ts`            | The operator's identity: `brand.name`, `tagline`, `contactEmail`, `postalAddress`, `town`, `repoUrl`. Only the share image (`static/social-preview.svg`, `.png`) repeats the name and tagline.       |
 | `src/cloudflare-workers.d.ts` | Types for `cloudflare:workers`: `env.UPLOADS`, optional `env.HYPERDRIVE`, optional `env.SENDS` (the campaign-batch queue).                                                                           |
 | `cloudflare.config.ts`        | The Worker: R2 `UPLOADS`, the `SENDS` queue producer, optional Hyperdrive. No cron triggers (they live in `workers/jobs/`). A pull request's preview (`isPreview`) gets its own bucket and no queue. |
 
@@ -109,7 +109,6 @@ Schema decisions a reader might undo:
 
 - `referral_reward` is the reward claim and `offer.reward_id` points at it, so a referrer's
   several rewards are several sends under `offer_customer_send_uq`.
-- `campaign_run.local_date` (a date) replaces the old free-text run key.
 - `message.kind` names the send (`welcome`, `birthday`, `broadcast`, ...); there is no retry
   counter. "Send again" moves a `failed` row back to `pending` with one conditional UPDATE
   (`where status = 'failed'`) and sends it through `deliver`.
@@ -146,8 +145,6 @@ function signOut(): Promise<void>;
 - Signed out: a page request redirects to `/login?next=<path>`; a remote call gets 401. A
   signed-in user without access to a restaurant gets 404, the same as a restaurant that does not
   exist.
-- The slug or id a guard receives is a validated argument of the remote function or load, never
-  read from the calling page's params.
 - Roles: `user.role` is `'admin'` or null. Owners are `restaurant_member` rows.
 - Codes go only through `requestSignInCode` and `verifySignInCode`, behind rate limits (10 an
   hour per client, 5 per address from one client and 20 from all, 500 sent a day overall, which
@@ -289,10 +286,11 @@ const SAMPLE_GUEST: Recipient; // previews and test sends
 const DEFAULT_REWARD_CAP = 5; // `campaign.reward_cap` when null
 ```
 
-`origin` is the request's public origin; every link comes from `#lib/guest-links` (`signupUrl`,
-`offerUrl`, `reviewUrl`, `referralUrl`, `unsubscribeUrl`, `resubscribeUrl`, `logoUrl`), the only
-place those paths are spelled. Guest email layout is `email/templates/layout.ts`: the `markup`
-tagged template escapes every value but `Html` (named so oxfmt does not reformat the markup),
+`origin` is the public origin the links point at (a page's own, or `ORIGIN` in a job request);
+every link comes from `#lib/guest-links` (`signupUrl`, `offerUrl`, `reviewUrl`, `referralUrl`,
+`unsubscribeUrl`, `resubscribeUrl`, `logoUrl`), the only place those paths are spelled. Guest
+email layout is `email/templates/layout.ts`: the `markup` tagged template escapes every
+value but `Html` (named so oxfmt does not reformat the markup),
 `guestEmail` adds the reason, "Sent by {brand.name} on behalf of ...", the restaurant's postal
 address (else `brand.postalAddress`), the unsubscribe link, a `List-Unsubscribe` header (a link
 only: there is no `List-Unsubscribe-Post` one-click endpoint) and `color-scheme: light`. Operator mail uses `operationalEmail({ to, subject, heading, paragraphs,
@@ -379,12 +377,9 @@ function untextableMessage(): string; // the signup form's words under the phone
   `customer.sms_opted_out_at`). A definite throttle, `unconfigured`, a daily text cap, or a
   re-check that finds the restaurant paused deletes the claim (still owed); for the welcome a
   throttle or cap is recorded `failed`.
-- `SENDS_PER_REQUEST` exists because a Worker on the Free plan may make 50 subrequests a request,
-  past which every call throws and would be recorded failed. Every loop that sends checks
-  `budget.left` before a new leg or offer and leaves the rest owed; `deliver` spends one on each
-  provider call (a text only once it passed the country check and the caps). Blank, a build
-  allows 40 (one queued batch on both channels); a development build runs in Node with no such
-  limit and allows 10,000, so a local "Send now" is held back only by the request's deadline.
+- Every loop that sends checks `budget.left` before a new leg or offer and leaves the rest owed;
+  `deliver` spends one per provider call. The comments on `SendBudget` in `delivery.ts` say why
+  and give the numbers.
 - Email carries `idempotencyKey: 'message/' + id` and a `message_id` tag. Texts count against
   `sms:day:{restaurantId}` then `sms:day:all`, no refunds.
 - `sendAgain` re-checks consent, pause, a stopped campaign or run and the offer, rebuilds the
@@ -457,8 +452,6 @@ function shareableReferral(r, guest): Promise<{ code; reward } | null>; // progr
 - `/r/[code]` and `/review/[token]` are load-only pages (no `+page.svelte`) so a dead link shows
   the chrome-free guest error page. Link scanners: `HEAD` and prefetch headers on `/go` redirect
   without stamping.
-- The demo's stepper goes into `GuestPage`'s `stepper` snippet on `/[slug]/vip` and
-  `/go/[token]`; the demo's hub links (messages, dashboard) live in the stepper, not in shared code.
 
 ### Follow-ups
 
@@ -523,8 +516,9 @@ function setRewardCap(restaurantId: string, cap: number): Promise<boolean>; // 1
   reward is claimed only when a leg can go now, so an unreachable referrer spends no slot; a
   claimed reward whose message was given back is sent on a later run.
 - **Review counts.** One `review_count_entry` per restaurant-local day for each restaurant
-  with a place id, only with `GOOGLE_PLACES_API_KEY`, through `placeReviewStats`; a reading
-  without a count writes nothing. Daily ceiling: 1,000 readings (`places:readings`).
+  with a place id that is neither paused nor the demo, only with `GOOGLE_PLACES_API_KEY`, through
+  `placeReviewStats`; a reading without a count writes nothing. Daily ceiling: 1,000
+  readings (`places:readings`).
 
 ### Runs, campaigns and jobs
 
@@ -631,12 +625,10 @@ function jobsPanel(): Promise<{ jobs; secretConfigured; queueBound }>; // every 
   whether the schedule and the queue can reach this deployment, and runs the hourly job inline
   (`jobs.remote.ts`, links on the page's own origin); `/admin` shows only the last run.
 - **The jobs Worker** (`workers/jobs/`, its own README) holds what the adapter's Worker entry
-  cannot export: the cron trigger (shipped as `[]`, so the schedule is off) and the `SENDS` queue
-  consumer. It has no database and imports nothing from the app: each tick or message is a POST
-  to `/api/jobs/*` over the `APP` service binding with `Authorization: Bearer ${JOBS_SECRET}`.
-  A service-binding request arrives on a placeholder host, so both routes take links from
-  `ORIGIN` alone (`jobOrigin`): without it they answer 500 before anything runs (the hourly
-  route runs none of its jobs) and record the error on the jobs that send.
+  cannot export: the cron trigger (shipped commented out, so the schedule is off) and the
+  `SENDS` queue consumer. It has no database and imports nothing from the app: each tick or
+  message is a POST to `/api/jobs/*` over the `APP` service binding with `Authorization: Bearer ${JOBS_SECRET}`.
+  Both routes take links from `ORIGIN` alone (`jobOrigin`) and answer 500 without it.
 
 ### Operator console
 
@@ -650,7 +642,7 @@ function createRestaurant(input: RestaurantInput, logo?: File): Promise<{ id } |
 function updateRestaurant(id: string, input: RestaurantSettings): Promise<{ saved: true } | Problems>;
 function setPaused(id: string, paused: boolean): Promise<void>; // the wanted state; keeps the instant
 function setupGaps(r, hasOwner: boolean): SetupCheck[] | null; // null for the demo
-function restaurantCards(ids?: readonly string[]); // gaps and activity, unsorted; all without ids
+function restaurantCards(ids?: readonly string[]); // gaps and activity, by name; all without ids
 function attention(card): number; // failed sends, then gaps, then the rest, the demo last
 
 // src/lib/server/automations.ts
@@ -696,9 +688,9 @@ function forgetGuest(restaurantId: string, customerId: string): Promise<boolean>
   guarded by `requireRestaurantById`) is `forgetGuest`: in one transaction it deletes the
   referral rewards on either side (their reward offers go with them), the guest's messages and
   offers with their gifts, clears the referral link of any friend they brought, and deletes the
-  guest. Each table is named rather than left to the foreign keys, so an erasure never quietly
-  keeps a row. A guest of another restaurant answers false, "no longer on this list". Rate-limit
-  windows keyed by the guest's digest are left to expire.
+  guest. Gift lines and reward offers go by cascade; the rest is deleted by name, so an erasure
+  never quietly keeps a row. A guest of another restaurant answers false, "no longer on this
+  list". Rate-limit windows keyed by the guest's digest are left to expire.
 - Failed sends reach the console twice: `admin.remote.ts` merges `failedSendCounts()` into the
   cards (a card with failures sorts first), and the restaurant layout's `failedSendCount(id)` is
   the Failed sends tab's badge.
@@ -739,14 +731,9 @@ function printText(to, body): { status: 'sent'; id: `dev-${string}` };
   provider call; `may-duplicate` (a timeout, or the stale-claim sweep's "no answer") asks the
   operator to confirm first; anything else, unmatched text included, is `safe`. The console's
   cards and the restaurant's rail count the same rows.
-- **The seed** (`db/seed.ts`, plain Node, rows not app functions, batched by table): admin and
-  owner accounts; Hearth & Barley (both doors, New York, 120 days): guests by own code, two
-  partners and friends' links, every follow-up stage (reminders, review requests, referral
-  invites), referral rewards with their offers, birthday runs on the guests' real birthdays, a
-  sent campaign with its finished run, a scheduled one and a draft, seven failed sends with real
-  provider errors, weekly review readings; Juniper Noodle Bar (in store, Los Angeles, 45 days,
-  same owner, referral programme a draft); two demo leads. Stages whose time has not come are
-  left owed, so over the following days the hourly job finds follow-ups to send; right after
+- **The seed** (`db/seed.ts`, plain Node, rows not app functions): an admin and two restaurants
+  with one owner; the docblocks there list the contents. Stages whose time has not come are left
+  owed, so over the following days the hourly job finds follow-ups to send; right after
   seeding it may find little or nothing. No table-card PDF (that needs an R2 object), and no demo
   restaurant: `/demo` builds Trattoria Sole on its first visit. `scripts/seed.ts` runs `seed`
   against `DATABASE_URL`, or migrates and seeds the PGlite file itself. Its accounts sign in with
@@ -817,7 +804,7 @@ form saveCampaign, sendCampaign, scheduleCampaign, cancelCampaign, deleteCampaig
 // src/lib/server/test-send.ts
 const TESTS_PER_DAY = 20; // per restaurant (`test-send:{id}`)
 function sendTestEmail(r, draft: { channels; subject; body; templateId }, to, origin): Promise<
-  { status: 'sent' } | { status: 'refused'; reason: 'text-only' | 'incomplete' | 'limit' | 'failed' }
+  { status: 'sent' } | { status: 'refused'; reason: TestSendRefusal }
 >;
 
 // src/lib/components/campaigns/gifts.remote.ts, keyed by campaign id or LIBRARY
@@ -860,9 +847,10 @@ function purgeDemo(now: Date): Promise<{ guests: number }>; // demo guests older
 // src/lib/components/demo/steps.ts (browser-safe): DEMO_STEPS, demoProgress, resumeStep, stepHref
 ```
 
-- The demo runs on the real guest pages: `/[slug]/vip` and `/go/[token]` render
-  `demo-stepper.svelte` in GuestPage's `stepper` slot when `restaurant.isDemo`. Nothing else in
-  shared code knows about the demo; the welcome is really sent, through `deliver`.
+- The demo runs on the real guest pages: when `restaurant.isDemo`, `/[slug]/vip` and
+  `/go/[token]` add one explaining line and `demo-stepper.svelte` in GuestPage's `stepper` slot,
+  which also holds the hub's links (messages, dashboard). Shared server modules branch on
+  `isDemo` for the demo's caps and exclusions. The welcome is really sent, through `deliver`.
 - `ensureDemoRestaurant` inserts on the slug with `onConflictDoNothing` in one transaction, so a
   second caller waits on the index and reads the first's restaurant. It refuses a slug held by a
   real restaurant. The online door opens `/demo/ordering`, the stand-in ordering site.
@@ -892,17 +880,7 @@ function purgeDemo(now: Date): Promise<{ guests: number }>; // demo guests older
 | `/logos/[key]`, `/[slug]/logo`             | everyone          | Logos for screens (immutable) and for email (no-cache).                                                                                                                                                               |
 | `/sitemap.xml`, `/robots.txt`              | everyone          | Built on the request's origin.                                                                                                                                                                                        |
 
-On the signed-in surfaces a page reads through a remote `query`, writes through a remote `form`,
-and uses a `command` only where there is no form (the Places lookups). Layouts that every tab
-needs (the console's lead count, the restaurant band, the dashboard's restaurant) and the
-`/dashboard` chooser read in `+layout.server.ts` / `+page.server.ts` loads, each calling its guard
-first. A `*.remote.ts` file is a thin wrapper (guard, validate, call a plain function under
-`src/lib/server/`, return); tests target the plain function.
-
 ## Tests
-
-`npm test` runs vitest once; `npm run test:watch` watches. No network, no secrets, no external
-database.
 
 - **Database.** One in-memory PGlite per worker, migrated from `drizzle/`, emptied before each
   test that asks for it (`src/tests/support/db.ts`).
@@ -915,10 +893,8 @@ database.
   `src/tests/support/cloudflare-workers.ts` (an in-memory bucket, `waitUntil` recorded).
 - **Configuration:** `setEnv({ NAME: 'value' })` from `src/tests/support/env.ts`; every test starts
   from `.env.test`.
-- **Requests:** `asRequest({ user, url, isRemoteRequest, params, body }, fn)` from
+- **Requests:** `asRequest({ user, url, isRemoteRequest }, fn)` from
   `src/tests/support/request.ts` runs `fn` inside Kit's real request store, so
   `getRequestEvent()` (guards, Better Auth's cookies) sees that event. `fakeEvent(init)` builds
   one you keep, to read `event.cookieJar` afterwards.
-- **Rows:** `makeUser`, `makeRestaurant`, `makeMember`, `makeCustomer` in
-  `src/tests/support/rows.ts`. Add builders there, not per spec.
-- Specs live beside their modules (`guards.spec.ts` next to `guards.ts`).
+- **Rows:** the `make*` builders in `src/tests/support/rows.ts`. Add builders there, not per spec.

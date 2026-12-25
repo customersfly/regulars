@@ -373,7 +373,7 @@ test('the limits keep no address or number, and a capped client adds no row per 
   const { r } = await scene();
   await enroll(r, input(), CONTEXT);
   const keys = async () =>
-    (await db().select({ key: rateLimit.key }).from(rateLimit)).map((row) => row.key);
+    (await db().select({ key: rateLimit.key }).from(rateLimit)).map((row) => row.key).sort();
   expect((await keys()).join(' ')).not.toMatch(/ada@|6175550100/);
 
   await db().execute(sql`update rate_limit set count = 1000 where key like 'signup:%:ip:%'`);
