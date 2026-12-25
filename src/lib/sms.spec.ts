@@ -79,6 +79,9 @@ describe('sms', () => {
     // The composer's preview renders this same lead, so it must match the sent message.
     expect(brandLead("Giuseppe's Family Trattoria & Pizzeria")).toBe("Giuseppe's Family:");
     expect(brandLead('Café “Nine”')).toBe('Café "Nine":');
+    expect(['寿司屋 Sushi Ya', 'Sushi 寿司 Ya', 'Sushi Ya 寿司屋'].map(brandLead)).toEqual(
+      Array(3).fill('Sushi Ya:'),
+    );
   });
 
   it('ends every text on the STOP notice, after the link and any promo code', () => {

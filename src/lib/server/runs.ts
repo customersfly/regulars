@@ -526,18 +526,23 @@ export async function runCounts(runIds: string[]): Promise<Map<string, RunCounts
   return new Map(rows.map(({ runId, ...counts }) => [runId, counts]));
 }
 
-/** Guests a running run still owes on a channel with a provider: the countdown on its page. */
+/**
+ * Guests a running run still owes, the countdown on its page: on a channel with a provider, or on
+ * any while there is none and the run waits for one.
+ */
 export async function owedCount(runId: string): Promise<number> {
   const context = await loadRun(runId);
   if (!context || context.run.status !== 'running') return 0;
   const audience = runAudience(context.run, context.campaign);
+  const { channels } = context.campaign;
+  const open = openFor(channels);
   const [row] = await db()
     .select({ n: sql<number>`count(*)::int` })
     .from(customer)
     .where(
       and(
         audience.where,
-        owedOn(context.campaign.channels, audience.notReached, openFor(context.campaign.channels)),
+        owedOn(channels, audience.notReached, open.email || open.sms ? open : undefined),
       ),
     );
   return row.n;

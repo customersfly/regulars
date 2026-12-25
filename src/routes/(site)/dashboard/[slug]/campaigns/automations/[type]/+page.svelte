@@ -405,6 +405,6 @@
     {label}
     {hint}
     count={() => getTextSwitchCount({ slug: r.slug, type: a.type, column })}
-    audience={(n) => switchAudience(a.type, column, n, { paused: r.paused })}
+    audience={(n) => switchAudience(a.type, column, n, { paused: r.paused, active: a.active })}
   />
 {/snippet}

@@ -120,7 +120,8 @@ export function segments(value: string): number {
 }
 
 export function clampBrand(restaurantName: string): string {
-  return clamp(gsm7(restaurantName), BRAND_MAX);
+  // Letters left out of "寿司屋 Sushi Ya" leave their spaces behind.
+  return clamp(gsm7(restaurantName).replace(/\s+/g, ' ').trim(), BRAND_MAX);
 }
 
 /** Leads every text: with one shared sender number, a guest has no other sender identification. */

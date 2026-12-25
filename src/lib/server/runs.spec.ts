@@ -18,6 +18,7 @@ import {
   BATCH_SIZE,
   driveRun,
   resumeRuns,
+  owedCount,
   sendBatch,
   STALLED_DELAY_SECONDS,
   stepRun,
@@ -134,6 +135,7 @@ describe('sendBatch', () => {
     expect(await sendBatch(run.id, later())).toMatchObject({ status: 'stalled', sent: 0 });
     const [held] = await db().select().from(campaign).where(eq(campaign.id, broadcast.id));
     expect(held.status).toBe('sending');
+    expect(await owedCount(run.id), 'the page still counts them').toBe(5);
 
     email.isEmailConfigured.mockReturnValue(true);
     expect(await sendBatch(run.id, later())).toMatchObject({ status: 'closed', sent: 5 });

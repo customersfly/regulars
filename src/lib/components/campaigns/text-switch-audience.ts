@@ -9,7 +9,7 @@ export function switchAudience(
   type: string,
   column: Column,
   n: number,
-  { paused }: { paused: boolean },
+  { paused, active }: { paused: boolean; active: boolean },
 ): string {
   if (column === 'channels' && type === 'welcome') {
     return 'Nobody already on your list is texted by this. The welcome text goes out as guests join, to those who agree to texts.';
@@ -27,6 +27,10 @@ export function switchAudience(
     const waiting =
       column === 'channels' ? `${window}, and those with a reward not used yet,` : window;
     return `Your restaurant is paused, so nothing goes out at once. When the pause is lifted, guests still inside ${waiting} are texted too.`;
+  }
+  // So it is while the programme is off, which holds back its invites and rewards alone.
+  if (column === 'channels' && !active) {
+    return `Refer a friend is off, so nothing goes out at once. When you switch it on, guests inside ${window}, and those with a reward not used yet, are texted too.`;
   }
   if (column !== 'channels') {
     return n === 0

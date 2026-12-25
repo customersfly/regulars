@@ -605,7 +605,8 @@ function jobsPanel(): Promise<{ jobs; secretConfigured; queueBound }>; // every 
   day's text cap, no provider) is `stalled`, and the run stays open; `stepRun` queues it again
   after `STALLED_DELAY_SECONDS` while the run has sent something, or started, within the last
   day. One retry waits at a time (`run-retry:{runId}`), so a run the hourly job also picks up
-  never gets a second chain.
+  while it is stalled gets no second chain; one that starts sending again before its retry lands
+  can have two until it closes, which the claims make harmless.
 - **Audiences.** A broadcast's is the list at the run's `started_at`, reachable on a channel it
   uses; a birthday's is the restaurant's guests born on the run's `local_date` (so Feb 29 only
   in a leap year), each reached once a year per channel across the automation's runs.

@@ -190,7 +190,8 @@
     if (retiredGift) return 'The gift here was retired. Choose another and save.';
     if (!(sendsEmail(saved.channels) && open.email) && !(sendsSms(saved.channels) && open.sms))
       return 'This site cannot send on this campaign’s channels yet. Ask your operator.';
-    if (reach === 0) return 'Nobody on these channels yet. Guests appear here once they join.';
+    if (reach === 0)
+      return 'Nobody on your list can be sent this yet. Change how it is sent, or wait for more guests to join.';
     if (timing === 'later' && !later) return 'Choose a date and time to schedule it.';
     if (timing === 'later' && when === scheduledAt) return 'Choose another time to move it.';
     if (sendsSms(saved.channels) && smsOver)
