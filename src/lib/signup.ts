@@ -88,5 +88,3 @@ export const signupSchema = v.pipe(
     ['birthdayMonth'],
   ),
 );
-
-export type SignupForm = v.InferOutput<typeof signupSchema>;

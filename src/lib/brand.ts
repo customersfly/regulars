@@ -1,6 +1,6 @@
 /**
- * Who runs this deployment. Edit this file when you make the toolkit your own:
- * nothing else in the codebase spells these out.
+ * Who runs this deployment. Edit this file when you make the toolkit your own: only the share
+ * image, `static/social-preview.svg` and its `.png`, repeats the name and tagline.
  */
 export const brand = {
   /** Shown in the header, emails, page titles and "Powered by" lines. */

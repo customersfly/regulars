@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { toast } from 'svelte-sonner';
-  import { countOf, formatCount } from '#lib/format.js';
+  import { formatCount } from '#lib/format.js';
   import { signupPath } from '#lib/guest-links.js';
   import { slugify } from '#lib/slugify.js';
   import Seo from '#lib/components/seo.svelte';

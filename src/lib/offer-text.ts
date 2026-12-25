@@ -1,7 +1,6 @@
 import { listOr } from '#lib/format.js';
 
 // Naming a set of gifts in a line of prose: the signup page, email preheaders and texts.
-// Shared with the browser.
 
 export interface OfferLike {
   description: string;
@@ -19,17 +18,6 @@ const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven
 export function numberWord(n: number, { capital = false } = {}): string {
   const word = NUMBER_WORDS[n] ?? String(n);
   return capital ? word[0].toUpperCase() + word.slice(1) : word;
-}
-
-/** Opening words that read as grammar rather than as part of a gift's name. */
-const LEADING_WORDS = new Set(['a', 'an', 'the', 'one', 'free', 'complimentary']);
-
-/** A gift's description set mid-sentence: only a leading article-like word is lowercased. */
-export function midSentence(description: string): string {
-  const text = description.trim();
-  const match = /^(\S+)(\s|$)/.exec(text);
-  if (!match || !LEADING_WORDS.has(match[1].toLowerCase())) return text;
-  return match[1].toLowerCase() + text.slice(match[1].length);
 }
 
 /**

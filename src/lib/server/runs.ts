@@ -1,5 +1,6 @@
 import { and, asc, eq, exists, inArray, lte, ne, notExists, sql, type SQL } from 'drizzle-orm';
 import { QueryBuilder } from 'drizzle-orm/pg-core';
+import { sendsEmail, sendsSms } from '#lib/sms.js';
 import { db } from '#lib/server/db/index.js';
 import {
   campaign,
@@ -21,8 +22,6 @@ import {
   owedOn,
   reachableOn,
   sendsAutomations,
-  sendsEmail,
-  sendsSms,
   type NotReached,
   type OpenChannels,
 } from '#lib/server/eligibility.js';
@@ -84,29 +83,6 @@ const noCounts = (): BatchCounts => ({ sent: 0, failed: 0, skipped: 0, unsent: 0
 
 function add(into: BatchCounts, from: BatchCounts): void {
   for (const key of Object.keys(into) as (keyof BatchCounts)[]) into[key] += from[key];
-}
-
-/**
- * The live run of a campaign: inserted, or the one already running. `campaign_run_live_uq`
- * makes two concurrent callers share one. Two passes, because the winner's run can close
- * between our lost insert and our lookup.
- */
-export async function openRun(campaignId: string, plannedRecipients: number): Promise<Run> {
-  for (let pass = 0; pass < 2; pass++) {
-    const [created] = await db()
-      .insert(campaignRun)
-      .values({ campaignId, plannedRecipients })
-      .onConflictDoNothing()
-      .returning();
-    if (created) return created;
-    const [live] = await db()
-      .select()
-      .from(campaignRun)
-      .where(and(eq(campaignRun.campaignId, campaignId), eq(campaignRun.status, 'running')))
-      .limit(1);
-    if (live) return live;
-  }
-  throw new Error(`openRun: no live run for campaign ${campaignId}`);
 }
 
 /**
@@ -464,12 +440,12 @@ async function movedToday(runId: string): Promise<boolean> {
 
 /**
  * Drives a restaurant's sending broadcasts again once it is resumed: a pause stopped their
- * batches, and nothing else restarts them before the hourly job. Returns how many it drove.
+ * batches, and nothing else restarts them before the hourly job.
  */
 export async function resumeRuns(
   restaurantId: string,
   { origin, deadline }: { origin: string; deadline: number },
-): Promise<number> {
+): Promise<void> {
   const live = await db()
     .select({ id: campaignRun.id })
     .from(campaignRun)
@@ -483,13 +459,10 @@ export async function resumeRuns(
       ),
     );
   const budget = sendBudget();
-  let driven = 0;
   for (const { id } of live) {
     if (Date.now() >= deadline || budget.left <= 0) break;
     await driveRun(id, { origin, deadline, budget });
-    driven += 1;
   }
-  return driven;
 }
 
 /** A run as the campaign screens show it, from the ledger. Message counts, both channels. */

@@ -33,14 +33,6 @@ import { countUsed, useRate } from '#lib/server/use-rule.js';
  * this shape elsewhere.
  */
 
-export type {
-  ActivityItem,
-  DashboardHistory,
-  DashboardStats,
-  ReviewSummary,
-  SourceStats,
-} from '#lib/dashboard/stats.js';
-
 export type StatsRestaurant = Pick<Restaurant, 'id' | 'timezone' | 'redemption' | 'googlePlaceId'>;
 
 /**

@@ -54,7 +54,6 @@ export const saveDetails = form(
 export const saveInk = form(v.object({ id, accent: text }), async ({ id: slug, accent }, issue) => {
   const r = await requireRestaurant(slug);
   if (!(await saveAccent(r.id, accent))) invalid(issue.accent('Choose one of the inks shown.'));
-  return { saved: true };
 });
 
 /** Upload and removal in one form, told apart by the button that sent it. */

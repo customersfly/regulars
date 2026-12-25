@@ -18,12 +18,7 @@ import { driveRun, type BatchCounts, type DriveResult } from '#lib/server/runs.j
 import { smsBodyBudget } from '#lib/server/sms/templates.js';
 import { parseDateTimeLocalInZone } from '#lib/server/time.js';
 
-/**
- * One-off campaigns ("broadcasts"): a written message to a restaurant's list, with one gift or
- * none. A draft is edited until it starts; starting (now, or at its scheduled time) moves it to
- * `sending` and opens its run in one transaction, and the run's batches do the rest. Every
- * function takes the restaurant first and scopes its lookups by it.
- */
+/** One-off campaigns ("broadcasts"): a written message to a restaurant's list, with one gift or none. */
 
 /** Broadcasts a restaurant may start in a day, charged as a draft first leaves draft. */
 export const SENDS_PER_DAY = 10;
@@ -66,9 +61,8 @@ async function libraryGift(restaurantId: string, templateId: string) {
 }
 
 /**
- * Creates a draft, or rewrites a draft or a schedule that has not started. Email fields are
- * checked only when email is on, texts only when texts are; anything but a known channel
- * reads as email, so a typo never starts texting a list. `origin` sizes the text's budget.
+ * Creates a draft, or rewrites one that has not started. An unknown channel reads as email, so a
+ * typo never starts texting a list. `origin` sizes the text's budget.
  */
 export async function saveBroadcast(
   r: Pick<Restaurant, 'id' | 'name'>,
@@ -176,7 +170,6 @@ export type StartRefusal =
   | 'invalid-time'
   | 'past-schedule';
 
-/** What each refusal tells the owner. */
 export const START_MESSAGES: Record<StartRefusal, string> = {
   'not-startable': 'This campaign has already been sent or stopped.',
   paused: 'This restaurant is paused, so nothing automated is going out.',
@@ -193,9 +186,9 @@ export const START_MESSAGES: Record<StartRefusal, string> = {
 export type StartOutcome =
   | { status: 'refused'; reason: StartRefusal }
   | { status: 'scheduled'; scheduledFor: Date }
-  | { status: 'started'; runId: string; recipients: number; progress: DriveResult };
+  | { status: 'started'; progress: DriveResult };
 
-type Checked = { recipients: number; fromDraft: boolean } | { refused: StartRefusal };
+type Checked = { recipients: number } | { refused: StartRefusal };
 
 /** Every rule a start must pass, before anything is written. Charges the day's allowance last. */
 async function startable(r: Restaurant, campaignId: string): Promise<Checked> {
@@ -229,13 +222,10 @@ async function startable(r: Restaurant, campaignId: string): Promise<Checked> {
   if (fromDraft && !(await consumeRateLimit(`broadcast:day:${r.id}`, SENDS_PER_DAY, 86_400))) {
     return { refused: 'rate-limited' };
   }
-  return { recipients, fromDraft };
+  return { recipients };
 }
 
-/**
- * Schedules a draft (or moves a schedule) to `when`, a `datetime-local` value on the
- * restaurant's clock. The hourly job starts it once the time has passed.
- */
+/** Schedules, or moves a schedule. `when` is a `datetime-local` value on the restaurant's clock. */
 export async function scheduleBroadcast(
   r: Restaurant,
   campaignId: string,
@@ -257,11 +247,7 @@ export async function scheduleBroadcast(
     : { status: 'refused', reason: 'not-startable' };
 }
 
-/**
- * Starts a draft or a schedule now: `sending` and its run in one transaction, then the run's
- * first batch queued (or, with no queue, batches sent here until `deadline`). Of two
- * concurrent starts the compare-and-set lets one through.
- */
+/** Starts a draft or a schedule now. Of two concurrent starts the compare-and-set lets one through. */
 export async function sendNow(
   r: Restaurant,
   campaignId: string,
@@ -272,7 +258,7 @@ export async function sendNow(
   const runId = await begin(campaignId, checked.recipients, [...EDITABLE]);
   if (!runId) return { status: 'refused', reason: 'not-startable' };
   const progress = await driveRun(runId, { origin, deadline });
-  return { status: 'started', runId, recipients: checked.recipients, progress };
+  return { status: 'started', progress };
 }
 
 /** Moves the campaign to `sending` from one of `from` and opens its run, or nothing at all. */
@@ -325,11 +311,9 @@ export async function cancelBroadcast(restaurantId: string, campaignId: string):
 const STALLED_MINUTES = 10;
 
 /**
- * The hourly job's part: starts every schedule whose time has come, then moves every broadcast
- * run that has stalled (its queue message lost, its texts capped, its restaurant paused and
- * resumed). A paused restaurant's schedule waits for it. A schedule that fails a start's other
- * checks (a retired gift, no provider, nobody or too many to send to) goes back to draft, where
- * the owner sees the refusal's reason when they schedule it again; it is never retried.
+ * The hourly job's part: starts due schedules, then moves runs that stalled (a queue message
+ * lost, texts capped, a restaurant paused and resumed). A refused schedule goes back to draft and
+ * is never retried: the owner sees the reason when they schedule it again.
  */
 export async function startDueBroadcasts({
   now,

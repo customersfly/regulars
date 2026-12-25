@@ -1,5 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { STAGE_ORDER } from '#lib/stages.js';
+import { STAGE_ORDER, type StageKind } from '#lib/stages.js';
 import { db } from '#lib/server/db/index.js';
 import { customer, offer, restaurant, type Channel } from '#lib/server/db/schema.js';
 import {
@@ -19,7 +19,7 @@ import {
 import { errorCode } from '#lib/server/error-code.js';
 import { compose } from '#lib/server/messages.js';
 import { payRewards } from '#lib/server/referral-rewards.js';
-import { dueFor, STAGES, type StageKind, type StageRow } from '#lib/server/stages.js';
+import { dueFor, STAGES, type StageRow } from '#lib/server/stages.js';
 
 /**
  * The hourly follow-ups: referral rewards first (a promise already made), then each stage in

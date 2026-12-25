@@ -48,16 +48,7 @@ export async function sendTestEmail(
     {
       kind: 'broadcast',
       copy: { subject, body, smsBody: '' },
-      offer: gift
-        ? {
-            token: SAMPLE_TOKEN,
-            gift: {
-              description: gift.description,
-              promoCode: gift.promoCode,
-              orderingUrl: gift.orderingUrl,
-            },
-          }
-        : null,
+      offer: gift ? { token: SAMPLE_TOKEN, gift } : null,
     },
     r,
     SAMPLE_GUEST,

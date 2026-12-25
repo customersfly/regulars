@@ -56,8 +56,8 @@
     <p>
       When the schedule is on and a Google Places key is set, the review-count refresh reads the
       Google total for every unpaused restaurant with a place ID. The first reading is the baseline;
-      the figures describe the latest reading, not a live count. Until there is history, the
-      dashboard says it is tracking.
+      the figures describe the latest reading, not a live count. Until there is a reading, the
+      dashboard says there are no review counts yet.
     </p>
     <p>
       A day without a reading carries the previous level. A lower count shows as a decrease. A range
@@ -93,9 +93,7 @@
     <p>
       Owners and admins share the Campaigns page. It holds the one-time campaigns, the always-on
       automations (the welcome, birthdays and Refer a friend) and the gift library, the gifts a
-      one-time campaign can attach. While writing a one-time campaign,
-      <strong>Send me a test</strong> emails it to the address you signed in with, before any guest
-      sees it.
+      one-time campaign can attach.
     </p>
     <p>
       Owners can edit, add, reorder, retire or restore welcome gifts, with up to five active and at

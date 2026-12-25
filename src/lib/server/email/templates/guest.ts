@@ -23,7 +23,7 @@ import {
  */
 
 /** A set of gifts behind one tracked link: the welcome's and the reminder's. */
-export interface OfferSet {
+interface OfferSet {
   gifts: OfferLike[];
   /** The tracked /go/{token} link. */
   offerUrl: string;
@@ -31,7 +31,7 @@ export interface OfferSet {
 }
 
 /** One gift behind its tracked link: the birthday's, the reward's, an offer drop's. */
-export interface SingleOffer {
+interface SingleOffer {
   gift: OfferLike;
   offerUrl: string;
   doors: OfferDoors;
@@ -199,8 +199,8 @@ See you soon.`,
 }
 
 /**
- * Four to seven days after an unused offer. Welcome, birthday and reward offers all reach it,
- * so it never says "welcome gift". A guest who has picked is engaged and never reminded.
+ * After an unused offer. Welcome, birthday and reward offers all reach it, so it never says
+ * "welcome gift". A guest who has picked is engaged and never reminded.
  */
 export function reminderEmail(data: Letterhead & OfferSet & { name: string }): GuestEmail {
   const many = data.gifts.length > 1;
@@ -261,7 +261,7 @@ ${offer.text}`,
 }
 
 /**
- * An hour after a guest who joined at the restaurant uses their welcome gift. `reward` is the
+ * After a guest who joined at the restaurant first uses their welcome gift. `reward` is the
  * owner's wording; `cap` how many one guest may earn. The button opens a ready-to-send email in
  * the guest's own mail app.
  */
@@ -296,9 +296,9 @@ ${limit}`,
 }
 
 /**
- * A day to three days after the guest first uses their gift. Links to Google directly. A first
- * use can be an online click, so it never assumes a visit, and it asks every guest the same
- * way: Google forbids asking only the happy ones.
+ * After the guest first uses their gift. Links to Google directly. A first use can be an online
+ * click, so it never assumes a visit, and it asks every guest the same way: Google forbids asking
+ * only the happy ones.
  */
 export function reviewRequestEmail(
   data: Letterhead & { name: string; reviewUrl: string },

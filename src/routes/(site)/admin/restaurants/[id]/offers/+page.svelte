@@ -18,7 +18,6 @@
   import type { OfferFilter } from '#lib/server/admin-lists.js';
   import { getOffers } from './offers.remote';
 
-  /** Every offer this restaurant has issued, and what became of its link. */
   const FILTERS: readonly OfferFilter[] = ['all', 'clicked', 'redeemed', 'unused'];
 
   let id = $derived(page.params.id!);

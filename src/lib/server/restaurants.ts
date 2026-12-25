@@ -9,7 +9,7 @@ import {
   type RestaurantInput,
 } from '#lib/validation.js';
 import { DAY_MS, partsInZone } from '#lib/wall-clock.js';
-import { ensureAutomations } from '#lib/server/automations.js';
+import { createAutomations } from '#lib/server/automations.js';
 import { db } from '#lib/server/db/index.js';
 import { errorCode } from '#lib/server/error-code.js';
 import {
@@ -87,11 +87,10 @@ export async function createRestaurant(
         taken = true;
         throw new Error('slug taken');
       }
-      const welcome = {
+      await createAutomations(tx, row.id, {
         description: input.offerDescription.trim(),
         promoCode: promoCode(input.welcomePromoCode),
-      };
-      await ensureAutomations(row.id, { welcome, tx });
+      });
       created = row.id;
     });
 

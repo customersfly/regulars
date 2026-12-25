@@ -65,11 +65,8 @@
   const COPY = 'leading-relaxed text-pretty text-muted-foreground';
 </script>
 
-<!--
-  One printed object rather than twelve equal tiles: a sheet with a tracked-caps header row,
-  dashed rules between the lines, and a tear-off stub. The notches are the page's own ground
-  showing through, so they follow the theme.
--->
+<!-- One printed sheet, not twelve tiles. Its notches are the page's ground showing through, so they
+     follow the theme. -->
 <section id="included" class="px-4 py-16 sm:px-6 sm:py-20 lg:px-10">
   <div class="mx-auto flex w-full max-w-7xl flex-col gap-8">
     <SectionHead

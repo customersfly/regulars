@@ -21,7 +21,6 @@
     status: CampaignStatus;
     scheduledFor: Date | null;
     sentAt: Date | null;
-    createdAt: Date;
     sent: number;
     failed: number;
     issued: number;

@@ -103,7 +103,7 @@ describe('an online-only offer', () => {
 
 describe('an offer with an in-store door', () => {
   test('opens on a page and stamps nothing until a door is used', async ({ db: _db }) => {
-    const { token, read } = await scene({ redemption: 'both' }, TWO);
+    const { token, read } = await scene({ redemption: 'both' });
     const opened = await openOffer(token, { prefetch: false });
     expect(opened).toMatchObject({ kind: 'page', view: { canRedeemInStore: true } });
     expect(await read()).toMatchObject({ clickedAt: null, redeemedAt: null, chosenItemId: null });

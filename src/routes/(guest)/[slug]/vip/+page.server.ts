@@ -25,7 +25,6 @@ export const load: PageServerLoad = async ({ params, url }) => {
       accent: found.accent,
       isDemo: found.isDemo,
     },
-    /** In set order: the page names a lone gift and numbers several. */
     gifts: gifts.map((g) => g.description.trim()).filter(Boolean),
     /** A key, never an id; the form resolves it again rather than trusting it. */
     via: credit.partner?.key ?? '',

@@ -280,7 +280,7 @@ export async function leadCsv(): Promise<string[][]> {
   ];
 }
 
-/** When each scheduled job last ran, by name. Empty until the jobs Worker first calls in. */
+/** When each scheduled job last ran, by name. Empty until a job first runs. */
 export async function jobRuns() {
   return db().select().from(jobRun).orderBy(asc(jobRun.job));
 }

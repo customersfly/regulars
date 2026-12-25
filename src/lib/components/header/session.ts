@@ -8,7 +8,6 @@ export interface HeaderUser {
   email: string;
   name: string;
   role: 'admin' | null;
-  image?: string | null;
 }
 
 /** Ends the session, then goes home with every layout's data reloaded. */

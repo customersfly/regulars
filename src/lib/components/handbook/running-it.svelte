@@ -39,8 +39,8 @@
       row says in plain words why it failed. A send that timed out, or whose provider never
       answered, is recorded as failed though the message may well have arrived, so sending it again
       asks you to confirm first. A send that would fail the same way (a hard bounce, an address
-      Resend will not mail, a spam complaint, a number that is not valid or cannot take texts) has
-      no button: the row says what would help instead.
+      Resend will not mail, a number that is not valid or cannot take texts) has no button: the row
+      says what would help instead.
     </p>
     <p>
       <strong>Send again</strong> puts the failed send back through the normal sending path, which

@@ -3,7 +3,7 @@ import type { Attachment } from 'svelte/attachments';
 /**
  * Reports which of the elements with these ids sits under a thin band of the viewport.
  * `rootMargin` shapes the band: keep it thin enough that at most one element intersects,
- * or the current one flickers between two. Attach it to the nav that lists the ids.
+ * or the current one flickers between two.
  */
 export function scrollSpy(
   ids: readonly string[],

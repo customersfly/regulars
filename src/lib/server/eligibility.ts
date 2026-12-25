@@ -31,8 +31,6 @@ import { usedWhere } from '#lib/server/use-rule.js';
  * scope.
  */
 
-export { sendsEmail, sendsSms };
-
 /** A paused restaurant keeps its signup page and offers but sends nothing automated. */
 export function isPaused(r: { pausedAt: Date | null }): boolean {
   return r.pausedAt !== null;
@@ -80,11 +78,6 @@ export function emailReachable(): SQL {
 /** `smsReachableRow` over `customer`. */
 export function smsReachable(): SQL {
   return sql`(${customer.smsConsentAt} is not null and ${customer.smsOptedOutAt} is null)`;
-}
-
-/** `restaurant` is not paused. */
-export function restaurantSends(): SQL {
-  return isNull(restaurant.pausedAt);
 }
 
 /** `sendsAutomations` over `restaurant`. */

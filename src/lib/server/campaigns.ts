@@ -16,12 +16,7 @@ import {
 import { owedCount, runCounts, type Run, type RunCounts } from '#lib/server/runs.js';
 import { countUsed, useRate } from '#lib/server/use-rule.js';
 
-/**
- * What the owner's campaign screens read and the small writes behind them: every campaign with
- * its figures, one campaign with its runs and gifts, and the gift sets. "Used" follows the
- * restaurant's doors (`use-rule.ts`). Gifts are retired, never deleted: an issued offer's
- * `offer_item` points at its template, and its snapshot keeps what the guest was promised.
- */
+// Gifts are retired, never deleted: an issued offer's `offer_item` points at its template.
 
 type Scope = Pick<Restaurant, 'id' | 'redemption'>;
 
@@ -37,11 +32,9 @@ export interface CampaignFigures {
 
 export type CampaignSummary = Pick<
   Campaign,
-  'id' | 'type' | 'name' | 'status' | 'channels' | 'scheduledFor' | 'sentAt' | 'createdAt'
+  'id' | 'type' | 'name' | 'status' | 'channels' | 'scheduledFor' | 'sentAt'
 > &
   CampaignFigures;
-
-const TYPE_ORDER: CampaignType[] = ['welcome', 'birthday', 'referral', 'broadcast'];
 
 /** Message and offer counts per campaign, for the campaigns in `where`. */
 async function figures(r: Scope, where: SQL | undefined): Promise<Map<string, CampaignFigures>> {
@@ -82,7 +75,7 @@ async function figures(r: Scope, where: SQL | undefined): Promise<Map<string, Ca
 
 const none = (): CampaignFigures => ({ sent: 0, failed: 0, issued: 0, used: 0, rate: null });
 
-/** Every campaign of the restaurant: the automations in their fixed order, then broadcasts, newest first. */
+/** Every campaign of the restaurant, automations and broadcasts alike, newest first. */
 export async function listCampaigns(r: Scope): Promise<CampaignSummary[]> {
   const [rows, counts] = await Promise.all([
     db()
@@ -94,16 +87,13 @@ export async function listCampaigns(r: Scope): Promise<CampaignSummary[]> {
         channels: campaign.channels,
         scheduledFor: campaign.scheduledFor,
         sentAt: campaign.sentAt,
-        createdAt: campaign.createdAt,
       })
       .from(campaign)
       .where(eq(campaign.restaurantId, r.id))
       .orderBy(desc(campaign.createdAt), desc(campaign.id)),
     figures(r, undefined),
   ]);
-  return rows
-    .map((row) => ({ ...row, ...(counts.get(row.id) ?? none()) }))
-    .sort((a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type));
+  return rows.map((row) => ({ ...row, ...(counts.get(row.id) ?? none()) }));
 }
 
 /** One gift of a set, with how it has done: offered to `issued` guests, `picked` by some. */
@@ -128,9 +118,6 @@ export interface CampaignDetail extends CampaignSummary {
   body: string;
   smsBody: string;
   templateId: string | null;
-  rewardCap: number | null;
-  reminderChannels: Campaign['reminderChannels'];
-  reviewChannels: Campaign['reviewChannels'];
   clicked: number;
   redeemed: number;
   /** Newest first, at most 30. */
@@ -225,14 +212,10 @@ export async function getCampaign(
     channels: c.channels,
     scheduledFor: c.scheduledFor,
     sentAt: c.sentAt,
-    createdAt: c.createdAt,
     subject: c.subject ?? '',
     body: c.body ?? '',
     smsBody: c.smsBody ?? '',
     templateId: c.templateId,
-    rewardCap: c.rewardCap,
-    reminderChannels: c.reminderChannels,
-    reviewChannels: c.reviewChannels,
     ...(counts.get(c.id) ?? none()),
     ...stamps,
     runs: runRows,
@@ -290,7 +273,6 @@ const giftValues = (input: GiftInput) => ({
 
 /** The set a template belongs to: an automation of this restaurant, or the library (null). */
 type GiftSet = {
-  campaignId: string;
   type: Exclude<CampaignType, 'broadcast'>;
   name: string;
 } | null;
@@ -301,7 +283,7 @@ async function setOf(
 ): Promise<GiftSet | undefined> {
   if (campaignId === null) return null;
   const [row] = await db()
-    .select({ campaignId: campaign.id, type: campaign.type, name: campaign.name })
+    .select({ type: campaign.type, name: campaign.name })
     .from(campaign)
     .where(and(eq(campaign.id, campaignId), eq(campaign.restaurantId, restaurantId)))
     .limit(1);

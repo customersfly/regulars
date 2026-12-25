@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { JOBS_SECRET, ORIGIN } from '$app/env/private';
-import { asc, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { runBirthdays } from '#lib/server/birthdays.js';
 import { startDueBroadcasts } from '#lib/server/broadcasts.js';
 import { db } from '#lib/server/db/index.js';
@@ -143,7 +143,7 @@ export async function authorizeJobRequest(request: Request): Promise<void> {
  * Compares two secrets without an early exit: both are hashed first, so the comparison always
  * runs over 32 bytes and leaks neither content nor length through its timing.
  */
-export async function sameSecret(a: string, b: string): Promise<boolean> {
+async function sameSecret(a: string, b: string): Promise<boolean> {
   const encoder = new TextEncoder();
   const [x, y] = await Promise.all(
     [a, b].map(
@@ -159,11 +159,9 @@ export const MISSING_ORIGIN =
   'ORIGIN is not set, so messages would link to the jobs Worker’s placeholder host. Set ORIGIN to this site’s public address.';
 
 /**
- * The origin links in a job request's messages point at: `ORIGIN`, never the request's own.
- * The jobs Worker reaches `/api/jobs/*` through a service binding on a placeholder host, so a
- * job request's URL is not a public address. Without `ORIGIN` the request fails before
- * anything is sent, recorded against `jobs` for /admin/jobs. A page that runs a job by hand
- * passes its own origin instead, which is real.
+ * The origin a job request's links point at: `ORIGIN`, never the request's own, because the jobs
+ * Worker calls over a service binding on a placeholder host. Without it the request fails before
+ * anything is sent, recorded against `jobs` for /admin/jobs.
  */
 export async function jobOrigin(jobs: JobName[]): Promise<string> {
   if (ORIGIN) return ORIGIN;
@@ -175,29 +173,12 @@ export async function jobOrigin(jobs: JobName[]): Promise<string> {
   error(500, MISSING_ORIGIN);
 }
 
-export interface JobPanelRow {
-  job: JobName;
-  description: string;
-  lastStartedAt: Date | null;
-  lastFinishedAt: Date | null;
-  lastSucceededAt: Date | null;
-  lastError: string | null;
-  lastCounts: JobCounts | null;
-  /** How long the last run took; null while it runs or before it ever has. */
-  ms: number | null;
-}
-
 /** Every job with its last run, and whether the schedule can reach this deployment at all. */
-export async function jobsPanel(): Promise<{
-  jobs: JobPanelRow[];
-  secretConfigured: boolean;
-  queueBound: boolean;
-}> {
+export async function jobsPanel() {
   const rows = await db()
     .select({
       job: jobRun.job,
       lastStartedAt: jobRun.lastStartedAt,
-      lastFinishedAt: jobRun.lastFinishedAt,
       lastSucceededAt: jobRun.lastSucceededAt,
       lastError: jobRun.lastError,
       lastCounts: jobRun.lastCounts,
@@ -205,8 +186,7 @@ export async function jobsPanel(): Promise<{
         number | null
       >`(extract(epoch from (${jobRun.lastFinishedAt} - ${jobRun.lastStartedAt})) * 1000)::int`,
     })
-    .from(jobRun)
-    .orderBy(asc(jobRun.job));
+    .from(jobRun);
   const byJob = new Map(rows.map((row) => [row.job, row]));
   // Driven by JOBS, not the table: a job that never ran has no row and still belongs here.
   const jobs = (Object.keys(JOBS) as JobName[]).map((job) => {
@@ -215,11 +195,11 @@ export async function jobsPanel(): Promise<{
       job,
       description: JOBS[job],
       lastStartedAt: row?.lastStartedAt ?? null,
-      lastFinishedAt: row?.lastFinishedAt ?? null,
       lastSucceededAt: row?.lastSucceededAt ?? null,
       lastError: row?.lastError ?? null,
       lastCounts: row?.lastCounts ?? null,
-      ms: row?.lastFinishedAt ? row.ms : null,
+      /** How long the last run took; null while it runs or before it ever has. */
+      ms: row?.ms ?? null,
     };
   });
   return { jobs, secretConfigured: Boolean(JOBS_SECRET), queueBound: queueBound() };

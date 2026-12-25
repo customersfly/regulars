@@ -7,16 +7,14 @@
 const STATE = Symbol.for('regulars.tests.env');
 
 interface EnvState {
-  baseline: Record<string, string>;
-  env: Record<string, string>;
+  baseline: Record<string, string | undefined>;
+  env: Record<string, string | undefined>;
 }
 
 function state(): EnvState {
   const cache = globalThis as { [STATE]?: EnvState };
   if (!cache[STATE]) {
-    const baseline = Object.fromEntries(
-      Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] != null),
-    );
+    const baseline = { ...process.env };
     cache[STATE] = { baseline, env: { ...baseline } };
   }
   return cache[STATE];

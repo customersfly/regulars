@@ -33,5 +33,4 @@ export const forgetCustomer = form(v.object({ id, customerId: id }), async (args
   if (!(await forgetGuest(r.id, args.customerId))) {
     invalid('That guest is no longer on this list. Someone may have removed them already.');
   }
-  return { forgotten: true };
 });

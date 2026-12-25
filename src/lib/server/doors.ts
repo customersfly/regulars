@@ -95,9 +95,6 @@ const answerOf = (row: Found) =>
       ? row.items[0]
       : undefined;
 
-/** How old the redemption is now: an age, so a skewed phone clock cannot move the countdown. */
-const ageOf = (redeemedAt: Date) => Math.max(0, Date.now() - redeemedAt.getTime());
-
 /**
  * The page as the guest sees it. No name and no token: the URL is a bearer credential that link
  * scanners fetch.
@@ -122,8 +119,8 @@ async function viewOf(row: Found) {
     hasReview: Boolean(row.restaurant.googleReviewUrl),
     /** The guest's own link and what it earns, offered once the gift is spent. */
     refer: guest ? await shareableReferral(row.restaurant, guest) : null,
-    /** Every gift this offer carries, whatever is shown: a refusal may name one no longer drawn. */
-    optionIds: row.items.map((i) => i.id),
+    /** Whether there ever was a choice: `items` cannot tell a pick from a gift that came alone. */
+    hadChoice: row.items.length > 1,
     /** The pick alone once there is one; every gift while there is a choice. */
     items: row.items
       .filter((i) => !chosen || i.id === chosen)
@@ -133,9 +130,9 @@ async function viewOf(row: Found) {
         promoCode: i.promoCode,
         canOrderOnline: online && Boolean(destinationOf(i, row)),
       })),
-    /** The instant for the "Enjoyed" stamp; the age for the staff screen's countdown. */
+    /** The instant for the "Enjoyed" stamp; the age for the countdown, safe from a skewed phone clock. */
     redeemedAt: row.redeemedAt?.toISOString() ?? null,
-    redeemedAgoMs: row.redeemedAt ? ageOf(row.redeemedAt) : null,
+    redeemedAgoMs: row.redeemedAt ? Math.max(0, Date.now() - row.redeemedAt.getTime()) : null,
   };
 }
 
@@ -187,11 +184,7 @@ const stampsOf = (door: Door) =>
         ...(door === 'call' ? { calledAt: sql`coalesce(${offer.calledAt}, now())` } : {}),
       };
 
-/**
- * The one statement behind every door: its stamp and the pick, only for a gift of this offer
- * and while the pick allows it; a redemption also only while unredeemed. Returns whether it
- * landed.
- */
+/** The one statement behind every door; false when it did not land. */
 async function stamp(offerId: string, itemId: string, door: Door) {
   const updated = await db()
     .update(offer)
@@ -205,7 +198,7 @@ async function stamp(offerId: string, itemId: string, door: Door) {
       ),
     )
     .returning({ redeemedAt: offer.redeemedAt });
-  return updated[0];
+  return updated.length > 0;
 }
 
 const chosenElsewhere = (): Refused => ({ kind: 'refused', reason: 'chosen', message: CHOSEN });
@@ -217,7 +210,7 @@ const chosenElsewhere = (): Refused => ({ kind: 'refused', reason: 'chosen', mes
 async function stampOrGoOn(offerId: string, itemId: string, door: 'click' | 'call') {
   for (let tries = 0; tries < 2; tries++) {
     try {
-      return (await stamp(offerId, itemId, door)) !== undefined;
+      return await stamp(offerId, itemId, door);
     } catch (e) {
       if (tries === 1) {
         console.error(`doors: the ${door} on offer ${offerId} was not recorded: ${errorCode(e)}`);
@@ -242,10 +235,7 @@ export async function stampClick(
     : chosenElsewhere();
 }
 
-/**
- * The call door on one gift: the stamp beside the dial the page already made. A call is a
- * click with a `called_at` of its own, so it picks the gift and counts as a use.
- */
+/** The call door on one gift: the stamp beside the dial the page already made. */
 export async function stampCall(
   token: string,
   itemId: string,
@@ -265,7 +255,7 @@ export async function redeem(
   token: string,
   itemId: string,
   clientAddress: string,
-): Promise<Gone | { kind: 'redeemed'; redeemedAgoMs: number } | Refused> {
+): Promise<Gone | { kind: 'redeemed' } | Refused> {
   const row = await find(token);
   if (!row) {
     if (!(await consumeRateLimit(`redeem:ip:${clientKey(clientAddress)}`, 60, 3600))) {
@@ -278,8 +268,7 @@ export async function redeem(
   if (!(await consumeRateLimit(`redeem:offer:${row.id}`, 10, 3600))) {
     return { kind: 'refused', reason: 'limited', message: TOO_MANY };
   }
-  const landed = await stamp(row.id, item.id, 'redeem');
-  if (landed?.redeemedAt) return { kind: 'redeemed', redeemedAgoMs: ageOf(landed.redeemedAt) };
+  if (await stamp(row.id, item.id, 'redeem')) return { kind: 'redeemed' };
   // Read again: the row this door started from predates the race it lost.
   const [now] = await db()
     .select({ chosenItemId: offer.chosenItemId })

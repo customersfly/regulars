@@ -40,6 +40,7 @@ test('an owner of somewhere else gains this restaurant; an admin is refused', as
   expect(await inviteOwner(r, { name: 'A', email: admin.email }, ORIGIN)).toMatchObject({
     problems: [['form', expect.any(String)]],
   });
+  expect(await listOwners(r.id)).toMatchObject([{ email: owner.email }]);
 });
 
 test('refuses a missing name and a malformed address on their fields', async ({ db: _db }) => {

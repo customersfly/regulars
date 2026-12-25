@@ -7,8 +7,7 @@
   /**
    * The shape the legal pages are set in: the title and section list in a sticky column,
    * the prose in a reading measure beside it. Below `lg` the list folds into a closed
-   * "On this page" disclosure, so the lede comes first. `sections` is the contract
-   * between the list and the body: a heading added below needs its id here too.
+   * "On this page" disclosure, so the lede comes first.
    */
   let {
     title,

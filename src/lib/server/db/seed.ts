@@ -25,9 +25,9 @@ import {
  * Development data, so every screen has something true to show after a fresh `npm run dev`:
  * an admin, an owner of two restaurants, and four months of history at the first one (signups
  * by partner and by friend, every follow-up stage, referral rewards, birthdays, a sent, a
- * scheduled and a draft campaign, a few failed sends, review readings). Values are hashed from
- * the day and offset from now, so every seed draws the same charts. Runs only on an empty
- * database (no users) and returns whether it wrote.
+ * scheduled and a draft campaign, a few failed sends, review readings), and two demo leads.
+ * Values are hashed from the day and offset from now, so every seed draws the same charts. Runs
+ * only on an empty database (no users) and returns whether it wrote.
  *
  * Built from rows, not the app's functions: plain Node runs this (`npm run db:seed`), and the
  * app's modules reach the database through SvelteKit's request store. Every row still obeys
@@ -561,7 +561,7 @@ function birthdays(h: History, guests: Guest[]): void {
       finishedAt: new Date(startedAt.getTime() + 60_000),
     });
     for (const guest of born) {
-      const used = hash(day, guest.row.id) < 0.3;
+      const used = hash(day, guest.row.email) < 0.3;
       const offerId = h.issue(
         guest.row.id,
         place.birthday.id,
@@ -638,7 +638,7 @@ async function broadcasts(db: Db, h: History, guests: Guest[]): Promise<void> {
   });
   for (const [index, guest] of audience.entries()) {
     const clickedAt =
-      hash('broadcast', guest.row.id) < 0.2
+      hash('broadcast', guest.row.email) < 0.2
         ? past(startedAt.getTime() + (1 + (index % 48)) * HOUR_MS)
         : null;
     const offerId = h.issue(

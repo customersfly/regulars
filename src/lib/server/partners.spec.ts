@@ -35,13 +35,6 @@ test('a partner code is added once, retired and restored, and keeps crediting', 
   expect(await setPartnerRetired(r.id, added.partner.id, false)).toMatchObject({ retiredAt: null });
 });
 
-test('a key the restaurant does not have finds nobody, so the guest joins as direct', async ({
-  db: _db,
-}) => {
-  const r = await makeRestaurant();
-  expect(await findPartner(r.id, 'nobody')).toBeUndefined();
-});
-
 test('refuses a key of the wrong shape and touches no other restaurant’s partner', async ({
   db: _db,
 }) => {

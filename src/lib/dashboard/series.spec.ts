@@ -21,7 +21,7 @@ it('groups short ranges by day and ninety days by Monday weeks, ending today', (
   expect(weeks.at(-1)).toMatchObject({ start: '2026-07-27', end: '2026-08-02' });
   expect(weeks.every((b) => new Date(`${b.start}T00:00Z`).getUTCDay() === 1)).toBe(true);
   // The first week reaches back to the Monday on or before the range's first day.
-  expect(weeks[0].start <= '2026-05-02').toBe(true);
+  expect(weeks[0].start).toBe('2026-04-27');
 
   const points = [
     { day: '2026-07-26', value: 2 }, // Sunday: the week before

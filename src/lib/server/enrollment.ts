@@ -1,4 +1,5 @@
 import { and, eq } from 'drizzle-orm';
+import { sendsEmail, sendsSms } from '#lib/sms.js';
 import { db, type Tx } from '#lib/server/db/index.js';
 import {
   campaign,
@@ -11,7 +12,7 @@ import {
 import { clientKey } from '#lib/server/client-address.js';
 import { generateToken } from '#lib/server/codes.js';
 import { deliver, SMS_DAILY_CAP, type DeliveryOutcome } from '#lib/server/delivery.js';
-import { canEmail, canSms, sendsEmail, sendsSms } from '#lib/server/eligibility.js';
+import { canEmail, canSms } from '#lib/server/eligibility.js';
 import { errorCode } from '#lib/server/error-code.js';
 import { confirmResubscribe } from '#lib/server/email-preference.js';
 import { compose } from '#lib/server/messages.js';

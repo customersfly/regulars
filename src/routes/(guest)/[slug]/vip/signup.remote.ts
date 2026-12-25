@@ -5,10 +5,7 @@ import { toE164 } from '#lib/phone.js';
 import { birthdayOf, signupSchema } from '#lib/signup.js';
 import { enroll, restaurantBySlug } from '#lib/server/enrollment.js';
 
-/**
- * The signup form. Public by design: the send caps in `enroll` are the guard. The slug is the
- * restaurant the page was opened for, validated like any field.
- */
+/** Public by design: the send caps in `enroll` are the guard. */
 export const signUp = form(signupSchema, async (input, issue) => {
   const r = await restaurantBySlug(input.slug);
   if (!r) error(404, 'We can’t find this restaurant');

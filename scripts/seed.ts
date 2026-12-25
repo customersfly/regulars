@@ -1,10 +1,6 @@
-import { mkdirSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
-import { drizzle as drizzlePg } from 'drizzle-orm/node-postgres';
-import { drizzle as drizzleLite } from 'drizzle-orm/pglite';
-import { migrate } from 'drizzle-orm/pglite/migrator';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
-import type { Db } from '../src/lib/server/db/index.ts';
+import { openDevDatabase } from '../src/lib/server/db/dev.ts';
 import { seed } from '../src/lib/server/db/seed.ts';
 
 /**
@@ -17,21 +13,13 @@ import { seed } from '../src/lib/server/db/seed.ts';
  */
 
 const url = process.env.DATABASE_URL;
-const SIGN_IN = 'Sign in as admin@example.com or owner@example.com.';
 
 if (!url) {
   // PGlite allows one process: stop `npm run dev` first.
-  const dataDir = '.data/pglite';
-  mkdirSync(dataDir, { recursive: true });
-  const client = new PGlite(dataDir);
-  const database = drizzleLite({ client });
-  await migrate(database, { migrationsFolder: 'drizzle' });
-  const wrote = await seed(database);
-  await client.close();
+  const database = await openDevDatabase();
+  await database.$client.close();
   console.log(
-    wrote
-      ? `Migrated and seeded the dev database in ${dataDir}. ${SIGN_IN}`
-      : `Migrated the dev database in ${dataDir}. It already has users, so nothing was seeded.`,
+    'The dev database in .data/pglite is migrated (sample data is written only when it has no users).',
   );
 } else {
   if (!isLocal(url) && !process.argv.includes('--remote')) {
@@ -45,9 +33,11 @@ if (!url) {
   const client = new pg.Client({ connectionString: url });
   await client.connect();
   try {
-    const wrote = await seed(drizzlePg({ client }) as unknown as Db);
+    const wrote = await seed(drizzle({ client }));
     console.log(
-      wrote ? `Seeded. ${SIGN_IN}` : 'The database already has users, so nothing was written.',
+      wrote
+        ? 'Seeded. Sign in as admin@example.com or owner@example.com.'
+        : 'The database already has users, so nothing was written.',
     );
   } finally {
     await client.end();

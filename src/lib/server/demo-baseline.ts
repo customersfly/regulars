@@ -4,11 +4,8 @@ import type { Redemption } from '#lib/redemption.js';
 import { useRate } from '#lib/server/use-rule.js';
 
 /**
- * The demo dashboard's sample history: constants and arithmetic, never rows, so the purge
- * cannot eat it and every visitor sees the same months. The demo's real rows (the visitors')
- * are added on top on the day they happened, which is how a visitor's own signup and tap move
- * the figures. By construction a day's clicks never exceed its signups and its in-store
- * redemptions come only from guests who did not click, so uses never exceed offers.
+ * The demo dashboard's sample history: constants, never rows, so the purge cannot eat it. A
+ * day's clicks plus redemptions never exceed its signups, so uses never exceed offers.
  */
 
 /** Counts from before the generated days begin. Clicks plus redemptions stay under signups. */

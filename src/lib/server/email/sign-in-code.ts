@@ -2,10 +2,7 @@ import { brand } from '#lib/brand.js';
 import type { Email } from '#lib/server/email/send.js';
 import { codeBlock, operationalEmail } from '#lib/server/email/templates/layout.js';
 
-/**
- * The emailed sign-in code for owners and admins. No unsubscribe link: it is not marketing
- * mail, and it only goes to someone who just asked for it on the sign-in page.
- */
+/** The emailed sign-in code for owners and admins. */
 export function signInCodeEmail(to: string, code: string, expiresMinutes: number): Email {
   return operationalEmail({
     to,

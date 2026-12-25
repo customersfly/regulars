@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect } from 'vitest';
 import { DAY_MS, HOUR_MS } from '#lib/wall-clock.js';
 import { setEnv } from '../../tests/support/env.ts';
 import { fakeEvent } from '../../tests/support/request.ts';
@@ -15,7 +15,7 @@ import { test } from '../../tests/support/test.ts';
 import { POST } from '../../routes/api/jobs/hourly/+server.ts';
 import { db } from './db/index.ts';
 import { jobRun, message } from './db/schema.ts';
-import { runHourly, runJob, sameSecret } from './jobs.ts';
+import { runHourly, runJob, type JobOutcome } from './jobs.ts';
 
 // The jobs' front door and their record: who may call, and what each run leaves in `job_run`.
 
@@ -23,8 +23,6 @@ const hourly = (authorization?: string) =>
   POST(
     fakeEvent({
       url: '/api/jobs/hourly',
-      method: 'POST',
-      body: {},
       headers: authorization ? { authorization } : {},
     }) as Parameters<typeof POST>[0],
   );
@@ -37,6 +35,7 @@ describe('the hourly endpoint', () => {
       status: 401,
     });
     await expect(hourly('Bearer test-jobs-secreT')).rejects.toMatchObject({ status: 401 });
+    await expect(hourly('Bearer test-jobs')).rejects.toMatchObject({ status: 401 });
     await expect(hourly()).rejects.toMatchObject({ status: 401 });
 
     setEnv({ JOBS_SECRET: '' });
@@ -46,8 +45,9 @@ describe('the hourly endpoint', () => {
   test('runs every hourly job with the right bearer and records each', async ({ db: _db }) => {
     const response = await hourly('Bearer test-jobs-secret');
     expect(response.status).toBe(200);
-    // In the hourly order; a job that failed would still be listed, with its error.
-    expect(Object.keys(await response.json())).toEqual([
+    const outcomes: Record<string, JobOutcome> = await response.json();
+    // In the hourly order.
+    expect(Object.keys(outcomes)).toEqual([
       'stale-claims',
       'scheduled-campaigns',
       'birthdays',
@@ -56,6 +56,8 @@ describe('the hourly endpoint', () => {
       'demo-purge',
       'rate-limits',
     ]);
+    // A job that failed is still listed, and the follow-ups count a failed stage without failing.
+    expect(Object.values(outcomes).filter((o) => !o.ok || o.counts?.errors)).toEqual([]);
     expect(await db().select({ job: jobRun.job }).from(jobRun)).toHaveLength(7);
   });
 
@@ -107,13 +109,6 @@ test('stops starting sends at SENDS_PER_REQUEST across the hourly jobs, leaving 
   // An hour on, the broadcast counts as stalled again and the rest go out.
   await runHourly({ now: new Date(Date.now() + HOUR_MS), origin: 'https://regulars.example' });
   expect(email.sendEmail).toHaveBeenCalledTimes(6);
-});
-
-it('compares secrets by their digests, so length and content both have to match', async () => {
-  expect(await sameSecret('abc', 'abc')).toBe(true);
-  expect(await sameSecret('abc', 'abd')).toBe(false);
-  expect(await sameSecret('abc', 'abcd')).toBe(false);
-  expect(await sameSecret('', 'abc')).toBe(false);
 });
 
 describe('runJob', () => {

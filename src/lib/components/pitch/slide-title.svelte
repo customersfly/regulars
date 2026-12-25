@@ -6,7 +6,6 @@
 
   let { index }: { index: number } = $props();
 
-  // Read once, so the server's string and the client's match.
   const month = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }).format(
     new Date(),
   );

@@ -118,7 +118,6 @@
 <h2 class="sr-only">Results</h2>
 <p class="sr-only" role="status">Showing the last {range.label}</p>
 
-<!-- Charcoal, never the lamp: the lamp on this screen is the signups tile. -->
 <div class={['flex justify-end', rangeInBand && 'sm:hidden']}>
   <Segmented
     options={RANGES}

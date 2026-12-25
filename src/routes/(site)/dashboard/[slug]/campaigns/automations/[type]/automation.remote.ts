@@ -21,7 +21,6 @@ const slug = v.pipe(v.string(), v.minLength(1));
 // A string, so an unknown type is the page's 404 rather than a validation error.
 const type = v.string();
 const column = v.picklist(['channels', 'reminderChannels', 'reviewChannels']);
-// The state asked for, never a flip: a page gone stale cannot switch the wrong way.
 const on = v.pipe(
   v.picklist(['true', 'false']),
   v.transform((value) => value === 'true'),
@@ -96,7 +95,6 @@ export const switchOn = form(v.object({ slug, type, on }), async (args) => {
   if (!result.ok) {
     invalid(result.reason === 'always-on' ? 'The welcome offer is always on.' : MISSING);
   }
-  return { active: result.active };
 });
 
 const TEXT_REFUSALS = {
@@ -110,7 +108,6 @@ export const switchText = form(v.object({ slug, type, column, on }), async (args
   const { r, type } = await automation(args.slug, args.type);
   const result = await switchTexts(r.id, type, args.column, args.on);
   if (!result.ok) invalid(TEXT_REFUSALS[result.reason]);
-  return { texts: result.texts };
 });
 
 // An empty box posts nothing, which reads as no number at all.
@@ -121,6 +118,5 @@ export const saveRewardCap = form(
     if (!(await setRewardCap(r.id, args.cap ?? Number.NaN))) {
       invalid(issue.cap(`Choose a whole number from 1 to ${REWARD_CAP_MAX}.`));
     }
-    return { cap: args.cap };
   },
 );
