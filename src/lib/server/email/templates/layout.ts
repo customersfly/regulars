@@ -10,9 +10,6 @@ import type { Email } from '#lib/server/email/send.js';
 /** Markup that is already safe: the only thing `markup` interpolates without escaping. */
 export class Html {
   constructor(readonly value: string) {}
-  toString(): string {
-    return this.value;
-  }
 }
 
 export function escapeHtml(value: string): string {
@@ -58,7 +55,7 @@ const PALETTE = {
 } as const;
 
 /** A filled surface and the text on it: the ink an email is printed in. */
-export interface EmailInk {
+interface EmailInk {
   fill: string;
   onFill: string;
 }
@@ -66,7 +63,7 @@ export interface EmailInk {
 const CREAM = '#fefaf1';
 
 /** Hex conversions of `#lib/guest-accent`'s fills, so mail matches the guest pages. */
-export const INK: Record<GuestAccentKey, EmailInk> = {
+const INK: Record<GuestAccentKey, EmailInk> = {
   amber: { fill: '#f3b033', onFill: '#20170f' },
   terracotta: { fill: '#a5492b', onFill: CREAM },
   burgundy: { fill: '#923240', onFill: CREAM },
@@ -173,19 +170,6 @@ export function linkBlock(url: string, label: string): Block {
     html: outlined(markup`<div style="${CAPS}">${label}</div>
 <a href="${safeHref(url)}" style="display:block;margin:6px 0 0;font-family:${FONT};font-size:16px;font-weight:600;line-height:1.45;word-break:break-all;color:${PALETTE.ink};text-decoration:underline;">${url}</a>`),
     text: `${label}: ${url}`,
-  };
-}
-
-/** Somebody else's words set apart from ours, line breaks kept. */
-export function quoteBlock(text: string, label: string): Block {
-  const lines = text.replaceAll('\r\n', '\n').split('\n');
-  const body = new Html(lines.map((line) => escapeHtml(line)).join('<br />'));
-  return {
-    html: markup`<table ${TABLE} style="margin:20px 0;"><tr>
-<td bgcolor="${PALETTE.canvas}" style="border:1px solid ${PALETTE.hairline};border-radius:16px;background:${PALETTE.canvas};padding:18px 20px;">
-<div style="${CAPS}margin:0 0 8px;">${label}</div><div style="font-family:${FONT};font-size:16px;line-height:1.6;color:${PALETTE.ink};">${body}</div>
-</td></tr></table>`,
-    text: `${label}:\n${text}`,
   };
 }
 
@@ -334,8 +318,8 @@ ${unsubscribe}`;
 }
 
 /**
- * The operator's own mail (sign-in codes, owner invites, contact messages, lead alerts): the
- * wordmark, plain paragraphs or blocks, at most one lamp-lit action, and the operator's address.
+ * The operator's own mail (sign-in codes, owner invites, lead alerts): the wordmark, plain
+ * paragraphs or blocks, at most one lamp-lit action, and the operator's address.
  * No unsubscribe link: it only goes to someone who asked for it or runs the deployment.
  */
 export function operationalEmail(opts: {

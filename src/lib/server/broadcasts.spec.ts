@@ -62,7 +62,9 @@ describe('the audience', () => {
     const id = await draft(queued);
     // Started now, sent by the hourly job an hour on, after someone else joined.
     const started = await sendNow(queued, id, { origin: ORIGIN, deadline: Date.now() });
-    expect(started).toMatchObject({ status: 'started', recipients: 1 });
+    expect(started).toMatchObject({ status: 'started' });
+    const [run] = await db().select().from(campaignRun).where(eq(campaignRun.campaignId, id));
+    expect(run.plannedRecipients).toBe(1);
     await makeCustomer(queued);
 
     await startDueBroadcasts({

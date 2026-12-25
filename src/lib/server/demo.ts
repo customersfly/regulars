@@ -7,7 +7,7 @@ import { toE164 } from '#lib/phone.js';
 import { sendsSms } from '#lib/sms.js';
 import { EMAIL_RE } from '#lib/validation.js';
 import { DAY_MS } from '#lib/wall-clock.js';
-import { ensureAutomations } from '#lib/server/automations.js';
+import { createAutomations } from '#lib/server/automations.js';
 import { clientKey } from '#lib/server/client-address.js';
 import { generateToken } from '#lib/server/codes.js';
 import { notifyRecipients } from '#lib/server/contact.js';
@@ -91,7 +91,7 @@ export async function ensureDemoRestaurant(): Promise<Restaurant> {
       .onConflictDoNothing()
       .returning({ id: restaurant.id });
     if (!row) return;
-    await ensureAutomations(row.id, { welcome: WELCOME_GIFTS[0], tx });
+    await createAutomations(tx, row.id, WELCOME_GIFTS[0]);
     const automations = await tx
       .select({ id: campaign.id, type: campaign.type })
       .from(campaign)
@@ -115,36 +115,18 @@ export async function ensureDemoRestaurant(): Promise<Restaurant> {
 }
 
 /** The visitor behind a demo cookie: their guest row and welcome offer, never anyone else's. */
-export interface DemoVisitor {
-  offerId: string;
-  token: string;
-  customerId: string;
-  name: string;
-  email: string;
-  phone: string;
-  unsubscribeToken: string;
-  joinedAt: Date;
-  clickedAt: Date | null;
-  calledAt: Date | null;
-  redeemedAt: Date | null;
-  /** The gift picked, once a door was used. */
-  gift: string | null;
-}
+export type DemoVisitor = NonNullable<Awaited<ReturnType<typeof demoVisitor>>>;
 
 /**
  * The cookie's offer, scoped to the demo restaurant: the cookie is the visitor's to edit, and a
  * real guest's token must resolve to nothing here.
  */
-export async function demoVisitor(
-  restaurantId: string,
-  token: string | undefined,
-): Promise<DemoVisitor | null> {
+export async function demoVisitor(restaurantId: string, token: string | undefined) {
   if (!token) return null;
   const [row] = await db()
     .select({
       offerId: offer.id,
       token: offer.token,
-      customerId: customer.id,
       name: customer.name,
       email: customer.email,
       phone: customer.phone,
@@ -153,6 +135,7 @@ export async function demoVisitor(
       clickedAt: offer.clickedAt,
       calledAt: offer.calledAt,
       redeemedAt: offer.redeemedAt,
+      /** The gift picked, once a door was used. */
       gift: offerItem.description,
     })
     .from(offer)

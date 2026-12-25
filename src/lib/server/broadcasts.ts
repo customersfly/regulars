@@ -193,9 +193,9 @@ export const START_MESSAGES: Record<StartRefusal, string> = {
 export type StartOutcome =
   | { status: 'refused'; reason: StartRefusal }
   | { status: 'scheduled'; scheduledFor: Date }
-  | { status: 'started'; runId: string; recipients: number; progress: DriveResult };
+  | { status: 'started'; progress: DriveResult };
 
-type Checked = { recipients: number; fromDraft: boolean } | { refused: StartRefusal };
+type Checked = { recipients: number } | { refused: StartRefusal };
 
 /** Every rule a start must pass, before anything is written. Charges the day's allowance last. */
 async function startable(r: Restaurant, campaignId: string): Promise<Checked> {
@@ -229,7 +229,7 @@ async function startable(r: Restaurant, campaignId: string): Promise<Checked> {
   if (fromDraft && !(await consumeRateLimit(`broadcast:day:${r.id}`, SENDS_PER_DAY, 86_400))) {
     return { refused: 'rate-limited' };
   }
-  return { recipients, fromDraft };
+  return { recipients };
 }
 
 /**
@@ -272,7 +272,7 @@ export async function sendNow(
   const runId = await begin(campaignId, checked.recipients, [...EDITABLE]);
   if (!runId) return { status: 'refused', reason: 'not-startable' };
   const progress = await driveRun(runId, { origin, deadline });
-  return { status: 'started', runId, recipients: checked.recipients, progress };
+  return { status: 'started', progress };
 }
 
 /** Moves the campaign to `sending` from one of `from` and opens its run, or nothing at all. */

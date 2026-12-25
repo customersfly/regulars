@@ -32,53 +32,34 @@ const DEFAULTS: Record<Automation, { name: string; status: 'active' | 'draft' }>
 const REFERRAL_REWARD = '$5 off $15';
 
 /**
- * Creates whichever of the welcome, birthday and referral automations the restaurant lacks,
- * each with its first gift, and never touches one that exists. Given `welcome`, it is creating
- * the restaurant: each starts in its default state, and the birthday opens on the welcome's
- * words without its code. Without it, gaps are filled from the welcome on file and start off.
- * The partial unique indexes on `campaign.type` are the lock, so two calls make one of each.
+ * Creates a new restaurant's welcome, birthday and referral automations, each with its first
+ * gift, inside the transaction that inserts the restaurant. The partial unique indexes on
+ * `campaign.type` refuse a second set.
  */
-export async function ensureAutomations(
+export async function createAutomations(
+  t: Db | Tx,
   restaurantId: string,
-  { welcome, tx }: { welcome?: WelcomeGift; tx?: Db | Tx } = {},
+  welcome: WelcomeGift,
 ): Promise<void> {
-  const run = async (t: Db | Tx) => {
-    const status = (type: Automation) => (welcome ? DEFAULTS[type].status : 'draft');
-    if (welcome) await create(t, restaurantId, 'welcome', 'active', welcome);
-    const words = welcome?.description ?? (await welcomeWords(t, restaurantId));
-    if (words) {
-      await create(t, restaurantId, 'birthday', status('birthday'), {
-        description: words,
-        promoCode: null,
-      });
-    }
-    await create(
-      t,
-      restaurantId,
-      'referral',
-      status('referral'),
-      { description: REFERRAL_REWARD, promoCode: null },
-      DEFAULT_REWARD_CAP,
-    );
-  };
-  await (tx ? run(tx) : db().transaction(run));
+  await create(t, restaurantId, 'welcome', welcome);
+  // The welcome's words without its code, which is the welcome's own.
+  await create(t, restaurantId, 'birthday', { description: welcome.description, promoCode: null });
+  const reward = { description: REFERRAL_REWARD, promoCode: null };
+  await create(t, restaurantId, 'referral', reward, DEFAULT_REWARD_CAP);
 }
 
 async function create(
   t: Db | Tx,
   restaurantId: string,
   type: Automation,
-  status: 'active' | 'draft',
   gift: WelcomeGift,
   rewardCap: number | null = null,
 ): Promise<void> {
-  const { name } = DEFAULTS[type];
+  const { name, status } = DEFAULTS[type];
   const [row] = await t
     .insert(campaign)
     .values({ restaurantId, type, name, channels: 'both', status, rewardCap })
-    .onConflictDoNothing()
     .returning({ id: campaign.id });
-  if (!row) return;
   await t.insert(offerTemplate).values({
     restaurantId,
     campaignId: row.id,
@@ -88,29 +69,10 @@ async function create(
   });
 }
 
-/** The welcome's first live gift, which a birthday created later opens on. */
-async function welcomeWords(t: Db | Tx, restaurantId: string): Promise<string | undefined> {
-  const [row] = await t
-    .select({ description: offerTemplate.description })
-    .from(offerTemplate)
-    .innerJoin(campaign, eq(campaign.id, offerTemplate.campaignId))
-    .where(
-      and(
-        eq(campaign.restaurantId, restaurantId),
-        eq(campaign.type, 'welcome'),
-        isNull(offerTemplate.retiredAt),
-      ),
-    )
-    .orderBy(asc(offerTemplate.position))
-    .limit(1);
-  return row?.description;
-}
-
 /** An automation as the owner's screens show it. */
 export interface AutomationState {
   type: Automation;
   campaignId: string;
-  name: string;
   active: boolean;
   /** False for the welcome, which is always on. */
   canSwitchOff: boolean;
@@ -163,7 +125,6 @@ export async function listAutomations(restaurantId: string): Promise<AutomationS
     return {
       type,
       campaignId: row.id,
-      name: row.name,
       active: row.status === 'active',
       canSwitchOff: type !== 'welcome',
       channels: row.channels,
@@ -186,9 +147,7 @@ async function automationId(restaurantId: string, type: Automation): Promise<str
   return row?.id;
 }
 
-export type SwitchResult =
-  | { ok: true; active: boolean }
-  | { ok: false; reason: 'no-campaign' | 'always-on' };
+export type SwitchResult = { ok: true } | { ok: false; reason: 'no-campaign' | 'always-on' };
 
 /** Turns an automation on or off: the state asked for, so a stale page cannot flip it wrongly. */
 export async function switchAutomation(
@@ -202,11 +161,11 @@ export async function switchAutomation(
     .set({ status: on ? 'active' : 'draft' })
     .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, type)))
     .returning({ id: campaign.id });
-  return row ? { ok: true, active: on } : { ok: false, reason: 'no-campaign' };
+  return row ? { ok: true } : { ok: false, reason: 'no-campaign' };
 }
 
 export type TextSwitchResult =
-  | { ok: true; texts: boolean }
+  | { ok: true }
   | { ok: false; reason: 'no-campaign' | 'no-such-switch' | 'text-only' };
 
 /**
@@ -228,14 +187,14 @@ export async function switchTexts(
     .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, type)))
     .limit(1);
   if (!row) return { ok: false, reason: 'no-campaign' };
-  if (sendsSms(row.current) === on) return { ok: true, texts: on };
+  if (sendsSms(row.current) === on) return { ok: true };
   // Text-only (no screen writes it) has no email to fall back to.
   if (row.current === 'sms') return { ok: false, reason: 'text-only' };
   await db()
     .update(campaign)
     .set({ [column]: on ? 'both' : 'email' })
     .where(eq(campaign.id, row.id));
-  return { ok: true, texts: on };
+  return { ok: true };
 }
 
 /**

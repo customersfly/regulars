@@ -10,7 +10,7 @@ import {
 } from '../../tests/support/rows.ts';
 import { test } from '../../tests/support/test.ts';
 import {
-  ensureAutomations,
+  createAutomations,
   listAutomations,
   setRewardCap,
   switchAutomation,
@@ -27,7 +27,7 @@ const NOW = new Date('2026-07-22T16:00:00Z');
 
 async function restaurant(values: Parameters<typeof makeRestaurant>[0] = {}) {
   const r = await makeRestaurant({ googleReviewUrl: 'https://g.page/r/review', ...values });
-  await ensureAutomations(r.id, { welcome: { description: 'A free tiramisu', promoCode: null } });
+  await createAutomations(db(), r.id, { description: 'A free tiramisu', promoCode: null });
   const automations = await listAutomations(r.id);
   const of = (type: string) => automations.find((a) => a.type === type)!;
   return { r, welcome: of('welcome'), birthday: of('birthday'), referral: of('referral') };
@@ -54,20 +54,14 @@ test('lists each automation with its state and only the stage switches that foll
 test('switches post the state asked for, never a flip', async ({ db: _db }) => {
   const { r } = await restaurant();
 
-  expect(await switchAutomation(r.id, 'referral', true)).toEqual({ ok: true, active: true });
-  expect(await switchAutomation(r.id, 'referral', true)).toEqual({ ok: true, active: true });
+  expect(await switchAutomation(r.id, 'referral', true)).toEqual({ ok: true });
+  expect(await switchAutomation(r.id, 'referral', true)).toEqual({ ok: true });
   expect(await switchAutomation(r.id, 'welcome', false)).toEqual({
     ok: false,
     reason: 'always-on',
   });
-  expect(await switchTexts(r.id, 'welcome', 'reminderChannels', true)).toEqual({
-    ok: true,
-    texts: true,
-  });
-  expect(await switchTexts(r.id, 'welcome', 'reminderChannels', true)).toEqual({
-    ok: true,
-    texts: true,
-  });
+  expect(await switchTexts(r.id, 'welcome', 'reminderChannels', true)).toEqual({ ok: true });
+  expect(await switchTexts(r.id, 'welcome', 'reminderChannels', true)).toEqual({ ok: true });
   expect(await switchTexts(r.id, 'birthday', 'reviewChannels', true)).toEqual({
     ok: false,
     reason: 'no-such-switch',

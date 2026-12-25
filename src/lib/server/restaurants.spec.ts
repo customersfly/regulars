@@ -3,7 +3,6 @@ import { describe, expect } from 'vitest';
 import type { RestaurantInput } from '#lib/validation.js';
 import { makeMember, makeRestaurant, makeUser } from '../../tests/support/rows.ts';
 import { test } from '../../tests/support/test.ts';
-import { ensureAutomations } from './automations.ts';
 import { getUpload } from './uploads.ts';
 import { campaign, offerTemplate, restaurant } from './db/schema.ts';
 import {
@@ -57,10 +56,6 @@ describe('createRestaurant', () => {
       { type: 'referral', status: 'draft', cap: 5, gift: '$5 off $15', code: null },
       { type: 'welcome', status: 'active', cap: null, gift: 'A free tiramisù', code: 'TIRAMISU' },
     ]);
-
-    // Running it again makes nothing new.
-    await ensureAutomations(outcome.id);
-    expect(await db.$count(campaign, eq(campaign.restaurantId, outcome.id))).toBe(3);
   });
 
   test.for([

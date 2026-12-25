@@ -23,7 +23,7 @@ import {
  */
 
 /** A set of gifts behind one tracked link: the welcome's and the reminder's. */
-export interface OfferSet {
+interface OfferSet {
   gifts: OfferLike[];
   /** The tracked /go/{token} link. */
   offerUrl: string;
@@ -31,7 +31,7 @@ export interface OfferSet {
 }
 
 /** One gift behind its tracked link: the birthday's, the reward's, an offer drop's. */
-export interface SingleOffer {
+interface SingleOffer {
   gift: OfferLike;
   offerUrl: string;
   doors: OfferDoors;

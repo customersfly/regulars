@@ -88,7 +88,6 @@ describe('the demo dashboard', () => {
     const visitor = (stamps: Partial<DemoVisitor> = {}): DemoVisitor => ({
       offerId: held.id,
       token: held.token,
-      customerId: guest.id,
       name: guest.name,
       email: guest.email,
       phone: guest.phone,

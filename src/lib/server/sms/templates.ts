@@ -22,7 +22,7 @@ import {
  */
 
 /** What every text carrying an offer is built from. */
-export interface OfferSmsData {
+interface OfferSmsData {
   restaurantName: string;
   offerDescription: string;
   promoCode: string | null;

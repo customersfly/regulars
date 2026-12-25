@@ -39,8 +39,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci --no-audit --no-fund
-      # A commit pushed straight to main never ran CI, and a migration must not run off an
-      # untested commit.
+      # On a push to main CI runs beside this workflow, not before it, and a migration must not
+      # run off an untested commit.
       - name: Test
         run: npm test
       # Built before the migration, so a commit that cannot build never changes the database.

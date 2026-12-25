@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { JOBS_SECRET, ORIGIN } from '$app/env/private';
-import { asc, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { runBirthdays } from '#lib/server/birthdays.js';
 import { startDueBroadcasts } from '#lib/server/broadcasts.js';
 import { db } from '#lib/server/db/index.js';
@@ -175,29 +175,12 @@ export async function jobOrigin(jobs: JobName[]): Promise<string> {
   error(500, MISSING_ORIGIN);
 }
 
-export interface JobPanelRow {
-  job: JobName;
-  description: string;
-  lastStartedAt: Date | null;
-  lastFinishedAt: Date | null;
-  lastSucceededAt: Date | null;
-  lastError: string | null;
-  lastCounts: JobCounts | null;
-  /** How long the last run took; null while it runs or before it ever has. */
-  ms: number | null;
-}
-
 /** Every job with its last run, and whether the schedule can reach this deployment at all. */
-export async function jobsPanel(): Promise<{
-  jobs: JobPanelRow[];
-  secretConfigured: boolean;
-  queueBound: boolean;
-}> {
+export async function jobsPanel() {
   const rows = await db()
     .select({
       job: jobRun.job,
       lastStartedAt: jobRun.lastStartedAt,
-      lastFinishedAt: jobRun.lastFinishedAt,
       lastSucceededAt: jobRun.lastSucceededAt,
       lastError: jobRun.lastError,
       lastCounts: jobRun.lastCounts,
@@ -205,8 +188,7 @@ export async function jobsPanel(): Promise<{
         number | null
       >`(extract(epoch from (${jobRun.lastFinishedAt} - ${jobRun.lastStartedAt})) * 1000)::int`,
     })
-    .from(jobRun)
-    .orderBy(asc(jobRun.job));
+    .from(jobRun);
   const byJob = new Map(rows.map((row) => [row.job, row]));
   // Driven by JOBS, not the table: a job that never ran has no row and still belongs here.
   const jobs = (Object.keys(JOBS) as JobName[]).map((job) => {
@@ -215,11 +197,11 @@ export async function jobsPanel(): Promise<{
       job,
       description: JOBS[job],
       lastStartedAt: row?.lastStartedAt ?? null,
-      lastFinishedAt: row?.lastFinishedAt ?? null,
       lastSucceededAt: row?.lastSucceededAt ?? null,
       lastError: row?.lastError ?? null,
       lastCounts: row?.lastCounts ?? null,
-      ms: row?.lastFinishedAt ? row.ms : null,
+      /** How long the last run took; null while it runs or before it ever has. */
+      ms: row?.ms ?? null,
     };
   });
   return { jobs, secretConfigured: Boolean(JOBS_SECRET), queueBound: queueBound() };

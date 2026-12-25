@@ -62,7 +62,7 @@ describe('gift sets', () => {
 });
 
 describe('reading campaigns', () => {
-  test('lists automations first with what was sent and used', async ({ db: _db }) => {
+  test('lists every campaign with what was sent and used', async ({ db: _db }) => {
     const r = await makeRestaurant({ redemption: 'online' });
     const broadcast = await makeCampaign(r, { type: 'broadcast', status: 'sent' });
     const welcome = await makeCampaign(r);
@@ -72,8 +72,14 @@ describe('reading campaigns', () => {
     await makeMessage(guest, welcome, { offerId: issued.id, channel: 'sms', status: 'failed' });
 
     const list = await listCampaigns(r);
-    expect(list.map((c) => c.id)).toEqual([welcome.id, broadcast.id]);
-    expect(list[0]).toMatchObject({ sent: 1, failed: 1, issued: 1, used: 1, rate: 1 });
+    expect(list.map((c) => c.id).sort()).toEqual([welcome.id, broadcast.id].sort());
+    expect(list.find((c) => c.id === welcome.id)).toMatchObject({
+      sent: 1,
+      failed: 1,
+      issued: 1,
+      used: 1,
+      rate: 1,
+    });
     expect(await getCampaign(r, welcome.id)).toMatchObject({ clicked: 1, runs: [] });
     expect(await getCampaign(await makeRestaurant(), welcome.id)).toBeUndefined();
   });

@@ -68,13 +68,15 @@ describe('guests', () => {
 });
 
 describe('campaigns', () => {
-  test('one welcome campaign per restaurant', async ({ db: _db }) => {
-    const { place } = await scene();
-    const second = db()
-      .insert(campaign)
-      .values({ restaurantId: place.id, type: 'welcome', name: 'Again' });
-    expect(await broken(second)).toBe('campaign_welcome_uq');
-  });
+  test.for(['welcome', 'birthday', 'referral'] as const)(
+    'one %s campaign per restaurant',
+    async (type, { db: _db }) => {
+      const place = await makeRestaurant();
+      const add = () => db().insert(campaign).values({ restaurantId: place.id, type, name: type });
+      await add();
+      expect(await broken(add())).toBe(`campaign_${type}_uq`);
+    },
+  );
 
   test('an automation cannot take a broadcast status', async ({ db: _db }) => {
     const { welcome } = await scene();

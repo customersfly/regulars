@@ -29,11 +29,10 @@ import {
  * and another when previewed. Inputs are plain data; nothing here touches the database.
  */
 
-/** One gift as issued: an `offer_item` snapshot. `orderingUrl` is carried, never printed. */
+/** One gift as issued: an `offer_item` snapshot. */
 export interface Gift {
   description: string;
   promoCode: string | null;
-  orderingUrl?: string | null;
 }
 
 /** What a message is about, named like the `message.kind` that records it. */

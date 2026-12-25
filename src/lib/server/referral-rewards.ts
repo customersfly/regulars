@@ -38,8 +38,6 @@ import { qualifiedAt } from '#lib/server/use-rule.js';
  * watching. `referral_reward_friend_uq` is the claim, so each friend pays out once, ever.
  */
 
-export { REWARD_LOOKBACK_DAYS };
-
 const friend = alias(customer, 'friend');
 const welcomeCampaign = alias(campaign, 'welcome_campaign');
 const rewardOffer = alias(offer, 'reward_offer');

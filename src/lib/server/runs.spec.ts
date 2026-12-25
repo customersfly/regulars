@@ -18,15 +18,14 @@ import { queueBound } from './queue.ts';
 import {
   BATCH_SIZE,
   driveRun,
-  openRun,
   resumeRuns,
   sendBatch,
   STALLED_DELAY_SECONDS,
   stepRun,
 } from './runs.ts';
 
-// A run's batches at their interface: one live run per campaign, each leg sent once however
-// often a batch is delivered, and the run closed by the batch that finds nobody owed.
+// A run's batches at their interface: each leg sent once however often a batch is delivered,
+// and the run closed by the batch that finds nobody owed.
 
 const ORIGIN = 'https://regulars.example';
 const later = () => ({ origin: ORIGIN, deadline: Date.now() + 60_000 });
@@ -48,23 +47,6 @@ async function sending(guests = 2) {
   const run = await makeRun(broadcast);
   return { restaurant, broadcast, run };
 }
-
-describe('openRun', () => {
-  test('gives two concurrent openers one live run, and a new run once it closes', async ({
-    db: _db,
-  }) => {
-    const restaurant = await makeRestaurant();
-    const broadcast = await makeCampaign(restaurant, { type: 'broadcast' });
-
-    // Interleaved on PGlite's one connection: both insert, one loses, then reads the winner.
-    const [a, b] = await Promise.all([openRun(broadcast.id, 3), openRun(broadcast.id, 3)]);
-    expect(a.id).toBe(b.id);
-    expect(await db().select().from(campaignRun)).toHaveLength(1);
-
-    await db().update(campaignRun).set({ status: 'done' }).where(eq(campaignRun.id, a.id));
-    expect((await openRun(broadcast.id, 3)).id).not.toBe(a.id);
-  });
-});
 
 describe('sendBatch', () => {
   test('sends each guest once when the same batch is delivered twice at once', async ({
@@ -221,7 +203,7 @@ describe('driving a run', () => {
     expect(await stepRun(run.id, ORIGIN)).toMatchObject({ status: 'stopped', sent: 0 });
 
     await db().execute(sql`update restaurant set paused_at = null`);
-    expect(await resumeRuns(restaurant.id, later())).toBe(1);
+    await resumeRuns(restaurant.id, later());
     expect(email.sendEmail).toHaveBeenCalledTimes(2);
   });
 });

@@ -1,14 +1,10 @@
 import { and, eq, sql } from 'drizzle-orm';
+import { sendsEmail, sendsSms } from '#lib/sms.js';
 import { db } from '#lib/server/db/index.js';
 import { campaign, customer, restaurant, type Channel } from '#lib/server/db/schema.js';
 import { sendBudget, type SendBudget } from '#lib/server/delivery.js';
 import { errorCode } from '#lib/server/error-code.js';
-import {
-  configuredChannels,
-  restaurantAutomates,
-  sendsEmail,
-  sendsSms,
-} from '#lib/server/eligibility.js';
+import { configuredChannels, restaurantAutomates } from '#lib/server/eligibility.js';
 import { campaignGifts } from '#lib/server/offers.js';
 import { openDayRun, runAudience, sendBatch, type BatchCounts } from '#lib/server/runs.js';
 import { todayInZone } from '#lib/server/time.js';

@@ -82,14 +82,14 @@ export function sendBudget(): SendBudget {
   return { left: ceiling > 0 ? ceiling : SENDS_PER_REQUEST_DEFAULT };
 }
 
-export type SkipReason = 'opted-out' | 'undialable' | 'ineligible';
+type SkipReason = 'opted-out' | 'undialable' | 'ineligible';
 /** Nothing went out and the guest is still owed it: a later pass may try again. */
-export type UnsentReason = 'throttled' | 'unconfigured' | 'capped';
+type UnsentReason = 'throttled' | 'unconfigured' | 'capped';
 
 export type DeliveryOutcome =
-  | { status: 'sent'; messageId: string; providerId: string }
-  | { status: 'failed'; messageId: string; error: string }
-  | { status: 'skipped'; messageId: string; reason: SkipReason }
+  | { status: 'sent' }
+  | { status: 'failed'; error: string }
+  | { status: 'skipped'; reason: SkipReason }
   /** The claim was given back (or, for the welcome and "Send again", never kept). */
   | { status: 'unsent'; reason: UnsentReason }
   /** The re-check found the restaurant paused: the claim was given back, the guest still owed. */
@@ -233,19 +233,16 @@ async function settle(
   result: Attempt,
 ): Promise<DeliveryOutcome> {
   let values: Partial<typeof message.$inferInsert> | null;
-  let outcome: DeliveryOutcome;
+  let outcome: DeliveryOutcome = result;
   switch (result.status) {
     case 'sent':
       values = { status: 'sent', providerId: result.providerId, sentAt: new Date(), error: null };
-      outcome = { status: 'sent', messageId: id, providerId: result.providerId };
       break;
     case 'failed':
       values = { status: 'failed', error: result.error };
-      outcome = { status: 'failed', messageId: id, error: result.error };
       break;
     case 'skipped':
       values = { status: 'skipped', error: SKIP_TEXT[result.reason] };
-      outcome = { status: 'skipped', messageId: id, reason: result.reason };
       break;
     case 'unsent': {
       const error = result.error ?? UNSENT_TEXT[result.reason];
@@ -254,7 +251,7 @@ async function settle(
       values = keep ? { status: 'failed', error } : null;
       outcome =
         hold === 'record' && keep
-          ? { status: 'failed', messageId: id, error }
+          ? { status: 'failed', error }
           : { status: 'unsent', reason: result.reason };
     }
   }
@@ -312,7 +309,7 @@ export type SendAgainRefusal =
   | 'no-review-url'
   | 'nothing-to-send';
 
-export type SendAgainOutcome =
+type SendAgainOutcome =
   | Exclude<DeliveryOutcome, { reason: 'paused' }>
   | { status: 'refused'; reason: SendAgainRefusal };
 
@@ -381,7 +378,7 @@ export async function sendAgain(
       .update(message)
       .set({ status: 'skipped', error: 'Superseded by another welcome to this guest' })
       .where(and(eq(message.id, sent.id), eq(message.status, 'failed')));
-    return { status: 'skipped', messageId: sent.id, reason: 'ineligible' };
+    return { status: 'skipped', reason: 'ineligible' };
   }
   if (['draft', 'cancelled'].includes(row.campaign.status) || row.runStatus === 'cancelled') {
     return refuse('stopped');
@@ -467,7 +464,6 @@ async function rebuild(
             id: offerItem.id,
             description: offerItem.description,
             promoCode: offerItem.promoCode,
-            orderingUrl: offerItem.orderingUrl,
           })
           .from(offerItem)
           .where(eq(offerItem.offerId, issued.id))

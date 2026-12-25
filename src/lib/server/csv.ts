@@ -6,7 +6,7 @@ import { partsInZone } from '#lib/wall-clock.js';
  */
 
 /** One quoted cell. A leading = + - @ tab or CR gets a quote so a spreadsheet reads text, not a formula. */
-export function csvCell(value: string): string {
+function csvCell(value: string): string {
   const guarded = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   return `"${guarded.replaceAll('"', '""')}"`;
 }
@@ -22,13 +22,10 @@ export function csvLocal(value: Date | null, timeZone: string): string {
   return `${p.year}-${two(p.month)}-${two(p.day)} ${two(p.hour)}:${two(p.minute)}:${two(p.second)}`;
 }
 
-export function toCsv(rows: string[][]): string {
-  return rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
-}
-
 /** The whole file at once: an export is bounded by one restaurant's history. */
 export function csvResponse(filename: string, rows: string[][]): Response {
-  return new Response(toCsv(rows), {
+  const body = rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+  return new Response(body, {
     headers: {
       'content-type': 'text/csv; charset=utf-8',
       'content-disposition': `attachment; filename="${filename}"`,

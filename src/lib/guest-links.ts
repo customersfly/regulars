@@ -33,12 +33,8 @@ export function reviewUrl(origin: string, token: string): string {
 }
 
 /** `/r/{code}`: the link a guest shares. Short because it has to fit a text. */
-export function referralPath(code: string): string {
-  return `/r/${encodeURIComponent(code)}`;
-}
-
 export function referralUrl(origin: string, code: string): string {
-  return `${origin}${referralPath(code)}`;
+  return `${origin}/r/${encodeURIComponent(code)}`;
 }
 
 /** `/unsubscribe`: the confirmation every marketing email links to. */

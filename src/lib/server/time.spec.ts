@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dateTimeLocalInZone } from '#lib/wall-clock.js';
-import { formatAge, formatDate, parseDateTimeLocalInZone, todayInZone } from './time.ts';
+import { formatAge, parseDateTimeLocalInZone, todayInZone } from './time.ts';
 
 const NY = 'America/New_York';
 const iso = (value: string, zone = NY) => parseDateTimeLocalInZone(value, zone)?.toISOString();
@@ -34,7 +34,6 @@ describe('parseDateTimeLocalInZone', () => {
 
 it('dates an instant in the restaurant’s zone', () => {
   const instant = new Date('2026-07-23T01:30:00Z');
-  expect(formatDate(instant, NY)).toBe('July 22, 2026');
   expect(todayInZone(instant, NY)).toEqual({ date: '2026-07-22', month: 7, day: 22, hour: 21 });
 });
 

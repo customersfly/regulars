@@ -106,7 +106,6 @@ export const saveCampaign = form(
     const saved = await saveBroadcast(r, input, origin(), isNew ? undefined : campaignId);
     if ('problems' in saved) refuse(issue, saved.problems);
     if (isNew) redirect(303, `${listPath(s)}/${saved.id}`);
-    return { saved: true };
   },
 );
 
@@ -129,7 +128,6 @@ export const sendCampaign = form(v.object({ slug, id }), async (args) => {
     deadline: Date.now() + BATCH_BUDGET_MS,
   });
   if (outcome.status === 'refused') invalid(START_MESSAGES[outcome.reason]);
-  return { recipients: outcome.status === 'started' ? outcome.recipients : 0 };
 });
 
 export const scheduleCampaign = form(v.object({ slug, id, when: text }), async (args, issue) => {
@@ -140,7 +138,6 @@ export const scheduleCampaign = form(v.object({ slug, id, when: text }), async (
     const onTime = outcome.reason === 'invalid-time' || outcome.reason === 'past-schedule';
     invalid(onTime ? issue.when(message) : message);
   }
-  return { scheduled: true };
 });
 
 export const cancelCampaign = form(v.object({ slug, id }), async (args) => {
@@ -148,7 +145,6 @@ export const cancelCampaign = form(v.object({ slug, id }), async (args) => {
   if (!(await cancelBroadcast(r.id, args.id))) {
     invalid('This campaign has already finished or been stopped.');
   }
-  return { cancelled: true };
 });
 
 export const deleteCampaign = form(v.object({ slug, id }), async (args) => {

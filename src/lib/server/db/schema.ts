@@ -579,4 +579,3 @@ export type Customer = typeof customer.$inferSelect;
 export type Campaign = typeof campaign.$inferSelect;
 export type Offer = typeof offer.$inferSelect;
 export type Message = typeof message.$inferSelect;
-export type User = typeof user.$inferSelect;

@@ -67,7 +67,7 @@ describe('deliver', () => {
 
     expect(during).toBe('pending');
     const [row] = await rows(s.issued.id);
-    expect(outcome).toEqual({ status: 'sent', messageId: row.id, providerId: 're_1' });
+    expect(outcome.status).toBe('sent');
     expect(row).toMatchObject({ status: 'sent', providerId: 're_1', recipient: s.guest.email });
     // Resend sends a repeated key once, and the webhook finds the row by its tag.
     expect(email.sendEmail.mock.calls[0][0]).toMatchObject({

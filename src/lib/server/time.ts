@@ -1,31 +1,8 @@
 import { countOf } from '#lib/format.js';
-import { DAY_MS, partsInZone, zonedDateFormat } from '#lib/wall-clock.js';
+import { DAY_MS, partsInZone } from '#lib/wall-clock.js';
 
 // Time-zone aware dates. Every Intl call names its zone, so Node in dev and workerd (UTC)
 // give the same answer.
-
-/** "July 29, 2026", in the given zone. */
-export function formatDate(date: Date, timeZone: string): string {
-  return zonedDateFormat(timeZone, { month: 'long', day: 'numeric', year: 'numeric' }).format(date);
-}
-
-/** "July 29, 2026 at 14:07 UTC": a date with its time and zone, for operational mail. */
-export function formatTimestamp(date: Date, timeZone: string): string {
-  return (
-    zonedDateFormat(timeZone, {
-      month: 'long',
-      day: 'numeric',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-      timeZoneName: 'short',
-    })
-      .format(date)
-      // Only the comma before the clock time; the first would give "July 22 at 2026".
-      .replace(/,\s(?=\d{1,2}:\d{2})/, ' at ')
-  );
-}
 
 /** "14 minutes ago", rounded down; under 45 seconds is "just now". */
 export function formatAge(seconds: number): string {
@@ -42,12 +19,6 @@ export function formatAge(seconds: number): string {
 const pad = (n: number) => String(n).padStart(2, '0');
 const isoDate = (p: { year: number; month: number; day: number }) =>
   `${p.year}-${pad(p.month)}-${pad(p.day)}`;
-
-/** Local wall-clock `YYYY-MM-DD HH:MM:SS` with no zone suffix, so a spreadsheet parses it. */
-export function dateTimeInZone(date: Date, timeZone: string): string {
-  const p = partsInZone(date, timeZone);
-  return `${isoDate(p)} ${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)}`;
-}
 
 /** The restaurant's day and hour. `date` is ISO `YYYY-MM-DD`, a birthday run's `local_date`. */
 export function todayInZone(

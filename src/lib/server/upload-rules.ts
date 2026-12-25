@@ -42,7 +42,6 @@ export async function readLogo(file: File | null | undefined): Promise<Checked> 
   };
 }
 
-export const CARD_ACCEPT = 'application/pdf,.pdf';
 const CARD_MAX_BYTES = 10 * 1024 * 1024;
 const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // "%PDF-"
 

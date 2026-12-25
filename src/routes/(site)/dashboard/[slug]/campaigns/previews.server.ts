@@ -11,7 +11,6 @@ import {
   type GuestMessage,
   type Preview,
 } from '#lib/server/messages.js';
-import type { ChannelColumn } from '#lib/server/stages.js';
 
 /**
  * Every message the campaign screens preview, composed by the send's own code (`compose`
@@ -24,8 +23,6 @@ export interface StagePreview extends Preview {
   label: string;
   /** When it goes out, in the owner's terms. */
   when: string;
-  /** The text switch it answers to. */
-  column: ChannelColumn;
   /** Why it reaches nobody, or null. */
   blocked: string | null;
 }
@@ -41,7 +38,7 @@ function span(ms: number): string {
 }
 
 /** A follow-up's window as a sentence: when it opens, and when it is given up on. */
-export function stageWhen(kind: StageKind, clock: string): string {
+function stageWhen(kind: StageKind, clock: string): string {
   const t = STAGE_TIMING[kind];
   const hours = t.hours
     ? `, between ${hour(t.hours.from)} and ${hour(t.hours.to)} restaurant time`
@@ -51,12 +48,6 @@ export function stageWhen(kind: StageKind, clock: string): string {
   return `${span(t.opens)} after ${clock}${hours}. Not sent once ${closes} ${have} passed.`;
 }
 
-const asGift = (g: Gift): Gift => ({
-  description: g.description,
-  promoCode: g.promoCode,
-  orderingUrl: g.orderingUrl,
-});
-
 /** Each message an automation sends, its own first, then the follow-ups that track its offers. */
 export function automationPreviews(
   r: Restaurant,
@@ -64,21 +55,18 @@ export function automationPreviews(
   origin: string,
 ): StagePreview[] {
   const token = generateToken();
-  const gifts = a.gifts.map(asGift);
   // A single-gift set sends its first live gift.
-  const gift = gifts[0] ?? { description: '', promoCode: null };
+  const gift = a.gifts[0] ?? { description: '', promoCode: null };
   const stage = (
     label: string,
     when: string,
     message: GuestMessage,
-    column: ChannelColumn,
     channels: Channels,
     blocked: string | null = null,
   ): StagePreview => ({
     kind: message.kind,
     label,
     when,
-    column,
     blocked,
     ...previewMessage(message, r, origin, { texts: sendsSms(channels) }),
   });
@@ -88,8 +76,7 @@ export function automationPreviews(
       stage(
         'Welcome offer',
         'The moment a guest joins your VIP list.',
-        { kind: 'welcome', token, gifts },
-        'channels',
+        { kind: 'welcome', token, gifts: a.gifts },
         a.channels,
       ),
     ],
@@ -98,7 +85,6 @@ export function automationPreviews(
         'Birthday offer',
         `On the guest’s birthday, from ${hour(BIRTHDAY_SEND_HOUR)} restaurant time. Once a year.`,
         { kind: 'birthday', token, gift },
-        'channels',
         a.channels,
       ),
     ],
@@ -115,14 +101,12 @@ export function automationPreviews(
           reward: gift.description,
           cap: a.rewardCap ?? DEFAULT_REWARD_CAP,
         },
-        'channels',
         a.channels,
       ),
       stage(
         'Reward',
         `On the next hourly run after a friend they invited first uses their welcome gift, up to ${REWARD_LOOKBACK_DAYS} days later.`,
         { kind: 'referral-reward', token, gift, friendName: 'Marco' },
-        'channels',
         a.channels,
       ),
     ],
@@ -134,8 +118,7 @@ export function automationPreviews(
       stage(
         'Reminder',
         stageWhen('reminder', 'the offer goes out, if it is still unused'),
-        { kind: 'reminder', token, gifts },
-        'reminderChannels',
+        { kind: 'reminder', token, gifts: a.gifts },
         a.reminderChannels,
       ),
     );
@@ -146,7 +129,6 @@ export function automationPreviews(
         'Review request',
         stageWhen('review-request', 'a guest first uses their welcome gift'),
         { kind: 'review-request', token },
-        'reviewChannels',
         a.reviewChannels,
         r.googleReviewUrl
           ? null
@@ -168,7 +150,7 @@ export function broadcastPreview(
     {
       kind: 'broadcast',
       copy: { subject: copy.subject, body: copy.body, smsBody: copy.smsBody },
-      offer: gift ? { token: generateToken(), gift: asGift(gift) } : null,
+      offer: gift ? { token: generateToken(), gift } : null,
     },
     r,
     origin,

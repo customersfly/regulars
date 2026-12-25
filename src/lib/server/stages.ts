@@ -29,8 +29,6 @@ import { firstUsedAt } from '#lib/server/use-rule.js';
  * lives in `#lib/stages.ts`, which the browser reads too.
  */
 
-export type { StageKind };
-
 /** The restaurant's referral programme, joined beside the campaign that issued the offer. */
 export const referralCampaign = alias(campaign, 'referral_campaign');
 
@@ -127,8 +125,7 @@ function rewardText(): SQL<string | null> {
 function giftsJson(): SQL<Gift[]> {
   return sql<Gift[]>`(select coalesce(json_agg(json_build_object(
       'description', ${offerItem.description},
-      'promoCode', ${offerItem.promoCode},
-      'orderingUrl', ${offerItem.orderingUrl}
+      'promoCode', ${offerItem.promoCode}
     ) order by ${offerItem.position}, ${offerItem.id}), '[]'::json)
     from ${offerItem}
     where ${offerItem.offerId} = ${offer.id}
