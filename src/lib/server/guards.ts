@@ -80,6 +80,8 @@ function found(row: Restaurant | undefined): Restaurant {
 /** `/login?next=...` returning to `target`, without form-action markers such as `?/save`. */
 export function loginUrl(target: URL): string {
 	const params = new URLSearchParams(target.search);
+	// Copied first: deleting while iterating skips the next key.
+	// oxlint-disable-next-line unicorn/no-useless-spread
 	for (const key of [...params.keys()]) {
 		if (key.startsWith('/')) params.delete(key);
 	}

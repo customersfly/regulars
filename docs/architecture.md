@@ -293,7 +293,7 @@ const DEFAULT_REWARD_CAP = 5; // `campaign.reward_cap` when null
 `origin` is the request's public origin; every link comes from `#lib/guest-links` (`signupUrl`,
 `offerUrl`, `reviewUrl`, `referralUrl`, `unsubscribeUrl`, `resubscribeUrl`, `logoUrl`), the only
 place those paths are spelled. Guest email layout is `email/templates/layout.ts`: the `markup`
-tagged template escapes every value but `Html` (named so prettier does not reformat the markup),
+tagged template escapes every value but `Html` (named so oxfmt does not reformat the markup),
 `guestEmail` adds the reason, "Sent by {brand.name} on behalf of ...", the restaurant's postal
 address (else `brand.postalAddress`), the unsubscribe link, a `List-Unsubscribe` header (a link
 only: there is no `List-Unsubscribe-Post` one-click endpoint) and `color-scheme: light`. Operator mail uses `operationalEmail({ to, subject, heading, paragraphs,

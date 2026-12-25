@@ -33,7 +33,7 @@ function render(value: unknown): string {
 
 /**
  * An HTML template that escapes every interpolated value except `Html`; arrays join by line.
- * Not called `html`: prettier would reformat the markup inside as embedded HTML.
+ * Not called `html`: oxfmt would reformat the markup inside as embedded HTML.
  */
 export function markup(strings: TemplateStringsArray, ...values: unknown[]): Html {
 	let out = strings[0];

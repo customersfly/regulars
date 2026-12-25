@@ -170,7 +170,7 @@ export async function listAutomations(restaurantId: string): Promise<AutomationS
 			reminderChannels: stageColumn('reminderChannels'),
 			reviewChannels: stageColumn('reviewChannels'),
 			rewardCap: type === 'referral' ? (row.rewardCap ?? DEFAULT_REWARD_CAP) : null,
-			gifts: gifts.filter((g) => g.campaignId === row.id).map(({ campaignId: _, ...gift }) => gift)
+			gifts: gifts.filter((g) => g.campaignId === row.id).map(({ campaignId: _campaignId, ...gift }) => gift)
 		};
 	});
 }

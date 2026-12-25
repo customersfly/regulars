@@ -25,6 +25,7 @@ official docs. Do not guess.
 
 ## Code
 
+- Run `npm run format`, `npm run lint`, `npm run check` and `npm test` before you finish: CI runs all four.
 - Small files named for what they own. Prefer deleting an abstraction to adding one.
 - Comments explain a non-obvious why, in one line. No comments restating code, no banners.
 - Imports use the `#lib` alias with the file extension (`#lib/server/guards.js`).

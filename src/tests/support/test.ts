@@ -24,7 +24,7 @@ export interface Fixtures {
 /** `test` for database specs; pure specs keep vitest's `it`. */
 export const test = base.extend<Fixtures>({
 	// The empty pattern is vitest's spelling for "depends on nothing".
-	// eslint-disable-next-line no-empty-pattern
+	// oxlint-disable-next-line no-empty-pattern
 	db: async ({}, use) => {
 		const database = await emptyDatabase();
 		resetProviders();

@@ -15,6 +15,7 @@ Open-source guest retention for restaurants. QR signup, welcome offers, follow-u
 - **[Resend](https://resend.com)** for email, **[Twilio](https://www.twilio.com)** for SMS
 - **[Valibot](https://valibot.dev)** - validation
 - **[Vitest](https://vitest.dev)** - tests
+- **[Oxlint](https://oxc.rs/docs/guide/usage/linter)** and **[Oxfmt](https://oxc.rs/docs/guide/usage/formatter)** - linting and formatting
 
 ## What this is and is not
 
@@ -64,7 +65,8 @@ To start over, stop the dev server and delete `.data/`. To use a real Postgres i
 | `npm run preview`                 | Builds, then runs the built Worker locally with `vite preview`. It needs `DATABASE_URL`, `ORIGIN` and `BETTER_AUTH_SECRET` in `.dev.vars`.                                                                               |
 | `npm run check` / `check:watch`   | Type-checks Svelte and TypeScript, once / on change.                                                                                                                                                                     |
 | `npm test` / `npm run test:watch` | Runs the tests once / on change. No network, secrets or database needed.                                                                                                                                                 |
-| `npm run lint` / `npm run format` | Checks / fixes formatting (Prettier).                                                                                                                                                                                    |
+| `npm run lint` | Lints with Oxlint. `npm run lint -- --fix` applies the safe fixes. |
+| `npm run format` / `format:check` | Formats every file with Oxfmt / only checks. |
 | `npm run db:generate`             | Writes a migration for your schema changes into `drizzle/`.                                                                                                                                                              |
 | `npm run db:migrate`              | Applies migrations to `DATABASE_URL`, or to the dev PGlite file when it is unset (stop the dev server first: PGlite allows one process).                                                                                 |
 | `npm run db:studio`               | Opens Drizzle Studio on the same database.                                                                                                                                                                               |
