@@ -23,7 +23,7 @@ function sharedObserver() {
  */
 export function reveal(delay = 0): Attachment<HTMLElement> {
   return (node) => {
-    node.classList.add('reveal', 'js-reveal');
+    node.classList.add('reveal');
     if (delay) node.style.setProperty('--reveal-delay', `${delay}ms`);
 
     // Already on screen at mount: two frames so the hidden state paints first and the

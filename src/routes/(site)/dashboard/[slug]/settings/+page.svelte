@@ -5,11 +5,12 @@
   import { GUEST_ACCENTS, GUEST_PAPER, guestAccent } from '#lib/guest-accent.js';
   import { monogramLetter } from '#lib/monogram.js';
   import { REDEMPTION_LABELS, redeemsOnline } from '#lib/redemption.js';
+  import { LOGO_ACCEPT } from '#lib/validation.js';
   import Seo from '#lib/components/seo.svelte';
   import RestaurantMark from '#lib/components/restaurant-mark.svelte';
-  import { fieldIssues, fieldName, formIssue } from '#lib/components/admin/issues.js';
+  import { fieldIssues, fieldName, formIssue } from '#lib/form-issues.js';
   import { reseed } from '#lib/components/admin/reseed.js';
-  import * as Alert from '#lib/components/ui/alert/index.js';
+  import Refusal from '#lib/components/refusal.svelte';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import { Badge } from '#lib/components/ui/badge/index.js';
   import { Button } from '#lib/components/ui/button/index.js';
@@ -18,7 +19,6 @@
   import { Input } from '#lib/components/ui/input/index.js';
   import { Spinner } from '#lib/components/ui/spinner/index.js';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import ImageUpIcon from '@lucide/svelte/icons/image-up';
   import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
   import { getSettings, saveDetails, saveInk, saveLogo } from './settings.remote';
@@ -274,12 +274,7 @@
       </Field.FieldGroup>
     </Card.Root>
 
-    {#if formIssue(forms.details)}
-      <Alert.Root variant="destructive">
-        <CircleAlertIcon />
-        <Alert.Description>{formIssue(forms.details)}</Alert.Description>
-      </Alert.Root>
-    {/if}
+    <Refusal message={formIssue(forms.details)} />
 
     <!-- Follows the scroll, and only while there is something to save. -->
     {#if dirty}
@@ -416,7 +411,7 @@
             <input
               {...forms.logo.fields.logo.as('file')}
               id="logo"
-              accept="image/png,image/jpeg,image/webp"
+              accept={LOGO_ACCEPT}
               class="sr-only"
               aria-labelledby="logo-label"
               aria-describedby="logo-chosen logo-hint{logoErrors.logo ? ' logo-error' : ''}"
@@ -425,12 +420,7 @@
           </label>
           <Field.FieldError id="logo-error" errors={[{ message: logoErrors.logo }]} />
         </Field.Field>
-        {#if formIssue(forms.logo)}
-          <Alert.Root variant="destructive">
-            <CircleAlertIcon />
-            <Alert.Description>{formIssue(forms.logo)}</Alert.Description>
-          </Alert.Root>
-        {/if}
+        <Refusal message={formIssue(forms.logo)} />
         <div class="flex flex-wrap items-center gap-2">
           <Button
             {...forms.logo.fields.action.as('submit', 'upload')}

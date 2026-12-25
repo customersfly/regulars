@@ -6,10 +6,10 @@
   import { slugify } from '#lib/slugify.js';
   import Seo from '#lib/components/seo.svelte';
   import CopyButton from '#lib/components/admin/copy-button.svelte';
-  import { fieldIssues, fieldName, formIssue } from '#lib/components/admin/issues.js';
+  import { fieldIssues, fieldName, formIssue } from '#lib/form-issues.js';
   import PrintCard from '#lib/components/admin/print-card.svelte';
   import SectionHeading from '#lib/components/admin/section-heading.svelte';
-  import * as Alert from '#lib/components/ui/alert/index.js';
+  import Refusal from '#lib/components/refusal.svelte';
   import { Badge } from '#lib/components/ui/badge/index.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import * as Card from '#lib/components/ui/card/index.js';
@@ -19,7 +19,6 @@
   import { Input } from '#lib/components/ui/input/index.js';
   import { Spinner } from '#lib/components/ui/spinner/index.js';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import PlusIcon from '@lucide/svelte/icons/plus';
   import SignpostIcon from '@lucide/svelte/icons/signpost';
   import { addPartner, getPrint, retirePartner } from './qr.remote';
@@ -122,16 +121,16 @@
                   <!-- Retired, not deleted, and reversible, so no confirmation. -->
                   <form
                     {...toggle.enhance(async ({ submit }) => {
-                      if (!(await submit())) {
-                        toast.error(formIssue(toggle) ?? 'That did not go through. Try again.');
-                      } else if (toggle.result) {
-                        const { name: partnerName, retired } = toggle.result;
-                        toast.success(
-                          retired
-                            ? `${partnerName} is retired. Its code still credits it.`
-                            : `${partnerName} is live again.`,
-                        );
+                      if (!(await submit()) || !toggle.result) {
+                        toast.error('That did not go through. Try again.');
+                        return;
                       }
+                      const { name: partnerName, retired } = toggle.result;
+                      toast.success(
+                        retired
+                          ? `${partnerName} is retired. Its code still credits it.`
+                          : `${partnerName} is live again.`,
+                      );
                     })}
                   >
                     <input {...toggle.fields.restaurantId.as('hidden', r.id)} />
@@ -217,12 +216,7 @@
             cannot change once printed.
           </Field.FieldDescription>
         </Field.Field>
-        {#if formIssue(add)}
-          <Alert.Root variant="destructive">
-            <CircleAlertIcon />
-            <Alert.Description>{formIssue(add)}</Alert.Description>
-          </Alert.Root>
-        {/if}
+        <Refusal message={formIssue(add)} />
         <Button type="submit" variant="cta" size="cta-sm" pending={add.pending > 0}>
           {#if add.pending > 0}<Spinner data-icon="inline-start" />{/if}
           Create the code

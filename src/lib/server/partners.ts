@@ -20,7 +20,7 @@ export function partnerSignupUrl(origin: string, slug: string, key: string): str
   return `${signupUrl(origin, slug)}?${VIA_PARAM}=${encodeURIComponent(key)}`;
 }
 
-const normalizeKey = (key: string) => key.trim().toLowerCase();
+export const normalizeKey = (key: string) => key.trim().toLowerCase();
 
 /** The restaurant's partners, live first then oldest first, each with its signups. */
 export async function listPartners(restaurantId: string) {

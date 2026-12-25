@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { RemoteForm } from '$app/server';
   import { toast } from 'svelte-sonner';
-  import { formIssue } from '#lib/components/admin/issues.js';
+  import { formIssue } from '#lib/form-issues.js';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import * as Field from '#lib/components/ui/field/index.js';
   import { Spinner } from '#lib/components/ui/spinner/index.js';
@@ -108,11 +108,10 @@
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
-      <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Keep texts off</AlertDialog.Cancel>
+      <AlertDialog.Cancel>Keep texts off</AlertDialog.Cancel>
       <!-- Posts the row's form: the content is portalled into no form of its own. -->
       <AlertDialog.Action
         variant="cta"
-        size="cta-sm"
         onclick={() => {
           open = false;
           element?.requestSubmit();

@@ -3,19 +3,18 @@
 
   /**
    * The restaurant's mark and name at the head of a guest page: its logo as uploaded, or the
-   * monogram as a disc filled with its ink. The name is the page's `h1` only on a page with no
-   * heading of its own; `sm` sets it small for a page whose own heading follows close under.
+   * monogram as a disc filled with its ink. The name is the page's `h1`, set large, only on a page
+   * with no `heading` of its own; elsewhere it is small, since that heading follows close under.
    */
   let {
     name,
     logoKey,
     heading = false,
-    size = 'lg',
   }: {
     name: string;
     logoKey: string | null;
+    /** The name is the page's heading. */
     heading?: boolean;
-    size?: 'lg' | 'sm';
   } = $props();
 
   // A long name steps down rather than stacking five lines deep at 320px.
@@ -24,7 +23,7 @@
   );
 </script>
 
-<header class={['flex flex-col items-center text-center', size === 'lg' ? 'gap-5' : 'gap-2.5']}>
+<header class={['flex flex-col items-center text-center', heading ? 'gap-5' : 'gap-2.5']}>
   {#if logoKey}
     <img
       src="/logos/{logoKey}"
@@ -41,7 +40,7 @@
   {/if}
   <svelte:element
     this={heading ? 'h1' : 'p'}
-    class={['font-display text-balance', size === 'lg' ? large : 'text-lg -tracking-[0.02em]']}
+    class={['font-display text-balance', heading ? large : 'text-lg -tracking-[0.02em]']}
   >
     {name}
   </svelte:element>

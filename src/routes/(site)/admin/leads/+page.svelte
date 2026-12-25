@@ -1,12 +1,13 @@
 <script lang="ts">
-  import { page as current } from '$app/state';
+  import { page } from '$app/state';
   import { countOf, formatCount, formatPhone } from '#lib/format.js';
   import LocalTime from '#lib/components/admin/local-time.svelte';
   import ListToolbar from '#lib/components/admin/list-toolbar.svelte';
-  import Pager from '#lib/components/admin/pager.svelte';
+  import Pager, { pageOf } from '#lib/components/admin/pager.svelte';
   import SectionHeading from '#lib/components/admin/section-heading.svelte';
+  import Refusal from '#lib/components/refusal.svelte';
   import Seo from '#lib/components/seo.svelte';
-  import { formIssue } from '#lib/components/admin/issues.js';
+  import { formIssue } from '#lib/form-issues.js';
   import * as Alert from '#lib/components/ui/alert/index.js';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import { Badge } from '#lib/components/ui/badge/index.js';
@@ -15,17 +16,13 @@
   import * as Empty from '#lib/components/ui/empty/index.js';
   import { Spinner } from '#lib/components/ui/spinner/index.js';
   import * as Table from '#lib/components/ui/table/index.js';
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import InboxIcon from '@lucide/svelte/icons/inbox';
   import Trash2Icon from '@lucide/svelte/icons/trash-2';
   import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
   import { toast } from 'svelte-sonner';
   import { getLeads, removeLead } from './leads.remote';
 
-  let pageNumber = $derived(
-    Math.max(1, Math.trunc(Number(current.url.searchParams.get('page'))) || 1),
-  );
-  const leads = $derived(await getLeads(pageNumber));
+  const leads = $derived(await getLeads(pageOf(page.url)));
 
   // The lead whose deletion is being confirmed. Kept after the dialog closes, so its closing
   // fade still names them.
@@ -102,14 +99,14 @@
             </Table.Cell>
             <Table.Cell>
               {#if lead.phone}
-                <a href="tel:{lead.phone}" class="tabular-nums underline-offset-2 hover:underline">
+                <a href="tel:{lead.phone}" class="underline-offset-2 hover:underline">
                   {formatPhone(lead.phone)}
                 </a>
               {:else}
                 <span class="sr-only">None given</span>
               {/if}
             </Table.Cell>
-            <Table.Cell class="text-muted-foreground tabular-nums">
+            <Table.Cell class="text-muted-foreground">
               <!-- Leads belong to no restaurant, so they read in the operator's own zone. -->
               <LocalTime date={lead.createdAt} year />
             </Table.Cell>
@@ -133,9 +130,7 @@
     </Table.Root>
   </Card.Root>
 
-  <div class="mt-6">
-    <Pager total={leads.total} page={leads.page} perPage={leads.perPage} />
-  </div>
+  <Pager total={leads.total} page={leads.page} perPage={leads.perPage} />
 {:else}
   <!-- A page past the end is an empty page, not an empty list. -->
   <Card.Root>
@@ -180,14 +175,9 @@
         be undone.
       </AlertDialog.Description>
     </AlertDialog.Header>
-    {#if formIssue(removeLead)}
-      <Alert.Root variant="destructive">
-        <CircleAlertIcon />
-        <Alert.Description>{formIssue(removeLead)}</Alert.Description>
-      </Alert.Root>
-    {/if}
+    <Refusal message={formIssue(removeLead)} />
     <AlertDialog.Footer>
-      <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Keep it</AlertDialog.Cancel>
+      <AlertDialog.Cancel>Keep it</AlertDialog.Cancel>
       <!-- The content is portalled, so the submit needs a form of its own here. -->
       <form
         {...removeLead.enhance(async ({ submit }) => {
@@ -198,7 +188,7 @@
         })}
       >
         <input {...removeLead.fields.id.as('hidden', deleting?.id ?? '')} />
-        <AlertDialog.Action type="submit" variant="destructive" size="cta-sm" disabled={removing}>
+        <AlertDialog.Action type="submit" variant="destructive" disabled={removing}>
           {#if removing}<Spinner data-icon="inline-start" />{/if}
           Delete this lead
         </AlertDialog.Action>

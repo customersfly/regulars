@@ -6,7 +6,6 @@
   import {
     bucketSum,
     buildBuckets,
-    DEFAULT_RANGE,
     flowDelta,
     rangeFor,
     RANGES,
@@ -31,15 +30,12 @@
   let {
     stats,
     activity,
-    range: rangeKey = $bindable(DEFAULT_RANGE),
-    rangeInBand = false,
+    range: rangeKey = $bindable(),
   }: {
     stats: DashboardStats;
     activity: readonly ActivityItem[];
-    /** The selected range; bound by a page whose band carries the control. */
-    range?: RangeKey;
-    /** The band shows the range control from `sm:`, so this one is for phones only. */
-    rangeInBand?: boolean;
+    /** The band above carries the control from `sm:`, so the one here is for phones only. */
+    range: RangeKey;
   } = $props();
 
   // No series takes `--chart-1`, which in dark mode is the lamp: the lit tile stays the one lamp.
@@ -118,19 +114,13 @@
 <h2 class="sr-only">Results</h2>
 <p class="sr-only" role="status">Showing the last {range.label}</p>
 
-<div class={['flex justify-end', rangeInBand && 'sm:hidden']}>
-  <Segmented
-    options={RANGES}
-    bind:value={rangeKey}
-    label="Time range"
-    fill
-    class="max-sm:w-full sm:w-auto"
-  />
+<div class="flex justify-end sm:hidden">
+  <Segmented options={RANGES} bind:value={rangeKey} label="Time range" fill />
 </div>
 
 <TabsPrimitive.Root
   bind:value={() => shown.key, (key) => (selected = key as FlowKey)}
-  class={['flex flex-col gap-4', rangeInBand ? 'mt-4 sm:mt-0' : 'mt-4']}
+  class="mt-4 flex flex-col gap-4 sm:mt-0"
 >
   <!-- Four tiles at most, one lit. The tablist is a subgrid, so the rate tile (not a tab) takes
        the cell a third tab leaves on a phone. -->

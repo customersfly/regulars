@@ -41,7 +41,6 @@ export async function findReferrer(
   code: string,
 ): Promise<Referrer | undefined> {
   const normalized = normalizeReferralCode(code);
-  if (!normalized) return undefined;
   const [row] = await db()
     .select({ id: customer.id, referralCode: customer.referralCode, name: customer.name })
     .from(customer)
@@ -65,7 +64,6 @@ export async function followReferralLink(
     return { kind: 'limited' };
   }
   const normalized = normalizeReferralCode(code);
-  if (!normalized) return { kind: 'gone' };
   const [row] = await db()
     .select({ slug: restaurant.slug, isDemo: restaurant.isDemo })
     .from(customer)

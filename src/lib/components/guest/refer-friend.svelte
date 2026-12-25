@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import { CopyState } from '#lib/copy-state.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { referralUrl } from '#lib/guest-links.js';
   import CheckIcon from '@lucide/svelte/icons/check';
@@ -24,9 +25,8 @@
   } = $props();
 
   let url = $derived(referralUrl(page.url.origin, code));
-  let copied = $state(false);
+  const clip = new CopyState();
   let failed = $state(false);
-  let copyTimer: ReturnType<typeof setTimeout> | undefined;
 
   async function share() {
     failed = false;
@@ -43,15 +43,7 @@
         if (e instanceof DOMException && e.name === 'AbortError') return;
       }
     }
-    try {
-      await navigator.clipboard.writeText(url);
-    } catch {
-      failed = true;
-      return;
-    }
-    copied = true;
-    clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => (copied = false), 2000);
+    failed = !(await clip.copy(url));
   }
 </script>
 
@@ -75,7 +67,7 @@
       void share();
     }}
   >
-    {#if copied}
+    {#if clip.copied}
       <CheckIcon data-icon="inline-start" />
       Link copied
     {:else}
@@ -87,7 +79,7 @@
   <p role="status" class={failed ? 'text-center text-caption text-muted-foreground' : 'sr-only'}>
     {#if failed}
       Could not copy. Your link is <span class="break-all">{url}</span>
-    {:else if copied}
+    {:else if clip.copied}
       Link copied
     {/if}
   </p>

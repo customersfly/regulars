@@ -1,6 +1,8 @@
 <script lang="ts">
   import { reveal } from '#lib/attachments/reveal.js';
   import { Badge } from '#lib/components/ui/badge/index.js';
+  import { STAGE_TIMING } from '#lib/stages.js';
+  import { DAY_MS } from '#lib/wall-clock.js';
   import MailIcon from '@lucide/svelte/icons/mail';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
   import GiftIcon from '@lucide/svelte/icons/gift';
@@ -18,7 +20,7 @@
     'Branded to your restaurant, sent the moment they join',
     'A promo code your own checkout honours, and a link that shows they used it',
     'No expiry date to miss: the offer waits until they are ready',
-    'One email reminder from day four if the gift goes unused',
+    `One email reminder from day ${STAGE_TIMING.reminder.opens / DAY_MS} if the gift goes unused`,
   ]}
 >
   {#snippet title()}

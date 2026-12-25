@@ -1,10 +1,10 @@
 <script lang="ts">
   import { REWARD_LOOKBACK_DAYS, STAGE_TIMING } from '#lib/stages.js';
   import Callout from './callout.svelte';
-  import { clockHour } from './journey.js';
+  import { clockHour } from '#lib/wall-clock.js';
   import Topic from './topic.svelte';
 
-  const invite = STAGE_TIMING['referral-invite'].hours ?? { from: 0, to: 24 };
+  const invite = STAGE_TIMING['referral-invite'].hours;
 </script>
 
 <div class="flex flex-col gap-8">

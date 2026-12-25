@@ -11,9 +11,7 @@ import {
 /** What the review chart draws, or why it draws nothing. The words are the component's. */
 export type ReviewChart =
   | { kind: 'chart'; buckets: Bucket[] }
-  /** No reading at all. */
-  | { kind: 'no-readings' }
-  /** Readings, but none from before this range opened: a shorter range may have one. */
+  /** No reading from before this range opened: a shorter range may have one. */
   | { kind: 'no-baseline' }
   | { kind: 'no-change' };
 
@@ -28,15 +26,13 @@ export function reviewChart(input: {
   range: Range;
   points: readonly DayPoint[];
   baseline: number | null;
-  hasReadings: boolean;
 }): ReviewChart {
   const { today, range, points, baseline } = input;
-  if (!input.hasReadings) return { kind: 'no-readings' };
   const opening = levelAt(points, addDays(today, -range.days), baseline);
   if (opening === null) return { kind: 'no-baseline' };
   const buckets = bucketLast(points, buildBuckets(today, range), opening).map((b) => ({
     ...b,
-    value: (b.value ?? opening) - opening,
+    value: b.value - opening,
   }));
   return buckets.every((b) => b.value === 0) ? { kind: 'no-change' } : { kind: 'chart', buckets };
 }

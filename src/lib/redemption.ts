@@ -1,6 +1,6 @@
 /**
- * How a restaurant's guests use their offer. Shared with the browser; the CHECK
- * `restaurant_redemption_valid` in the schema is the same list.
+ * How a restaurant's guests use their offer. Shared with the browser; the schema's CHECK
+ * `restaurant_redemption_valid` is built from this list, so a change to it needs a migration.
  */
 export const REDEMPTION_MODES = ['online', 'in-store', 'both'] as const;
 

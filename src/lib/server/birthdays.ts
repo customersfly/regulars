@@ -1,21 +1,18 @@
-import { and, eq, sql } from 'drizzle-orm';
-import { sendsEmail, sendsSms } from '#lib/sms.js';
+import { and, eq } from 'drizzle-orm';
+import { BIRTHDAY_SEND_HOUR } from '#lib/stages.js';
 import { db } from '#lib/server/db/index.js';
 import { campaign, customer, restaurant, type Channel } from '#lib/server/db/schema.js';
 import { sendBudget, type SendBudget } from '#lib/server/delivery.js';
 import { errorCode } from '#lib/server/error-code.js';
-import { configuredChannels, restaurantAutomates } from '#lib/server/eligibility.js';
+import { restaurantAutomates } from '#lib/server/eligibility.js';
 import { campaignGifts } from '#lib/server/offers.js';
-import { openDayRun, runAudience, sendBatch, type BatchCounts } from '#lib/server/runs.js';
+import { openDayRun, openFor, runAudience, sendBatch, type BatchCounts } from '#lib/server/runs.js';
 import { todayInZone } from '#lib/server/time.js';
 
 /**
  * The birthday automation, run by the hourly job on each restaurant's own clock. A day the job
  * missed is not carried over.
  */
-
-/** Not midnight: a greeting at 00:05 reads as a machine. */
-export const BIRTHDAY_SEND_HOUR = 9;
 
 /** What a pass did. `due` counts restaurants whose day was worked; `stopped` is 1 when time or calls ran out. */
 export async function runBirthdays({
@@ -38,7 +35,6 @@ export async function runBirthdays({
     errors: 0,
     stopped: 0,
   };
-  const configured = configuredChannels();
   const live = await db()
     .select({ campaign, timezone: restaurant.timezone })
     .from(campaign)
@@ -54,19 +50,14 @@ export async function runBirthdays({
     const today = todayInZone(now, timezone);
     if (today.hour < BIRTHDAY_SEND_HOUR) continue;
     // Texts only, on a deployment with no Twilio: no run to open, nothing to report.
-    const open =
-      (sendsEmail(c.channels) && configured.email) || (sendsSms(c.channels) && configured.sms);
-    if (!open || (await campaignGifts(c.id)).length === 0) continue;
+    const open = openFor(c.channels);
+    if ((!open.email && !open.sms) || (await campaignGifts(c.id)).length === 0) continue;
 
     try {
       // Claimed even when nobody has a birthday today: the row says the day was dealt with.
       const run = await openDayRun(c.id, today.date, async () => {
         const { where } = runAudience({ id: '', startedAt: now, localDate: today.date }, c);
-        const [row] = await db()
-          .select({ n: sql<number>`count(*)::int` })
-          .from(customer)
-          .where(where);
-        return row.n;
+        return db().$count(customer, where);
       });
       if (!run) continue;
       counts.due += 1;

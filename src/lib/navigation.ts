@@ -41,13 +41,11 @@ export const THEMES = [
   { value: 'system', label: 'System', icon: MonitorIcon },
 ] as const;
 
-export type Theme = (typeof THEMES)[number]['value'];
-
 /** Where a signed-in account's menu goes. Owners are members, so every account gets the dashboards. */
 export function accountLinks(role: 'admin' | null | undefined) {
   const admin = role === 'admin';
   return [
-    ...(admin ? [{ href: '/admin', label: 'Admin', icon: ShieldIcon }] : []),
+    ...(admin ? [{ href: '/admin', label: 'Admin console', icon: ShieldIcon }] : []),
     {
       href: '/dashboard',
       label: admin ? 'Restaurant dashboards' : 'Your results',

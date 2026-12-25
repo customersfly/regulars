@@ -1,9 +1,9 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { formatCount, formatPhone } from '#lib/format.js';
-  import { zonedDateFormat } from '#lib/wall-clock.js';
+  import { DAY, zonedDateFormat } from '#lib/wall-clock.js';
   import ListToolbar from '#lib/components/admin/list-toolbar.svelte';
-  import Pager from '#lib/components/admin/pager.svelte';
+  import Pager, { pageOf } from '#lib/components/admin/pager.svelte';
   import SectionHeading from '#lib/components/admin/section-heading.svelte';
   import Seo from '#lib/components/seo.svelte';
   import { Badge } from '#lib/components/ui/badge/index.js';
@@ -15,28 +15,22 @@
   import CakeIcon from '@lucide/svelte/icons/cake';
   import UsersIcon from '@lucide/svelte/icons/users';
   import UserXIcon from '@lucide/svelte/icons/user-x';
-  import { formIssue } from '#lib/components/admin/issues.js';
-  import * as Alert from '#lib/components/ui/alert/index.js';
+  import { formIssue } from '#lib/form-issues.js';
+  import Refusal from '#lib/components/refusal.svelte';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import { Spinner } from '#lib/components/ui/spinner/index.js';
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import { toast } from 'svelte-sonner';
   import { forgetCustomer, getCustomers } from './customers.remote';
 
   // One restaurant's guests with each channel's consent: an opted-out guest explains a quiet send.
   let id = $derived(page.params.id!);
   let query = $derived(page.url.searchParams.get('q')?.trim() ?? '');
-  let pageNumber = $derived(
-    Math.max(1, Math.trunc(Number(page.url.searchParams.get('page'))) || 1),
-  );
-  const data = $derived(await getCustomers({ id, q: query, page: pageNumber }));
+  const data = $derived(await getCustomers({ id, q: query, page: pageOf(page.url) }));
   let list = $derived(data.customers);
 
   let base = $derived(`/admin/restaurants/${id}/customers`);
   // The restaurant's zone, so SSR and the browser agree on which day a guest joined.
-  let date = $derived(
-    zonedDateFormat(data.timezone, { month: 'short', day: 'numeric', year: 'numeric' }),
-  );
+  let date = $derived(zonedDateFormat(data.timezone, DAY));
 
   // The guest whose removal is being confirmed. Kept after the dialog closes, so its closing
   // fade still names them.
@@ -120,7 +114,7 @@
               </span>
             </Table.Cell>
             <Table.Cell>
-              <span class="flex items-center gap-2 tabular-nums">
+              <span class="flex items-center gap-2">
                 {formatPhone(guest.phone)}
                 {#if guest.smsOptedOutAt}
                   <Badge size="sm" variant="off"><BanIcon />Stopped</Badge>
@@ -129,7 +123,7 @@
                 {/if}
               </span>
             </Table.Cell>
-            <Table.Cell class="text-muted-foreground tabular-nums">
+            <Table.Cell class="text-muted-foreground">
               {date.format(guest.createdAt)}
             </Table.Cell>
             <!-- The partner code they scanned; blank for the restaurant's own tables. -->
@@ -164,9 +158,7 @@
     </Table.Root>
   </Card.Root>
 
-  <div class="mt-6">
-    <Pager total={list.total} page={list.page} perPage={list.perPage} />
-  </div>
+  <Pager total={list.total} page={list.page} perPage={list.perPage} />
 {:else}
   <!-- A page past the end is an empty page, not an empty restaurant. -->
   <Card.Root>
@@ -218,14 +210,9 @@
         message history. It cannot be undone. If they sign up again, they start as a new guest.
       </AlertDialog.Description>
     </AlertDialog.Header>
-    {#if formIssue(forgetCustomer)}
-      <Alert.Root variant="destructive">
-        <CircleAlertIcon />
-        <Alert.Description>{formIssue(forgetCustomer)}</Alert.Description>
-      </Alert.Root>
-    {/if}
+    <Refusal message={formIssue(forgetCustomer)} />
     <AlertDialog.Footer>
-      <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Keep them</AlertDialog.Cancel>
+      <AlertDialog.Cancel>Keep them</AlertDialog.Cancel>
       <!-- The content is portalled, so the submit needs a form of its own here. -->
       <form
         {...forgetCustomer.enhance(async ({ submit }) => {
@@ -237,7 +224,7 @@
       >
         <input {...forgetCustomer.fields.id.as('hidden', id)} />
         <input {...forgetCustomer.fields.customerId.as('hidden', forgetting?.id ?? '')} />
-        <AlertDialog.Action type="submit" variant="destructive" size="cta-sm" disabled={removing}>
+        <AlertDialog.Action type="submit" variant="destructive" disabled={removing}>
           {#if removing}<Spinner data-icon="inline-start" />{/if}
           Forget this guest
         </AlertDialog.Action>

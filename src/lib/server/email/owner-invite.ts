@@ -1,4 +1,5 @@
 import { brand } from '#lib/brand.js';
+import { firstName } from '#lib/guest-name.js';
 import type { Email } from '#lib/server/email/send.js';
 import { operationalEmail } from '#lib/server/email/templates/layout.js';
 
@@ -13,7 +14,7 @@ export function ownerInviteEmail(
     heading: `${invite.restaurantName} is ready for you`,
     preheader: 'Sign in with this address and an emailed code. There is no password.',
     paragraphs: [
-      `Hi ${invite.name.split(/\s+/)[0] || 'there'},`,
+      `Hi ${firstName(invite.name) || 'there'},`,
       `You have been added to ${invite.restaurantName} on ${brand.name}, where you can see who joined your guest list, which offers they used and how many came back.`,
       `Sign in at ${invite.loginUrl} with this email address. There is no password: we email you a six-digit code each time.`,
       'Questions? Reply to this email.',

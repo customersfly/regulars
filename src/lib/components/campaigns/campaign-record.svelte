@@ -4,22 +4,21 @@
   import { toast } from 'svelte-sonner';
   import { countOf, formatCount, formatPercent } from '#lib/format.js';
   import { USE_WORDING, type Redemption } from '#lib/redemption.js';
-  import { zonedDateFormat } from '#lib/wall-clock.js';
+  import { WEEKDAY_TIME, zonedDateFormat } from '#lib/wall-clock.js';
   import type { CampaignDetail } from '#lib/server/campaigns.js';
-  import { formIssue } from '#lib/components/admin/issues.js';
-  import * as Alert from '#lib/components/ui/alert/index.js';
+  import { formIssue } from '#lib/form-issues.js';
+  import Refusal from '#lib/components/refusal.svelte';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import { Badge } from '#lib/components/ui/badge/index.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import * as Card from '#lib/components/ui/card/index.js';
   import { Spinner } from '#lib/components/ui/spinner/index.js';
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import { CHANNEL_LABELS } from './composer.svelte';
   import UndeliveredNotice from './undelivered-notice.svelte';
 
   /**
    * A one-off campaign once it has started: a record, never a form. How far it got (live while
-   * it is sending), its runs, and exactly what went out.
+   * it is sending), its run, and exactly what went out.
    */
   let {
     slug,
@@ -40,21 +39,14 @@
     preview: Snippet;
   } = $props();
 
-  let stamp = $derived(
-    zonedDateFormat(timezone, {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-    }),
-  );
+  let stamp = $derived(zonedDateFormat(timezone, WEEKDAY_TIME));
   let sending = $derived(campaign.status === 'sending');
-  let live = $derived(campaign.runs.find((run) => run.status === 'running'));
-  let reached = $derived(campaign.runs.reduce((n, run) => n + run.reached, 0));
-  let planned = $derived(campaign.runs[0]?.plannedRecipients ?? 0);
+  // A one-off campaign runs once; stopped before it started, it has no run.
+  let run = $derived(campaign.runs.at(0));
+  let reached = $derived(run?.reached ?? 0);
+  let planned = $derived(run?.plannedRecipients ?? 0);
   // Done is everyone the live run no longer owes; a closed run is done with all it reached.
-  let done = $derived(live ? Math.max(live.plannedRecipients - (live.owed ?? 0), 0) : reached);
+  let done = $derived(run?.status === 'running' ? Math.max(planned - (run.owed ?? 0), 0) : reached);
   let gift = $derived(campaign.gifts[0]);
   let wording = $derived(USE_WORDING[redemption]);
   let stopOpen = $state(false);
@@ -127,11 +119,9 @@
         </div>
       {/if}
 
-      {#if gift && campaign.issued > 0}
+      {#if gift && campaign.rate !== null}
         <p class="text-small text-muted-foreground tabular-nums">
-          <span class="font-bold text-foreground">
-            {campaign.rate === null ? '' : formatPercent(campaign.rate)}
-          </span>
+          <span class="font-bold text-foreground">{formatPercent(campaign.rate)}</span>
           {wording.rateLabel.toLowerCase()}: {formatCount(campaign.used)} of
           {countOf(campaign.issued, 'gift')} {wording.counted}.
         </p>
@@ -143,12 +133,7 @@
             ? 'Your restaurant is paused, so nothing more goes out for now. This carries on from here when the pause is lifted.'
             : 'This page updates by itself, and sending carries on if you close it.'}
         </p>
-        {#if formIssue(cancel)}
-          <Alert.Root variant="destructive">
-            <CircleAlertIcon />
-            <Alert.Description>{formIssue(cancel)}</Alert.Description>
-          </Alert.Root>
-        {/if}
+        <Refusal message={formIssue(cancel)} />
         <AlertDialog.Root bind:open={stopOpen}>
           <AlertDialog.Trigger>
             {#snippet child({ props })}
@@ -166,9 +151,7 @@
               </AlertDialog.Description>
             </AlertDialog.Header>
             <AlertDialog.Footer>
-              <AlertDialog.Cancel variant="cta-outline" size="cta-sm">
-                Keep sending
-              </AlertDialog.Cancel>
+              <AlertDialog.Cancel>Keep sending</AlertDialog.Cancel>
               <form
                 {...cancel.enhance(async ({ submit }) => {
                   const stopped = await submit();
@@ -180,7 +163,6 @@
                 <AlertDialog.Action
                   type="submit"
                   variant="destructive"
-                  size="cta-sm"
                   disabled={cancel.pending > 0}
                 >
                   {#if cancel.pending > 0}<Spinner data-icon="inline-start" />{/if}
@@ -210,31 +192,25 @@
         </Button>
       {/if}
 
-      {#if campaign.runs.length}
+      {#if run}
+        {const state = $derived(
+          paused && run.status === 'running'
+            ? ({ text: 'Paused', tone: 'alert' } as const)
+            : RUN_STATUS[run.status],
+        )}
         <div class="flex flex-col gap-2 border-t border-muted pt-4">
-          <h4 class="text-sm font-bold">{campaign.runs.length === 1 ? 'Its run' : 'Its runs'}</h4>
-          <ul class="flex flex-col divide-y divide-muted">
-            {#each campaign.runs as run (run.id)}
-              {const state = $derived(
-                paused && run.status === 'running'
-                  ? ({ text: 'Paused', tone: 'alert' } as const)
-                  : RUN_STATUS[run.status],
-              )}
-              <li class="flex flex-col gap-1.5 py-2.5 text-caption">
-                <div class="flex flex-wrap items-center gap-2">
-                  <Badge variant={state.tone} lit={state.tone === 'ink'} size="sm">
-                    {state.text}
-                  </Badge>
-                  <span class="text-muted-foreground tabular-nums">
-                    Started {stamp.format(run.startedAt)}{run.finishedAt
-                      ? `, ended ${stamp.format(run.finishedAt)}`
-                      : ''}
-                  </span>
-                </div>
-                <p class="text-muted-foreground tabular-nums">{runLine(run)}</p>
-              </li>
-            {/each}
-          </ul>
+          <h4 class="text-sm font-bold">Its run</h4>
+          <div class="flex flex-col gap-1.5 py-2.5 text-caption">
+            <div class="flex flex-wrap items-center gap-2">
+              <Badge variant={state.tone} lit={state.tone === 'ink'} size="sm">{state.text}</Badge>
+              <span class="text-muted-foreground tabular-nums">
+                Started {stamp.format(run.startedAt)}{run.finishedAt
+                  ? `, ended ${stamp.format(run.finishedAt)}`
+                  : ''}
+              </span>
+            </div>
+            <p class="text-muted-foreground tabular-nums">{runLine(run)}</p>
+          </div>
         </div>
       {/if}
     </Card.Content>
@@ -245,7 +221,7 @@
   >
     <Card.Header>
       <Card.Title level={3}>
-        {campaign.runs.length ? 'What went out' : 'What would have gone out'}
+        {run ? 'What went out' : 'What would have gone out'}
       </Card.Title>
     </Card.Header>
     <Card.Content class="flex flex-col gap-5">

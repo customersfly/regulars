@@ -1,8 +1,19 @@
-<script lang="ts" module>
+<script lang="ts">
   import type { RemoteForm } from '$app/server';
+  import type { Snippet } from 'svelte';
+  import { tick } from 'svelte';
+  import { redeemsInStore, redeemsOnline, type Redemption } from '#lib/redemption.js';
+  import { fieldIssues, formIssue } from '#lib/form-issues.js';
+  import Refusal from '#lib/components/refusal.svelte';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import * as Dialog from '#lib/components/ui/dialog/index.js';
+  import * as Field from '#lib/components/ui/field/index.js';
+  import { Input } from '#lib/components/ui/input/index.js';
+  import { Spinner } from '#lib/components/ui/spinner/index.js';
+  import { Textarea } from '#lib/components/ui/textarea/index.js';
 
   /** The fields every gift form posts (`gifts.remote.ts`). */
-  export type GiftFields = {
+  type GiftFields = {
     id: string;
     slug: string;
     name?: string;
@@ -12,22 +23,7 @@
   };
 
   /** `addGift.for(set)` or `editGift.for(gift.id)`. */
-  export type GiftForm = Omit<RemoteForm<GiftFields, unknown>, 'for'>;
-</script>
-
-<script lang="ts">
-  import type { Snippet } from 'svelte';
-  import { tick } from 'svelte';
-  import { redeemsInStore, redeemsOnline, type Redemption } from '#lib/redemption.js';
-  import { fieldIssues, formIssue } from '#lib/components/admin/issues.js';
-  import * as Alert from '#lib/components/ui/alert/index.js';
-  import { Button } from '#lib/components/ui/button/index.js';
-  import * as Dialog from '#lib/components/ui/dialog/index.js';
-  import * as Field from '#lib/components/ui/field/index.js';
-  import { Input } from '#lib/components/ui/input/index.js';
-  import { Spinner } from '#lib/components/ui/spinner/index.js';
-  import { Textarea } from '#lib/components/ui/textarea/index.js';
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+  type GiftForm = Omit<RemoteForm<GiftFields, unknown>, 'for'>;
 
   /**
    * Adding or editing one gift. A refusal stays in the dialog beside its field, with what was
@@ -39,9 +35,9 @@
     title,
     description,
     redemption,
-    named = false,
+    named,
     gift,
-    placeholder = 'A free starter on your next visit',
+    placeholder,
     submitLabel,
     trigger,
     onsaved,
@@ -52,7 +48,7 @@
     description: string;
     redemption: Redemption;
     /** A library gift carries a name of its own, never shown to guests. */
-    named?: boolean;
+    named: boolean;
     /** The gift being edited; absent when adding. */
     gift?: {
       name: string;
@@ -60,16 +56,15 @@
       promoCode: string | null;
       orderingUrl: string | null;
     };
-    placeholder?: string;
+    placeholder: string;
     submitLabel: string;
     trigger: Snippet<[Record<string, unknown>]>;
-    onsaved?: () => void;
+    onsaved: () => void;
   } = $props();
 
   const uid = $props.id();
   let open = $state(false);
   let issues = $derived(fieldIssues(form));
-  let refusal = $derived(formIssue(form));
 
   function clear() {
     form.element?.reset();
@@ -102,17 +97,12 @@
         await tick();
         open = false;
         clear();
-        onsaved?.();
+        onsaved();
       })}
     >
       <input {...form.fields.slug.as('hidden', slug)} />
       <Field.FieldGroup>
-        {#if refusal}
-          <Alert.Root variant="destructive">
-            <CircleAlertIcon />
-            <Alert.Description>{refusal}</Alert.Description>
-          </Alert.Root>
-        {/if}
+        <Refusal message={formIssue(form)} />
         {#if named}
           <Field.Field data-invalid={issues.name ? true : undefined}>
             <Field.FieldLabel for="{uid}-name">Name</Field.FieldLabel>
@@ -133,10 +123,7 @@
             rows={2}
             placeholder="For example: {placeholder}"
           />
-          <Field.FieldDescription>
-            Shown to guests exactly as written. A gift already sent keeps the words it went out
-            with.
-          </Field.FieldDescription>
+          <Field.FieldDescription>Shown to guests exactly as written.</Field.FieldDescription>
           <Field.FieldError errors={[{ message: issues.description }]} />
         </Field.Field>
         <Field.Field data-invalid={issues.promoCode ? true : undefined}>

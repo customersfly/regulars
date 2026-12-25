@@ -2,15 +2,16 @@
   import { page } from '$app/state';
   import { tick } from 'svelte';
   import { brand } from '#lib/brand.js';
+  import { countdown } from '#lib/redeem-window.js';
   import Seo from '#lib/components/seo.svelte';
+  import Refusal from '#lib/components/refusal.svelte';
+  import { formIssue } from '#lib/form-issues.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
-  import * as Alert from '#lib/components/ui/alert/index.js';
   import * as Field from '#lib/components/ui/field/index.js';
   import * as InputOTP from '#lib/components/ui/input-otp/index.js';
   import { Spinner } from '#lib/components/ui/spinner/index.js';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
   import TerminalIcon from '@lucide/svelte/icons/terminal';
   import SignInArt from './sign-in-art.svelte';
@@ -49,19 +50,15 @@
 
   const emailError = $derived(request.fields.email.issues());
   const codeError = $derived(untried ? undefined : verify.fields.code.issues());
-  // A refusal about the request itself (a rate limit) has an empty path: an alert, not the field's.
-  const whole = (issues: { path: (string | number)[]; message: string }[] | undefined) =>
-    issues?.find((issue) => issue.path.length === 0)?.message;
-  const requestLimit = $derived(movedOn ? undefined : whole(request.fields.allIssues()));
-  const codeLimit = $derived(untried ? undefined : whole(verify.fields.allIssues()));
+  // A refusal about the request itself (a rate limit) is an alert, not the field's.
+  const requestLimit = $derived(movedOn ? undefined : formIssue(request));
+  const codeLimit = $derived(untried ? undefined : formIssue(verify));
 
   const expiryMs = $derived(data.codeExpiryMinutes * 60_000);
   const remaining = $derived(sentAt ? Math.max(0, expiryMs - (now - sentAt)) : null);
   const clock = $derived.by(() => {
     if (remaining === null) return `Expires in ${data.codeExpiryMinutes} min`;
-    if (remaining === 0) return 'Expired';
-    const seconds = Math.ceil(remaining / 1000);
-    return `Expires in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    return remaining === 0 ? 'Expired' : `Expires in ${countdown(remaining)}`;
   });
   // Spoken once when it changes; the clock itself is not a live region.
   const codeStatus = $derived(
@@ -143,15 +140,6 @@
        over them with clear text, is shown instead so a code can still be typed. -->
   <noscript>{@html NO_SCRIPT_CODE}</noscript>
 </svelte:head>
-
-{#snippet limitAlert(message: string | undefined)}
-  {#if message}
-    <Alert.Root variant="destructive">
-      <CircleAlertIcon />
-      <Alert.Description>{message}</Alert.Description>
-    </Alert.Root>
-  {/if}
-{/snippet}
 
 <div class="flex flex-1 flex-col lg:flex-row">
   <SignInArt {step} expiryMinutes={data.codeExpiryMinutes} />
@@ -260,8 +248,8 @@
               <Field.Error id="login-code-error" class="-mt-3" errors={codeError} />
             {/if}
 
-            {@render limitAlert(codeLimit)}
-            {@render limitAlert(requestLimit)}
+            <Refusal message={codeLimit} />
+            <Refusal message={requestLimit} />
 
             <div class="flex flex-wrap items-center gap-3">
               <!-- Charcoal, not the lamp: the ticket above is already lit. -->
@@ -319,7 +307,7 @@
               <Field.Error errors={emailError} />
             </Field.Field>
 
-            {@render limitAlert(requestLimit)}
+            <Refusal message={requestLimit} />
 
             <Button
               type="submit"

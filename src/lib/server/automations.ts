@@ -139,7 +139,10 @@ export async function listAutomations(restaurantId: string): Promise<AutomationS
   });
 }
 
-async function automationId(restaurantId: string, type: Automation): Promise<string | undefined> {
+export async function automationId(
+  restaurantId: string,
+  type: Automation,
+): Promise<string | undefined> {
   const [row] = await db()
     .select({ id: campaign.id })
     .from(campaign)

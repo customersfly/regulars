@@ -1,4 +1,4 @@
-/** The issues a remote form reports, read the way the console's forms show them. */
+/** The issues a remote form reports, read the way our pages show them. */
 interface Reported {
   fields: { allIssues(): { message: string; path: (string | number)[] }[] | undefined };
 }

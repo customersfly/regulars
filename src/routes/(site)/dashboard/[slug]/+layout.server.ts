@@ -22,8 +22,7 @@ export const load: LayoutServerLoad = async ({ params }) => {
       paused: r.pausedAt !== null,
       isDemo: r.isDemo,
     },
-    // Only worth a switcher when there is somewhere to switch to.
-    restaurants: reachable.length > 1 ? reachable : [],
+    restaurants: reachable,
     admin: user.role === 'admin',
     // The demo's figures are generated, so it always has a range.
     ranged: r.isDemo || (await hasSignups(r.id)),

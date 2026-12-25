@@ -7,9 +7,9 @@ import { requireRestaurantById } from '#lib/server/guards.js';
 export const getOffers = query(
   v.object({
     id: v.string(),
-    q: v.optional(v.string(), ''),
-    page: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1)), 1),
-    filter: v.optional(v.picklist(OFFER_FILTERS), 'all'),
+    q: v.string(),
+    page: v.pipe(v.number(), v.integer(), v.minValue(1)),
+    filter: v.picklist(OFFER_FILTERS),
   }),
   async ({ id, q, page, filter }) => {
     const r = await requireRestaurantById(id);

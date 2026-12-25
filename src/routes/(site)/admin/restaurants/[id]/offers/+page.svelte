@@ -2,9 +2,9 @@
   import { page } from '$app/state';
   import { formatCount, formatPercent } from '#lib/format.js';
   import { redeemsInStore } from '#lib/redemption.js';
-  import { zonedDateFormat } from '#lib/wall-clock.js';
+  import { DAY, zonedDateFormat } from '#lib/wall-clock.js';
   import ListToolbar from '#lib/components/admin/list-toolbar.svelte';
-  import Pager from '#lib/components/admin/pager.svelte';
+  import Pager, { pageOf } from '#lib/components/admin/pager.svelte';
   import SectionHeading from '#lib/components/admin/section-heading.svelte';
   import TabRail from '#lib/components/tab-rail.svelte';
   import Seo from '#lib/components/seo.svelte';
@@ -24,8 +24,7 @@
   let params = $derived(page.url.searchParams);
   let query = $derived(params.get('q')?.trim() ?? '');
   let filter = $derived<OfferFilter>(FILTERS.find((f) => f === params.get('filter')) ?? 'all');
-  let pageNumber = $derived(Math.max(1, Math.trunc(Number(params.get('page'))) || 1));
-  const data = $derived(await getOffers({ id, q: query, page: pageNumber, filter }));
+  const data = $derived(await getOffers({ id, q: query, page: pageOf(page.url), filter }));
   let list = $derived(data.offers);
   let totals = $derived(data.totals);
 
@@ -39,9 +38,7 @@
     return next.size ? `${base}?${next}` : base;
   }
 
-  let date = $derived(
-    zonedDateFormat(data.timezone, { month: 'short', day: 'numeric', year: 'numeric' }),
-  );
+  let date = $derived(zonedDateFormat(data.timezone, DAY));
 
   // The redemption filter is offered only where a guest could produce one.
   let inStore = $derived(redeemsInStore(data.redemption));
@@ -137,7 +134,7 @@
               {/if}
             </Table.Cell>
             <Table.Cell class="text-muted-foreground">{row.campaignName}</Table.Cell>
-            <Table.Cell class="text-muted-foreground tabular-nums">
+            <Table.Cell class="text-muted-foreground">
               {date.format(row.issuedAt)}
             </Table.Cell>
             <Table.Cell>
@@ -163,9 +160,7 @@
     </Table.Root>
   </Card.Root>
 
-  <div class="mt-6">
-    <Pager total={list.total} page={list.page} perPage={list.perPage} />
-  </div>
+  <Pager total={list.total} page={list.page} perPage={list.perPage} />
 {:else}
   <!-- The search is checked first: "none issued" under a search would read as an empty restaurant. -->
   <Card.Root>
@@ -207,6 +202,6 @@
   <span class="flex items-center gap-1.5 whitespace-nowrap">
     <Icon class="size-3.5" aria-hidden="true" />
     <span class="font-semibold">{label}</span>
-    <span class="text-caption text-muted-foreground tabular-nums">{date.format(at)}</span>
+    <span class="text-caption text-muted-foreground">{date.format(at)}</span>
   </span>
 {/snippet}

@@ -17,8 +17,8 @@ describe('signup codes', () => {
     expect(svg).toContain('<path fill="#0c0a09"');
   });
 
-  it('encodes a square greyscale PNG near the size asked for, at 300 DPI', async () => {
-    const png = await qrPng(URL_, 1200);
+  it('encodes a square greyscale PNG about 1200 pixels wide, at 300 DPI', async () => {
+    const png = await qrPng(URL_);
     expect([...png.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const view = new DataView(png.buffer);
     const [width, height] = [view.getUint32(16), view.getUint32(20)];

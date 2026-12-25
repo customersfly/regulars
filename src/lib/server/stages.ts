@@ -161,7 +161,7 @@ function inHours(stage: Stage, now: Date): SQL | undefined {
 /** What every question about a stage shares, over `withJoins`. */
 function stageWhere(stage: Stage, now: Date): SQL {
   return and(
-    inArray(campaign.type, [...stage.follows]),
+    inArray(campaign.type, stage.follows),
     offerAwaits(stage.kind),
     stage.applies,
     restaurantAutomates(),
@@ -254,7 +254,7 @@ export async function dueFor(kind: StageKind, now: Date, open: OpenChannels): Pr
 export async function countOwedTexts(
   kind: StageKind,
   scope: { restaurantId: string; campaignId?: string },
-  now = new Date(),
+  now: Date,
 ): Promise<number> {
   const stage = STAGES[kind];
   const [{ n }] = await withJoins(db().select({ n: count() }).from(offer).$dynamic()).where(

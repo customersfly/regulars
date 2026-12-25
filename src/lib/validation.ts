@@ -15,6 +15,14 @@ import { legible } from '#lib/sms.js';
  */
 export const EMAIL_RE = /^[^\s@\p{Cc}]+@[^\s@\p{Cc}]+\.[^\s@\p{Cc}]+$/u;
 
+/** What a logo may be. The server knows each by its first bytes, not by the type claimed. */
+export const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
+export const LOGO_ACCEPT = LOGO_TYPES.join(',');
+export const LOGO_MAX_BYTES = 2 * 1024 * 1024;
+
+/** Characters a message on the public contact form may hold. */
+export const CONTACT_MESSAGE_MAX = 5000;
+
 /** Lowercase words joined by single hyphens: "the-oak-room". */
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 

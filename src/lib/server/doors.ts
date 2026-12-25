@@ -29,16 +29,8 @@ export type Refused = {
   message: string;
 };
 
-interface Item {
-  id: string;
-  description: string;
-  promoCode: string | null;
-  orderingUrl: string | null;
-}
-
 /** The offer behind a token with every gift it was issued, or undefined for no such offer. */
 async function find(token: string) {
-  if (!token) return undefined;
   const [row] = await db()
     .select({
       id: offer.id,
@@ -64,7 +56,7 @@ async function find(token: string) {
     .where(eq(offer.token, token))
     .limit(1);
   if (!row) return undefined;
-  const items: Item[] = await db()
+  const items = await db()
     .select({
       id: offerItem.id,
       description: offerItem.description,
@@ -79,6 +71,7 @@ async function find(token: string) {
 }
 
 type Found = NonNullable<Awaited<ReturnType<typeof find>>>;
+type Item = Found['items'][number];
 
 /** Where one gift's online door lands: its own link, else the restaurant's. */
 const destinationOf = (item: Item, row: Found) => item.orderingUrl ?? row.restaurant.orderingUrl;
@@ -281,7 +274,6 @@ export async function redeem(
 
 /** Where `/review/{token}` sends the guest: their restaurant's Google review page, or nowhere. */
 export async function reviewDestination(token: string): Promise<string | null> {
-  if (!token) return null;
   const [row] = await db()
     .select({ url: restaurant.googleReviewUrl })
     .from(offer)

@@ -30,7 +30,7 @@
   // The redemption on this device's clock, from the server's age, so a skewed phone clock
   // cannot move the countdown and a reload at the counter keeps it.
   let anchor = $derived(
-    !choosing && data.redeemedAgoMs !== null && data.redeemedAgoMs < REDEEM_WINDOW_MS
+    data.redeemedAgoMs !== null && data.redeemedAgoMs < REDEEM_WINDOW_MS
       ? { clientMs: Date.now(), ageMs: data.redeemedAgoMs }
       : null,
   );
@@ -47,7 +47,7 @@
 
   let redeemed = $derived(data.redeemedAt !== null);
   /** Spent and off the staff screen: the time to ask for a referral or a review. */
-  let afterward = $derived(redeemed && !live && !choosing);
+  let afterward = $derived(redeemed && !live);
 
   // Read through `gifts`, so an id the page no longer draws selects nothing.
   let selectedId = $derived(choosing ? page.url.searchParams.get('gift') : null);
@@ -165,7 +165,7 @@
     </p>
   {/if}
 
-  <Masthead name={data.restaurantName} logoKey={data.logoKey} size="sm" />
+  <Masthead name={data.restaurantName} logoKey={data.logoKey} />
 
   {#if refusal}
     <Alert.Root variant="destructive" class="mt-6" tabindex={-1} bind:ref={alertElement}>
@@ -190,11 +190,11 @@
   <div class={['flex flex-col gap-3', choosing ? 'mt-2' : 'mt-6']}>
     {#each gifts as gift, index (gift.id)}
       <GiftTicket
-        gift={{ ...gift, redeemedAt: choosing ? null : data.redeemedAt }}
+        gift={{ ...gift, redeemedAt: data.redeemedAt }}
         canRedeemInStore={data.canRedeemInStore}
         callPhone={data.callPhone}
         timezone={data.timezone}
-        anchor={choosing ? null : anchor}
+        {anchor}
         {now}
         number={choosing ? index + 1 : null}
         setSize={choosing ? gifts.length : null}
