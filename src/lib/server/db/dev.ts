@@ -16,7 +16,9 @@ export async function openDevDatabase() {
   const database = drizzle({ client: new PGlite(dataDir) });
   await migrate(database, { migrationsFolder: 'drizzle' });
   if (await seed(database)) {
-    console.log('Dev database created in .data/ and seeded. Sign in as admin@example.com.');
+    console.log(
+      'Dev database created in .data/ and seeded. Sign in as admin@example.com or owner@example.com.',
+    );
   }
   return database;
 }

@@ -22,7 +22,7 @@
       class="relative mt-24 max-w-3xl font-display text-[clamp(2.75rem,8.5vw,6.5rem)] leading-[0.88] text-balance sm:mt-32 lg:mt-0 lg:text-[6vw] xl:text-[5.5rem]"
     >
       <!-- A non-breaking hyphen: "first-" alone at a line end reads as a typo. -->
-      {brand.tagline.replace('-', '\u2011')}
+      {brand.tagline.replaceAll('-', '\u2011')}
     </h1>
 
     <div class="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-end lg:gap-12">

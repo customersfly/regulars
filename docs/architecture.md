@@ -731,7 +731,6 @@ function listFailedSends(restaurantId, { query?, page? }?); // newest first, 25 
 function failedSendCounts(): Promise<Map<string, number>>; // per restaurant, one grouped query
 function failedSendCount(restaurantId: string): Promise<number>; // the rail's badge
 type Retry = 'safe' | 'may-duplicate' | 'futile';
-function readError(error: string | null): { reason: string; retry: Retry; next?: string };
 function sendAgainReport(restaurantId, messageId, origin): Promise<{ result: 'sent' | 'failed' | 'gone'; message }>;
 
 // src/lib/server/console-transport.ts (development builds only)
