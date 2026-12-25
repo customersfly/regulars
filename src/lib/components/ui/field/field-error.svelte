@@ -1,14 +1,12 @@
 <script lang="ts" module>
-  import { tick } from 'svelte';
-
-  // The form a person just submitted, until they type again: the errors it brings back take
-  // focus once. Tracked here so every form gets it without wiring, and never on page load
-  // or while typing, when moving focus would only get in the way.
-  let submitted: HTMLFormElement | null = null;
+  // The form a person just submitted and where focus was, until they type again: the errors it
+  // brings back take focus once. Tracked here so every form gets it without wiring, and never
+  // on page load or while typing, when moving focus would only get in the way.
+  let submitted: { form: EventTarget | null; focused: Element | null } | null = null;
   if (typeof document !== 'undefined') {
     document.addEventListener(
       'submit',
-      (event) => (submitted = event.target as HTMLFormElement),
+      (event) => (submitted = { form: event.target, focused: document.activeElement }),
       true,
     );
     document.addEventListener('input', () => (submitted = null), true);
@@ -22,14 +20,14 @@
    * the field and its error (the control is described by it). One per submit, for the form.
    */
   async function focusFirstError(form: HTMLFormElement) {
-    if (submitted !== form) return;
+    if (submitted?.form !== form) return;
+    const { focused } = submitted;
     submitted = null;
-    // Let the field register this error on its control before focus reads it out.
-    await tick();
-    // A summary (more than one problem) or a field the form chose itself already has focus.
-    if (form.contains(document.activeElement) && !document.activeElement?.matches('button')) {
-      return;
-    }
+    // A task later: the field has registered this error on its control, and a form that moves
+    // focus itself (to a summary, or a field it chose) has done so and keeps it.
+    await new Promise((resolve) => setTimeout(resolve));
+    const active = document.activeElement;
+    if (active && active !== document.body && active !== focused) return;
     for (const error of form.querySelectorAll('[data-slot="field-error"]')) {
       const control = error.closest('[data-slot="field"]')?.querySelector<HTMLElement>(CONTROL);
       if (control) {
@@ -84,6 +82,8 @@
   });
 
   $effect(() => {
+    // Each refusal is a new array, so the same error twice still takes focus twice.
+    void errors;
     const form = hasContent ? ref?.closest('form') : null;
     if (form) void focusFirstError(form);
   });

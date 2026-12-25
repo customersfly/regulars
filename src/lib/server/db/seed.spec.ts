@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm';
-import { expect } from 'vitest';
+import { expect, onTestFinished, vi } from 'vitest';
 import { test } from '../../../tests/support/test.ts';
 import { listCampaigns } from '../campaigns.ts';
 import { dashboardStats, reachableRestaurants } from '../dashboard.ts';
@@ -11,6 +11,26 @@ import { seed } from './seed.ts';
 
 // The seed against the suite's database: the locks and CHECKs accept every row, and the
 // screens' own queries find each story.
+
+test('a seed in the first hours of a UTC day writes nothing after now', async ({ db }) => {
+  const now = new Date('2026-12-10T00:30:00Z');
+  vi.useFakeTimers({ toFake: ['Date'], now });
+  onTestFinished(() => void vi.useRealTimers());
+  await seed(db);
+  const [latest] = await db.execute<Record<string, string>>(
+    sql`select
+      (select max(created_at) from customer) as joined,
+      (select max(greatest(issued_at, clicked_at, redeemed_at)) from offer) as offered,
+      (select max(created_at) from message) as sent`,
+    'objects',
+  );
+  for (const [what, at] of Object.entries(latest)) {
+    expect(new Date(at).getTime(), what).toBeLessThan(now.getTime());
+  }
+  // The one date meant to be ahead.
+  const [scheduled] = await db.select().from(campaign).where(eq(campaign.status, 'scheduled'));
+  expect(scheduled.scheduledFor!.getTime()).toBeGreaterThan(now.getTime());
+});
 
 test('the seed writes every story once, and the screens’ queries find them', async ({ db }) => {
   expect(await seed(db)).toBe(true);

@@ -102,10 +102,13 @@
         <strong>Review counts:</strong> with a Google Places key, one reading a day of each
         restaurant’s Google review total.
       </li>
-      <li><strong>Demo clean-up:</strong> demo guests are deleted a week after they joined.</li>
       <li>
-        <strong>Rate limits:</strong> the counters that limit repeated signups, sign-ins and taps
-        are cleared once they are two days old.
+        <strong>Demo clean-up:</strong> demo guests are deleted a week after they joined. Opening or
+        joining the demo does it too, so with the schedule off they stay until somebody does.
+      </li>
+      <li>
+        <strong>Rate limits:</strong> the counters that limit repeated signups, sign-ins, form
+        messages and taps are cleared once they are two days old.
       </li>
     </ul>
     <p>

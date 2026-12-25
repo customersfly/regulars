@@ -20,9 +20,12 @@ import { readCardPdf } from '#lib/server/upload-rules.js';
  * the stored card PDFs of the restaurant's tables and each partner's window.
  */
 
-/** The code as inline SVG, dark on white (many scanners refuse an inverted code). */
-export function qrSvg(data: string): string {
-  return renderSVG(data, { blackColor: '#0c0a09', whiteColor: '#ffffff' });
+/**
+ * The code as SVG, dark on white (many scanners refuse an inverted code). One module of margin
+ * is enough on screen, where the code sits on a white card.
+ */
+export function qrSvg(data: string, border = 1): string {
+  return renderSVG(data, { border, blackColor: '#0c0a09', whiteColor: '#ffffff' });
 }
 
 // The PNG is hand-encoded over uqr's module matrix: no raster library runs on workerd, and
@@ -119,7 +122,7 @@ export async function qrDownload(
   format: 'png' | 'svg',
 ): Promise<Response> {
   const svg = format === 'svg';
-  return new Response(svg ? qrSvg(target) : await qrPng(target), {
+  return new Response(svg ? qrSvg(target, QUIET_ZONE) : await qrPng(target), {
     headers: {
       'content-type': svg ? 'image/svg+xml; charset=utf-8' : 'image/png',
       'content-disposition': `attachment; filename="${name}.${format}"`,
@@ -245,7 +248,7 @@ export function cardPrompt(opts: {
   /** The partner business whose window this card hangs in. */
   partnerName?: string;
 }): string | null {
-  const offer = opts.offer?.trim().toLowerCase();
+  const offer = opts.offer?.trim();
   if (!offer) return null;
   const address = opts.address ? `\n- Somewhere quiet, the address: ${opts.address}` : '';
   const piece = opts.partnerName ? 'window card' : 'table card';

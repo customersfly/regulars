@@ -26,6 +26,7 @@
     campaign,
     timezone,
     redemption,
+    paused,
     cancel,
     preview,
   }: {
@@ -33,6 +34,8 @@
     campaign: CampaignDetail;
     timezone: string;
     redemption: Redemption;
+    /** The restaurant is paused: a campaign stopped partway waits for the pause to be lifted. */
+    paused: boolean;
     cancel: Omit<RemoteForm<{ slug: string; id: string }, unknown>, 'for'>;
     preview: Snippet;
   } = $props();
@@ -84,7 +87,9 @@
     <Card.Header>
       <Card.Title level={3}>
         {sending
-          ? 'Sending now'
+          ? paused
+            ? 'Paused partway'
+            : 'Sending now'
           : campaign.status === 'cancelled'
             ? 'Stopped'
             : campaign.sentAt
@@ -134,7 +139,9 @@
 
       {#if sending}
         <p class="text-caption leading-snug text-muted-foreground" aria-live="polite">
-          This page updates by itself, and sending carries on if you close it.
+          {paused
+            ? 'Your restaurant is paused, so nothing more goes out for now. This carries on from here when the pause is lifted.'
+            : 'This page updates by itself, and sending carries on if you close it.'}
         </p>
         {#if formIssue(cancel)}
           <Alert.Root variant="destructive">
@@ -208,7 +215,11 @@
           <h4 class="text-sm font-bold">{campaign.runs.length === 1 ? 'Its run' : 'Its runs'}</h4>
           <ul class="flex flex-col divide-y divide-muted">
             {#each campaign.runs as run (run.id)}
-              {const state = $derived(RUN_STATUS[run.status])}
+              {const state = $derived(
+                paused && run.status === 'running'
+                  ? ({ text: 'Paused', tone: 'alert' } as const)
+                  : RUN_STATUS[run.status],
+              )}
               <li class="flex flex-col gap-1.5 py-2.5 text-caption">
                 <div class="flex flex-wrap items-center gap-2">
                   <Badge variant={state.tone} lit={state.tone === 'ink'} size="sm">

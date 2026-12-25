@@ -1,3 +1,5 @@
+import { offerUrl, SAMPLE_OFFER_TOKEN } from '#lib/guest-links.js';
+
 /**
  * The sample restaurant the deck is told through: its offer, its welcome text and the places
  * its codes go. Made up, so no figure or traffic count here is a claim about a real place.
@@ -12,7 +14,7 @@ export const SAMPLE = {
  * A welcome text in the order the real one is assembled (name, gift, code, link, STOP notice)
  * and at real length. Plain ASCII, so its length is its GSM-7 character count.
  */
-export const SAMPLE_WELCOME_SMS = `${SAMPLE.name} VIP: Free tiramisu on your next order. Code: TIRAMISU https://example.com/go/K3xQ8vLm Reply STOP to opt out`;
+export const SAMPLE_WELCOME_SMS = `${SAMPLE.name} VIP: Free tiramisu on your next order. Code: TIRAMISU ${offerUrl('https://example.com', SAMPLE_OFFER_TOKEN)} Reply STOP to opt out`;
 
 export type PlacementGroup = 'yours' | 'neighbours' | 'institutions';
 

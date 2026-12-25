@@ -8,6 +8,7 @@
   import Seo from '#lib/components/seo.svelte';
   import RestaurantMark from '#lib/components/restaurant-mark.svelte';
   import { fieldIssues, fieldName, formIssue } from '#lib/components/admin/issues.js';
+  import { reseed } from '#lib/components/admin/reseed.js';
   import * as Alert from '#lib/components/ui/alert/index.js';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import { Badge } from '#lib/components/ui/badge/index.js';
@@ -45,9 +46,12 @@
     orderingPhone: settings.orderingPhone,
     contactEmail: settings.contactEmail,
   });
+  // From `settings`, not `data`, so it changes together with the values seeded below. A derived
+  // string: a refresh brings new objects, which would reseed what reads their slug itself.
+  let slug = $derived(settings.slug);
   // Reseeded for another restaurant, not on every refresh, which would wipe an edit in progress.
   let values = $derived.by(() => {
-    void r.slug;
+    void slug;
     const fresh = $state(untrack(saved));
     return fresh;
   });
@@ -57,7 +61,11 @@
       (key) => values[key].trim() !== stored[key],
     );
   });
-  let detailErrors = $state<Record<string, string>>({});
+  // Another restaurant starts without this one's errors.
+  let detailErrors: Record<string, string> = $derived.by(() => {
+    void slug;
+    return {};
+  });
 
   let online = $derived(redeemsOnline(settings.redemption));
   // Required while it is the only way to order; the server holds the same rule.
@@ -84,16 +92,18 @@
   <form
     novalidate
     class="flex flex-col gap-4"
-    {...forms.details.enhance(async ({ submit }) => {
-      if (await submit()) {
-        detailErrors = {};
-        // Reseeded from what was stored (a typed phone comes back formatted), not from
-        // `settings`, whose refresh can land after this.
-        const stored = forms.details.result;
-        if (stored) Object.assign(values, stored);
+    {...forms.details.enhance(async (form) => {
+      // Held: by the time the save answers, the switcher may have put another restaurant here.
+      const fields = values;
+      const sent = { ...fields };
+      if (await form.submit()) {
+        // From what was stored (a typed phone comes back formatted), not from `settings`,
+        // whose refresh can land after this.
+        if (form.result) reseed(fields, sent, form.result);
+        if (fields === values) detailErrors = {};
         toast.success('Changes saved.');
-      } else {
-        detailErrors = fieldIssues(forms.details);
+      } else if (fields === values) {
+        detailErrors = fieldIssues(form);
         const first = Object.keys(detailErrors)[0];
         // Centred, so the fixed header never covers the field.
         const field = first ? document.getElementById(first) : null;
@@ -395,7 +405,10 @@
                   {chosen ?? (r.logoKey ? 'Choose a new logo' : 'Choose a logo')}
                 </span>
               </span>
-              <span class="text-caption leading-snug text-pretty text-muted-foreground">
+              <span
+                id="logo-hint"
+                class="text-caption leading-snug text-pretty text-muted-foreground"
+              >
                 PNG, JPEG or WebP, up to 2&nbsp;MB. A square mark or a wide wordmark, shown at a
                 fixed height and never cropped.
               </span>
@@ -406,11 +419,11 @@
               accept="image/png,image/jpeg,image/webp"
               class="sr-only"
               aria-labelledby="logo-label"
-              aria-describedby="logo-chosen"
+              aria-describedby="logo-chosen logo-hint{logoErrors.logo ? ' logo-error' : ''}"
               aria-invalid={logoErrors.logo ? true : undefined}
             />
           </label>
-          {#if logoErrors.logo}<Field.FieldError>{logoErrors.logo}</Field.FieldError>{/if}
+          <Field.FieldError id="logo-error" errors={[{ message: logoErrors.logo }]} />
         </Field.Field>
         {#if formIssue(forms.logo)}
           <Alert.Root variant="destructive">
@@ -460,8 +473,8 @@
         {:else}
           <span
             class="flex size-12 items-center justify-center rounded-full font-display text-xl"
-            style:background-color={accent.soft}
-            style:color={accent.ink}
+            style:background-color={accent.fill}
+            style:color={accent.onFill}
           >
             {monogramLetter(r.name)}
           </span>

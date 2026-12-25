@@ -83,7 +83,7 @@ export const getAutomation = query(v.object({ slug, type }), async (args) => {
   };
 });
 
-/** Who turning this text switch on would text on the next hourly run. */
+/** How many texts turning this switch on would make due now. */
 export const getTextSwitchCount = query(v.object({ slug, type, column }), async (args) => {
   const { r, type } = await automation(args.slug, args.type);
   return textSwitchCount(r.id, type, args.column);

@@ -1,3 +1,4 @@
+import { offerUrl, reviewUrl, SAMPLE_OFFER_TOKEN } from '#lib/guest-links.js';
 import { REWARD_LOOKBACK_DAYS, STAGE_TIMING } from '#lib/stages.js';
 import { DAY_MS, HOUR_MS } from '#lib/wall-clock.js';
 
@@ -88,7 +89,7 @@ export const SIGNUP = {
   ],
   // The welcome alone leads with "VIP" when it fits.
   sample: (origin: string) =>
-    `${SAMPLE_RESTAURANT} VIP: Free tiramisu on your next order. Code: TIRAMISU ${origin}/go/K3xQ8vLm Reply STOP to opt out`,
+    `${SAMPLE_RESTAURANT} VIP: Free tiramisu on your next order. Code: TIRAMISU ${offerUrl(origin, SAMPLE_OFFER_TOKEN)} Reply STOP to opt out`,
 };
 
 const EVERY_DOOR = ['restaurant', 'partner', 'friend'] as const;
@@ -107,7 +108,7 @@ export const TIMELINE: readonly JourneyNode[] = [
       sms(
         'Your gift is still waiting.',
         'Free tiramisu on your next order.',
-        `Code: TIRAMISU ${origin}/go/K3xQ8vLm`,
+        `Code: TIRAMISU ${offerUrl(origin, SAMPLE_OFFER_TOKEN)}`,
       ),
   },
   {
@@ -143,7 +144,10 @@ export const TIMELINE: readonly JourneyNode[] = [
     doors: EVERY_DOOR,
     text: 'on',
     sample: (origin) =>
-      sms('Thanks for coming in. Would you leave us a quick review?', `${origin}/review/K3xQ8vLm`),
+      sms(
+        'Thanks for coming in. Would you leave us a quick review?',
+        reviewUrl(origin, SAMPLE_OFFER_TOKEN),
+      ),
   },
   {
     key: 'referral-reward',
@@ -157,7 +161,7 @@ export const TIMELINE: readonly JourneyNode[] = [
       sms(
         'Alex used their gift. Your thank-you:',
         `${SAMPLE_REWARD}.`,
-        `Code: THANKS5 ${origin}/go/M8pR2wQn`,
+        `Code: THANKS5 ${offerUrl(origin, SAMPLE_OFFER_TOKEN)}`,
       ),
   },
 ];
@@ -173,5 +177,9 @@ export const BIRTHDAY = {
   condition: `From ${clockHour(BIRTHDAY_HOUR)} restaurant time on the birthday, once a year, only when a birthday was given at signup. A missed day is not carried over. Owners can switch it off.`,
   text: 'on' as const,
   sample: (origin: string) =>
-    sms('Happy birthday, Nadia.', 'A free dessert on us.', `Code: BDAY ${origin}/go/P4kL9sTw`),
+    sms(
+      'Happy birthday, Nadia.',
+      'A free dessert on us.',
+      `Code: BDAY ${offerUrl(origin, SAMPLE_OFFER_TOKEN)}`,
+    ),
 };

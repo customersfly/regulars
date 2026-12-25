@@ -147,7 +147,7 @@
                 >
                   {b.name}
                 </a>
-                <CampaignStatusBadge status={b.status} />
+                <CampaignStatusBadge status={b.status} {paused} />
               </div>
               {#if line || date}
                 <p class="mt-1 text-caption text-muted-foreground tabular-nums">

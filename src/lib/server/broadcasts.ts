@@ -1,5 +1,5 @@
-import { and, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
-import { gsm7, sendsEmail, sendsSms, septets } from '#lib/sms.js';
+import { and, eq, inArray, isNull, lte, sql, type SQL } from 'drizzle-orm';
+import { gsm7, legible, sendsEmail, sendsSms, septets } from '#lib/sms.js';
 import { db } from '#lib/server/db/index.js';
 import {
   campaign,
@@ -94,7 +94,12 @@ export async function saveBroadcast(
     });
     const used = septets(gsm7(input.smsBody));
     if (!input.smsBody.trim()) problems.push(['smsBody', 'Write the text message.']);
-    else if (used > budget) {
+    else if (!legible(input.smsBody)) {
+      problems.push([
+        'smsBody',
+        'Write the text in Latin letters. Texts can only carry those, so this one would reach guests empty.',
+      ]);
+    } else if (used > budget) {
       problems.push([
         'smsBody',
         `Shorten the text by ${used - budget} characters. It has to fit one message with your name, the link, the code and the STOP notice.`,
@@ -147,14 +152,16 @@ export async function deleteDraft(restaurantId: string, campaignId: string): Pro
 }
 
 /**
- * Who a broadcast would reach now: every guest reachable on a channel it uses. Offers a guest
- * already holds play no part, since an offer never expires.
+ * Who a broadcast would reach now: every guest reachable on a channel it uses that has a
+ * provider. Offers a guest already holds play no part, since an offer never expires.
  */
 export async function audienceSize(restaurantId: string, channels: Channels): Promise<number> {
   const [row] = await db()
     .select({ n: sql<number>`count(*)::int` })
     .from(customer)
-    .where(and(eq(customer.restaurantId, restaurantId), reachableOn(channels)));
+    .where(
+      and(eq(customer.restaurantId, restaurantId), reachableOn(channels, configuredChannels())),
+    );
   return row.n;
 }
 
@@ -176,7 +183,8 @@ export const START_MESSAGES: Record<StartRefusal, string> = {
   demo: 'The demo restaurant never sends campaigns: its guests are real visitors.',
   'gift-retired': 'The gift on this campaign has been retired. Choose another and save.',
   unconfigured: 'This site cannot send on this campaign’s channels yet. Ask your operator.',
-  'no-recipients': 'There is nobody to send to yet: your list is empty.',
+  'no-recipients':
+    'Nobody on your list can be sent this yet. Change how it is sent, or wait for more guests to join.',
   'too-many-recipients': `This list is larger than one campaign can send to (${MAX_RECIPIENTS.toLocaleString('en-US')}).`,
   'rate-limited': `That is ${SENDS_PER_DAY} campaigns today already. You can send more tomorrow.`,
   'invalid-time': 'Enter a valid send time.',
@@ -255,23 +263,23 @@ export async function sendNow(
 ): Promise<StartOutcome> {
   const checked = await startable(r, campaignId);
   if ('refused' in checked) return { status: 'refused', reason: checked.refused };
-  const runId = await begin(campaignId, checked.recipients, [...EDITABLE]);
+  const runId = await begin(campaignId, checked.recipients, inArray(campaign.status, EDITABLE));
   if (!runId) return { status: 'refused', reason: 'not-startable' };
   const progress = await driveRun(runId, { origin, deadline });
   return { status: 'started', progress };
 }
 
-/** Moves the campaign to `sending` from one of `from` and opens its run, or nothing at all. */
-async function begin(
-  campaignId: string,
-  recipients: number,
-  from: ('draft' | 'scheduled')[],
-): Promise<string | null> {
+/** Still scheduled, and still due: the owner may have moved it since the job selected it. */
+const stillDue = (now: Date) =>
+  and(eq(campaign.status, 'scheduled'), lte(campaign.scheduledFor, now))!;
+
+/** Moves the campaign to `sending` if it is still in the state `from`, and opens its run. */
+async function begin(campaignId: string, recipients: number, from: SQL): Promise<string | null> {
   return db().transaction(async (tx) => {
     const [moved] = await tx
       .update(campaign)
       .set({ status: 'sending', scheduledFor: null })
-      .where(and(eq(campaign.id, campaignId), inArray(campaign.status, from)))
+      .where(and(eq(campaign.id, campaignId), from))
       .returning({ id: campaign.id });
     if (!moved) return null;
     const [run] = await tx
@@ -312,8 +320,8 @@ const STALLED_MINUTES = 10;
 
 /**
  * The hourly job's part: starts due schedules, then moves runs that stalled (a queue message
- * lost, texts capped, a restaurant paused and resumed). A refused schedule goes back to draft and
- * is never retried: the owner sees the reason when they schedule it again.
+ * lost, texts capped, no provider, a restaurant paused and resumed). A refused schedule goes back
+ * to draft and is never retried: the owner sees the reason when they schedule it again.
  */
 export async function startDueBroadcasts({
   now,
@@ -331,14 +339,7 @@ export async function startDueBroadcasts({
     .select({ id: campaign.id, restaurant })
     .from(campaign)
     .innerJoin(restaurant, eq(restaurant.id, campaign.restaurantId))
-    .where(
-      and(
-        eq(campaign.type, 'broadcast'),
-        eq(campaign.status, 'scheduled'),
-        lte(campaign.scheduledFor, now),
-        restaurantAutomates(),
-      ),
-    );
+    .where(and(eq(campaign.type, 'broadcast'), stillDue(now), restaurantAutomates()));
   const started: string[] = [];
   for (const c of due) {
     // A scheduled broadcast left draft when it was scheduled, so this charges no start.
@@ -347,12 +348,12 @@ export async function startDueBroadcasts({
       const [unscheduled] = await db()
         .update(campaign)
         .set({ status: 'draft', scheduledFor: null })
-        .where(and(eq(campaign.id, c.id), eq(campaign.status, 'scheduled')))
+        .where(and(eq(campaign.id, c.id), stillDue(now)))
         .returning({ id: campaign.id });
       if (unscheduled) counts.refused += 1;
       continue;
     }
-    const runId = await begin(c.id, checked.recipients, ['scheduled']);
+    const runId = await begin(c.id, checked.recipients, stillDue(now));
     if (runId) started.push(runId);
   }
   counts.started = started.length;

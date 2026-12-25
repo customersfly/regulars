@@ -37,6 +37,11 @@
     unconfigured: () => 'No Google Places key set',
     guests: (n) => `${countOf(n, 'demo guest')} deleted`,
     cleared: (n) => `${formatCount(n)} spent rate ${n === 1 ? 'limit' : 'limits'} cleared`,
+    // How a queued batch ended.
+    more: () => 'More to send',
+    closed: () => 'No more to send',
+    stalled: () => 'Nothing could go out yet',
+    paused: () => 'Not sending while the restaurant or campaign is paused',
   };
 
   // Zeros say nothing; a run that counted nothing says so in words.
@@ -103,6 +108,7 @@
       <Table.Row>
         <Table.Head>Job</Table.Head>
         <Table.Head>Last run</Table.Head>
+        <Table.Head>Last success</Table.Head>
         <Table.Head>Took</Table.Head>
         <Table.Head>What it did</Table.Head>
       </Table.Row>
@@ -117,6 +123,13 @@
           <Table.Cell class="tabular-nums">
             {#if job.lastStartedAt}
               <LocalTime date={job.lastStartedAt} />
+            {:else}
+              Never
+            {/if}
+          </Table.Cell>
+          <Table.Cell class="tabular-nums">
+            {#if job.lastSucceededAt}
+              <LocalTime date={job.lastSucceededAt} />
             {:else}
               Never
             {/if}

@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm';
-import { describe, expect } from 'vitest';
+import { describe, expect, vi } from 'vitest';
 import { DAY_MS } from '#lib/wall-clock.js';
 import { env, MemoryQueue } from '../../tests/support/cloudflare-workers.ts';
 import { setEnv } from '../../tests/support/env.ts';
@@ -124,6 +124,21 @@ describe('sendBatch', () => {
     expect(await db().select().from(offer)).toHaveLength(45);
   });
 
+  test('keeps a run open while its only provider is gone, and finishes once it is back', async ({
+    email,
+  }) => {
+    const { run, broadcast } = await sending(BATCH_SIZE + 5);
+    expect(await sendBatch(run.id, later())).toMatchObject({ status: 'more', sent: BATCH_SIZE });
+    email.isEmailConfigured.mockReturnValue(false);
+
+    expect(await sendBatch(run.id, later())).toMatchObject({ status: 'stalled', sent: 0 });
+    const [held] = await db().select().from(campaign).where(eq(campaign.id, broadcast.id));
+    expect(held.status).toBe('sending');
+
+    email.isEmailConfigured.mockReturnValue(true);
+    expect(await sendBatch(run.id, later())).toMatchObject({ status: 'closed', sent: 5 });
+  });
+
   test('sends nothing once the campaign is stopped', async ({ email }) => {
     const { run, broadcast } = await sending(1);
     await db().update(campaign).set({ status: 'cancelled' }).where(eq(campaign.id, broadcast.id));
@@ -159,6 +174,23 @@ describe('driving a run', () => {
     expect(queue.sent.map((m) => m.body.runId)).toEqual([run.id, run.id]);
   });
 
+  test('sends inline when the queue refuses the first batch, and queues what is left', async ({
+    email,
+  }) => {
+    const queue = (env.SENDS = new MemoryQueue());
+    const send = vi.spyOn(queue, 'send').mockRejectedValueOnce(new Error('queue unavailable'));
+    const { run } = await sending(BATCH_SIZE + 1);
+
+    expect(await driveRun(run.id, { ...later(), budget: { left: BATCH_SIZE } })).toMatchObject({
+      status: 'queued',
+      sent: BATCH_SIZE,
+    });
+    expect(email.sendEmail).toHaveBeenCalledTimes(BATCH_SIZE);
+    expect(send).toHaveBeenCalledTimes(2);
+
+    expect(await stepRun(run.id, ORIGIN)).toMatchObject({ status: 'closed', sent: 1 });
+  });
+
   test('sends inline while the jobs Worker could not take a queued batch', async ({ email }) => {
     const queue = (env.SENDS = new MemoryQueue());
     setEnv({ JOBS_SECRET: '' });
@@ -191,6 +223,8 @@ describe('driving a run', () => {
       .update(campaignRun)
       .set({ startedAt: new Date(Date.now() - 2 * DAY_MS) })
       .where(eq(campaignRun.id, run.id));
+    // The queued retry's turn has come, so only the day without a send can stop the next.
+    await db().execute(sql`delete from rate_limit`);
     expect(await stepRun(run.id, ORIGIN)).toMatchObject({ status: 'stalled' });
     expect(queue.sent).toHaveLength(1);
   });

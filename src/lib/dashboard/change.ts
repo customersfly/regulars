@@ -5,9 +5,10 @@ import type { Delta, Range } from './series.js';
 function comparison(delta: Delta, range: Range): string | null {
   if (delta.ratio === null) return null;
   const before = `the ${range.days} before`;
-  if (delta.ratio > 0) return `up ${formatPercent(delta.ratio)} on ${before}`;
-  if (delta.ratio < 0) return `down ${formatPercent(-delta.ratio)} on ${before}`;
-  return `level with ${before}`;
+  const shown = formatPercent(Math.abs(delta.ratio));
+  // Compared as shown, so a change that rounds away never reads "up 0%".
+  if (shown === formatPercent(0)) return `level with ${before}`;
+  return `${delta.ratio > 0 ? 'up' : 'down'} ${shown} on ${before}`;
 }
 
 /**

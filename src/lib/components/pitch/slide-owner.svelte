@@ -9,20 +9,32 @@
    * The owner dashboard as it is: no figure here is a kind the real page does not carry, and
    * none is money. The signups tile is lit, the number this slide is about and its only amber.
    */
+  // Fixed values, so the drawing is the same on the server as after hydration.
+  const days = [
+    0, 1, 0, 0, 1, 1, 0, 1, 0, 2, 1, 0, 1, 1, 0, 2, 1, 1, 0, 2, 1, 1, 2, 0, 2, 1, 3, 1, 2, 3,
+  ];
+  const peak = Math.max(...days);
+  // Summed from the bars, so the tile and the chart under it agree.
+  const recent = days.reduce((sum, value) => sum + value, 0);
+
   const tiles = [
-    { label: 'VIP signups', value: '128', delta: '+18 in the last 30 days', lit: true },
-    { label: 'Offers used', value: '61', delta: '+9 in the last 30 days', lit: false },
-    { label: 'Offer use rate', value: '48%', delta: '61 of 128 welcome offers', lit: false },
-    { label: 'Google reviews', value: '112', delta: '+25 since the first card', lit: false },
+    { label: 'VIP signups', value: '128', delta: '52 in the last 30 days', lit: true },
+    {
+      label: 'Welcome offer clicks',
+      value: '61',
+      delta: `${recent} in the last 30 days`,
+      lit: false,
+    },
+    {
+      label: 'Click-through rate',
+      value: '48%',
+      delta: '61 of 128 welcome offers clicked',
+      lit: false,
+    },
+    { label: 'Google reviews', value: '112', delta: 'Started at 87', lit: false },
   ];
 
   const ranges = ['7 days', '30 days', '90 days'];
-
-  // Fixed values, so the drawing is the same on the server as after hydration.
-  const days = [
-    1, 0, 2, 1, 3, 2, 1, 4, 2, 3, 5, 2, 4, 3, 6, 3, 5, 4, 7, 4, 6, 5, 8, 6, 5, 9, 7, 6, 9, 8,
-  ];
-  const peak = Math.max(...days);
 </script>
 
 <SlideShell
@@ -92,7 +104,7 @@
     </div>
 
     <div class="rounded-3xl bg-card p-5 shadow-hard">
-      <p class="text-xs text-muted-foreground">Offers used, by the day of first use</p>
+      <p class="text-xs text-muted-foreground">Welcome offer clicks by day</p>
       <div class="mt-3 flex h-20 items-end gap-1">
         {#each days as value, i (i)}
           <div
@@ -101,7 +113,7 @@
           ></div>
         {/each}
       </div>
-      <p class="mt-2 text-[0.6rem] text-muted-foreground">Last 30 days &middot; by day</p>
+      <p class="mt-2 text-[0.6rem] text-muted-foreground">Last 30 days</p>
     </div>
   </div>
 </SlideShell>

@@ -20,11 +20,18 @@ describe('the sign-in forms', () => {
     expect(email.sendEmail).not.toHaveBeenCalled();
   });
 
-  test('a rate limit is a refusal of the whole form, not of the address', async ({ owner }) => {
-    for (let i = 0; i < 5; i++) await run(requestCode, { email: owner.email });
-    const { issues } = await run(requestCode, { email: owner.email });
-    expect(issues?.map((issue) => issue.path)).toEqual([[]]);
-  });
+  test.for([
+    ['codes asked for', requestCode],
+    ['wrong codes', verifyCode],
+  ] as const)(
+    'a rate limit on %s is a refusal of the whole form, not of a field',
+    async ([, form], { owner }) => {
+      const wrong = { email: owner.email, code: '000000', next: '' };
+      for (let i = 0; i < 5; i++) await run(form, wrong);
+      const { issues } = await run(form, wrong);
+      expect(issues?.map((issue) => issue.path)).toEqual([[]]);
+    },
+  );
 
   test('a good code redirects, to /dashboard when `next` leaves the site', async ({
     owner,

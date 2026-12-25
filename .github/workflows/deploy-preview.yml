@@ -19,9 +19,33 @@ env:
   ORIGIN: https://pr-${{ github.event.number }}-regulars.customersfly.workers.dev
 
 jobs:
-  preview:
+  # A job's `if` cannot read secrets, so this job reads them and the others skip without them:
+  # previews are optional, and Dependabot's pull requests get no secrets. One of the pair alone
+  # is a mistake, not a choice, and fails.
+  configured:
     # A fork's pull request gets no secrets.
-    if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-26.04
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
+        run: |
+          if [ -n "$NEON_API_KEY" ] && [ -n "$NEON_PROJECT_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          elif [ -z "$NEON_API_KEY" ] && [ -z "$NEON_PROJECT_ID" ]; then
+            echo "::notice::NEON_API_KEY and NEON_PROJECT_ID are not set for this run, so no preview was deployed or deleted."
+          else
+            echo "::error::Set both the NEON_API_KEY and NEON_PROJECT_ID secrets, or neither."
+            exit 1
+          fi
+
+  preview:
+    needs: configured
+    if: needs.configured.outputs.ready == 'true' && github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-26.04
     # Puts the preview's address on the pull request.
     environment:
@@ -62,7 +86,8 @@ jobs:
           SEND_ONLY_TO: ${{ secrets.PREVIEW_SEND_ONLY_TO }}
 
   cleanup:
-    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: configured
+    if: needs.configured.outputs.ready == 'true' && github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -78,9 +103,32 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # The action also fails when there is no such branch, so the next step decides.
       - name: Delete the Neon branch
+        id: neon
+        continue-on-error: true
         uses: neondatabase/delete-branch-action@4468d825d5a88ef4012f1705a82f02ec3072f776 # v3.2.1
         with:
           project_id: ${{ secrets.NEON_PROJECT_ID }}
           branch: preview/${{ env.PREVIEW }}
           api_key: ${{ secrets.NEON_API_KEY }}
+      # A pull request closed before its branch was made has none to delete. Anything short of
+      # Neon's own answer that it is gone fails: a branch left behind is a copy of production's
+      # guests.
+      - name: Check that no branch is left
+        if: steps.neon.outcome == 'failure'
+        shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
+        run: |
+          left=$(curl --fail --silent --show-error --get \
+            --header "Authorization: Bearer $NEON_API_KEY" \
+            --data-urlencode "search=preview/$PREVIEW" \
+            "https://console.neon.tech/api/v2/projects/$NEON_PROJECT_ID/branches" |
+            jq --arg name "preview/$PREVIEW" '[.branches[] | select(.name == $name)] | length') || left=unknown
+          if [ "$left" != 0 ]; then
+            echo "::error::The Neon branch preview/$PREVIEW could not be deleted (branches left: $left). Delete it in the Neon console."
+            exit 1
+          fi
+          echo "There was no Neon branch preview/$PREVIEW to delete."

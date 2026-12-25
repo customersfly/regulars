@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { brandLead, clamp, gsm7, segments, septets, SMS_LIMIT, smsTail } from './sms.ts';
+import {
+  brandLead,
+  clamp,
+  dropped,
+  gsm7,
+  legible,
+  segments,
+  septets,
+  SMS_LIMIT,
+  smsTail,
+} from './sms.ts';
 
 // The septet arithmetic itself: "fits" must mean the same here as at the carrier.
 
@@ -25,8 +35,21 @@ describe('sms', () => {
       text: 'Křižovatka Zoë 🍕 今日',
       folded: 'Krizovatka Zoe  ',
     },
+    {
+      does: 'spells the letters that are not a base letter with an accent',
+      text: 'Łukasz Đặng Þór Œuf Işık',
+      folded: 'Lukasz Dang Thor OEuf Isik',
+    },
   ])('gsm7 $does', ({ text, folded }) => {
     expect(gsm7(text)).toBe(folded);
+  });
+
+  it('knows what a text would lose, and whether anything readable is left', () => {
+    expect(dropped('Café “Zoë” Łódź\r\n')).toBe('');
+    expect(dropped('Tonight 半价 wings 🍗')).toBe('半价🍗');
+    expect(['Café', '1789', '50% 半价'].map(legible)).toEqual([true, true, true]);
+    // A leftover mark, or the few Greek capitals GSM-7 has, is not a message.
+    expect(['今晚鸡翅半价', 'Скидка!', 'Σήμερα', ' '].map(legible)).toEqual(Array(4).fill(false));
   });
 
   it('bills 160 septets as one segment and 153 a part after, an extension character costing two', () => {

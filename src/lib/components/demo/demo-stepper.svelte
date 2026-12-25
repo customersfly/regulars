@@ -56,6 +56,7 @@
             this={href && n !== at ? 'a' : 'span'}
             href={href && n !== at ? href : undefined}
             aria-current={n === at ? 'step' : undefined}
+            data-sveltekit-preload-data={step.key === 'gift' ? false : undefined}
             class={[
               'flex size-8 items-center justify-center rounded-full font-display text-sm',
               n === at

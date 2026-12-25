@@ -45,7 +45,9 @@
         ? 'Joining sends one welcome email and one text, to the address and number you type.'
         : email
           ? 'Joining sends one welcome email to the address you type. Texts are switched off on this site.'
-          : 'This site has no email or text provider set up, so joining sends nothing. The welcome page shows the message as it would arrive.';
+          : sms
+            ? 'Joining sends one welcome text to the number you type. Email is switched off on this site.'
+            : 'This site has no email or text provider set up, so joining sends nothing. The welcome page shows the message as it would arrive.';
     const local = data.local
       ? ' Running it on your own machine with no provider keys, they are printed in the terminal instead.'
       : '';

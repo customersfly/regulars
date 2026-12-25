@@ -1,12 +1,13 @@
 <script lang="ts">
+  import { offerUrl, SAMPLE_OFFER_TOKEN } from '#lib/guest-links.js';
+
   /**
    * A sample welcome text, written out in the template's order because the template is
    * server-only. Its captions take the parent's ink, to read on the hero's disc and a step block.
    */
   let { class: className = '' }: { class?: string } = $props();
 
-  const SAMPLE =
-    'Trattoria Sole VIP: Free tiramisu on your next order. Code: TIRAMISU https://example.com/go/K3xQ8vLm Reply STOP to opt out';
+  const SAMPLE = `Trattoria Sole VIP: Free tiramisu on your next order. Code: TIRAMISU ${offerUrl('https://example.com', SAMPLE_OFFER_TOKEN)} Reply STOP to opt out`;
 </script>
 
 <div class={['flex w-full max-w-80 flex-col gap-1.5', className]}>

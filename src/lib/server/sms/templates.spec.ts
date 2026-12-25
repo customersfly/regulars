@@ -283,6 +283,23 @@ describe('what gives way', () => {
   });
 });
 
+it('greets by a name only when a text can carry all of its letters', () => {
+  const offer = {
+    restaurantName: 'Testaurant',
+    offerDescription: 'A free starter',
+    promoCode: null,
+    offerUrl: offerUrl(SITE_URL, TOKEN),
+  };
+  const wish = (name: string) => birthdaySms({ ...offer, name });
+  expect(wish('Łukasz Nowak')).toContain('Happy birthday, Lukasz. A free starter.');
+  for (const name of ['李雷', 'Иван-Пётр', 'Δημήτρης']) {
+    expect(wish(name)).toContain('Testaurant: Happy birthday. A free starter.');
+    expect(referralRewardSms({ ...offer, friendName: name })).toContain(
+      'A friend used their gift.',
+    );
+  }
+});
+
 describe('the A2P wording', () => {
   it('leads with the restaurant and ends on the STOP notice, word for word', () => {
     // CTIA requires the opt-out on a programme's first message, and one shared

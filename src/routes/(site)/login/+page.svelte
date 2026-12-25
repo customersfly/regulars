@@ -19,10 +19,17 @@
 
   let { data }: PageProps = $props();
 
-  // "Use a different email" steps back without a request; the next code sent clears it.
-  let changing = $state(false);
+  // Instances released when the page is left, so a second visit starts at the email step.
+  const request = requestCode.for('login');
+  const verify = verifyCode.for('login');
+
+  // The address a code went to. Kept here because a refused resend clears the form's result;
+  // it starts from the send, or a refused code's echo, after a post without JavaScript.
+  let codeEmail = $state(request.result?.email || verify.fields.email.value() || null);
   // Set by a resend that worked, so the status line can say the new code is out.
   let resent = $state(false);
+  // A new code is out and nothing has been tried against it: the last code's errors are over.
+  let untried = $state(false);
   let code = $state('');
   // The clock is cosmetic: the server's expiry is what holds. Zero until a code goes out
   // from this page, so a server render (or no script) states the expiry in words.
@@ -30,19 +37,15 @@
   let now = $state(0);
 
   const next = $derived(page.url.searchParams.get('next') ?? '');
-  // The address a code went to: from the send, or echoed back by a refused code (which is
-  // how the page finds its step again after a post without JavaScript).
-  const codeEmail = $derived(
-    changing ? null : requestCode.result?.email || verifyCode.fields.email.value() || null,
-  );
   const step = $derived(codeEmail ? 'code' : 'email');
 
-  const emailError = $derived(requestCode.fields.email.issues());
+  const emailError = $derived(request.fields.email.issues());
+  const codeError = $derived(untried ? undefined : verify.fields.code.issues());
   // A refusal about the request itself (a rate limit) has an empty path: an alert, not the field's.
-  const limited = $derived(
-    requestCode.fields.allIssues()?.find((issue) => issue.path.length === 0)?.message ?? null,
-  );
-  const codeError = $derived(resent ? undefined : verifyCode.fields.code.issues());
+  const whole = (issues: { path: (string | number)[]; message: string }[] | undefined) =>
+    issues?.find((issue) => issue.path.length === 0)?.message;
+  const requestLimit = $derived(whole(request.fields.allIssues()));
+  const codeLimit = $derived(untried ? undefined : whole(verify.fields.allIssues()));
 
   const expiryMs = $derived(data.codeExpiryMinutes * 60_000);
   const remaining = $derived(sentAt ? Math.max(0, expiryMs - (now - sentAt)) : null);
@@ -80,19 +83,20 @@
       now = sentAt;
       code = '';
       resent = again;
-      changing = false;
+      untried = true;
+      codeEmail = request.result?.email ?? codeEmail;
       await tick();
       focusById('login-code');
     } else {
       resent = false;
       await tick();
-      if (requestCode.fields.email.issues()) focusById('login-email');
+      if (request.fields.email.issues()) focusById('login-email');
     }
   };
 
   async function useDifferentEmail(event: MouseEvent) {
     event.preventDefault();
-    changing = true;
+    codeEmail = null;
     resent = false;
     sentAt = 0;
     await tick();
@@ -130,11 +134,11 @@
   <noscript>{@html NO_SCRIPT_CODE}</noscript>
 </svelte:head>
 
-{#snippet limitAlert()}
-  {#if limited}
+{#snippet limitAlert(message: string | undefined)}
+  {#if message}
     <Alert.Root variant="destructive">
       <CircleAlertIcon />
-      <Alert.Description>{limited}</Alert.Description>
+      <Alert.Description>{message}</Alert.Description>
     </Alert.Root>
   {/if}
 {/snippet}
@@ -163,10 +167,12 @@
           </p>
 
           <form
-            {...verifyCode.enhance(async ({ submit }) => {
+            {...verify.enhance(async ({ submit }) => {
               resent = false;
               // A good code leaves for the dashboard; a refused one is cleared and refocused.
-              if (!(await submit())) {
+              const ok = await submit();
+              untried = false;
+              if (!ok) {
                 code = '';
                 await tick();
                 focusById('login-code');
@@ -174,8 +180,8 @@
             })}
             class="mt-8 flex flex-col gap-6"
           >
-            <input {...verifyCode.fields.email.as('hidden', codeEmail)} />
-            <input {...verifyCode.fields.next.as('hidden', next)} />
+            <input {...verify.fields.email.as('hidden', codeEmail)} />
+            <input {...verify.fields.next.as('hidden', next)} />
 
             <!-- The one lit thing on this screen: the code, on a ticket like the ones guests
                  are handed, torn along a perforation below its header. -->
@@ -197,7 +203,7 @@
                 <div class="flex justify-center sm:justify-start">
                   <InputOTP.Root
                     maxlength={6}
-                    name={verifyCode.fields.code.as('text').name}
+                    name={verify.fields.code.as('text').name}
                     inputId="login-code"
                     bind:value={code}
                     autocomplete="one-time-code"
@@ -209,7 +215,7 @@
                         : 'login-code-hint login-code-status'
                     }
                     onComplete={() => {
-                      if (!verifyCode.pending) verifyCode.element?.requestSubmit();
+                      if (!verify.pending) verify.element?.requestSubmit();
                     }}
                     class="gap-1.5 sm:gap-2"
                   >
@@ -243,7 +249,8 @@
               <Field.Error id="login-code-error" class="-mt-3" errors={codeError} />
             {/if}
 
-            {@render limitAlert()}
+            {@render limitAlert(codeLimit)}
+            {@render limitAlert(requestLimit)}
 
             <div class="flex flex-wrap items-center gap-3">
               <!-- Charcoal, not the lamp: the ticket above is already lit. -->
@@ -251,9 +258,9 @@
                 type="submit"
                 variant="cta-charcoal"
                 size="cta-sm"
-                pending={verifyCode.pending > 0}
+                pending={verify.pending > 0}
               >
-                {#if verifyCode.pending}<Spinner />{/if}
+                {#if verify.pending}<Spinner />{/if}
                 Sign in
               </Button>
               <Button
@@ -261,7 +268,7 @@
                 form="resend-code"
                 variant="cta-outline"
                 size="cta-sm"
-                pending={requestCode.pending > 0}
+                pending={request.pending > 0}
               >
                 <RotateCcwIcon />
                 Send a new code
@@ -270,8 +277,8 @@
           </form>
 
           <!-- Its own form, laid out in the row above through `form=`: forms cannot nest. -->
-          <form id="resend-code" {...requestCode.enhance(onRequest)}>
-            <input {...requestCode.fields.email.as('hidden', codeEmail)} />
+          <form id="resend-code" {...request.enhance(onRequest)}>
+            <input {...request.fields.email.as('hidden', codeEmail)} />
           </form>
         {:else}
           <h1 class="font-display text-4xl text-balance sm:text-5xl lg:text-6xl">
@@ -283,14 +290,14 @@
           </p>
 
           <form
-            {...requestCode.enhance(onRequest)}
+            {...request.enhance(onRequest)}
             novalidate
             class="mt-8 flex max-w-md flex-col gap-5"
           >
             <Field.Field data-invalid={emailError ? true : undefined}>
               <Field.Label for="login-email">Email</Field.Label>
               <Input
-                {...requestCode.fields.email.as('email')}
+                {...request.fields.email.as('email')}
                 id="login-email"
                 autocomplete="email"
                 placeholder="you@yourrestaurant.com"
@@ -300,16 +307,16 @@
               <Field.Error errors={emailError} />
             </Field.Field>
 
-            {@render limitAlert()}
+            {@render limitAlert(requestLimit)}
 
             <Button
               type="submit"
               variant="cta"
               size="cta"
               class="w-full sm:w-auto sm:self-start"
-              pending={requestCode.pending > 0}
+              pending={request.pending > 0}
             >
-              {#if requestCode.pending}<Spinner />{/if}
+              {#if request.pending}<Spinner />{/if}
               Email me a sign-in code
               <ArrowRightIcon />
             </Button>

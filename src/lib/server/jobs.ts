@@ -7,7 +7,7 @@ import { db } from '#lib/server/db/index.js';
 import { jobRun } from '#lib/server/db/schema.js';
 import { sendBudget, sweepStaleClaims } from '#lib/server/delivery.js';
 import { purgeDemo } from '#lib/server/demo.js';
-import { errorCode } from '#lib/server/error-code.js';
+import { errorCode, rootCause, scrub } from '#lib/server/error-code.js';
 import { queueBound } from '#lib/server/queue.js';
 import { sweepRateLimits } from '#lib/server/rate-limit.js';
 import { snapshotReviewCounts } from '#lib/server/reviews.js';
@@ -67,7 +67,9 @@ export async function runJob(name: JobName, work: () => Promise<JobCounts>): Pro
     });
     return { ok: true, counts, error: null, ms: finished.getTime() - started };
   } catch (e) {
-    const message = (e instanceof Error ? e.message : String(e)).slice(0, 500);
+    const cause = rootCause(e);
+    // A refused connection can carry a code and no message; an empty error would read as success.
+    const message = scrub(cause instanceof Error ? cause.message : String(cause)) || errorCode(e);
     console.error(`jobs: ${name} failed: ${errorCode(e)}`);
     await record(name, { lastFinishedAt: new Date(), lastError: message, lastCounts: null });
     return { ok: false, counts: null, error: message, ms: Date.now() - started };

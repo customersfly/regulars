@@ -1,4 +1,5 @@
 import { eq } from 'drizzle-orm';
+import { encode } from 'uqr';
 import { describe, expect, it } from 'vitest';
 import { makeRestaurant } from '../../tests/support/rows.ts';
 import { test } from '../../tests/support/test.ts';
@@ -35,6 +36,21 @@ describe('signup codes', () => {
       'attachment; filename="luigis-signup-qr.svg"',
     );
     expect(response.headers.get('cache-control')).toBe('private, no-store');
+  });
+
+  it('downloads an SVG with the four-module margin a printed code needs', async () => {
+    const svg = await (await qrDownload(URL_, 'luigis-signup-qr', 'svg')).text();
+    const modules = encode(URL_, { border: 0 }).size;
+    // uqr draws each module ten units wide.
+    expect(svg).toContain(`viewBox="0 0 ${(modules + 8) * 10} ${(modules + 8) * 10}"`);
+    expect(svg).toContain('M40,40');
+  });
+
+  it('prompts for the offer in the restaurant’s own words and capitals', () => {
+    const offer = 'Free BBQ platter from Theo’s';
+    expect(
+      cardPrompt({ restaurantName: 'Theo’s', signupUrl: URL_, address: null, offer }),
+    ).toContain(`"${offer}"`);
   });
 
   it('writes no prompt without a welcome offer to print', () => {

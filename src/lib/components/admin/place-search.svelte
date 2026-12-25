@@ -31,6 +31,7 @@
   // replaces the suggestions for what is typed now.
   function search() {
     clearTimeout(timer);
+    problem = null;
     const run = ++latest;
     const q = query.trim();
     if (q.length < 2) {
@@ -44,7 +45,6 @@
         const found = await suggestPlaces({ input: q, sessionToken });
         if (run !== latest) return;
         suggestions = found;
-        problem = null;
       } catch (e) {
         if (run !== latest) return;
         suggestions = [];
@@ -104,6 +104,8 @@
             Searching…
           {:else if query.trim().length < 2}
             Type at least two letters.
+          {:else if problem}
+            {problem}
           {:else}
             No restaurant found.
           {/if}

@@ -32,6 +32,22 @@ const FOLDS: Record<string, string> = {
   '\u2009': ' ',
   '\u202f': ' ',
   '\t': ' ',
+  // Letters Unicode does not decompose into a base letter and an accent.
+  Ł: 'L',
+  ł: 'l',
+  Đ: 'D',
+  đ: 'd',
+  Ð: 'D',
+  ð: 'd',
+  Ħ: 'H',
+  ħ: 'h',
+  Ŧ: 'T',
+  ŧ: 't',
+  Þ: 'Th',
+  þ: 'th',
+  Œ: 'OE',
+  œ: 'oe',
+  ı: 'i',
 };
 
 // One GSM-7 segment. Beyond this a message is split and billed per part.
@@ -78,6 +94,14 @@ export function gsm7(value: string): string {
   }
   return out;
 }
+
+/** The characters `gsm7` leaves out altogether, such as emoji and Chinese or Cyrillic letters. */
+export function dropped(value: string): string {
+  return [...value.normalize('NFC')].filter((c) => !/\p{M}/u.test(c) && !gsm7(c)).join('');
+}
+
+/** Whether a Latin letter or a number is left once folded: without one, a text says nothing. */
+export const legible = (value: string): boolean => /[\p{Script=Latin}\p{N}]/u.test(gsm7(value));
 
 const septetsOf = (char: string) => (GSM7_EXTENDED.includes(char) ? 2 : 1);
 

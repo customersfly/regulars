@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { REWARD_LOOKBACK_DAYS } from '#lib/stages.js';
   import Callout from './callout.svelte';
   import Topic from './topic.svelte';
 </script>
@@ -6,16 +7,17 @@
 <div class="flex flex-col gap-8">
   <Topic id="daily-check" title="Daily check">
     <p>
-      Open <a href="/admin">/admin</a>. It says when the jobs last ran and puts restaurants with
-      failed sends first; <a href="/admin/jobs">Jobs</a> has each job’s last run. Then look at
-      recent signups. A drop in signups is a reason to check that the printed cards are still
-      visible and scannable.
+      Open <a href="/admin">/admin</a>. It says when the hourly jobs last ran and puts restaurants
+      with failed sends first; <a href="/admin/jobs">Jobs</a> has each job’s last run and last
+      success. Then look at recent signups. A drop in signups is a reason to check that the printed
+      cards are still visible and scannable.
     </p>
     <p>
       Each job records when it last started and last succeeded, what it did, and the error of a run
       that failed. Nothing emails you when a job stops or falls behind: a last success more than an
-      hour or two old is the only sign. Welcome messages send during signup and do not depend on the
-      jobs. A database outage takes this page down with the rest, so check your hosting consoles
+      hour or two old is the only sign (<code>send-batch</code> aside, which runs only while a
+      campaign goes out through the queue). Welcome messages send during signup and do not depend on
+      the jobs. A database outage takes this page down with the rest, so check your hosting consoles
       too.
     </p>
   </Topic>
@@ -72,8 +74,8 @@
       the deployment. Welcome texts have limits of their own, since a public form picks the number:
       three an hour and five a day to one number, five an hour from one device or network, and 500 a
       day from every signup together. A guest over one still gets the welcome email. Follow-ups wait
-      only within their sending windows, a referral reward for up to 30 days and a birthday until
-      local midnight; a message that ages out of its window gets no later catch-up.
+      only within their sending windows, a referral reward for up to {REWARD_LOOKBACK_DAYS} days and
+      a birthday until local midnight; a message that ages out of its window gets no later catch-up.
     </p>
   </Topic>
 
@@ -109,21 +111,25 @@
       Use Campaigns to compose an offer drop (one tracked gift per guest) or an announcement, then
       send it now or schedule it in the restaurant’s timezone. A scheduled campaign starts on the
       hourly job, so it needs the schedule on. If by then its gift was retired, nothing can send on
-      its channels, or the list is empty or over 20,000, it goes back to draft, and the reason shows
-      when you schedule it again. <strong>Send me a test</strong> in the composer emails the draft
-      as it stands, saved or not, to the address you signed in with, with a sample gift link that
-      opens nothing. It reaches no guest and is not counted in the campaign’s figures. Only the
+      its channels, or it would reach nobody or over 20,000, it goes back to draft, and the reason
+      shows when you schedule it again. <strong>Send me a test</strong> in the composer emails the
+      draft as it stands, saved or not, to the address you signed in with, with a sample gift link
+      that opens nothing. It reaches no guest and is not counted in the campaign’s figures. Only the
       email can be tested, and a restaurant can send itself 20 tests a day.
     </p>
     <ul>
       <li>The audience is fixed when sending starts, including guests who already hold offers.</li>
       <li>Each guest is reached only on the channels they agreed to.</li>
       <li>
+        Texts can only carry Latin letters: emoji and other letters are left out, and a text with
+        nothing else in it is refused.
+      </li>
+      <li>
         Sending goes in batches of 20, through a queue when one is bound; each batch queues the next
         until nobody is owed, so an interrupted run picks up where it stopped. When the day’s texts
-        run out, emails keep going; with a queue, a run held up by a text limit or a provider’s rate
-        limit tries again every 15 minutes for up to a day. Without a queue, the hourly job restarts
-        a run that has gone quiet.
+        run out, emails keep going; with a queue, a run held up by a text limit, a provider’s rate
+        limit or a missing provider key tries again every 15 minutes for up to a day. The hourly job
+        restarts any run that has gone quiet, so nobody still owed is dropped.
       </li>
       <li>
         Stopping takes effect at the next batch. It cannot recall messages already sent or switch
@@ -154,7 +160,9 @@
     <p>
       <a href="/admin/leads">Demo leads</a> lists visitors to the demo who asked to be contacted. An
       alert goes to the addresses in <code>LEAD_NOTIFY_EMAIL</code>, once per address; the list
-      shows whether it was sent. Nothing is sent to the lead.
+      shows whether it was sent. A phone number they add by asking again shows in the list, without
+      another alert. Nothing is sent to the lead. When someone asks to have their details deleted,
+      use the delete button at the end of their row; it cannot be undone.
     </p>
     <p>
       Messages from the contact form go only to the notification inbox. They are not stored and get
