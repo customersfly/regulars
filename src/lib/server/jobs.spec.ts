@@ -140,6 +140,14 @@ describe('runJob', () => {
     expect(failed.error).toBe('column "nope" does not exist');
     const [row] = await db().select().from(jobRun);
     expect(row.lastError).toBe('column "nope" does not exist');
+
+    const quoting = await runJob('demo-purge', async () => {
+      await db().execute(sql`select ${'Rita, table 4'}::text::int`);
+      return {};
+    });
+    expect(quoting.error, 'a refused value is left out').toBe(
+      'invalid input syntax for type integer',
+    );
   });
 });
 

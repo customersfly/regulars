@@ -24,12 +24,20 @@
   const verify = verifyCode.for('login');
 
   // The address a code went to. Kept here because a refused resend clears the form's result;
-  // it starts from the send, or a refused code's echo, after a post without JavaScript.
-  let codeEmail = $state(request.result?.email || verify.fields.email.value() || null);
+  // it starts from the send, or what a refused code or resend echoes, after a post without
+  // JavaScript.
+  let codeEmail = $state(
+    request.result?.email ||
+      verify.fields.email.value() ||
+      (request.fields.resend.value() && request.fields.email.value()) ||
+      null,
+  );
   // Set by a resend that worked, so the status line can say the new code is out.
   let resent = $state(false);
   // A new code is out and nothing has been tried against it: the last code's errors are over.
   let untried = $state(false);
+  // A refused request is answered by what is done next: trying a code, or changing the address.
+  let movedOn = $state(false);
   let code = $state('');
   // The clock is cosmetic: the server's expiry is what holds. Zero until a code goes out
   // from this page, so a server render (or no script) states the expiry in words.
@@ -44,7 +52,7 @@
   // A refusal about the request itself (a rate limit) has an empty path: an alert, not the field's.
   const whole = (issues: { path: (string | number)[]; message: string }[] | undefined) =>
     issues?.find((issue) => issue.path.length === 0)?.message;
-  const requestLimit = $derived(whole(request.fields.allIssues()));
+  const requestLimit = $derived(movedOn ? undefined : whole(request.fields.allIssues()));
   const codeLimit = $derived(untried ? undefined : whole(verify.fields.allIssues()));
 
   const expiryMs = $derived(data.codeExpiryMinutes * 60_000);
@@ -78,6 +86,7 @@
   // One callback for the first send and a resend: focus follows the result.
   const onRequest = async ({ submit }: { submit: () => Promise<boolean> }) => {
     const again = step === 'code';
+    movedOn = false;
     if (await submit()) {
       sentAt = Date.now();
       now = sentAt;
@@ -97,6 +106,7 @@
   async function useDifferentEmail(event: MouseEvent) {
     event.preventDefault();
     codeEmail = null;
+    movedOn = true;
     resent = false;
     sentAt = 0;
     await tick();
@@ -169,6 +179,7 @@
           <form
             {...verify.enhance(async ({ submit }) => {
               resent = false;
+              movedOn = true;
               // A good code leaves for the dashboard; a refused one is cleared and refocused.
               const ok = await submit();
               untried = false;
@@ -279,6 +290,7 @@
           <!-- Its own form, laid out in the row above through `form=`: forms cannot nest. -->
           <form id="resend-code" {...request.enhance(onRequest)}>
             <input {...request.fields.email.as('hidden', codeEmail)} />
+            <input {...request.fields.resend.as('hidden', 'yes')} />
           </form>
         {:else}
           <h1 class="font-display text-4xl text-balance sm:text-5xl lg:text-6xl">

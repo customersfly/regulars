@@ -297,7 +297,7 @@
                     Save limit
                   </Button>
                 </div>
-                <Field.FieldError errors={[{ message: capIssue }]} />
+                <Field.FieldError errors={forms.cap.fields.cap.issues()} />
               </Field.Field>
             </form>
           </Card.Content>

@@ -9,8 +9,11 @@ import { legible } from '#lib/sms.js';
  * answers a message or null.
  */
 
-/** Deliberately permissive: anything stricter refuses addresses that deliver. */
-export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/**
+ * Deliberately permissive: anything stricter refuses addresses that deliver. Control characters
+ * are out, since Postgres throws on a NUL.
+ */
+export const EMAIL_RE = /^[^\s@\p{Cc}]+@[^\s@\p{Cc}]+\.[^\s@\p{Cc}]+$/u;
 
 /** Lowercase words joined by single hyphens: "the-oak-room". */
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;

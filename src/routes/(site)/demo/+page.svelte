@@ -65,7 +65,7 @@
     },
     {
       title: 'What is sent, and kept',
-      copy: `${sending} Demo guests are deleted ${data.retentionDays} days after they join.`,
+      copy: `${sending} Demo guests are deleted after ${data.retentionDays} days, by an hourly clean-up or the next time the demo is used.`,
     },
   ]);
 </script>

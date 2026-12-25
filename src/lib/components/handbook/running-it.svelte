@@ -121,8 +121,8 @@
       <li>The audience is fixed when sending starts, including guests who already hold offers.</li>
       <li>Each guest is reached only on the channels they agreed to.</li>
       <li>
-        Texts can only carry Latin letters: emoji and other letters are left out, and a text with
-        nothing else in it is refused.
+        Texts can only carry Latin letters and common punctuation: emoji, some symbols and other
+        letters are left out, and a text with nothing else in it is refused.
       </li>
       <li>
         Sending goes in batches of 20, through a queue when one is bound; each batch queues the next

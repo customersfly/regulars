@@ -72,7 +72,7 @@
     </p>
     <p>
       If you write to us through the contact form, your message reaches us by email and your address
-      is used only to reply. We do not keep the message.
+      is used only to reply. This site keeps no copy of the message.
     </p>
   </section>
 

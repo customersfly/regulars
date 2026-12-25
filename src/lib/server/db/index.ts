@@ -41,12 +41,17 @@ export function db(): Db {
   return connection.db;
 }
 
+const CONNECT_TIMEOUT_MS = 10_000;
+
 function connect(): Connection {
   const connectionString = env.HYPERDRIVE?.connectionString || DATABASE_URL;
   if (!connectionString) {
     throw new Error('No database configured: set DATABASE_URL or bind HYPERDRIVE.');
   }
-  const client = new pg.Client({ connectionString });
+  // `pg` waits forever by default, and a database that accepts and then says nothing never refuses.
+  const client = new pg.Client({ connectionString, connectionTimeoutMillis: CONNECT_TIMEOUT_MS });
+  // A connection lost later fails its queries, which report it; unheard, this event would throw.
+  client.on('error', () => {});
   const refused = new Promise<never>((_, reject) => {
     client.connect().catch((e: unknown) => {
       console.error(`db: could not connect: ${errorCode(e)}`);

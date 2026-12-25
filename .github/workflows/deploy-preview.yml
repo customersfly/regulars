@@ -131,4 +131,4 @@ jobs:
             echo "::error::The Neon branch preview/$PREVIEW could not be deleted (branches left: $left). Delete it in the Neon console."
             exit 1
           fi
-          echo "There was no Neon branch preview/$PREVIEW to delete."
+          echo "No Neon branch preview/$PREVIEW is left."

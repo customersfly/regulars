@@ -127,6 +127,6 @@
   </Popover.Content>
 </Popover.Root>
 
-{#if problem}
+{#if problem && !open}
   <p class="text-sm text-destructive">{problem}</p>
 {/if}

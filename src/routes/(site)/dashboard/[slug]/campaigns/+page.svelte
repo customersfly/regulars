@@ -33,6 +33,7 @@
     broadcasts={view.broadcasts}
     {basePath}
     audience={view.audience}
+    sendable={view.sendable}
     timezone={view.timezone}
     paused={r.paused}
     redemption={view.redemption}

@@ -138,6 +138,7 @@
         draft={campaign}
         library={view.library}
         audience={view.audience}
+        open={view.open}
         smsBudget={view.smsBudget}
         restaurantName={view.restaurantName}
         timezone={view.timezone}

@@ -184,6 +184,7 @@ export async function verifySignInCode(
     return toSessionUser(user);
   } catch (e) {
     if (!(e instanceof APIError)) throw e;
+    // Expired and used-up codes count too: only an account has those, so sparing them would tell.
     for (const { key, limit } of caps) await consumeRateLimit(key, limit, 3600);
     return null;
   }

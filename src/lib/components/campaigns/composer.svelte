@@ -66,6 +66,7 @@
     draft,
     library,
     audience,
+    open,
     smsBudget,
     restaurantName,
     timezone,
@@ -78,6 +79,8 @@
     library: LibraryGift[];
     /** Guests reachable today, by channels. */
     audience: Record<Channels, number>;
+    /** The channels this site has a provider for. */
+    open: { email: boolean; sms: boolean };
     /** Septets left for the owner's words, with no gift or with each gift's code and link. */
     smsBudget: { none: number; byGift: Record<string, number> };
     restaurantName: string;
@@ -185,6 +188,8 @@
     if (!draft) return 'Save the draft to send it.';
     if (changed) return 'Save your changes to send them.';
     if (retiredGift) return 'The gift here was retired. Choose another and save.';
+    if (!(sendsEmail(saved.channels) && open.email) && !(sendsSms(saved.channels) && open.sms))
+      return 'This site cannot send on this campaign’s channels yet. Ask your operator.';
     if (reach === 0) return 'Nobody on these channels yet. Guests appear here once they join.';
     if (timing === 'later' && !later) return 'Choose a date and time to schedule it.';
     if (timing === 'later' && when === scheduledAt) return 'Choose another time to move it.';
@@ -339,7 +344,8 @@
                   and “Reply STOP to opt out” are added for you, and the whole text must fit one
                   message.
                   {#if dropped(values.smsBody)}
-                    Texts cannot carry emoji or letters that are not Latin, so those are left out.
+                    Texts cannot carry emoji, some symbols or letters that are not Latin, so those
+                    are left out.
                   {/if}
                 </Field.FieldDescription>
                 {#if saveIssues.smsBody}

@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNull, lte, sql, type SQL } from 'drizzle-orm';
+import { countOf } from '#lib/format.js';
 import { gsm7, legible, sendsEmail, sendsSms, septets } from '#lib/sms.js';
 import { db } from '#lib/server/db/index.js';
 import {
@@ -102,7 +103,7 @@ export async function saveBroadcast(
     } else if (used > budget) {
       problems.push([
         'smsBody',
-        `Shorten the text by ${used - budget} characters. It has to fit one message with your name, the link, the code and the STOP notice.`,
+        `Shorten the text by ${countOf(used - budget, 'character')}. It has to fit one message with your name, the link, the code and the STOP notice.`,
       ]);
     }
   }

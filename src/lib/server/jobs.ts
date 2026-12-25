@@ -69,7 +69,9 @@ export async function runJob(name: JobName, work: () => Promise<JobCounts>): Pro
   } catch (e) {
     const cause = rootCause(e);
     // A refused connection can carry a code and no message; an empty error would read as success.
-    const message = scrub(cause instanceof Error ? cause.message : String(cause)) || errorCode(e);
+    // Cut where Postgres starts to quote the value it refused, which could be a guest's.
+    const [said] = (cause instanceof Error ? cause.message : String(cause)).split(': "');
+    const message = scrub(said) || errorCode(e);
     console.error(`jobs: ${name} failed: ${errorCode(e)}`);
     await record(name, { lastFinishedAt: new Date(), lastError: message, lastCounts: null });
     return { ok: false, counts: null, error: message, ms: Date.now() - started };

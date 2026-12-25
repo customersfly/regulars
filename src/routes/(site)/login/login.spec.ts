@@ -1,4 +1,5 @@
 import { describe, expect } from 'vitest';
+import { rateLimit } from '#lib/server/db/schema.js';
 import { asRequest } from '../../../tests/support/request.ts';
 import { test } from '../../../tests/support/test.ts';
 import { requestCode, verifyCode } from './login.remote.ts';
@@ -54,6 +55,20 @@ describe('the sign-in forms', () => {
       status: 303,
       location: '/admin',
     });
+  });
+
+  test('what cannot be a code or an address is a wrong code, and reaches no database', async ({
+    db,
+    owner,
+  }) => {
+    for (const [email, code] of [
+      ['a\0b@example.com', '000000'],
+      [owner.email, '12345'],
+    ]) {
+      const { issues } = await run(verifyCode, { email, code, next: '' });
+      expect(issues?.map((issue) => issue.path)).toEqual([['code']]);
+    }
+    expect(await db.$count(rateLimit)).toBe(0);
   });
 
   test('a wrong code is refused against the code field', async ({ owner }) => {
