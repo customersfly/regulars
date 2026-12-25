@@ -92,8 +92,7 @@ export const inviteOwner = form(
   v.object({ id, name: text, email: text }),
   async ({ id: restaurantId, ...input }, issue) => {
     const r = await requireRestaurantById(restaurantId);
-    const origin = new URL(getRequestEvent().request.url).origin;
-    const outcome = await members.inviteOwner(r, input, origin);
+    const outcome = await members.inviteOwner(r, input, getRequestEvent().url.origin);
     if ('problems' in outcome) refuse(issue, outcome.problems);
     return { email: outcome.email, emailSent: outcome.emailSent };
   },

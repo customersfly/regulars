@@ -1,5 +1,13 @@
-<script lang="ts">
+<script lang="ts" module>
   import { page as current } from '$app/state';
+
+  /** The page a list's URL asks for: 1 for anything odd, capped to an offset SQL can take. */
+  export function pageOf(url: typeof current.url): number {
+    return Math.min(Math.max(1, Math.trunc(Number(url.searchParams.get('page'))) || 1), 1e6);
+  }
+</script>
+
+<script lang="ts">
   import * as Pagination from '#lib/components/ui/pagination/index.js';
   import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
@@ -45,7 +53,7 @@
 </script>
 
 {#if total > 0 && page <= pages}
-  <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+  <div class="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
     <p class="text-sm text-muted-foreground tabular-nums">
       {formatCount(first)}–{formatCount(last)} of {formatCount(total)}
     </p>

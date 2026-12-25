@@ -22,7 +22,7 @@ export interface StageTiming {
   hours: { from: number; to: number } | null;
 }
 
-export const STAGE_TIMING: Record<StageKind, StageTiming> = {
+export const STAGE_TIMING = {
   reminder: { after: 'issue', opens: 4 * DAY_MS, closes: 7 * DAY_MS, hours: null },
   // Closes where the review request opens, so no run owes a guest both.
   'referral-invite': {
@@ -34,7 +34,7 @@ export const STAGE_TIMING: Record<StageKind, StageTiming> = {
     hours: { from: 9, to: 21 },
   },
   'review-request': { after: 'use', opens: DAY_MS, closes: 3 * DAY_MS, hours: null },
-};
+} satisfies Record<StageKind, StageTiming>;
 
 /** The order the hourly job works in: the shortest windows first, so a reminder cohort cannot crowd them out. */
 export const STAGE_ORDER: readonly StageKind[] = ['referral-invite', 'review-request', 'reminder'];

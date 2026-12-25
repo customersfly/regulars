@@ -8,7 +8,7 @@ import { switchAudience } from './text-switch-audience.ts';
 const live = { paused: false, active: true };
 
 it('says a late invite waits for the morning and names the rewards it texts', () => {
-  const { from, to } = STAGE_TIMING['referral-invite'].hours!;
+  const { from, to } = STAGE_TIMING['referral-invite'].hours;
   const said = switchAudience('referral', 'channels', 2, live);
 
   expect(said).toContain('2 texts are due now');

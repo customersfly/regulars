@@ -1,29 +1,28 @@
 <script lang="ts">
-  import { countOf } from '#lib/format.js';
-
   /**
-   * A text as the guest receives it: who sent it, then the received bubble, as on the landing
-   * page. `live` makes its link a real one: only the visitor's own message goes anywhere.
+   * A text as the guest receives it: who sent it, then the received bubble. The demo's messages
+   * and the landing page's sample share it, so its captions take the parent's ink. `live` makes
+   * its link a real one: only the visitor's own message goes anywhere.
    */
   let {
     from,
     body,
-    segments,
+    caption,
     live = false,
-  }: { from: string; body: string; segments: number; live?: boolean } = $props();
+    class: className,
+  }: {
+    from: string;
+    body: string;
+    caption: string;
+    live?: boolean;
+    class?: string;
+  } = $props();
 
-  let parts = $derived.by(() => {
-    const match = live ? body.match(/https?:\/\/\S+/) : null;
-    if (!match || match.index === undefined) return { before: body, url: null, after: '' };
-    return {
-      before: body.slice(0, match.index),
-      url: match[0],
-      after: body.slice(match.index + match[0].length),
-    };
-  });
+  // The capture group keeps each link in the split: the text before the first, the link, the rest.
+  let [before, url, ...after] = $derived(live ? body.split(/(https?:\/\/\S+)/) : [body]);
 </script>
 
-<div class="flex w-full max-w-80 flex-col gap-1.5">
+<div class={['flex w-full max-w-80 flex-col gap-1.5', className]}>
   <p class="pl-3.5 text-caption font-bold">{from} &middot; text message</p>
   <div class="flex min-w-0 items-end gap-1.5">
     <svg
@@ -35,20 +34,18 @@
       <path d="M14 0v14C8 14 3 12 0 8c6 0 11-3 14-8z" />
     </svg>
     <p
-      class="min-w-0 rounded-[1.25rem] rounded-bl-md bg-card px-4 py-3.5 text-caption leading-relaxed [overflow-wrap:anywhere] text-card-foreground shadow-hard sm:text-small"
+      class="min-w-0 rounded-[1.25rem] rounded-bl-md bg-card px-4 py-3.5 text-caption leading-relaxed [overflow-wrap:anywhere] text-card-foreground shadow-hard max-[359px]:px-3 max-[359px]:text-xs sm:text-small"
     >
-      {parts.before}{#if parts.url}
+      {before}{#if url}
         <a
-          href={parts.url}
+          href={url}
           class="text-primary-ink underline underline-offset-2"
           data-sveltekit-preload-data={false}
         >
-          {parts.url}
+          {url}
         </a>
-      {/if}{parts.after}
+      {/if}{after.join('')}
     </p>
   </div>
-  <p class="pl-5 text-caption text-muted-foreground">
-    {countOf(segments, 'segment')}, {body.length} characters
-  </p>
+  <p class="pl-5 text-caption">{caption}</p>
 </div>

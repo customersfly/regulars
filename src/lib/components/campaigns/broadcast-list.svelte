@@ -1,7 +1,7 @@
 <script lang="ts">
   import { countOf, formatCount } from '#lib/format.js';
   import { USE_WORDING, type Redemption } from '#lib/redemption.js';
-  import { zonedDateFormat } from '#lib/wall-clock.js';
+  import { DAY_TIME, zonedDateFormat } from '#lib/wall-clock.js';
   import type { CampaignStatus } from '#lib/server/db/schema.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import * as Card from '#lib/components/ui/card/index.js';
@@ -51,14 +51,7 @@
     redemption: Redemption;
   } = $props();
 
-  let day = $derived(
-    zonedDateFormat(timezone, {
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-    }),
-  );
+  let day = $derived(zonedDateFormat(timezone, DAY_TIME));
 
   const ICONS: Record<CampaignStatus, typeof SendIcon> = {
     draft: PencilLineIcon,

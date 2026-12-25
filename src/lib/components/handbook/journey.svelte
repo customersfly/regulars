@@ -23,7 +23,7 @@
     type JourneyDoor,
     type JourneyNode,
   } from './journey.js';
-  import TextBubble from './text-bubble.svelte';
+  import SmsPreview from '#lib/components/campaigns/sms-preview.svelte';
 
   // The guest journey as one figure: three doors converging on the signup, then a timeline
   // down a spine. Built from the tokens so it reads on a phone, in both themes and to a
@@ -122,7 +122,7 @@
     {@render heading(UserRoundPlusIcon, SIGNUP.title)}
     <p class={CONDITION}>{SIGNUP.body}</p>
     {@render channels('on')}
-    <TextBubble class="mt-3" restaurant={SAMPLE_RESTAURANT} text={SIGNUP.sample} />
+    <SmsPreview class="mt-3" restaurantName={SAMPLE_RESTAURANT} body={SIGNUP.sample} />
     <ol class="mt-3 flex flex-col gap-1 text-caption leading-relaxed text-muted-foreground">
       {#each SIGNUP.notes as note (note)}
         <li>{note}</li>
@@ -170,7 +170,7 @@
               {@render channels(node.text)}
             {/if}
             {#if node.sample}
-              <TextBubble class="mt-3" restaurant={SAMPLE_RESTAURANT} text={node.sample} />
+              <SmsPreview class="mt-3" restaurantName={SAMPLE_RESTAURANT} body={node.sample} />
             {/if}
             {#if node.key === 'referral-reward'}
               <p class="mt-3 text-caption leading-relaxed text-muted-foreground">{LOOP}</p>
@@ -195,7 +195,7 @@
       {@render heading(CakeIcon, BIRTHDAY.title)}
       <p class={CONDITION}>{BIRTHDAY.condition}</p>
       {@render channels(BIRTHDAY.text)}
-      <TextBubble class="mt-3" restaurant={SAMPLE_RESTAURANT} text={BIRTHDAY.sample} />
+      <SmsPreview class="mt-3" restaurantName={SAMPLE_RESTAURANT} body={BIRTHDAY.sample} />
     </div>
   </aside>
 </figure>

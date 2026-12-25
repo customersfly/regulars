@@ -40,7 +40,7 @@ export type JobName = keyof typeof JOBS;
  * The hourly run's clock: well inside the 15 minutes a cron invocation may wait on the app,
  * so the request ends before the platform cuts it.
  */
-export const HOURLY_BUDGET_MS = 5 * 60_000;
+const HOURLY_BUDGET_MS = 5 * 60_000;
 
 export interface JobOutcome {
   ok: boolean;
@@ -97,13 +97,11 @@ async function record(job: JobName, values: Partial<typeof jobRun.$inferInsert>)
 export async function runHourly({
   now = new Date(),
   origin,
-  budgetMs = HOURLY_BUDGET_MS,
 }: {
   now?: Date;
   origin: string;
-  budgetMs?: number;
 }): Promise<Record<string, JobOutcome>> {
-  const deadline = Date.now() + budgetMs;
+  const deadline = Date.now() + HOURLY_BUDGET_MS;
   const half = () => Date.now() + (deadline - Date.now()) / 2;
   const budget = sendBudget();
   const campaignBudget = { left: Math.floor(budget.left / 2) };

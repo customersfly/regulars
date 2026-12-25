@@ -33,7 +33,8 @@ export interface Upload {
   key: string;
   /** From our validation, never the client's claim. */
   contentType: string;
-  body: ArrayBuffer | Blob;
+  /** Bytes: workerd's R2 refuses the proxied File a remote form hands over. */
+  body: ArrayBuffer;
 }
 
 export function getUpload(key: string, options?: ReadOptions): Promise<StoredUpload | null> {
@@ -62,9 +63,9 @@ export async function replaceUpload(
   oldKey: string | null,
 ): Promise<'store' | 'point' | null> {
   try {
-    // As bytes: workerd's R2 refuses the proxied File a remote form hands over.
-    const bytes = upload.body instanceof Blob ? await upload.body.arrayBuffer() : upload.body;
-    await env.UPLOADS.put(upload.key, bytes, { httpMetadata: { contentType: upload.contentType } });
+    await env.UPLOADS.put(upload.key, upload.body, {
+      httpMetadata: { contentType: upload.contentType },
+    });
   } catch (e) {
     console.error(`uploads: storing ${upload.key} failed: ${errorCode(e)}`);
     return 'store';

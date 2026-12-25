@@ -1,7 +1,10 @@
 <script lang="ts">
-  import { formatPhone } from '#lib/format.js';
+  import { countOf, formatPhone } from '#lib/format.js';
   import { offerPath, signupPath } from '#lib/guest-links.js';
   import { DEMO_SLUG } from '#lib/demo.js';
+  import { numberWord } from '#lib/offer-text.js';
+  import { BIRTHDAY_SEND_HOUR, STAGE_TIMING } from '#lib/stages.js';
+  import { clockHour, DAY_MS } from '#lib/wall-clock.js';
   import Seo from '#lib/components/seo.svelte';
   import DemoStepper from '#lib/components/demo/demo-stepper.svelte';
   import MailFrame from '#lib/components/demo/mail-frame.svelte';
@@ -21,7 +24,7 @@
   const LATER = {
     reminder: {
       title: 'The nudge',
-      when: 'Four days later',
+      when: `${numberWord(STAGE_TIMING.reminder.opens / DAY_MS, { capital: true })} days later`,
       condition: 'Only while the gift is still unused. One reminder, never two.',
       noText:
         'By email alone: texts for the reminder start switched off, since it is a second message nobody asked for and each text costs money.',
@@ -34,7 +37,7 @@
     },
     birthday: {
       title: 'The birthday treat',
-      when: 'On their birthday, from 9am',
+      when: `On their birthday, from ${clockHour(BIRTHDAY_SEND_HOUR)}`,
       condition: 'Only for guests who gave a birthday, and once a year.',
       noText: 'By email alone: texts for this message are switched off.',
     },
@@ -75,6 +78,24 @@
     {/if}
     <span class="min-w-0 break-words">{SENT[state]} {where}</span>
   </li>
+{/snippet}
+
+<!-- The text beside a message's email, or why it has none. -->
+{#snippet textLeg(sms: typeof data.welcome.sms, without: string, live = false)}
+  {#if sms}
+    <PhoneText
+      from={data.restaurantName}
+      body={sms.body}
+      caption="{countOf(sms.segments, 'segment')}, {sms.body.length} characters"
+      {live}
+    />
+  {:else}
+    <p
+      class="rounded-3xl border-2 border-dashed border-border px-4 py-5 text-caption leading-relaxed text-pretty text-muted-foreground"
+    >
+      {without}
+    </p>
+  {/if}
 {/snippet}
 
 <div class="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
@@ -131,20 +152,11 @@
     <div
       class="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:items-start"
     >
-      {#if data.welcome.sms}
-        <PhoneText
-          from={data.restaurantName}
-          body={data.welcome.sms.body}
-          segments={data.welcome.sms.segments}
-          live={Boolean(data.token)}
-        />
-      {:else}
-        <p
-          class="rounded-3xl border-2 border-dashed border-border px-4 py-5 text-caption leading-relaxed text-pretty text-muted-foreground"
-        >
-          Texts are switched off for the welcome, so it goes by email alone.
-        </p>
-      {/if}
+      {@render textLeg(
+        data.welcome.sms,
+        'Texts are switched off for the welcome, so it goes by email alone.',
+        Boolean(data.token),
+      )}
       <MailFrame
         from={data.restaurantName}
         subject={data.welcome.email.subject}
@@ -179,19 +191,7 @@
         <div
           class="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:items-start"
         >
-          {#if preview.sms}
-            <PhoneText
-              from={data.restaurantName}
-              body={preview.sms.body}
-              segments={preview.sms.segments}
-            />
-          {:else}
-            <p
-              class="rounded-3xl border-2 border-dashed border-border px-4 py-5 text-caption leading-relaxed text-pretty text-muted-foreground"
-            >
-              {stage.noText}
-            </p>
-          {/if}
+          {@render textLeg(preview.sms, stage.noText)}
           <!-- Folded: three tall frames would make the page a wall of white boxes. -->
           <details class="group">
             <summary

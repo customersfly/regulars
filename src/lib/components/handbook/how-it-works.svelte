@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { BIRTHDAY_SEND_HOUR } from '#lib/stages.js';
+  import { clockHour } from '#lib/wall-clock.js';
   import Callout from './callout.svelte';
   import Journey from './journey.svelte';
   import Topic from './topic.svelte';
@@ -87,8 +89,9 @@
         is still paid, so a restaurant that was paused or had the programme off catches up.
       </li>
       <li>
-        <strong>Birthdays:</strong> offers from 9am in the restaurant’s timezone, at most once per
-        guest per year. A missed birthday is not carried into the next day.
+        <strong>Birthdays:</strong> offers from {clockHour(BIRTHDAY_SEND_HOUR)} in the restaurant’s
+        timezone, at most once per guest per year. A missed birthday is not carried into the next
+        day.
       </li>
       <li>
         <strong>Scheduled campaigns:</strong> one-time campaigns whose time has come are started,

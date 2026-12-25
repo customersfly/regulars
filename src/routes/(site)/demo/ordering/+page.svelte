@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { numberWord } from '#lib/offer-text.js';
+  import { STAGE_TIMING } from '#lib/stages.js';
+  import { DAY_MS } from '#lib/wall-clock.js';
   import Seo from '#lib/components/seo.svelte';
   import GuestPage from '#lib/components/guest/guest-page.svelte';
   import Masthead from '#lib/components/guest/masthead.svelte';
@@ -24,7 +27,7 @@
     },
     {
       title: 'The nudge is off',
-      copy: 'The four-day reminder only goes to guests whose gift is still unused.',
+      copy: `The ${numberWord(STAGE_TIMING.reminder.opens / DAY_MS)}-day reminder only goes to guests whose gift is still unused.`,
     },
     {
       title: 'The review request is lined up',
@@ -58,7 +61,7 @@
     page stands in for it.
   </p>
 
-  <Masthead name={data.restaurantName} logoKey={null} size="sm" />
+  <Masthead name={data.restaurantName} logoKey={null} />
 
   <h1 class="mt-4 text-center font-display text-[2.25rem] leading-[0.95] text-balance">
     Order online

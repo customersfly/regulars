@@ -5,7 +5,7 @@ import { clockHour, DAY_MS, HOUR_MS } from '#lib/wall-clock.js';
 /** The guest journey the handbook draws. Shared with the browser: never imports `#lib/server`. */
 
 export const SAMPLE_RESTAURANT = 'Trattoria Sole';
-export const SAMPLE_REWARD = '$5 off $15';
+const SAMPLE_REWARD = '$5 off $15';
 // Short, like the landing page's: a long host would push a sample past the one text that is sent.
 const ORIGIN = 'https://example.com';
 
@@ -15,9 +15,6 @@ const hours = (ms: number) => ms / HOUR_MS;
 const REMINDER = STAGE_TIMING.reminder;
 const INVITE = STAGE_TIMING['referral-invite'];
 const REVIEW = STAGE_TIMING['review-request'];
-
-/** The restaurant-local hours a referral invite may go out in. */
-const INVITE_HOURS = INVITE.hours ?? { from: 0, to: 24 };
 
 /** A text as the templates assemble one: the restaurant's name, the parts, the STOP tail. */
 const sms = (...parts: string[]) =>
@@ -118,7 +115,7 @@ export const TIMELINE: readonly JourneyNode[] = [
     title: 'Referral invite',
     when: `${hours(INVITE.opens)}-${hours(INVITE.opens) + 1} h`,
     clock: 'after first use',
-    condition: `From ${hours(INVITE.opens) === 1 ? 'an hour' : `${hours(INVITE.opens)} hours`} after first use and within ${hours(INVITE.closes)} hours, which on the hourly job usually means the next run. Sent between ${clockHour(INVITE_HOURS.from)} and ${clockHour(INVITE_HOURS.to)} restaurant time; after a late dinner it waits for the morning. Only while Refer a friend is on (it starts off). Its window closes exactly where the review request’s opens, so no guest is owed both at once.`,
+    condition: `From ${hours(INVITE.opens) === 1 ? 'an hour' : `${hours(INVITE.opens)} hours`} after first use and within ${hours(INVITE.closes)} hours, which on the hourly job usually means the next run. Sent between ${clockHour(INVITE.hours.from)} and ${clockHour(INVITE.hours.to)} restaurant time; after a late dinner it waits for the morning. Only while Refer a friend is on (it starts off). Its window closes exactly where the review request’s opens, so no guest is owed both at once.`,
     doors: ['restaurant', 'friend'],
     text: 'on',
     sample: sms(

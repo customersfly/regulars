@@ -7,34 +7,21 @@ export const DAY_MS = 24 * HOUR_MS;
 
 // Building an Intl.DateTimeFormat is the expensive part. Keys are bounded: zones from the
 // restaurant table, options from source.
-const safeZones = new Map<string, string>();
 const formats = new Map<string, Intl.DateTimeFormat>();
-
-/** A valid IANA zone, or 'UTC' when the stored value is unusable. Never throws. */
-export function safeZone(timeZone: string): string {
-  let safe = safeZones.get(timeZone);
-  if (safe === undefined) {
-    try {
-      new Intl.DateTimeFormat('en-US', { timeZone });
-      safe = timeZone;
-    } catch {
-      safe = 'UTC';
-    }
-    safeZones.set(timeZone, safe);
-  }
-  return safe;
-}
 
 /** A format pinned to a zone, so the server (UTC on workerd) and the browser agree. */
 export function zonedDateFormat(
   timeZone: string,
   options: Intl.DateTimeFormatOptions,
 ): Intl.DateTimeFormat {
-  const zone = safeZone(timeZone);
-  const key = `${zone}\0${JSON.stringify(options)}`;
+  const key = `${timeZone}\0${JSON.stringify(options)}`;
   let format = formats.get(key);
   if (!format) {
-    format = new Intl.DateTimeFormat('en-US', { ...options, timeZone: zone });
+    try {
+      format = new Intl.DateTimeFormat('en-US', { ...options, timeZone });
+    } catch {
+      format = new Intl.DateTimeFormat('en-US', { ...options, timeZone: 'UTC' });
+    }
     formats.set(key, format);
   }
   return format;

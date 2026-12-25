@@ -1,10 +1,9 @@
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { DEMO_OFFER_COOKIE } from '#lib/demo.js';
 import { addDays } from '#lib/dashboard/series.js';
 import { demoProgress, resumeStep } from '#lib/components/demo/steps.js';
 import { DAY_MS } from '#lib/wall-clock.js';
-import { db } from '#lib/server/db/index.js';
 import {
   campaign,
   customer,
@@ -26,22 +25,14 @@ import {
   ensureDemoRestaurant,
   purgeDemo,
 } from './demo.ts';
-import { enroll } from './enrollment.ts';
+import { enroll, welcomeOf } from './enrollment.ts';
 import { giftsOf } from './offers.ts';
-
-const welcomeOf = async (restaurantId: string) =>
-  (
-    await db()
-      .select()
-      .from(campaign)
-      .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, 'welcome')))
-  )[0];
 
 /** A demo guest who joined `daysAgo` with their welcome offer, as a signup leaves them. */
 async function demoGuest(daysAgo = 0) {
   const r = await ensureDemoRestaurant();
   const guest = await makeCustomer(r, { createdAt: new Date(Date.now() - daysAgo * DAY_MS) });
-  const held = await makeOffer(guest, await welcomeOf(r.id));
+  const held = await makeOffer(guest, (await welcomeOf(r.id))!);
   return { r, guest, offer: held };
 }
 
@@ -58,7 +49,7 @@ describe('ensureDemoRestaurant', () => {
     expect(await db.select().from(restaurant)).toHaveLength(1);
     const types = (await db.select().from(campaign)).map((c) => c.type).sort();
     expect(types).toEqual(['birthday', 'referral', 'welcome']);
-    const welcome = await welcomeOf(a.id);
+    const welcome = (await welcomeOf(a.id))!;
     const gifts = await db
       .select()
       .from(offerTemplate)

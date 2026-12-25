@@ -12,6 +12,7 @@
     type RestaurantValues,
   } from '#lib/components/admin/restaurant-fields.svelte';
   import SetupGaps from '#lib/components/admin/setup-gaps.svelte';
+  import Refusal from '#lib/components/refusal.svelte';
   import * as Alert from '#lib/components/ui/alert/index.js';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import * as Avatar from '#lib/components/ui/avatar/index.js';
@@ -54,20 +55,17 @@
   ];
 
   /** The stored restaurant, in the shape the form edits it in. */
-  function saved(): RestaurantValues {
-    const { name, slug, timezone, address, googlePlaceId, googleReviewUrl, redemption } = r;
-    return {
-      name,
-      slug,
-      timezone,
-      address,
-      googlePlaceId,
-      googleReviewUrl,
-      redemption,
-      orderingUrl: r.orderingUrl,
-      orderingPhone: r.orderingPhone,
-    };
-  }
+  const saved = (): RestaurantValues => ({
+    name: r.name,
+    slug: r.slug,
+    timezone: r.timezone,
+    address: r.address,
+    googlePlaceId: r.googlePlaceId,
+    googleReviewUrl: r.googleReviewUrl,
+    redemption: r.redemption,
+    orderingUrl: r.orderingUrl,
+    orderingPhone: r.orderingPhone,
+  });
 
   // A derived string: a reload brings a new `r`, which would reseed what reads `r.id` itself.
   let id = $derived(r.id);
@@ -116,7 +114,6 @@
     forms.invite.result && !forms.invite.result.emailSent ? forms.invite.result.email : null,
   );
   let inviteErrors = $derived(fieldIssues(forms.invite));
-  let inviteIssue = $derived(formIssue(forms.invite));
 </script>
 
 <Seo title={r.name} description="Restaurant settings." noindex />
@@ -316,12 +313,7 @@
     </p>
   </div>
 
-  {#if formIssue(forms.save)}
-    <Alert.Root variant="destructive">
-      <CircleAlertIcon />
-      <Alert.Description>{formIssue(forms.save)}</Alert.Description>
-    </Alert.Root>
-  {/if}
+  <Refusal message={formIssue(forms.save)} />
 
   <!-- Follows the scroll, and only while there is something to save. -->
   {#if dirty}
@@ -396,12 +388,7 @@
           />
           <Field.FieldError errors={[{ message: inviteErrors.email }]} />
         </Field.Field>
-        {#if inviteIssue}
-          <Alert.Root variant="destructive">
-            <CircleAlertIcon />
-            <Alert.Description>{inviteIssue}</Alert.Description>
-          </Alert.Root>
-        {/if}
+        <Refusal message={formIssue(forms.invite)} />
         <Button type="submit" variant="cta" size="cta-sm" pending={forms.invite.pending > 0}>
           {#if forms.invite.pending > 0}<Spinner data-icon="inline-start" />{/if}
           Send the invite

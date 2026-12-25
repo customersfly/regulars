@@ -111,7 +111,6 @@ export async function topUpOffer(
   offerId: string,
   templates: GiftTemplate[],
 ): Promise<void> {
-  if (templates.length === 0) return;
   const rows = templates.map(
     (t) =>
       sql`(${crypto.randomUUID()}, ${t.id}, ${t.position}::integer, ${t.description}, ${t.promoCode}, ${t.orderingUrl})`,

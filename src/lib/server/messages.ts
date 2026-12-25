@@ -162,19 +162,11 @@ export function compose(
 
     case 'broadcast': {
       const { copy } = message;
-      const offer = message.offer && {
-        gift: message.offer.gift,
-        offerUrl: offerUrl(origin, message.offer.token),
-        doors,
-      };
+      const offer = message.offer
+        ? { gift: message.offer.gift, offerUrl: offerUrl(origin, message.offer.token), doors }
+        : undefined;
       return {
-        email: () =>
-          broadcastEmail({
-            ...head,
-            subject: copy.subject,
-            body: copy.body,
-            offer: offer ?? undefined,
-          }),
+        email: () => broadcastEmail({ ...head, subject: copy.subject, body: copy.body, offer }),
         sms: () =>
           broadcastSms({
             restaurantName,

@@ -1,3 +1,4 @@
+import { error } from '@sveltejs/kit';
 import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { resubscribeUrl } from '#lib/guest-links.js';
 import { db } from '#lib/server/db/index.js';
@@ -13,9 +14,8 @@ import { letterhead, type Sender } from '#lib/server/messages.js';
  * issue GETs); each write is guarded so a replayed POST changes nothing.
  */
 
-/** The token's guest as the two pages need them, or undefined for an unknown token. */
+/** The token and its guest as the two pages need them. An unknown token is a 404. */
 export async function subscriptionFor(token: string) {
-  if (!token) return undefined;
   const [row] = await db()
     .select({
       subscribed: sql<boolean>`${customer.emailOptedOutAt} is null`,
@@ -28,7 +28,8 @@ export async function subscriptionFor(token: string) {
     .innerJoin(restaurant, eq(customer.restaurantId, restaurant.id))
     .where(eq(customer.unsubscribeToken, token))
     .limit(1);
-  return row;
+  if (!row) error(404, 'This link doesn’t work');
+  return { ...row, token };
 }
 
 /** Stops email. The first opt-out's timestamp is kept. */

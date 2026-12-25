@@ -1,6 +1,7 @@
 <script lang="ts">
   import { reveal } from '#lib/attachments/reveal.js';
   import { brand } from '#lib/brand.js';
+  import { DEFAULT_GUEST_ACCENT, guestAccent } from '#lib/guest-accent.js';
   import { monogramLetter } from '#lib/monogram.js';
   import DeckQr from './deck-qr.svelte';
   import SlideShell from './slide-shell.svelte';
@@ -11,33 +12,23 @@
   // Literal colours: printed card stock does not repaint with the theme.
   const STOCK = 'oklch(0.985 0.012 85)';
   const INK = 'oklch(0.52 0.13 68)';
-  const INK_SOFT = 'oklch(0.9 0.06 80)';
   const TEXT = 'oklch(0.26 0.02 50)';
   const RULE = 'oklch(0.87 0.02 76)';
   const paper = `background:${STOCK};color:${TEXT}`;
 
   const { name, offer } = SAMPLE;
   const initial = monogramLetter(name);
+  const { fill, onFill } = guestAccent(DEFAULT_GUEST_ACCENT);
 
-  // One shape per placement the restaurant controls, in the placements slide's order.
-  const SHAPES = [
-    { shape: 'poster', label: 'Window poster' },
-    { shape: 'card', label: 'Counter card' },
-    { shape: 'sticker', label: 'Box sticker' },
-    { shape: 'tray', label: 'Tray card' },
-    { shape: 'tent', label: 'Table tent' },
-  ] as const;
-  const pieces = PLACEMENTS.filter((placement) => placement.group === 'yours').map(
-    (placement, i) => {
-      const { shape, label } = SHAPES[i];
-      const squash = (text: string) => text.toLowerCase().replace(/[^a-z]/g, '');
-      // Shape, then location, unless the location already names the shape.
-      const caption = squash(placement.place).includes(squash(label))
-        ? label
-        : `${label} · ${placement.place}`;
-      return { shape, caption, hook: placement.hook ?? 'First time here?' };
-    },
-  );
+  // One shape per placement the restaurant controls, in the order `sample.ts` lists them.
+  const [poster, counter, box, tray, tent] = PLACEMENTS.filter(({ group }) => group === 'yours');
+  const pieces = [
+    { shape: 'poster', caption: `Window poster · ${poster.place}`, hook: poster.hook },
+    { shape: 'card', caption: `Counter card · ${counter.place}`, hook: counter.hook },
+    { shape: 'sticker', caption: 'Box sticker', hook: box.hook },
+    { shape: 'tray', caption: 'Tray card', hook: tray.hook },
+    { shape: 'tent', caption: 'Table tent', hook: tent.hook },
+  ];
 </script>
 
 {#snippet masthead(size: 'lg' | 'sm')}
@@ -47,7 +38,7 @@
         'flex shrink-0 items-center justify-center rounded-full font-display',
         size === 'lg' ? 'size-8 text-sm' : 'size-5 text-[0.6rem]',
       ]}
-      style="background:{INK_SOFT};color:{INK}"
+      style="background:{fill};color:{onFill}"
     >
       {initial}
     </span>

@@ -5,34 +5,47 @@
   import Onboarding from '#lib/components/handbook/onboarding.svelte';
   import OwnerDashboard from '#lib/components/handbook/owner-dashboard.svelte';
   import RunningIt from '#lib/components/handbook/running-it.svelte';
-  import { HANDBOOK_SECTIONS } from '#lib/components/handbook/sections.js';
   import Seo from '#lib/components/seo.svelte';
   import TabRail from '#lib/components/tab-rail.svelte';
   import ClipboardListIcon from '@lucide/svelte/icons/clipboard-list';
   import GaugeIcon from '@lucide/svelte/icons/gauge';
   import LayoutDashboardIcon from '@lucide/svelte/icons/layout-dashboard';
   import RouteIcon from '@lucide/svelte/icons/route';
-  import type { Component } from 'svelte';
 
-  type SectionId = (typeof HANDBOOK_SECTIONS)[number]['id'];
-
-  const BODY: Record<SectionId, Component> = {
-    'how-it-works': HowItWorks,
-    onboarding: Onboarding,
-    'owner-dashboard': OwnerDashboard,
-    'running-it': RunningIt,
-  };
-
-  const ICON: Record<SectionId, Component> = {
-    'how-it-works': RouteIcon,
-    onboarding: ClipboardListIcon,
-    'owner-dashboard': LayoutDashboardIcon,
-    'running-it': GaugeIcon,
-  };
+  /** In page order: each id is its `<section>`'s, and the rail lists them. */
+  const SECTIONS = [
+    {
+      id: 'how-it-works',
+      title: 'How it works',
+      blurb: 'Signup, gifts, messaging, measurement and access.',
+      icon: RouteIcon,
+      body: HowItWorks,
+    },
+    {
+      id: 'onboarding',
+      title: 'Onboarding a restaurant',
+      blurb: 'Create, give access, print and hand over. Check the setup before the first guest.',
+      icon: ClipboardListIcon,
+      body: Onboarding,
+    },
+    {
+      id: 'owner-dashboard',
+      title: 'What the owner sees',
+      blurb: 'Results, settings, campaigns and downloads.',
+      icon: LayoutDashboardIcon,
+      body: OwnerDashboard,
+    },
+    {
+      id: 'running-it',
+      title: 'Running it day to day',
+      blurb: 'The schedule, failed sends, consent, campaigns and records.',
+      icon: GaugeIcon,
+      body: RunningIt,
+    },
+  ];
 
   // Before the observer speaks, the first section is current: on the server and at first paint.
-  let seen = $state('');
-  let current = $derived(seen || HANDBOOK_SECTIONS[0].id);
+  let current = $state(SECTIONS[0].id);
 </script>
 
 <Seo title="Handbook" description="How {brand.name} works, and how to run it." noindex />
@@ -50,7 +63,7 @@
 <div class="sticky top-17 z-10 -mx-4 mt-6 bg-background px-4 py-2 sm:-mx-6 sm:px-6 lg:hidden">
   <TabRail
     label="Handbook sections"
-    tabs={HANDBOOK_SECTIONS.map((section) => ({
+    tabs={SECTIONS.map((section) => ({
       href: `#${section.id}`,
       label: section.title,
       current: current === section.id,
@@ -63,8 +76,7 @@
 <div class="mt-6 grid gap-6 lg:mt-10 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12">
   <nav aria-label="Handbook contents" class="hidden lg:block">
     <ul class="sticky top-24 flex flex-col gap-2">
-      {#each HANDBOOK_SECTIONS as section (section.id)}
-        {const Icon = $derived(ICON[section.id])}
+      {#each SECTIONS as section (section.id)}
         {const here = $derived(current === section.id)}
         <li>
           <!-- The section being read is a card; the rest sit flat on the ground. -->
@@ -76,7 +88,7 @@
               here ? 'bg-card font-bold shadow-hard' : 'font-medium',
             ]}
           >
-            <Icon class="size-4 shrink-0" aria-hidden="true" />
+            <section.icon class="size-4 shrink-0" aria-hidden="true" />
             <span class="truncate">{section.title}</span>
           </a>
         </li>
@@ -88,20 +100,19 @@
   <div
     class="flex max-w-[38rem] min-w-0 flex-col gap-14"
     {@attach scrollSpy(
-      HANDBOOK_SECTIONS.map(({ id }) => id),
+      SECTIONS.map(({ id }) => id),
       '-20% 0px -79% 0px',
-      (id) => (seen = id),
+      (id) => (current = id),
     )}
   >
-    {#each HANDBOOK_SECTIONS as section (section.id)}
-      {const Body = $derived(BODY[section.id])}
+    {#each SECTIONS as section (section.id)}
       <section id={section.id} class="max-lg:scroll-mt-32 lg:scroll-mt-24">
         <h2 class="font-display text-2xl text-balance">{section.title}</h2>
         <p class="mt-2 text-small leading-relaxed text-pretty text-muted-foreground">
           {section.blurb}
         </p>
         <div class="body mt-6 text-base leading-relaxed">
-          <Body />
+          <section.body />
         </div>
       </section>
     {/each}

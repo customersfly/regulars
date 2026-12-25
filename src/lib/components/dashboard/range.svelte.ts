@@ -3,14 +3,6 @@ import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import { DEFAULT_RANGE, RANGES, type RangeKey } from '#lib/dashboard/series.js';
 
-const KEYS: ReadonlySet<string> = new Set(RANGES.map((r) => r.key));
-
-/** The range a Results URL asks for (`?range=7d`), or the default for a missing or unknown one. */
-export function rangeParam(url: { searchParams: { get(name: string): string | null } }): RangeKey {
-  const asked = url.searchParams.get('range');
-  return asked !== null && KEYS.has(asked) ? (asked as RangeKey) : DEFAULT_RANGE;
-}
-
 /**
  * The Results range, held by the dashboard layout so its control can sit on the band's rail
  * row while the page below reads it. It lives in the URL, so a reload or a shared link keeps
@@ -18,7 +10,9 @@ export function rangeParam(url: { searchParams: { get(name: string): string | nu
  */
 export class ResultsRange {
   get key(): RangeKey {
-    return rangeParam(page.shallow?.url ?? page.url);
+    // Typed by anyone, so an unknown value reads as the default.
+    const asked = (page.shallow?.url ?? page.url).searchParams.get('range');
+    return RANGES.find((r) => r.key === asked)?.key ?? DEFAULT_RANGE;
   }
 
   set key(next: RangeKey) {

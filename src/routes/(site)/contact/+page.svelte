@@ -1,17 +1,19 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { brand } from '#lib/brand.js';
+  import { firstName } from '#lib/guest-name.js';
+  import { CONTACT_MESSAGE_MAX } from '#lib/validation.js';
   import Seo from '#lib/components/seo.svelte';
+  import Refusal from '#lib/components/refusal.svelte';
+  import { formIssue } from '#lib/components/admin/issues.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { Textarea } from '#lib/components/ui/textarea/index.js';
   import { Spinner } from '#lib/components/ui/spinner/index.js';
   import * as Field from '#lib/components/ui/field/index.js';
-  import * as Alert from '#lib/components/ui/alert/index.js';
   import { ErrorSummary } from '#lib/components/ui/error-summary/index.js';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CheckIcon from '@lucide/svelte/icons/check';
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import MailIcon from '@lucide/svelte/icons/mail';
   import SendIcon from '@lucide/svelte/icons/send';
   import { sendMessage } from './contact.remote';
@@ -32,8 +34,6 @@
     },
   ];
 
-  const MESSAGE_MAX = 5000;
-
   // An instance released when the page is left, so a second visit starts with a fresh form.
   const contact = sendMessage.for('contact');
   const { fields } = contact;
@@ -43,11 +43,7 @@
   type Wrong = (typeof WRONG)[number];
 
   // The receipt greets by first name.
-  const sent = $derived(contact.result?.sent ? (contact.result.name.split(/\s+/)[0] ?? '') : null);
-  // A refusal about the whole message (a limit or a failed send) has an empty path.
-  const refusal = $derived(
-    fields.allIssues()?.find((issue) => issue.path.length === 0)?.message ?? null,
-  );
+  const sent = $derived(contact.result?.sent ? firstName(contact.result.name) : null);
   // `[control id, message]` in form order, as the summary lists them.
   const summary = $derived(
     WRONG.flatMap((field) => {
@@ -214,23 +210,19 @@
                   rows={6}
                   class="min-h-44"
                   required
-                  maxlength={MESSAGE_MAX}
+                  maxlength={CONTACT_MESSAGE_MAX}
                   placeholder="The kind of place you run, how guests order today, and what you’d like help with."
                 />
                 <Field.Error errors={fields.message.issues()} />
-                {#if typed > MESSAGE_MAX - 500}
+                {#if typed > CONTACT_MESSAGE_MAX - 500}
                   <Field.Description class="tabular-nums">
-                    {MESSAGE_MAX - typed} characters left.
+                    {CONTACT_MESSAGE_MAX - typed} characters left.
                   </Field.Description>
                 {/if}
               </Field.Field>
 
-              {#if refusal}
-                <Alert.Root variant="destructive">
-                  <CircleAlertIcon />
-                  <Alert.Description>{refusal}</Alert.Description>
-                </Alert.Root>
-              {/if}
+              <!-- A refusal about the whole message: a limit or a failed send. -->
+              <Refusal message={formIssue(contact)} />
 
               <div class="flex border-t-2 border-dashed border-border pt-4 sm:justify-end">
                 <Button

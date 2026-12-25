@@ -1,4 +1,4 @@
-import { DAY_MS } from '#lib/wall-clock.js';
+import { DAY_MS, zonedDateFormat } from '#lib/wall-clock.js';
 
 /**
  * A restaurant's daily history as the buckets a chart draws. A day is `YYYY-MM-DD` in the
@@ -47,13 +47,8 @@ export interface Bucket {
   value: number;
 }
 
-/** A bucket of a level: null before any reading, which is not the same as zero. */
-export type LevelBucket = Omit<Bucket, 'value'> & { value: number | null };
-
-export function parseDay(day: string): Date {
-  const [y, m, d] = day.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d));
-}
+/** A date-only ISO string parses as UTC midnight, never local. */
+export const parseDay = (day: string): Date => new Date(day);
 
 export function addDays(day: string, n: number): string {
   return new Date(parseDay(day).getTime() + n * DAY_MS).toISOString().slice(0, 10);
@@ -102,8 +97,8 @@ export function bucketSum(points: readonly DayPoint[], buckets: readonly Bucket[
 export function bucketLast(
   points: readonly DayPoint[],
   buckets: readonly Bucket[],
-  opening: number | null,
-): LevelBucket[] {
+  opening: number,
+): Bucket[] {
   const days = byDay(points);
   let last = opening;
   return buckets.map((b) => {
@@ -140,21 +135,12 @@ export function flowDelta(points: readonly DayPoint[], today: string, range: Ran
 
 /** Axis and tooltip labels for a bucket's first day, formatted in UTC like the arithmetic. */
 export function dayFormat(grain: Grain) {
-  const short = new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
-  const long = new Intl.DateTimeFormat('en-US', {
-    weekday: grain === 'day' ? 'short' : undefined,
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
-  return {
-    tick: (day: string) => short.format(parseDay(day)),
-    full: (day: string) => (grain === 'week' ? 'Week of ' : '') + long.format(parseDay(day)),
-  };
+  const short = zonedDateFormat('UTC', { month: 'short', day: 'numeric' });
+  const long = zonedDateFormat('UTC', { weekday: 'short', month: 'short', day: 'numeric' });
+  const tick = (day: string) => short.format(parseDay(day));
+  const full = (day: string) =>
+    grain === 'week' ? `Week of ${tick(day)}` : long.format(parseDay(day));
+  return { tick, full };
 }
 
 /** A round number (1, 2, 2.5 or 5 × 10ⁿ) at or above `max`, for the top of an axis. */

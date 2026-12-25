@@ -24,10 +24,7 @@ test('the console refuses an owner and answers a signed-out call with a 401', as
   });
   await expect(
     asRequest({ user: admin, isRemoteRequest: true }, () => getConsole()),
-  ).resolves.toMatchObject({
-    restaurants: [],
-    jobs: [],
-  });
+  ).resolves.toMatchObject({ restaurants: [] });
 });
 
 test('a restaurant page refuses an owner, even of that restaurant', async ({ owner, admin }) => {

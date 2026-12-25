@@ -15,6 +15,7 @@ import {
   unique,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
+import { REDEMPTION_MODES, type Redemption } from '../../redemption.ts';
 import { user } from './auth.schema.ts';
 
 /**
@@ -23,21 +24,23 @@ import { user } from './auth.schema.ts';
  * columns are typed with the unions below and fenced by a CHECK.
  */
 
-export type Redemption = 'online' | 'in-store' | 'both';
 export type CampaignType = 'welcome' | 'birthday' | 'referral' | 'broadcast';
 /** Automations are 'active' or 'draft'; a broadcast moves draft, scheduled, sending, sent. */
 export type CampaignStatus = 'draft' | 'active' | 'scheduled' | 'sending' | 'sent' | 'cancelled';
-export type Channels = 'email' | 'sms' | 'both';
+const CHANNELS = ['email', 'sms', 'both'] as const;
+export type Channels = (typeof CHANNELS)[number];
 export type Channel = 'email' | 'sms';
 export type RunStatus = 'running' | 'done' | 'cancelled';
-export type MessageKind =
-  | 'welcome'
-  | 'reminder'
-  | 'review-request'
-  | 'referral-invite'
-  | 'referral-reward'
-  | 'birthday'
-  | 'broadcast';
+const MESSAGE_KINDS = [
+  'welcome',
+  'reminder',
+  'review-request',
+  'referral-invite',
+  'referral-reward',
+  'birthday',
+  'broadcast',
+] as const;
+export type MessageKind = (typeof MESSAGE_KINDS)[number];
 /** 'pending' is a claim whose provider call has not settled yet. */
 export type MessageStatus = 'pending' | 'sent' | 'failed' | 'skipped';
 
@@ -53,7 +56,6 @@ const oneOf = (column: AnyPgColumn, values: readonly string[]): SQL =>
     values.map((value) => sql.raw(`'${value}'`)),
     sql`, `,
   )})`;
-const CHANNELS = ['email', 'sms', 'both'] as const;
 
 export const restaurant = pgTable(
   'restaurant',
@@ -89,7 +91,7 @@ export const restaurant = pgTable(
   },
   (t) => [
     uniqueIndex('restaurant_slug_uq').on(t.slug),
-    check('restaurant_redemption_valid', oneOf(t.redemption, ['online', 'in-store', 'both'])),
+    check('restaurant_redemption_valid', oneOf(t.redemption, REDEMPTION_MODES)),
   ],
 );
 
@@ -506,18 +508,7 @@ export const message = pgTable(
     }).onDelete('restrict'),
     check('message_channel_valid', oneOf(t.channel, ['email', 'sms'])),
     check('message_status_valid', oneOf(t.status, ['pending', 'sent', 'failed', 'skipped'])),
-    check(
-      'message_kind_valid',
-      oneOf(t.kind, [
-        'welcome',
-        'reminder',
-        'review-request',
-        'referral-invite',
-        'referral-reward',
-        'birthday',
-        'broadcast',
-      ]),
-    ),
+    check('message_kind_valid', oneOf(t.kind, MESSAGE_KINDS)),
   ],
 );
 

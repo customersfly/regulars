@@ -32,7 +32,7 @@
     .map(([name, value]) => `--${name}:${value};`)
     .join('')}}</style>`;
   let inkStyle = $derived(
-    `<style>html:root,html:root.dark{--primary-ink:${ink.ink};--mark-soft:${ink.soft};--primary:${ink.fill};--primary-foreground:${ink.onFill};--ring-base:${ink.ink};--ring:${ink.ink};}</style>`,
+    `<style>html:root,html:root.dark{--primary-ink:${ink.ink};--primary:${ink.fill};--primary-foreground:${ink.onFill};--ring-base:${ink.ink};--ring:${ink.ink};}</style>`,
   );
 </script>
 

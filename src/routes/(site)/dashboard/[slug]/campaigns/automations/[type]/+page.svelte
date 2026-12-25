@@ -3,6 +3,7 @@
   import { countOf, formatCount, formatPercent } from '#lib/format.js';
   import { USE_WORDING, redeemsInStore, redeemsOnline } from '#lib/redemption.js';
   import { sendsEmail, sendsSms } from '#lib/sms.js';
+  import Refusal from '#lib/components/refusal.svelte';
   import Seo from '#lib/components/seo.svelte';
   import StatTile from '#lib/components/stat-tile.svelte';
   import {
@@ -25,7 +26,6 @@
   import { Input } from '#lib/components/ui/input/index.js';
   import { Spinner } from '#lib/components/ui/spinner/index.js';
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CirclePauseIcon from '@lucide/svelte/icons/circle-pause';
   import {
     getAutomation,
@@ -92,12 +92,7 @@
     </Alert.Root>
   {/if}
 
-  {#if formIssue(forms.on)}
-    <Alert.Root variant="destructive">
-      <CircleAlertIcon />
-      <Alert.Description>{formIssue(forms.on)}</Alert.Description>
-    </Alert.Root>
-  {/if}
+  <Refusal message={formIssue(forms.on)} />
 
   <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
     <div>
@@ -132,9 +127,7 @@
               </AlertDialog.Description>
             </AlertDialog.Header>
             <AlertDialog.Footer>
-              <AlertDialog.Cancel variant="cta-outline" size="cta-sm">
-                Keep it on
-              </AlertDialog.Cancel>
+              <AlertDialog.Cancel>Keep it on</AlertDialog.Cancel>
               <form
                 {...forms.on.enhance(async ({ submit }) => {
                   const done = await submit();
@@ -145,12 +138,7 @@
                 <input {...forms.on.fields.slug.as('hidden', r.slug)} />
                 <input {...forms.on.fields.type.as('hidden', a.type)} />
                 <input {...forms.on.fields.on.as('hidden', 'false')} />
-                <AlertDialog.Action
-                  type="submit"
-                  variant="cta-charcoal"
-                  size="cta-sm"
-                  disabled={toggling}
-                >
+                <AlertDialog.Action type="submit" disabled={toggling}>
                   {#if toggling}<Spinner data-icon="inline-start" />{/if}
                   Turn it off
                 </AlertDialog.Action>

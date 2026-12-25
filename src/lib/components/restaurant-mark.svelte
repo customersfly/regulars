@@ -2,7 +2,6 @@
   // Each size names a box the logo is fitted into in its own proportions (never cropped), a
   // diameter for the monogram, and `pad`, the width of the stub a logo is mounted on.
   const SIZES = {
-    sm: { logo: 'max-h-11 max-w-33', pad: '[--pad:6px]', mark: 'size-11 text-lg' },
     md: { logo: 'max-h-12 max-w-36', pad: '[--pad:6px]', mark: 'size-12 text-xl' },
     band: {
       logo: 'max-h-12 max-w-24 sm:max-h-14 sm:max-w-42',
@@ -10,8 +9,6 @@
       mark: 'size-12 text-xl sm:size-14 sm:text-2xl',
     },
   } as const;
-
-  export type RestaurantMarkSize = keyof typeof SIZES;
 </script>
 
 <script lang="ts">
@@ -30,7 +27,7 @@
   }: {
     name: string;
     logoKey: string | null;
-    size: RestaurantMarkSize;
+    size: keyof typeof SIZES;
     class?: string;
   } = $props();
 </script>

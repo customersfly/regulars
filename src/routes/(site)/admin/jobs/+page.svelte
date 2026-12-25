@@ -120,21 +120,21 @@
             <span class="font-semibold">{job.job}</span>
             <span class="mt-0.5 block text-caption text-muted-foreground">{job.description}</span>
           </Table.Cell>
-          <Table.Cell class="tabular-nums">
+          <Table.Cell>
             {#if job.lastStartedAt}
               <LocalTime date={job.lastStartedAt} />
             {:else}
               Never
             {/if}
           </Table.Cell>
-          <Table.Cell class="tabular-nums">
+          <Table.Cell>
             {#if job.lastSucceededAt}
               <LocalTime date={job.lastSucceededAt} />
             {:else}
               Never
             {/if}
           </Table.Cell>
-          <Table.Cell class="tabular-nums">
+          <Table.Cell>
             {#if job.ms !== null}
               {took(job.ms)}
             {:else if job.lastStartedAt}
@@ -150,7 +150,7 @@
                 <span class="text-caption">{job.lastError}</span>
               </span>
             {:else if job.lastCounts}
-              <span class="text-small tabular-nums">{counted(job.lastCounts)}</span>
+              <span class="text-small">{counted(job.lastCounts)}</span>
             {/if}
           </Table.Cell>
         </Table.Row>

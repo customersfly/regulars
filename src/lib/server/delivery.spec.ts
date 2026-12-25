@@ -246,7 +246,7 @@ describe('sendAgain', () => {
     const failed = await s.ledgerRow({ createdAt: new Date(Date.now() - 60 * 60_000) });
     let swept = -1;
     email.sendEmail.mockImplementationOnce(async () => {
-      swept = await sweepStaleClaims(15);
+      swept = await sweepStaleClaims();
       return { status: 'sent', id: 're_again' };
     });
 
@@ -316,7 +316,7 @@ test('sweepStaleClaims fails pending rows older than the cutoff and leaves fresh
   const stale = await s.ledgerRow({ status: 'pending', createdAt: old });
   const fresh = await s.ledgerRow({ kind: 'review-request', status: 'pending' });
 
-  expect(await sweepStaleClaims(15)).toBe(1);
+  expect(await sweepStaleClaims()).toBe(1);
   const after = await rows(s.issued.id);
   expect(after.find((r) => r.id === stale.id)?.status).toBe('failed');
   expect(after.find((r) => r.id === fresh.id)?.status).toBe('pending');

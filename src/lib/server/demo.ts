@@ -7,7 +7,7 @@ import { toE164 } from '#lib/phone.js';
 import { sendsSms } from '#lib/sms.js';
 import { EMAIL_RE } from '#lib/validation.js';
 import { DAY_MS } from '#lib/wall-clock.js';
-import { createAutomations } from '#lib/server/automations.js';
+import { automationId, createAutomations } from '#lib/server/automations.js';
 import { clientKey } from '#lib/server/client-address.js';
 import { generateToken } from '#lib/server/codes.js';
 import { notifyRecipients } from '#lib/server/contact.js';
@@ -24,7 +24,6 @@ import {
   restaurant,
   type Campaign,
   type Channel,
-  type MessageStatus,
   type Restaurant,
 } from '#lib/server/db/schema.js';
 import { SAMPLE_ACTIVITY, withSample } from '#lib/server/demo-baseline.js';
@@ -149,10 +148,9 @@ export async function demoVisitor(restaurantId: string, token: string | undefine
 /** Purges first and drops a cookie that names nobody. */
 export async function demoVisit(
   cookies: Cookies,
-  now = new Date(),
 ): Promise<{ restaurant: Restaurant; visitor: DemoVisitor | null }> {
   const r = await ensureDemoRestaurant();
-  await tryPurgeDemo(now);
+  await tryPurgeDemo();
   const token = cookies.get(DEMO_OFFER_COOKIE);
   const visitor = await demoVisitor(r.id, token);
   if (token && !visitor) cookies.delete(DEMO_OFFER_COOKIE, { path: '/' });
@@ -177,9 +175,9 @@ export async function purgeDemo(now: Date): Promise<{ guests: number }> {
 }
 
 /** The purge for a visit or a signup, because the hourly job may be off. A failure stops neither. */
-export async function tryPurgeDemo(now = new Date()): Promise<void> {
+export async function tryPurgeDemo(): Promise<void> {
   try {
-    await purgeDemo(now);
+    await purgeDemo(new Date());
   } catch (e) {
     console.error(`demo: purge failed: ${errorCode(e)}`);
   }
@@ -215,7 +213,7 @@ export async function demoMessages(r: Restaurant, visitor: DemoVisitor | null, o
     .from(campaign)
     .where(and(eq(campaign.restaurantId, r.id), inArray(campaign.type, ['welcome', 'birthday'])));
   const welcome = automations.find((c) => c.type === 'welcome')!;
-  const birthday = automations.find((c) => c.type === 'birthday');
+  const birthday = automations.find((c) => c.type === 'birthday')!;
   const [gifts, birthdayGifts, legs] = await Promise.all([
     // Every gift, not `giftsOf`: that narrows to the pick, and the welcome sent offered them all.
     visitor
@@ -229,7 +227,7 @@ export async function demoMessages(r: Restaurant, visitor: DemoVisitor | null, o
           .where(eq(offerItem.offerId, visitor.offerId))
           .orderBy(asc(offerItem.position), asc(offerItem.id))
       : campaignGifts(welcome.id),
-    birthday ? campaignGifts(birthday.id) : [],
+    campaignGifts(birthday.id),
     visitor
       ? db()
           .select({ channel: message.channel, status: message.status })
@@ -241,8 +239,8 @@ export async function demoMessages(r: Restaurant, visitor: DemoVisitor | null, o
   const token = visitor?.token ?? generateToken();
   const to = visitor ?? SAMPLE_GUEST;
   const sendState = (channel: Channel): SendState => {
-    const status: MessageStatus | undefined = legs.find((l) => l.channel === channel)?.status;
-    return status === 'sent' ? 'sent' : status === 'failed' ? 'failed' : 'unsent';
+    const status = legs.find((l) => l.channel === channel)?.status;
+    return status === 'sent' || status === 'failed' ? status : 'unsent';
   };
 
   const later: LaterMessage[] = [
@@ -262,16 +260,14 @@ export async function demoMessages(r: Restaurant, visitor: DemoVisitor | null, o
         { to, texts: sendsSms(welcome.reviewChannels) },
       ),
     },
-  ];
-  if (birthday && birthdayGifts[0]) {
-    later.push({
+    {
       kind: 'birthday',
       preview: previewMessage({ kind: 'birthday', token, gift: birthdayGifts[0] }, r, origin, {
         to,
         texts: sendsSms(birthday.channels),
       }),
-    });
-  }
+    },
+  ];
 
   return {
     welcome: previewMessage({ kind: 'welcome', token, gifts }, r, origin, {
@@ -296,11 +292,7 @@ export async function orderingGift(r: Restaurant, visitor: DemoVisitor | null) {
     const [gift] = await giftsOf(visitor.offerId);
     if (gift) return { description: gift.description, promoCode: gift.promoCode, own: true };
   }
-  const [welcome] = await db()
-    .select({ id: campaign.id })
-    .from(campaign)
-    .where(and(eq(campaign.restaurantId, r.id), eq(campaign.type, 'welcome')));
-  const [first] = welcome ? await campaignGifts(welcome.id) : [];
+  const [first] = await campaignGifts((await automationId(r.id, 'welcome'))!);
   return { description: first?.description ?? '', promoCode: first?.promoCode ?? null, own: false };
 }
 
@@ -308,16 +300,15 @@ export async function orderingGift(r: Restaurant, visitor: DemoVisitor | null) {
 export async function demoResults(
   r: Restaurant,
   visitor: DemoVisitor | null,
-  now = new Date(),
 ): Promise<{ stats: DashboardStats; activity: ActivityItem[] }> {
   const stats = withSample(await dashboardStats(r));
   return {
     stats,
-    activity: [...visitorActivity(visitor, now), ...SAMPLE_ACTIVITY].slice(0, ACTIVITY_LIMIT),
+    activity: [...visitorActivity(visitor), ...SAMPLE_ACTIVITY].slice(0, ACTIVITY_LIMIT),
   };
 }
 
-function visitorActivity(visitor: DemoVisitor | null, now: Date): ActivityItem[] {
+function visitorActivity(visitor: DemoVisitor | null): ActivityItem[] {
   if (!visitor) return [];
   const detail = visitor.gift ? `${visitor.gift} · You` : 'You';
   const events: (Omit<ActivityItem, 'age'> & { at: Date | null })[] = [
@@ -351,7 +342,7 @@ function visitorActivity(visitor: DemoVisitor | null, now: Date): ActivityItem[]
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .map(({ at, ...item }) => ({
       ...item,
-      age: formatAge(Math.max(0, Math.round((now.getTime() - at.getTime()) / 1000))),
+      age: formatAge(Math.max(0, Math.round((Date.now() - at.getTime()) / 1000))),
     }));
 }
 

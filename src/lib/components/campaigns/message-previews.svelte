@@ -1,6 +1,5 @@
 <script lang="ts">
   import * as Card from '#lib/components/ui/card/index.js';
-  import MailIcon from '@lucide/svelte/icons/mail';
   import MessageSquareIcon from '@lucide/svelte/icons/message-square';
   import EmailPreview from './email-preview.svelte';
   import SmsPreview from './sms-preview.svelte';
@@ -62,17 +61,7 @@
                 </p>
               {/if}
               <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
-                <div class="flex min-w-0 flex-col gap-2">
-                  <p class="flex items-center gap-1.5 text-caption text-muted-foreground">
-                    <MailIcon class="size-3.5 shrink-0" aria-hidden="true" />
-                    <span class="truncate">{stage.email.subject}</span>
-                  </p>
-                  <EmailPreview
-                    subject={stage.email.subject}
-                    html={stage.email.html}
-                    class="h-110"
-                  />
-                </div>
+                <EmailPreview subject={stage.email.subject} html={stage.email.html} class="h-110" />
                 <div class="flex flex-col gap-2">
                   <p class="flex items-center gap-1.5 text-caption text-muted-foreground">
                     <MessageSquareIcon class="size-3.5 shrink-0" aria-hidden="true" />

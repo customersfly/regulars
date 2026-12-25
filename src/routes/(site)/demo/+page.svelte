@@ -26,10 +26,9 @@
     gift: GiftIcon,
     dashboard: ChartColumnIcon,
   };
-  const RESUME: Record<StepKey, string> = {
+  const RESUME: Record<ReturnType<typeof resumeStep>, string> = {
     join: 'Start as the guest',
     welcome: 'Read your welcome',
-    gift: 'Open your gift',
     dashboard: 'See the owner’s dashboard',
   };
 
@@ -106,11 +105,7 @@
       </p>
 
       <div class="flex shrink-0 flex-col items-start gap-2">
-        <Button
-          href={stepHref(resume, data.token) ?? stepHref('join', null)}
-          variant="cta"
-          size="cta"
-        >
+        <Button href={stepHref(resume, data.token)} variant="cta" size="cta">
           {RESUME[resume]}
           <ArrowRightIcon />
         </Button>
@@ -148,7 +143,7 @@
                     : 'bg-muted text-muted-foreground',
               ]}
             >
-              {#if n <= done && n !== at}
+              {#if n <= done}
                 <CheckIcon class="size-5" aria-hidden="true" />
                 <span class="sr-only">Step {n}, done</span>
               {:else}
@@ -167,7 +162,7 @@
                 class="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-primary-ink underline-offset-4 hover:underline"
                 data-sveltekit-preload-data={step.key === 'gift' ? false : undefined}
               >
-                {n <= done && n !== at ? 'See it again' : n === at ? 'Up next' : 'Open'}
+                {n <= done ? 'See it again' : n === at ? 'Up next' : 'Open'}
                 <ArrowRightIcon class="size-3.5" aria-hidden="true" />
               </a>
             {:else}

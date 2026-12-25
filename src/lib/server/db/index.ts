@@ -20,14 +20,9 @@ export function useDatabase(database: Db | undefined): void {
   shared = database;
 }
 
-interface Connection {
-  db: Db;
-  close: () => Promise<void>;
-}
-
 // Keyed by `locals`, the one object every event of a request shares. A Worker may not reuse
 // a socket across requests, so each request opens its own client.
-const connections = new WeakMap<App.Locals, Connection>();
+const connections = new WeakMap<App.Locals, ReturnType<typeof connect>>();
 
 /** The database for the current request, connecting on first use. */
 export function db(): Db {
@@ -43,7 +38,7 @@ export function db(): Db {
 
 const CONNECT_TIMEOUT_MS = 10_000;
 
-function connect(): Connection {
+function connect() {
   const connectionString = env.HYPERDRIVE?.connectionString || DATABASE_URL;
   if (!connectionString) {
     throw new Error('No database configured: set DATABASE_URL or bind HYPERDRIVE.');
@@ -65,7 +60,7 @@ function connect(): Connection {
   client.query = ((...args: unknown[]) =>
     Promise.race([refused, query(...args)])) as typeof client.query;
   return {
-    db: drizzle({ client }) as unknown as Db,
+    db: drizzle({ client }),
     // On Workers a socket that never opened never reports its close, so a refusal ends the wait.
     close: () => Promise.race([refused, client.end()]).catch(() => {}),
   };

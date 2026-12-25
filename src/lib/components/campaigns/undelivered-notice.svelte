@@ -4,10 +4,10 @@
   import InfoIcon from '@lucide/svelte/icons/info';
 
   /** What the owner is told about sends that failed: the operator handles them, not the owner. */
-  let { failed, class: className }: { failed: number; class?: string } = $props();
+  let { failed }: { failed: number } = $props();
 </script>
 
-<Alert.Root role="status" class={className}>
+<Alert.Root role="status">
   <InfoIcon />
   <Alert.Title>{countOf(failed, 'message')} could not be delivered</Alert.Title>
   <Alert.Description>

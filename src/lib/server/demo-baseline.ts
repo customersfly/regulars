@@ -82,13 +82,7 @@ export function withSample(live: DashboardStats): DashboardStats {
     redeemed: redeemed + live.redeemed,
     used,
     rate: useRate({ used, issued }),
-    reviews: {
-      start: REVIEWS.start,
-      current: REVIEWS.current,
-      rating: REVIEWS.rating,
-      since,
-      updatedAt: parseDay(live.today),
-    },
+    reviews: { ...REVIEWS, since, updatedAt: parseDay(live.today) },
     hasPlaceId: true,
     history: {
       signups: plus(sample.signups, live.history.signups),

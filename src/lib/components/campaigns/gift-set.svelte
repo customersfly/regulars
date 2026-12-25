@@ -3,7 +3,7 @@
   import { countOf, formatCount } from '#lib/format.js';
   import { redeemsOnline, type Redemption } from '#lib/redemption.js';
   import { formIssue } from '#lib/components/admin/issues.js';
-  import * as Alert from '#lib/components/ui/alert/index.js';
+  import Refusal from '#lib/components/refusal.svelte';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import { Badge } from '#lib/components/ui/badge/index.js';
   import { Button } from '#lib/components/ui/button/index.js';
@@ -13,7 +13,6 @@
   import ArchiveIcon from '@lucide/svelte/icons/archive';
   import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
   import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
   import UndoIcon from '@lucide/svelte/icons/undo-2';
   import GiftDialog from './gift-dialog.svelte';
@@ -42,7 +41,6 @@
     slug,
     limit,
     redemption,
-    named = false,
     label,
     placeholder,
     usedWord,
@@ -55,10 +53,9 @@
     /** Live gifts the set may hold; null for the library. */
     limit: number | null;
     redemption: Redemption;
-    named?: boolean;
     /** What one gift is called here, e.g. "welcome gift". */
     label: string;
-    placeholder?: string;
+    placeholder: string;
     /** Completes "N ..." for a used gift: the restaurant's use wording. */
     usedWord: string;
   } = $props();
@@ -123,7 +120,9 @@
           </span>
         {/if}
         <div class="min-w-0 flex-1 basis-0">
-          {#if named}<p class="text-caption font-bold text-muted-foreground">{gift.name}</p>{/if}
+          {#if limit === null}
+            <p class="text-caption font-bold text-muted-foreground">{gift.name}</p>
+          {/if}
           <p class="text-base leading-snug font-bold text-pretty">{gift.description}</p>
           <p class="mt-1.5 flex flex-wrap items-center gap-2.5 text-caption text-muted-foreground">
             {#if gift.promoCode}
@@ -154,7 +153,7 @@
             title="Edit this {label}"
             description="Guests sent it from now on get the new words. A gift already sent keeps the words it went out with."
             {redemption}
-            {named}
+            named={limit === null}
             {gift}
             {placeholder}
             submitLabel="Save gift"
@@ -185,20 +184,6 @@
           </form>
 
           <!-- An automation never loses its last gift, so a single gift has nothing to retire. -->
-          {#if (limit === null || live.length > 1) && !ordered}
-            <!-- Retire is the only other action here, so it is a button, not a menu of one. -->
-            <Button
-              variant="cta-outline"
-              size="cta-sm"
-              pending={busy}
-              disabled={busy}
-              onclick={() => (retiring = gift.id)}
-              aria-label="Retire “{gift.description}”"
-            >
-              {#if busy}<Spinner data-icon="inline-start" />{/if}
-              Retire
-            </Button>
-          {/if}
           {#if limit === null || live.length > 1}
             {#if ordered}
               <DropdownMenu.Root>
@@ -241,6 +226,18 @@
                   </DropdownMenu.Group>
                 </DropdownMenu.Content>
               </DropdownMenu.Root>
+            {:else}
+              <!-- Retire is the only other action here, so it is a button, not a menu of one. -->
+              <Button
+                variant="cta-outline"
+                size="cta-sm"
+                pending={busy}
+                onclick={() => (retiring = gift.id)}
+                aria-label="Retire “{gift.description}”"
+              >
+                {#if busy}<Spinner data-icon="inline-start" />{/if}
+                Retire
+              </Button>
             {/if}
 
             <AlertDialog.Root
@@ -264,16 +261,9 @@
                     {/if}
                   </AlertDialog.Description>
                 </AlertDialog.Header>
-                {#if formIssue(retire)}
-                  <Alert.Root variant="destructive">
-                    <CircleAlertIcon />
-                    <Alert.Description>{formIssue(retire)}</Alert.Description>
-                  </Alert.Root>
-                {/if}
+                <Refusal message={formIssue(retire)} />
                 <AlertDialog.Footer>
-                  <AlertDialog.Cancel variant="cta-outline" size="cta-sm">
-                    Keep offering it
-                  </AlertDialog.Cancel>
+                  <AlertDialog.Cancel>Keep offering it</AlertDialog.Cancel>
                   <!-- The content is portalled, so the submit needs a form of its own here. -->
                   <form
                     {...retire.enhance(async ({ submit }) => {
@@ -283,12 +273,7 @@
                     })}
                   >
                     <input {...retire.fields.slug.as('hidden', slug)} />
-                    <AlertDialog.Action
-                      type="submit"
-                      variant="cta-charcoal"
-                      size="cta-sm"
-                      disabled={busy}
-                    >
+                    <AlertDialog.Action type="submit" disabled={busy}>
                       {#if busy}<Spinner data-icon="inline-start" />{/if}
                       Retire it
                     </AlertDialog.Action>
@@ -314,7 +299,7 @@
             : `Guests from now on can choose it as well as the ${countOf(live.length, 'gift')} above.`
         }
         {redemption}
-        {named}
+        named={limit === null}
         {placeholder}
         submitLabel="Add gift"
         onsaved={() => toast.success('Gift added.')}

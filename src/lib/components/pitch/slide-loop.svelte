@@ -1,5 +1,7 @@
 <script lang="ts">
   import { reveal } from '#lib/attachments/reveal.js';
+  import { STAGE_TIMING } from '#lib/stages.js';
+  import { DAY_MS } from '#lib/wall-clock.js';
   import SlideShell from './slide-shell.svelte';
   import QrCodeIcon from '@lucide/svelte/icons/qr-code';
   import MailOpenIcon from '@lucide/svelte/icons/mail-open';
@@ -8,12 +10,10 @@
 
   let { index }: { index: number } = $props();
 
-  /**
-   * The stage timings, not a paraphrase: the welcome at signup on both channels, the reminder
-   * 4 to 7 days after issue by email, the review request 1 to 3 days after the guest first
-   * uses the gift (never after an order, which this product never sees). The follow-ups run
-   * on the hourly schedule, which ships off: the operator switches it on before pitching this.
-   */
+  const { reminder, 'review-request': review } = STAGE_TIMING;
+
+  // The review follows the first use, since orders are never seen. The schedule behind the
+  // follow-ups ships off: switch it on before pitching this.
   const steps = [
     {
       icon: QrCodeIcon,
@@ -29,13 +29,13 @@
     },
     {
       icon: ScanLineIcon,
-      when: 'From day 4, if it is still unused',
+      when: `From day ${reminder.opens / DAY_MS}, if it is still unused`,
       title: 'One reminder',
       copy: 'A single nudge by email to guests who have not used their gift. The offer itself never expires, so nobody is chased twice.',
     },
     {
       icon: StarIcon,
-      when: '1 to 3 days after first use',
+      when: `${review.opens / DAY_MS} to ${review.closes / DAY_MS} days after first use`,
       title: 'Review and repeat',
       copy: 'Using the gift is the closest thing to "they ordered", so the Google review request follows once the food has happened. Then birthdays and one-time campaigns keep the loop going.',
     },

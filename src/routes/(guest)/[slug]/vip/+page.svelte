@@ -2,6 +2,8 @@
   import { tick } from 'svelte';
   import { brand } from '#lib/brand.js';
   import Seo from '#lib/components/seo.svelte';
+  import Refusal from '#lib/components/refusal.svelte';
+  import { formIssue } from '#lib/components/admin/issues.js';
   import GuestPage from '#lib/components/guest/guest-page.svelte';
   import Masthead from '#lib/components/guest/masthead.svelte';
   import Ticket from '#lib/components/guest/ticket.svelte';
@@ -16,11 +18,9 @@
   import { Spinner } from '#lib/components/ui/spinner/index.js';
   import * as Field from '#lib/components/ui/field/index.js';
   import * as NativeSelect from '#lib/components/ui/native-select/index.js';
-  import * as Alert from '#lib/components/ui/alert/index.js';
   import { ErrorSummary } from '#lib/components/ui/error-summary/index.js';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CheckIcon from '@lucide/svelte/icons/check';
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import SendIcon from '@lucide/svelte/icons/send';
   import { signUp } from './signup.remote';
 
@@ -41,21 +41,13 @@
     'December',
   ];
   const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
-  // Printed on the gift ticket's stub.
-  const TREAT = 'Plus the occasional treat, only for VIPs.';
 
   let signup = $derived(signUp.for(data.restaurant.slug).preflight(signupSchema));
   let fields = $derived(signup.fields);
 
-  /** The fields that can be refused, in page order, as `[field, control id]`. */
-  const CHECKED = [
-    ['name', 'name'],
-    ['email', 'email'],
-    ['phone', 'phone'],
-    ['birthdayMonth', 'birthdayMonth'],
-    ['consent', 'consent'],
-  ] as const;
-  type Checked = (typeof CHECKED)[number][0];
+  /** The fields that can be refused, in page order. Each control's id is its field's name. */
+  const CHECKED = ['name', 'email', 'phone', 'birthdayMonth', 'consent'] as const;
+  type Checked = (typeof CHECKED)[number];
 
   const errorOf = (field: Checked) => fields[field].issues()?.[0]?.message ?? null;
   // `true` or absent, as `data-invalid` wants it.
@@ -65,14 +57,10 @@
   const describedBy = (field: Checked) => (errorOf(field) ? `${field}-error` : undefined);
 
   let summary = $derived(
-    CHECKED.flatMap(([field, id]) => {
+    CHECKED.flatMap((field) => {
       const message = errorOf(field);
-      return message ? [[id, message] as const] : [];
+      return message ? [[field, message] as const] : [];
     }),
-  );
-  // A refusal about the whole signup (a cap, a double submit) has an empty path.
-  let refusal = $derived(
-    fields.allIssues()?.find((issue) => issue.path.length === 0)?.message ?? null,
   );
 
   let resultHeading = $state<HTMLElement | null>(null);
@@ -180,12 +168,7 @@
     </p>
   {/if}
 
-  <Masthead
-    name={data.restaurant.name}
-    logoKey={data.restaurant.logoKey}
-    heading={!outcome}
-    size={outcome ? 'sm' : 'lg'}
-  />
+  <Masthead name={data.restaurant.name} logoKey={data.restaurant.logoKey} heading={!outcome} />
 
   {#if outcome}
     <section class="mt-6 flex flex-col items-center gap-6 text-center">
@@ -277,7 +260,9 @@
           </p>
         {/if}
         {#snippet stub()}
-          <p class="text-caption leading-snug text-muted-foreground">{TREAT}</p>
+          <p class="text-caption leading-snug text-muted-foreground">
+            Plus the occasional treat, only for VIPs.
+          </p>
         {/snippet}
       </Ticket>
     {/if}
@@ -306,12 +291,8 @@
         novalidate
       >
         <input {...fields.slug.as('hidden', data.restaurant.slug)} />
-        {#if data.via}
-          <input {...fields.via.as('hidden', data.via)} />
-        {/if}
-        {#if data.ref}
-          <input {...fields.ref.as('hidden', data.ref)} />
-        {/if}
+        <input {...fields.via.as('hidden', data.via)} />
+        <input {...fields.ref.as('hidden', data.ref)} />
 
         <Field.Group>
           <ErrorSummary errors={summary} bind:ref={summaryElement} />
@@ -445,12 +426,8 @@
             </Field.Content>
           </Field.Field>
 
-          {#if refusal}
-            <Alert.Root variant="destructive">
-              <CircleAlertIcon />
-              <Alert.Description>{refusal}</Alert.Description>
-            </Alert.Root>
-          {/if}
+          <!-- A refusal about the whole signup: a cap, a double submit. -->
+          <Refusal message={formIssue(signup)} />
 
           <Button type="submit" size="guest" class="w-full" pending={signup.pending > 0}>
             {#if signup.pending > 0}<Spinner />{/if}

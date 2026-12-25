@@ -5,7 +5,7 @@ import { getUpload, removeUpload, replaceUpload, uploadResponse } from './upload
 const logo = (key: string, text = 'png bytes') => ({
   key,
   contentType: 'image/png',
-  body: new Blob([text]),
+  body: new TextEncoder().encode(text).buffer,
 });
 
 describe('replaceUpload', () => {

@@ -103,7 +103,6 @@ export async function attributionFor(
 
 /** The restaurant a signup page is printed for. */
 export async function restaurantBySlug(slug: string): Promise<Restaurant | undefined> {
-  if (!slug) return undefined;
   const [row] = await db().select().from(restaurant).where(eq(restaurant.slug, slug)).limit(1);
   return row;
 }

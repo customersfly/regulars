@@ -280,7 +280,6 @@ async function payReward(
     origin,
   );
   for (const channel of channels) {
-    if (!run.sends(channel, row.restaurant.id)) continue;
     if (!run.inTime()) return false;
     const leg: Leg = {
       channel,

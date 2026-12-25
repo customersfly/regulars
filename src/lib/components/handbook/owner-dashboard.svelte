@@ -4,7 +4,7 @@
   import { clockHour } from '#lib/wall-clock.js';
   import Topic from './topic.svelte';
 
-  const invite = STAGE_TIMING['referral-invite'].hours ?? { from: 0, to: 24 };
+  const invite = STAGE_TIMING['referral-invite'].hours;
 </script>
 
 <div class="flex flex-col gap-8">

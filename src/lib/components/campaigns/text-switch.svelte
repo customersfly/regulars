@@ -108,11 +108,10 @@
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
-      <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Keep texts off</AlertDialog.Cancel>
+      <AlertDialog.Cancel>Keep texts off</AlertDialog.Cancel>
       <!-- Posts the row's form: the content is portalled into no form of its own. -->
       <AlertDialog.Action
         variant="cta"
-        size="cta-sm"
         onclick={() => {
           open = false;
           element?.requestSubmit();
