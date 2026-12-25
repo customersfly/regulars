@@ -1,6 +1,6 @@
 import { offerUrl, reviewUrl, SAMPLE_OFFER_TOKEN } from '#lib/guest-links.js';
-import { REWARD_LOOKBACK_DAYS, STAGE_TIMING } from '#lib/stages.js';
-import { DAY_MS, HOUR_MS } from '#lib/wall-clock.js';
+import { BIRTHDAY_SEND_HOUR, REWARD_LOOKBACK_DAYS, STAGE_TIMING } from '#lib/stages.js';
+import { clockHour, DAY_MS, HOUR_MS } from '#lib/wall-clock.js';
 
 /** The guest journey the handbook draws. Shared with the browser: never imports `#lib/server`. */
 
@@ -18,13 +18,6 @@ const REVIEW = STAGE_TIMING['review-request'];
 
 /** The restaurant-local hours a referral invite may go out in. */
 const INVITE_HOURS = INVITE.hours ?? { from: 0, to: 24 };
-
-/** The restaurant-local hour birthday offers start going out: `BIRTHDAY_SEND_HOUR`, server-only. */
-const BIRTHDAY_HOUR = 9;
-
-/** A local hour as the figure says it: 9 is "9am", 21 is "9pm". */
-export const clockHour = (hour: number) =>
-  hour < 12 ? `${hour}am` : `${hour === 12 ? 12 : hour - 12}pm`;
 
 /** A text as the templates assemble one: the restaurant's name, the parts, the STOP tail. */
 const sms = (...parts: string[]) =>
@@ -169,9 +162,9 @@ export const LOOP = 'That friend came in through the third door at the top of th
 /** The birthday text, a side branch: its own clock and no place in the sequence. */
 export const BIRTHDAY = {
   title: 'Birthday',
-  when: clockHour(BIRTHDAY_HOUR),
+  when: clockHour(BIRTHDAY_SEND_HOUR),
   clock: 'every birthday',
-  condition: `From ${clockHour(BIRTHDAY_HOUR)} restaurant time on the birthday, once a year, only when a birthday was given at signup. A missed day is not carried over. Owners can switch it off.`,
+  condition: `From ${clockHour(BIRTHDAY_SEND_HOUR)} restaurant time on the birthday, once a year, only when a birthday was given at signup. A missed day is not carried over. Owners can switch it off.`,
   text: 'on' as const,
   sample: sms(
     'Happy birthday, Nadia.',

@@ -473,6 +473,7 @@ type StageKind = 'reminder' | 'review-request' | 'referral-invite';
 const STAGE_TIMING: Record<StageKind, { after: 'issue' | 'use'; opens; closes; hours }>; // ms
 const STAGE_ORDER: StageKind[]; // invite, review request, reminder
 const REWARD_LOOKBACK_DAYS: number;
+const BIRTHDAY_SEND_HOUR = 9;
 
 // src/lib/server/stages.ts
 const STAGES: Record<StageKind, Stage>; // follows, textSwitch, applies, message(row), ledgeredUnder(row)
@@ -570,7 +571,6 @@ function startDueBroadcasts({ now, origin, deadline, budget? }): Promise<Record<
 const START_MESSAGES: Record<StartRefusal, string>;
 
 // src/lib/server/birthdays.ts
-const BIRTHDAY_SEND_HOUR = 9;
 function runBirthdays({ now, origin, deadline, budget? }): Promise<Record<string, number>>;
 
 // src/lib/server/campaigns.ts (the owner's campaign screens)

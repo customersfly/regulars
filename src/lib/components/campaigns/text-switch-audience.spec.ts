@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { STAGE_TIMING } from '#lib/stages.js';
-import { clockHour } from '#lib/components/handbook/journey.js';
+import { clockHour } from '#lib/wall-clock.js';
 import { switchAudience } from './text-switch-audience.ts';
 
 // What an owner is told before a text switch goes on: these are paid messages.

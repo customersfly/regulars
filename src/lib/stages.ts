@@ -1,7 +1,7 @@
 import { DAY_MS, HOUR_MS } from '#lib/wall-clock.js';
 
 /**
- * When each follow-up stage goes out, shared with the browser (the handbook's journey figure,
+ * When each automatic message goes out, shared with the browser (the handbook's journey figure,
  * the campaign screens). `#lib/server/stages.ts` builds the selections on these numbers, so a
  * page that states a timing reads it from here and cannot drift from what the job does.
  */
@@ -44,3 +44,6 @@ export const STAGE_ORDER: readonly StageKind[] = ['referral-invite', 'review-req
  * the reward is a promise already made, so a restaurant paused for a fortnight catches up.
  */
 export const REWARD_LOOKBACK_DAYS = 30;
+
+/** Restaurant-local. Not midnight: a greeting at 00:05 reads as a machine. */
+export const BIRTHDAY_SEND_HOUR = 9;

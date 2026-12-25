@@ -1,5 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { sendsEmail, sendsSms } from '#lib/sms.js';
+import { BIRTHDAY_SEND_HOUR } from '#lib/stages.js';
 import { db } from '#lib/server/db/index.js';
 import { campaign, customer, restaurant, type Channel } from '#lib/server/db/schema.js';
 import { sendBudget, type SendBudget } from '#lib/server/delivery.js';
@@ -13,9 +14,6 @@ import { todayInZone } from '#lib/server/time.js';
  * The birthday automation, run by the hourly job on each restaurant's own clock. A day the job
  * missed is not carried over.
  */
-
-/** Not midnight: a greeting at 00:05 reads as a machine. */
-export const BIRTHDAY_SEND_HOUR = 9;
 
 /** What a pass did. `due` counts restaurants whose day was worked; `stopped` is 1 when time or calls ran out. */
 export async function runBirthdays({

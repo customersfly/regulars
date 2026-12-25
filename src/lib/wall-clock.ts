@@ -6,7 +6,7 @@ export const HOUR_MS = 3_600_000;
 export const DAY_MS = 24 * HOUR_MS;
 
 // Building an Intl.DateTimeFormat is the expensive part. Keys are bounded: zones from the
-// restaurant table, options from call-site literals.
+// restaurant table, options from source.
 const safeZones = new Map<string, string>();
 const formats = new Map<string, Intl.DateTimeFormat>();
 
@@ -38,6 +38,21 @@ export function zonedDateFormat(
     formats.set(key, format);
   }
   return format;
+}
+
+/** The ways a page dates something: "Dec 6, 2026", "Dec 6, 5:30 PM", "Sun, Dec 6, 5:30 PM". */
+export const DAY: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' };
+export const DAY_TIME: Intl.DateTimeFormatOptions = {
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+};
+export const WEEKDAY_TIME: Intl.DateTimeFormatOptions = { weekday: 'short', ...DAY_TIME };
+
+/** An hour of the day as copy says it: 9 is "9am", 21 is "9pm". */
+export function clockHour(hour: number): string {
+  return `${hour % 12 || 12}${hour < 12 ? 'am' : 'pm'}`;
 }
 
 const PARTS: Intl.DateTimeFormatOptions = {
