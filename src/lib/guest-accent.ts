@@ -3,7 +3,6 @@
  * Each ink is `--primary-ink` on the guest paper and sets 11px text there, so every value
  * is measured: at least 4.9:1 against the guest cream and 4.3:1 against its muted fill,
  * and the ink clears `soft` (the monogram's fill) at 4.2:1 at the monogram's size.
- * Shared with the browser, so it imports nothing from the server.
  */
 
 export interface GuestAccent {

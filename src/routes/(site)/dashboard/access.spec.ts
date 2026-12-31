@@ -29,8 +29,7 @@ test('an owner reads their own restaurant and gets 404 for another', async ({ ow
   const mine = await makeRestaurant();
   const theirs = await makeRestaurant({ qrPdfKey: 'card-x.pdf' });
   await makeMember(owner, mine);
-  const as = <T>(fn: () => Promise<T>, url = '/') =>
-    asRequest({ user: owner, isRemoteRequest: true, url }, fn);
+  const as = <T>(fn: () => Promise<T>) => asRequest({ user: owner, isRemoteRequest: true }, fn);
 
   await expect(as(() => getResults(mine.slug))).resolves.toMatchObject({
     stats: { signups: 0 },

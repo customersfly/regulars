@@ -34,7 +34,6 @@ export const getCampaigns = query(v.pipe(v.string(), v.minLength(1)), async (slu
       const summary = campaigns.find((c) => c.id === a.campaignId);
       return {
         type: a.type,
-        name: a.name,
         active: a.active,
         channels: a.channels,
         gifts: a.gifts.map((g) => g.description),

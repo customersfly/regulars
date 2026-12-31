@@ -1,6 +1,6 @@
 // Every link a guest is sent, spelled once. Shared with the browser (the offer page builds a
-// referral link on its own origin), so it imports nothing from the server. Links are built on
-// the request's origin, so a page served from a preview points at that preview.
+// referral link on its own origin), so it imports nothing from the server. A page passes its own
+// origin, so a preview's links point at that preview; a scheduled job passes `ORIGIN`.
 
 /** `/{slug}/vip`: the signup page its QR code, its partners' codes and referral links open. */
 export function signupPath(slug: string): string {
@@ -33,12 +33,8 @@ export function reviewUrl(origin: string, token: string): string {
 }
 
 /** `/r/{code}`: the link a guest shares. Short because it has to fit a text. */
-export function referralPath(code: string): string {
-  return `/r/${encodeURIComponent(code)}`;
-}
-
 export function referralUrl(origin: string, code: string): string {
-  return `${origin}${referralPath(code)}`;
+  return `${origin}/r/${encodeURIComponent(code)}`;
 }
 
 /** `/unsubscribe`: the confirmation every marketing email links to. */

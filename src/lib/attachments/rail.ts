@@ -3,8 +3,7 @@ import type { Attachment } from 'svelte/attachments';
 /**
  * A horizontal tab rail that admits it scrolls: the `aria-current` tab is scrolled into
  * view when it sits outside the box, and `data-fade-start` / `data-fade-end` mark a clipped
- * edge for the `rail-fade` utility. Attach it to the `overflow-x-auto` element, which has
- * no background or border of its own, since the mask fades everything it paints.
+ * edge for the `rail-fade` utility. Attach it to the `overflow-x-auto` element.
  */
 export const rail: Attachment<HTMLElement> = (node) => {
   let frame = 0;

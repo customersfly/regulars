@@ -1,11 +1,6 @@
 import { defineConfig } from 'drizzle-kit';
 
-try {
-  process.loadEnvFile();
-} catch {
-  // No .env: fine, everything has a default.
-}
-
+// drizzle-kit has loaded .env by now.
 const url = process.env.DATABASE_URL;
 
 // With no DATABASE_URL, migrate and studio work on the dev PGlite file (stop `npm run dev`
@@ -17,5 +12,4 @@ export default defineConfig({
   ...(url
     ? { dbCredentials: { url } }
     : { driver: 'pglite', dbCredentials: { url: '.data/pglite' } }),
-  strict: true,
 });

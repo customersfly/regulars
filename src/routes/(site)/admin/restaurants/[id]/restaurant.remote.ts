@@ -56,7 +56,6 @@ export const saveSettings = form(
     const r = await requireRestaurantById(restaurantId);
     const outcome = await updateRestaurant(r.id, input);
     if ('problems' in outcome) refuse(issue, outcome.problems);
-    return { saved: true };
   },
 );
 
@@ -73,7 +72,6 @@ export const setPause = form(
         deadline: Date.now() + BATCH_BUDGET_MS,
       });
     }
-    return { paused: paused === 'true' };
   },
 );
 

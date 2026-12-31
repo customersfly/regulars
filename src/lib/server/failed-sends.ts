@@ -107,14 +107,6 @@ const READINGS: [RegExp, Reading][] = [
     },
   ],
   [
-    /^complained/i,
-    {
-      reason: 'The guest marked it as spam.',
-      retry: 'futile',
-      next: 'Mail them nothing more unless they ask for it.',
-    },
-  ],
-  [
     /(21211|not a valid phone number)/i,
     { reason: 'The number is not a valid phone number.', retry: 'futile', next: NEW_NUMBER },
   ],
@@ -141,14 +133,9 @@ const READINGS: [RegExp, Reading][] = [
 ];
 
 /** A row's error for the operator: in plain words, and whether sending again can help. */
-export function readError(error: string | null): Reading {
+function readError(error: string | null): Reading {
   if (!error) return { reason: 'No reason was recorded.', retry: 'safe' };
   return READINGS.find(([pattern]) => pattern.test(error))?.[1] ?? { reason: error, retry: 'safe' };
-}
-
-/** A row's error in plain words for the operator. */
-export function plainError(error: string | null): string {
-  return readError(error).reason;
 }
 
 const REFUSED: Record<SendAgainRefusal, string> = {
@@ -199,7 +186,7 @@ export async function sendAgainReport(
     case 'failed':
       return {
         result: 'failed',
-        message: `It failed again. ${plainError(outcome.error)}`,
+        message: `It failed again. ${readError(outcome.error).reason}`,
       };
     case 'skipped':
       return {

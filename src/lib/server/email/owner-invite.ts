@@ -2,10 +2,7 @@ import { brand } from '#lib/brand.js';
 import type { Email } from '#lib/server/email/send.js';
 import { operationalEmail } from '#lib/server/email/templates/layout.js';
 
-/**
- * The note an owner gets when an operator gives them a restaurant: where to sign in, and that
- * there is no password. Operational mail, so no unsubscribe link; a reply reaches the operator.
- */
+/** Tells an owner they were given a restaurant. Operational, so no unsubscribe link. */
 export function ownerInviteEmail(
   to: string,
   invite: { name: string; restaurantName: string; loginUrl: string },

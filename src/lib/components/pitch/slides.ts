@@ -22,8 +22,7 @@ export interface PitchSlide {
   component: Component<{ index: number }>;
 }
 
-// Two light grounds alternate so a run of slides does not read as one long one. Amber is the
-// lamp, never a surface.
+// The second light ground, to break up a run of slides.
 const CARD = 'bg-card';
 
 // The opener and the closer only: charcoal with one flat amber disc. Not `dark`: the page

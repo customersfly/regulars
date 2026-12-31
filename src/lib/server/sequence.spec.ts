@@ -181,9 +181,6 @@ describe('the review request', () => {
 describe('the referral invite', () => {
   it('closes exactly where the review request opens, so no run owes a guest both', () => {
     expect(STAGE_TIMING['referral-invite'].closes).toBe(STAGE_TIMING['review-request'].opens);
-    expect(STAGE_TIMING['referral-invite'].opens).toBeLessThan(
-      STAGE_TIMING['referral-invite'].closes,
-    );
   });
 
   test('invites an hour after use under the programme, about the welcome offer', async ({

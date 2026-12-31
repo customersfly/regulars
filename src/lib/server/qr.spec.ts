@@ -12,7 +12,8 @@ describe('signup codes', () => {
   it('draws the code dark on white as SVG', () => {
     const svg = qrSvg(URL_);
     expect(svg).toMatch(/^<svg/);
-    expect(svg).toContain('#0c0a09');
+    expect(svg).toContain('<rect fill="#ffffff"');
+    expect(svg).toContain('<path fill="#0c0a09"');
   });
 
   it('encodes a square greyscale PNG near the size asked for, at 300 DPI', async () => {

@@ -197,7 +197,6 @@
     {/if}
   </div>
 
-  <!-- What an owner changes first, then how it is doing, then the messages themselves. -->
   <div class="grid gap-4 lg:grid-cols-[1.5fr_1fr] lg:items-start">
     <Card.Root class="gap-4 [--card-spacing:--spacing(6)] max-sm:[--card-spacing:--spacing(4)]">
       <Card.Header>

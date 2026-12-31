@@ -20,8 +20,6 @@ export interface OfferGift {
   id: string;
   description: string;
   promoCode: string | null;
-  /** This gift's own online destination; null means the restaurant's ordering page. */
-  orderingUrl: string | null;
 }
 
 export interface IssueTarget {
@@ -134,7 +132,6 @@ export async function giftsOf(offerId: string, q: Db | Tx = db()): Promise<Offer
       id: offerItem.id,
       description: offerItem.description,
       promoCode: offerItem.promoCode,
-      orderingUrl: offerItem.orderingUrl,
     })
     .from(offerItem)
     .innerJoin(offer, eq(offer.id, offerItem.offerId))

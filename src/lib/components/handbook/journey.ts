@@ -1,12 +1,7 @@
 import { REWARD_LOOKBACK_DAYS, STAGE_TIMING } from '#lib/stages.js';
 import { DAY_MS, HOUR_MS } from '#lib/wall-clock.js';
 
-/**
- * The guest journey the handbook draws: three doors into one signup, then every text in the
- * order it can arrive. The windows come from `#lib/stages.ts`, the numbers the hourly job
- * selects on, so the figure cannot drift from it. Shared with the browser: never imports
- * `#lib/server`.
- */
+/** The guest journey the handbook draws. Shared with the browser: never imports `#lib/server`. */
 
 export const SAMPLE_RESTAURANT = 'Trattoria Sole';
 export const SAMPLE_REWARD = '$5 off $15';
@@ -48,7 +43,7 @@ export interface JourneyNode {
   /** The clock the figure counts from. */
   clock: string;
   condition: string;
-  /** The doors the node reaches. Only the invite names fewer than all three. */
+  /** The doors the node reaches. The invite and the reward name fewer than all three. */
   doors: readonly JourneyDoor['key'][];
   /** Whether the text goes out by default. Absent on the pivot, which sends nothing. */
   text?: 'on' | 'off';
@@ -156,7 +151,7 @@ export const TIMELINE: readonly JourneyNode[] = [
     when: 'Later',
     clock: 'a friend’s first use',
     condition: `When a friend who came through this guest’s link first uses their welcome gift (a click for online restaurants, a redemption in store, either for both), this guest is issued the reward on the next hourly pass. Once per friend, up to the cap on the Refer a friend page (five by default), for uses up to ${REWARD_LOOKBACK_DAYS} days back. The reward gift gets the reminder afterwards and nothing else.`,
-    doors: EVERY_DOOR,
+    doors: ['restaurant', 'friend'],
     text: 'on',
     sample: (origin) =>
       sms(

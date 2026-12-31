@@ -16,11 +16,7 @@
   import FileTextIcon from '@lucide/svelte/icons/file-text';
   import UploadIcon from '@lucide/svelte/icons/upload';
 
-  /**
-   * One signup code and its printable card, for the restaurant's tables and each partner's
-   * window alike: the code and its downloads, the recipe for having an AI agent design the card,
-   * and the stored PDF with its upload and removal.
-   */
+  /** One signup code and its printable card, for the restaurant's tables and each partner's window alike. */
   let {
     restaurantId,
     timezone,
@@ -119,7 +115,6 @@
   <Card.Title>The QR code</Card.Title>
   <p class="mt-1.5 text-caption leading-relaxed text-muted-foreground">{codeHint}</p>
   <div class="mt-5 flex flex-wrap items-start gap-6">
-    <!-- A printed code is black on white whatever the console's theme. -->
     <div class="w-44 shrink-0 rounded-xl bg-white p-3 ring-1 ring-border [&_svg]:size-full">
       {@html print.svg}
     </div>

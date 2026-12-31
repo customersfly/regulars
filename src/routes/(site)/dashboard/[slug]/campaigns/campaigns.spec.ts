@@ -1,6 +1,7 @@
 import { expect } from 'vitest';
 import type { SessionUser } from '#lib/server/auth.js';
-import { ensureAutomations, listAutomations } from '#lib/server/automations.js';
+import { createAutomations, listAutomations } from '#lib/server/automations.js';
+import { db } from '#lib/server/db/index.js';
 import { asRequest } from '../../../../../tests/support/request.ts';
 import {
   makeCampaign,
@@ -37,7 +38,7 @@ const DRAFT = {
 async function myRestaurant(owner: SessionUser) {
   const r = await makeRestaurant();
   await makeMember(owner, r);
-  await ensureAutomations(r.id, { welcome: { description: 'A free tiramisu', promoCode: null } });
+  await createAutomations(db(), r.id, { description: 'A free tiramisu', promoCode: null });
   return r;
 }
 

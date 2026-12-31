@@ -33,7 +33,6 @@
   </footer>
 {:else}
   <footer class="px-6 pb-8 sm:px-10 lg:px-14">
-    <!-- Plain type on the ground, ruled off above: an index, not a surface. -->
     <div class="mx-auto w-full max-w-6xl border-t-2 border-border pt-8">
       <div class="grid gap-8 lg:grid-cols-[1.5fr_1fr_1fr_1.3fr]">
         <div class="flex flex-col items-start gap-3">

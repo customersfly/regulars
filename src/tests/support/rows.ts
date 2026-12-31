@@ -1,23 +1,21 @@
 import type { SessionUser } from '#lib/server/auth.js';
 import { db } from '#lib/server/db/index.js';
 import {
-  customer,
-  restaurant,
-  restaurantMember,
-  user,
-  type Customer,
-  type Restaurant,
-} from '#lib/server/db/schema.js';
-import {
   campaign,
   campaignRun,
+  customer,
   message,
   offer,
   offerItem,
   offerTemplate,
+  restaurant,
+  restaurantMember,
+  user,
   type Campaign,
+  type Customer,
   type Message,
   type Offer,
+  type Restaurant,
 } from '#lib/server/db/schema.js';
 
 /**

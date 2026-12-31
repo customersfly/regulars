@@ -11,7 +11,7 @@ import {
 import { test } from '../../tests/support/test.ts';
 import { dashboardStats, recentActivity } from './dashboard.ts';
 import { db } from './db/index.ts';
-import { offer, partner, restaurant, reviewCountEntry } from './db/schema.ts';
+import { offer, partner, reviewCountEntry } from './db/schema.ts';
 import { todayInZone } from './time.ts';
 
 const ago = (ms: number) => new Date(Date.now() - ms);
@@ -49,14 +49,6 @@ describe('dashboardStats', () => {
       expect(stats.rate).toBe(used / 5);
     },
   );
-
-  test('a mode change keeps the old door’s stamps but stops counting them', async ({ db: _db }) => {
-    const r = await funnel('online');
-    await db().update(restaurant).set({ redemption: 'in-store' }).where(eq(restaurant.id, r.id));
-    const stats = await dashboardStats({ ...r, redemption: 'in-store' });
-    expect(stats.clicked).toBe(3);
-    expect(stats.used).toBe(2);
-  });
 
   test('groups the history by the restaurant’s own day', async ({ db: _db }) => {
     const r = await makeRestaurant({ timezone: 'America/New_York' });

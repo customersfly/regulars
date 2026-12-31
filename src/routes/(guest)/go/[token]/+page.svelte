@@ -69,7 +69,7 @@
   );
 
   /** A single gift picked from several says so; one that was always alone does not. */
-  let picked = $derived(!choosing && data.optionIds.length > 1);
+  let picked = $derived(!choosing && data.hadChoice);
   let title = $derived(choosing ? 'Pick your gift' : 'Your gift');
   let heading = $derived(
     live
@@ -146,7 +146,6 @@
 ></form>
 <form id="door-store" {...redeemInStore.enhance(settle(redeemInStore))}></form>
 
-<!-- The demo walkthrough passes its stepper here (`stepper` on GuestPage). -->
 <GuestPage accent={data.accent}>
   {#snippet stepper()}
     {#if data.isDemo}

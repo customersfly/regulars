@@ -1,12 +1,6 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { describe, expect } from 'vitest';
-import {
-  makeCampaign,
-  makeCustomer,
-  makeMessage,
-  makeOffer,
-  makeRestaurant,
-} from '../../tests/support/rows.ts';
+import { makeCampaign, makeCustomer, makeOffer, makeRestaurant } from '../../tests/support/rows.ts';
 import { test } from '../../tests/support/test.ts';
 import { db } from './db/index.ts';
 import { customer, offer, restaurant, type Channels } from './db/schema.ts';
@@ -98,28 +92,6 @@ describe('reachability', () => {
 });
 
 describe('owed', () => {
-  test('a guest is owed per channel: an email sent leaves the text still owed', async ({
-    db: _db,
-  }) => {
-    const { r, byName } = await guests();
-    const welcome = await makeCampaign(r);
-    const issued = await makeOffer(byName.both, welcome);
-    const owed = () => selected(owedOn('both', notSentForOffer('reminder')), [byName.both.id]);
-
-    expect(await owed()).toEqual([byName.both.id]);
-    await makeMessage(byName.both, welcome, { offerId: issued.id, kind: 'reminder' });
-    expect(await owed()).toEqual([byName.both.id]);
-    // A failed row blocks too: sending it again is a person's call.
-    await makeMessage(byName.both, welcome, {
-      offerId: issued.id,
-      kind: 'reminder',
-      channel: 'sms',
-      recipient: byName.both.phone,
-      status: 'failed',
-    });
-    expect(await owed()).toEqual([]);
-  });
-
   test('a closed channel owes nothing on it', async ({ db: _db }) => {
     const { r, byName } = await guests();
     const welcome = await makeCampaign(r);

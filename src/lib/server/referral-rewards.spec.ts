@@ -4,6 +4,7 @@ import { DAY_MS as DAY, HOUR_MS as HOUR } from '#lib/wall-clock.js';
 import {
   makeCampaign,
   makeCustomer,
+  makeMessage,
   makeOffer,
   makeOfferItems,
   makeRestaurant,
@@ -11,14 +12,7 @@ import {
 } from '../../tests/support/rows.ts';
 import { test } from '../../tests/support/test.ts';
 import { db } from './db/index.ts';
-import {
-  customer,
-  message,
-  offer,
-  referralReward,
-  type Customer,
-  type Restaurant,
-} from './db/schema.ts';
+import { customer, offer, referralReward, type Customer, type Restaurant } from './db/schema.ts';
 import { claimReward, dueRewards, referralFunnel } from './referral-rewards.ts';
 import { runFollowUps } from './sequence.ts';
 
@@ -169,15 +163,7 @@ test('the funnel counts invited, joined, qualified and rewarded', async ({ db: _
   const p = await programme();
   await p.friend();
   await p.friend({});
-  await db().insert(message).values({
-    restaurantId: p.r.id,
-    customerId: p.referrer.id,
-    campaignId: p.programme.id,
-    channel: 'email',
-    kind: 'referral-invite',
-    recipient: p.referrer.email,
-    status: 'sent',
-  });
+  await makeMessage(p.referrer, p.programme, { kind: 'referral-invite' });
   await run();
 
   expect(await referralFunnel(p.r.id)).toEqual({

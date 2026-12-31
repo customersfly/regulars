@@ -29,11 +29,10 @@ import {
  * and another when previewed. Inputs are plain data; nothing here touches the database.
  */
 
-/** One gift as issued: an `offer_item` snapshot. `orderingUrl` is carried, never printed. */
+/** One gift as issued: an `offer_item` snapshot. */
 export interface Gift {
   description: string;
   promoCode: string | null;
-  orderingUrl?: string | null;
 }
 
 /** What a message is about, named like the `message.kind` that records it. */
@@ -79,7 +78,6 @@ export type Recipient = Pick<Customer, 'name' | 'unsubscribeToken'>;
 /** Rendered lazily, so a sender builds only the channel it claimed. */
 export interface Composed {
   email(): GuestEmail;
-  /** The text's body. */
   sms(): string;
 }
 
@@ -95,10 +93,7 @@ export function letterhead(from: Sender, origin: string): Omit<Letterhead, 'unsu
   };
 }
 
-/**
- * A message ready to render on either channel. `origin` is the public origin the links point
- * at (the request's).
- */
+/** A message ready to render on either channel. `origin` is the public origin its links point at. */
 export function compose(
   message: GuestMessage,
   from: Sender,

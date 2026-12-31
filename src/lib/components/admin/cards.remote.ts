@@ -34,12 +34,10 @@ export const uploadCard = form(
     const { card, oldKey } = await locate(which);
     const outcome = await storeCard(card, oldKey, pdf);
     if ('problem' in outcome) invalid(outcome.problem);
-    return { uploaded: true };
   },
 );
 
 export const removeCard = form(cardOf, async (which) => {
   const { card, oldKey } = await locate(which);
   if (!(await remove(card, oldKey))) invalid('The card could not be removed just now. Try again.');
-  return { removed: true };
 });

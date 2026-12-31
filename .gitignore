@@ -1,15 +1,12 @@
 node_modules
 
 # Output
-.output
-.vercel
-.netlify
 .wrangler
 .cloudflare
 /.svelte-kit
 /build
 
-# The accountless dev database (PGlite) and wrangler's local state
+# The accountless dev database (PGlite) and local Worker secrets
 /.data
 .dev.vars*
 
@@ -24,5 +21,4 @@ Thumbs.db
 !.env.test
 
 # Vite
-vite.config.js.timestamp-*
 vite.config.ts.timestamp-*

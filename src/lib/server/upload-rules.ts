@@ -1,9 +1,8 @@
 import type { Upload } from '#lib/server/uploads.js';
 
 /**
- * What an uploaded file must be before it is stored: a logo (the admin's create form, and the
- * owner's Settings later) and a printable card PDF. Checked by its bytes where a browser's
- * claimed type could lie about something we serve from our own origin.
+ * What an uploaded logo or printable card PDF must be before it is stored. Checked by its bytes
+ * where a browser's claimed type could lie about something we serve from our own origin.
  */
 
 export type Checked = { upload: Upload } | { problem: string } | { none: true };
@@ -42,7 +41,6 @@ export async function readLogo(file: File | null | undefined): Promise<Checked> 
   };
 }
 
-export const CARD_ACCEPT = 'application/pdf,.pdf';
 const CARD_MAX_BYTES = 10 * 1024 * 1024;
 const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // "%PDF-"
 

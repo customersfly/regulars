@@ -1,23 +1,16 @@
 import { and, eq, isNotNull, max } from 'drizzle-orm';
-import { STAGE_TIMING } from '#lib/stages.js';
 import { db } from '#lib/server/db/index.js';
 import { restaurant, reviewCountEntry } from '#lib/server/db/schema.js';
-import { canRequestReview, restaurantAutomates } from '#lib/server/eligibility.js';
+import { restaurantAutomates } from '#lib/server/eligibility.js';
 import { errorCode } from '#lib/server/error-code.js';
 import { isPlacesConfigured, placeReviewStats } from '#lib/server/places.js';
 import { consumeRateLimit } from '#lib/server/rate-limit.js';
 import { todayInZone } from '#lib/server/time.js';
 
 /**
- * Google reviews: who may be asked for one, and the daily review-count snapshot the dashboard
- * charts. Readings are append-only: the first is the baseline, so a failed reading writes
- * nothing rather than a zero.
+ * The daily Google review-count snapshot the dashboard charts. Readings are append-only: the
+ * first is the baseline, so a failed reading writes nothing rather than a zero.
  */
-
-export { canRequestReview };
-
-/** The review request's window after a guest first uses their welcome gift. */
-export const REVIEW_WINDOW = STAGE_TIMING['review-request'];
 
 // Every reading is a metered call; a ceiling for the runaway where each run re-reads everyone.
 const DAILY_READINGS = 1000;

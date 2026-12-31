@@ -28,7 +28,6 @@ export const callToOrder = form(door, async ({ item }) => {
   const called = await stampCall(token(), item);
   if (called.kind === 'gone') error(404, GONE);
   if (called.kind === 'refused') invalid(called.message);
-  return { called: true };
 });
 
 /** The guest's own tap in front of staff. */
@@ -36,5 +35,4 @@ export const redeemInStore = form(door, async ({ item }) => {
   const redeemed = await redeem(token(), item, getRequestEvent().getClientAddress());
   if (redeemed.kind === 'gone') error(404, GONE);
   if (redeemed.kind === 'refused') invalid(redeemed.message);
-  return { redeemedAgoMs: redeemed.redeemedAgoMs };
 });

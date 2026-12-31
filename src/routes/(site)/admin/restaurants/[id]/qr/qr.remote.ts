@@ -44,8 +44,8 @@ export const getPartnerPrint = query(
     const signups =
       (await partners.listPartners(r.id)).find((row) => row.id === p.id)?.signups ?? 0;
     return {
-      restaurant: { id: r.id, slug: r.slug, timezone: r.timezone },
-      partner: { id: p.id, name: p.name, key: p.key, retired: p.retiredAt !== null, signups },
+      restaurant: { id: r.id, timezone: r.timezone },
+      partner: { name: p.name, key: p.key, retired: p.retiredAt !== null, signups },
       print: await printable(originOf(), r, p),
     };
   },

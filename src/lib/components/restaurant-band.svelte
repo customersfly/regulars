@@ -9,10 +9,7 @@
     return r.paused ? 'paused' : r.demo ? 'demo' : 'live';
   }
 
-  /**
-   * The band's status chip, for anywhere else a restaurant's state is shown, so every place
-   * says the same three words. `surface` is what it sits on: the page's ground, or a card.
-   */
+  /** The band's status chip, shared with the restaurant cards; `surface` is what it sits on. */
   export { statusBadge };
 </script>
 
@@ -22,11 +19,7 @@
   import TabRail, { type RailTab } from '#lib/components/tab-rail.svelte';
   import { cn } from '#lib/utils.js';
 
-  /**
-   * One restaurant's band: its mark, its name (the page's `h1`), its status and the rail of
-   * its sections. Plain props, so the owner dashboard and the console say the same words.
-   * `actions` sits at the end of the name row; `aside` at the end of the rail row from `sm:`.
-   */
+  /** Plain props, so the owner dashboard and the console say the same words. */
   let {
     name,
     logoKey,
@@ -49,7 +42,9 @@
     slugLine?: string;
     /** Drawn inside the `h1` in place of the name: the dashboard's restaurant switcher. */
     heading?: Snippet;
+    /** At the end of the name row. */
     actions?: Snippet;
+    /** At the end of the rail row, from `sm:` only. */
     aside?: Snippet;
     class?: string;
   } = $props();

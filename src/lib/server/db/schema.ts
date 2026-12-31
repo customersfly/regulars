@@ -536,7 +536,7 @@ export const reviewCountEntry = pgTable(
   (t) => [index('review_count_restaurant_created_idx').on(t.restaurantId, t.createdAt)],
 );
 
-/** "I run a restaurant" opt-ins from the demo. Never purged with the demo's guests. */
+/** Details left under "Run a restaurant?" in the demo. Never purged with the demo's guests. */
 export const demoLead = pgTable(
   'demo_lead',
   {
@@ -579,4 +579,3 @@ export type Customer = typeof customer.$inferSelect;
 export type Campaign = typeof campaign.$inferSelect;
 export type Offer = typeof offer.$inferSelect;
 export type Message = typeof message.$inferSelect;
-export type User = typeof user.$inferSelect;

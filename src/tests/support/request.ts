@@ -12,12 +12,7 @@ export interface EventInit {
   user?: SessionUser | null;
   /** Path and query on the test origin, e.g. '/dashboard/x?tab=1'. */
   url?: string;
-  method?: string;
-  /** A form or JSON body; a plain object is sent as JSON. */
-  body?: BodyInit | Record<string, unknown>;
   headers?: Record<string, string>;
-  params?: Record<string, string>;
-  routeId?: string | null;
   isRemoteRequest?: boolean;
   ip?: string;
 }
@@ -29,18 +24,12 @@ export interface TestEvent extends RequestEvent {
 
 export function fakeEvent(init: EventInit = {}): TestEvent {
   const url = new URL(init.url ?? '/', 'http://localhost:5173');
-  const json = init.body && Object.getPrototypeOf(init.body) === Object.prototype;
-  const request = new Request(url, {
-    method: init.method ?? (init.body ? 'POST' : 'GET'),
-    headers: { ...(json ? { 'content-type': 'application/json' } : {}), ...init.headers },
-    body: json ? JSON.stringify(init.body) : (init.body as BodyInit | undefined),
-  });
   const cookieJar = new Map<string, string>();
   const event = {
     url,
-    request,
-    params: init.params ?? {},
-    route: { id: init.routeId ?? null },
+    request: new Request(url, { headers: init.headers }),
+    params: {},
+    route: { id: null },
     locals: { user: init.user ?? null },
     cookies: cookies(cookieJar),
     cookieJar,

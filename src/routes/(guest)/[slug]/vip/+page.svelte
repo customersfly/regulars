@@ -44,8 +44,6 @@
   // Printed on the gift ticket's stub.
   const TREAT = 'Plus the occasional treat, only for VIPs.';
 
-  // The browser runs the server's own schema first, so every problem shows at once without a
-  // round trip; the server runs it again and has the last word.
   let signup = $derived(signUp.for(data.restaurant.slug).preflight(signupSchema));
   let fields = $derived(signup.fields);
 
@@ -90,8 +88,7 @@
   let emailSent = $derived(outcome?.emailSent ?? false);
   let smsSent = $derived(outcome && 'smsSent' in outcome ? outcome.smsSent : false);
   let anySent = $derived(emailSent || smsSent);
-  // Only for a new signup of the demo restaurant. A real guest gets the token by message alone:
-  // it is the credential.
+  // Only a new demo signup has one: for a real guest it is the credential.
   let token = $derived(outcome && 'token' in outcome ? outcome.token : null);
   let inbox = $derived(
     emailSent && smsSent ? 'your phone and email' : smsSent ? 'your phone' : 'your email',
@@ -170,7 +167,6 @@
   {/if}
 {/snippet}
 
-<!-- The demo walkthrough passes its stepper here (`stepper` on GuestPage). -->
 <GuestPage accent={data.restaurant.accent}>
   {#snippet stepper()}
     {#if data.restaurant.isDemo}
@@ -184,8 +180,6 @@
     </p>
   {/if}
 
-  <!-- The name heads the form; after it, the result's own headline does, and the name steps
-       down so it is printed once at size. -->
   <Masthead
     name={data.restaurant.name}
     logoKey={data.restaurant.logoKey}
@@ -227,8 +221,7 @@
         </Ticket>
       {/if}
 
-      <!-- Only the demo hands back a token. Its next step is the welcome, as the stepper says;
-           the gift stays a tap away for a visitor who wants it first. -->
+      <!-- The welcome is the next step, as the stepper says; the gift stays a tap away. -->
       {#if token}
         <div class="flex w-full flex-col items-center gap-3">
           {#if anySent}
@@ -257,8 +250,6 @@
   {:else}
     <p class="mt-5 px-3 text-center text-lede leading-[1.5] text-balance">{intro}</p>
 
-    <!-- What the guest gets, printed as the ticket the email and the gift page carry, before
-         the fields they give for it. -->
     {#if data.gifts.length > 0}
       <Ticket class="mt-6">
         {#if data.gifts.length > 1}
@@ -315,7 +306,6 @@
         novalidate
       >
         <input {...fields.slug.as('hidden', data.restaurant.slug)} />
-        <!-- The partner and the friend this page was opened through; the form resolves both again. -->
         {#if data.via}
           <input {...fields.via.as('hidden', data.via)} />
         {/if}

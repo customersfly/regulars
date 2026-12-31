@@ -33,7 +33,7 @@ function instance(): Promise<TestDatabase> {
       ...tables.map(({ name }) => `delete from "${name}";`),
       'set session_replication_role = origin;',
     ].join('\n');
-    return { db: db as unknown as Db, client, reset };
+    return { db, client, reset };
   })();
   return cache[INSTANCE];
 }

@@ -31,9 +31,7 @@
    * One gift on a guest's offer, printed as a ticket. The gift in hand is filled with the
    * restaurant's ink (the page's lamp) and carries its code and doors on the stub; a gift still
    * on offer is white stock whose whole face is its Choose link; a spent one is white stock,
-   * stamped. Choosing is a link (`?gift=`) and writes nothing: the pick is the first door used.
-   * Every link and door works before scripts load; scripts add the copy chip, the dial inside
-   * the tap and the confirm sheet.
+   * stamped. Scripts only add the copy chip, the dial inside the tap and the confirm sheet.
    */
   interface Gift {
     id: string;
@@ -323,7 +321,6 @@
       {/snippet}
     </Ticket>
   {:else if folded}
-    <!-- Another gift is in hand: this one waits as a single row beside it. -->
     <div
       class="paper-card relative flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 focus-ring-within"
     >
@@ -377,7 +374,6 @@
       {/snippet}
     </Ticket>
   {:else}
-    <!-- The gift in hand: filled, the screen's lamp. -->
     <Ticket tone="filled">
       <div class="flex flex-col gap-3">
         {#if choice === 'selected'}

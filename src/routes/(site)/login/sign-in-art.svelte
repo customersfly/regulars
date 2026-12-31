@@ -8,12 +8,7 @@
   let { step, expiryMinutes }: { step: 'email' | 'code'; expiryMinutes: number } = $props();
 </script>
 
-<!--
-  The owner's side of the door: a charcoal panel with one flat amber disc in the top corner,
-  the left half of the page from `lg` and a short band across the top below that. Pinned in
-  both themes like the other printed objects, so every colour is a literal `oklch()`; the form
-  beside it stays themed. The disc sits clear of the mark and the caption.
--->
+<!-- Pinned in both themes like the other printed objects, so every colour is a literal oklch(). -->
 <aside
   class="panel relative flex flex-col justify-between gap-8 overflow-hidden px-6 py-8 sm:px-10 lg:w-[45%] lg:shrink-0 lg:p-12 xl:p-14"
 >

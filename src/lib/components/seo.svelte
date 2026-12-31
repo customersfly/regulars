@@ -1,7 +1,3 @@
-<!--
-  static/social-preview.png is static/social-preview.svg rendered at 1200x630 with Rubik;
-  render it again whenever the SVG changes.
--->
 <script lang="ts">
   import { page } from '$app/state';
   import { brand } from '#lib/brand.js';

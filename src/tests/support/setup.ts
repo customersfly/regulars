@@ -1,4 +1,6 @@
 import { beforeEach, vi } from 'vitest';
+import { resetBindings } from './cloudflare-workers.ts';
+import { resetEnv } from './env.ts';
 
 /**
  * Runs before every spec file. The suite shares one module registry per worker
@@ -30,11 +32,7 @@ vi.mock(
 );
 vi.mock('#lib/server/sms/send.js', async () => (await import('./providers.ts')).providers().sms);
 
-beforeEach(async () => {
-  const [{ resetEnv }, { resetBindings }] = await Promise.all([
-    import('./env.ts'),
-    import('./cloudflare-workers.ts'),
-  ]);
+beforeEach(() => {
   resetEnv();
   resetBindings();
 });

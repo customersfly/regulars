@@ -29,11 +29,8 @@ export const test = base.extend<Fixtures>({
     const database = await emptyDatabase();
     resetProviders();
     useDatabase(database);
-    try {
-      await use(database);
-    } finally {
-      useDatabase(undefined);
-    }
+    await use(database);
+    useDatabase(undefined);
   },
   email: async ({ db: _db }, use) => use(providers().email),
   sms: async ({ db: _db }, use) => use(providers().sms),

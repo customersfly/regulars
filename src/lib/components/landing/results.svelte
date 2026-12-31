@@ -1,10 +1,8 @@
 <script lang="ts">
   import StatTile from '#lib/components/stat-tile.svelte';
 
-  // The owner dashboard's own tiles with a made-up restaurant's figures. Signups is the one
-  // lit tile: it is the number the section is about. Nothing here is a kind of number the
-  // real dashboard does not carry, and none of it is money. Fixed series, so the server and
-  // the hydrated page draw the same thing.
+  // Made-up figures, but only kinds the real dashboard carries, never money. The series are fixed,
+  // so the server and the hydrated page draw the same thing.
   const tiles = [
     {
       label: 'VIP signups',

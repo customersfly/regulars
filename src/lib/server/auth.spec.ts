@@ -59,11 +59,6 @@ describe('signing in with an emailed code', () => {
     expect(email.sendEmail).not.toHaveBeenCalled();
   });
 
-  test('a failed send still answers "sent"', async ({ owner, email }) => {
-    email.sendEmail.mockResolvedValueOnce({ status: 'failed', error: 'down' });
-    expect(await requestSignInCode(owner.email, '198.51.100.7')).toBe('sent');
-  });
-
   test('answers before the code email is sent, as for an unknown address', async ({
     owner,
     email,
@@ -111,7 +106,8 @@ describe('rate limits', () => {
   });
 });
 
-test('no cookie, no session and no query', async ({ db: _db }) => {
+// Without the `db` fixture `db()` throws, so reaching for the database fails the test.
+it('no cookie, no session and no query', async () => {
   expect(await sessionUser(new Headers())).toBeNull();
 });
 

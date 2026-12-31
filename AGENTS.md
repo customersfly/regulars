@@ -48,8 +48,8 @@ official docs. Do not guess.
   db:generate`, commit the migration. Never edit `auth.schema.ts`; run `npm run auth:schema`.
 - **Sending:** only `email/send.ts` and `sms/send.ts` call the email and text providers; in a
   development build without keys they print instead (`console-transport.ts`). Guest messages are
-  composed in `compose` and sent through `deliver`, the only writer of `message` rows. A loop
-  that sends checks its `SendBudget` before each new leg and passes it to `deliver`.
+  composed in `compose` and sent through `deliver`, the only code that inserts `message` rows. A
+  loop that sends checks its `SendBudget` before each new leg and passes it to `deliver`.
 - **Limits and logs:** rate-limit keys take a client address through `clientKey` and an email or
   number only through `contactKey`. Logs name a failure through `errorCode(e)` or `scrub(text)`
   (`error-code.ts`), never an error object, a provider's message or a subject whole.

@@ -54,7 +54,6 @@
 </div>
 
 {#snippet rangeControl()}
-  <!-- Charcoal, never the lamp: the lamp on this screen is the signups tile. -->
   <Segmented options={RANGES} bind:value={range} label="Time range" />
 {/snippet}
 

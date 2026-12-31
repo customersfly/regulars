@@ -26,12 +26,7 @@ import { consumeRateLimit } from '#lib/server/rate-limit.js';
 export const REF_PARAM = 'ref';
 
 /** Codes are generated lowercase; a typed or pasted one is compared the same way. */
-export const normalizeReferralCode = (value: string) => value.trim().toLowerCase();
-
-/** `/{slug}/vip?ref={code}`: where `/r/{code}` lands. */
-export function referralSignupPath(slug: string, code: string): string {
-  return `${signupPath(slug)}?${REF_PARAM}=${encodeURIComponent(code)}`;
-}
+const normalizeReferralCode = (value: string) => value.trim().toLowerCase();
 
 export interface Referrer {
   id: string;
@@ -78,7 +73,10 @@ export async function followReferralLink(
     .where(eq(customer.referralCode, normalized))
     .limit(1);
   if (!row || row.isDemo) return { kind: 'gone' };
-  return { kind: 'signup', path: referralSignupPath(row.slug, normalized) };
+  return {
+    kind: 'signup',
+    path: `${signupPath(row.slug)}?${REF_PARAM}=${encodeURIComponent(normalized)}`,
+  };
 }
 
 /**

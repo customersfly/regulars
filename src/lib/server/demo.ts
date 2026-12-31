@@ -7,7 +7,7 @@ import { toE164 } from '#lib/phone.js';
 import { sendsSms } from '#lib/sms.js';
 import { EMAIL_RE } from '#lib/validation.js';
 import { DAY_MS } from '#lib/wall-clock.js';
-import { ensureAutomations } from '#lib/server/automations.js';
+import { createAutomations } from '#lib/server/automations.js';
 import { clientKey } from '#lib/server/client-address.js';
 import { generateToken } from '#lib/server/codes.js';
 import { notifyRecipients } from '#lib/server/contact.js';
@@ -39,8 +39,8 @@ import { formatAge } from '#lib/server/time.js';
 /**
  * The public walkthrough's server side. The demo restaurant is a real row with real
  * automations, so a visitor's signup, messages and doors run the product's own code; what the
- * demo does differently lives in `signupPolicy`, the eligibility rules (welcome only, its own
- * text cap) and here. Its guests are kept a week; leads are kept.
+ * demo does differently lives in `signupPolicy`, the eligibility rules (welcome only), delivery's
+ * text cap (`SMS_DAILY_CAP.demo`) and here. Its guests are kept a week; leads are kept.
  */
 
 const DEMO_RESTAURANT = {
@@ -91,7 +91,7 @@ export async function ensureDemoRestaurant(): Promise<Restaurant> {
       .onConflictDoNothing()
       .returning({ id: restaurant.id });
     if (!row) return;
-    await ensureAutomations(row.id, { welcome: WELCOME_GIFTS[0], tx });
+    await createAutomations(tx, row.id, WELCOME_GIFTS[0]);
     const automations = await tx
       .select({ id: campaign.id, type: campaign.type })
       .from(campaign)
@@ -115,36 +115,18 @@ export async function ensureDemoRestaurant(): Promise<Restaurant> {
 }
 
 /** The visitor behind a demo cookie: their guest row and welcome offer, never anyone else's. */
-export interface DemoVisitor {
-  offerId: string;
-  token: string;
-  customerId: string;
-  name: string;
-  email: string;
-  phone: string;
-  unsubscribeToken: string;
-  joinedAt: Date;
-  clickedAt: Date | null;
-  calledAt: Date | null;
-  redeemedAt: Date | null;
-  /** The gift picked, once a door was used. */
-  gift: string | null;
-}
+export type DemoVisitor = NonNullable<Awaited<ReturnType<typeof demoVisitor>>>;
 
 /**
  * The cookie's offer, scoped to the demo restaurant: the cookie is the visitor's to edit, and a
  * real guest's token must resolve to nothing here.
  */
-export async function demoVisitor(
-  restaurantId: string,
-  token: string | undefined,
-): Promise<DemoVisitor | null> {
+export async function demoVisitor(restaurantId: string, token: string | undefined) {
   if (!token) return null;
   const [row] = await db()
     .select({
       offerId: offer.id,
       token: offer.token,
-      customerId: customer.id,
       name: customer.name,
       email: customer.email,
       phone: customer.phone,
@@ -153,6 +135,7 @@ export async function demoVisitor(
       clickedAt: offer.clickedAt,
       calledAt: offer.calledAt,
       redeemedAt: offer.redeemedAt,
+      /** The gift picked, once a door was used. */
       gift: offerItem.description,
     })
     .from(offer)
@@ -163,11 +146,7 @@ export async function demoVisitor(
   return row ?? null;
 }
 
-/**
- * What every demo page starts from: the restaurant, last week's guests swept out (the hourly
- * job may be switched off), and the visitor. A cookie that names nobody, foreign or purged, is
- * dropped, so the walkthrough starts over.
- */
+/** Purges here too, because the hourly job may be off, and drops a cookie that names nobody. */
 export async function demoVisit(
   cookies: Cookies,
   now = new Date(),
@@ -224,11 +203,7 @@ export interface LaterMessage {
   preview: Preview;
 }
 
-/**
- * The visitor's welcome as it was composed for them, and what became of each leg; then the
- * messages a real guest would get later, as previews. Without a visitor, the welcome is a
- * sample for the sample guest with a real-length token.
- */
+/** Without a visitor, the messages are samples for the sample guest, with a real-length token. */
 export async function demoMessages(r: Restaurant, visitor: DemoVisitor | null, origin: string) {
   const automations = await db()
     .select()
@@ -313,11 +288,7 @@ export async function orderingGift(r: Restaurant, visitor: DemoVisitor | null) {
   return { description: first?.description ?? '', promoCode: first?.promoCode ?? null, own: false };
 }
 
-/**
- * The owner's Results for the demo: the restaurant's real rows over the sample history, and
- * the visitor's own events above sample ones. Other visitors count in the figures but never
- * appear by name.
- */
+/** The demo's Results. Other visitors count in the figures but never appear by name. */
 export async function demoResults(
   r: Restaurant,
   visitor: DemoVisitor | null,

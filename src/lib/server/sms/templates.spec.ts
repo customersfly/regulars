@@ -139,7 +139,6 @@ function everyText(input: Input): Text[] {
 /** Always true of a text, whatever gave way. */
 function holdsTheBudget(body: string, label: string) {
   expect(septets(body), label).toBeLessThanOrEqual(SMS_LIMIT);
-  expect(segments(body), label).toBe(1);
   expect(body.endsWith(STOP_NOTICE), label).toBe(true);
 }
 
@@ -289,7 +288,6 @@ describe('the A2P wording', () => {
     // CTIA requires the opt-out on a programme's first message, and one shared
     // number sends for every restaurant, so every text carries it. HELP is
     // answered by the Messaging Service, so no text spends septets on it.
-    expect(STOP_NOTICE).toBe('Reply STOP to opt out');
     expect(broadcastSms({ restaurantName: 'Testaurant', body: 'Half price wings tonight.' })).toBe(
       'Testaurant: Half price wings tonight. Reply STOP to opt out',
     );

@@ -7,7 +7,7 @@ import { SMS_COUNTRY_CODES } from '$app/env/private';
  */
 
 /** `SMS_COUNTRY_CODES` as a list; blank or unreadable is 1, the US and Canada. */
-export function smsCountryCodes(): string[] {
+function smsCountryCodes(): string[] {
   const codes = SMS_COUNTRY_CODES.split(',')
     .map((code) => code.trim().replace(/^\+/, ''))
     .filter((code) => /^[1-9]\d{0,2}$/.test(code));

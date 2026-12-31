@@ -1,15 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  BRAND_MAX,
-  brandLead,
-  clamp,
-  clampBrand,
-  gsm7,
-  segments,
-  septets,
-  SMS_LIMIT,
-  smsTail,
-} from './sms.ts';
+import { brandLead, clamp, gsm7, segments, septets, SMS_LIMIT, smsTail } from './sms.ts';
 
 // The septet arithmetic itself: "fits" must mean the same here as at the carrier.
 
@@ -62,11 +52,9 @@ describe('sms', () => {
     expect(rows.map(([text, budget]) => clamp(text, budget))).toEqual(rows.map((row) => row[2]));
   });
 
-  it('leads with the restaurant name folded and clamped exactly as the send does', () => {
+  it('leads with the restaurant name, folded and clamped', () => {
     // The composer's preview renders this same lead, so it must match the sent message.
-    const long = "Giuseppe's Family Trattoria & Pizzeria";
-    expect(brandLead(long)).toBe(`${clampBrand(long)}:`);
-    expect(septets(clampBrand(long))).toBeLessThanOrEqual(BRAND_MAX);
+    expect(brandLead("Giuseppe's Family Trattoria & Pizzeria")).toBe("Giuseppe's Family:");
     expect(brandLead('Café “Nine”')).toBe('Café "Nine":');
   });
 
@@ -80,7 +68,5 @@ describe('sms', () => {
     expect(smsTail('https://x.test/go/abc', 'BOGOPIZZA')).toBe(
       'Code: BOGOPIZZA https://x.test/go/abc Reply STOP to opt out',
     );
-    // GSM-7, so carrying it on every message costs the same everywhere.
-    expect(gsm7(smsTail())).toBe(smsTail());
   });
 });

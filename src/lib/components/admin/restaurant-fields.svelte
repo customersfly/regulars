@@ -3,7 +3,7 @@
 
   /**
    * The form's field groups. The create page gathers them into steps; the settings page shows
-   * the three it edits as cards, whose ids the setup checklist links to.
+   * the three it edits as cards.
    */
   export type RestaurantSectionId = 'identity' | 'ordering' | 'brand' | 'reviews';
 
@@ -337,8 +337,7 @@
 {:else if section === 'brand'}
   <Field.Field>
     <Field.FieldLabel id="logo-label" for="logo">Logo {@render optional()}</Field.FieldLabel>
-    <!-- The real file input, inside its label as on the owner's settings: the whole area opens
-         the picker. Wrapped: `Field` puts `w-full` on every direct child. -->
+    <!-- The real file input sits inside the label: Field puts w-full on every direct child. -->
     <label
       for="logo"
       class="flex cursor-pointer items-center gap-4 rounded-xl border-2 border-dashed border-input bg-background p-4 focus-ring-within transition-colors hover:bg-muted/60"

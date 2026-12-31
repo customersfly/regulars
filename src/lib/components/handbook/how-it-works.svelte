@@ -54,8 +54,8 @@
     <Journey />
     <Callout tone="note" title="Partner guests are the one exception">
       A guest who came through a partner’s code gets the welcome, the reminder, the review request
-      and the birthday text like anyone else, but never a referral invite. Attribution is fixed at
-      signup, so a partner guest stays one.
+      and the birthday text like anyone else, but never a referral invite or its reward. Attribution
+      is fixed at signup, so a partner guest stays one.
     </Callout>
   </Topic>
 
@@ -82,12 +82,9 @@
     </p>
     <ul>
       <li>
-        <strong>Follow-ups:</strong> reminders for unused offers 4-7 days after they went out;
-        referral invites from an hour after a guest who joined at the restaurant first uses their
-        welcome offer, between 9am and 9pm restaurant time and within a day; review requests 1-3
-        days after first use, when a Google review link exists; and referral rewards, within the
-        hour of a referred friend using their welcome gift. A use up to 30 days old still pays, so a
-        restaurant that was paused or had the programme off catches up.
+        <strong>Follow-ups:</strong> reminders, referral invites, review requests and referral
+        rewards. The timeline above shows when each one goes out and to whom. A late referral reward
+        is still paid, so a restaurant that was paused or had the programme off catches up.
       </li>
       <li>
         <strong>Birthdays:</strong> offers from 9am in the restaurant’s timezone, at most once per
@@ -124,20 +121,12 @@
       trigger there and deploy that Worker, nothing above runs: no reminders, review requests,
       referrals, birthdays or scheduled campaigns. Welcomes and campaigns sent now still go out.
     </Callout>
-    <p>
-      <a href="/admin/jobs">Jobs</a> in the console shows when each job last started and last
-      succeeded, what it did and the error if its last run failed, and has a button that runs the
-      hourly job now. Nothing emails you when a job stops, so that page is the place to look.
-    </p>
   </Topic>
 
   <Topic id="channels" title="Email and text">
     <p>
       Email bounces and complaints come back through the Resend webhook and update the send record;
-      a complaint also unsubscribes the guest from that restaurant’s email. Text has no delivery
-      callback:
-      <strong>sent means Twilio accepted it</strong>, and a carrier may still drop it. Use Twilio’s
-      logs to investigate delivery.
+      a complaint also unsubscribes the guest from that restaurant’s email.
     </p>
     <p>
       Every restaurant on this deployment texts through the same Twilio Messaging Service. Every

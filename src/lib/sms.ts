@@ -38,15 +38,12 @@ const FOLDS: Record<string, string> = {
 export const SMS_LIMIT = 160;
 
 // One value for every template and for the composer's preview, so the two cannot drift.
-export const BRAND_MAX = 24;
+const BRAND_MAX = 24;
 
 // Below this, a description fragment reads as a glitch rather than a teaser.
 export const MIN_DESCRIPTION = 12;
 
-/**
- * Whether this campaign emails at all, read off `campaign.channels`. Shared
- * with the browser, where the composer asks the same question.
- */
+/** Whether this campaign emails at all, read off `campaign.channels`. */
 export function sendsEmail(channels: string): boolean {
   return channels === 'email' || channels === 'both';
 }
@@ -82,7 +79,6 @@ export function gsm7(value: string): string {
   return out;
 }
 
-/** One folded character's cost: an extension character rides behind an escape byte. */
 const septetsOf = (char: string) => (GSM7_EXTENDED.includes(char) ? 2 : 1);
 
 /** Septet cost of an already-folded string; extension characters cost two. */
@@ -99,24 +95,18 @@ export function segments(value: string): number {
   return total <= SMS_LIMIT ? 1 : Math.ceil(total / 153);
 }
 
-/** The restaurant's name, folded and clamped — the raw material of the lead. */
 export function clampBrand(restaurantName: string): string {
   return clamp(gsm7(restaurantName), BRAND_MAX);
 }
 
-/**
- * The brand line that leads every text: with one shared sender number, this is
- * the only sender identification a guest gets.
- */
+/** Leads every text: with one shared sender number, a guest has no other sender identification. */
 export function brandLead(restaurantName: string): string {
   return `${clampBrand(restaurantName)}:`;
 }
 
 /**
- * How every text ends: its link, led by the promo code when there is one, then
- * the STOP notice; the notice alone for a text with no link. Never clamped (a
- * trimmed code is wrong, a trimmed URL is dead and the notice is required);
- * everything else in a template is measured against what it leaves.
+ * How every text ends. Never clamped: a trimmed code is wrong, a trimmed URL is dead and
+ * the notice is required.
  */
 export function smsTail(url?: string, code?: string | null): string {
   if (!url) return STOP_NOTICE;

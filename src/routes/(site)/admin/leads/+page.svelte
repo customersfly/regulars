@@ -25,8 +25,8 @@
 
 <SectionHeading title="Demo leads" level={1}>
   {#snippet description()}
-    Visitors who ticked “I run a restaurant” in the demo. Kept apart from demo guest data, and never
-    purged.
+    Visitors who left their details under “Run a restaurant?” in the demo. Kept apart from demo
+    guest data, and never purged.
   {/snippet}
 </SectionHeading>
 
@@ -113,8 +113,8 @@
         <Empty.Media variant="icon"><InboxIcon aria-hidden="true" /></Empty.Media>
         <Empty.Title>No leads yet</Empty.Title>
         <Empty.Description>
-          Anyone who ticks “I run a restaurant” in the demo lands here with their name, email and,
-          if they gave one, phone number.
+          Anyone who leaves their details under “Run a restaurant?” in the demo lands here with
+          their name, email and, if they gave one, phone number.
         </Empty.Description>
       </Empty.Header>
     </Empty.Root>

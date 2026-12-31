@@ -65,7 +65,6 @@
       {/each}
     </ol>
 
-    <!-- The one lit thing on this slide. -->
     <div {@attach reveal(520)}>
       <Button href="/demo" variant="cta" size="cta">
         Open the demo

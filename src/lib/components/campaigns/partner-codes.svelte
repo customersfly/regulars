@@ -4,11 +4,7 @@
   import * as Card from '#lib/components/ui/card/index.js';
   import QrCodeIcon from '@lucide/svelte/icons/qr-code';
 
-  /**
-   * The owner's read-only view of live partner codes: keys are printed and the codes are the
-   * operator's to add or retire. Guests who join through one are the partner's, so they are
-   * not sent a referral invite.
-   */
+  /** Read-only for the owner: the keys are printed, so only the operator adds or retires codes. */
   let {
     partners,
     slug,

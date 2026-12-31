@@ -58,20 +58,6 @@ export function offerDoors(restaurant: {
   return { online: !call, call, inStore };
 }
 
-/**
- * Whether an offer counts as used at a restaurant whose doors are `mode`: a click for online, a
- * redemption in store, either for both. A call writes `clickedAt` too, so a call is a click.
- * `usedWhere` in `#lib/server/use-rule.ts` is the same rule in SQL.
- */
-export function isUsed(
-  mode: Redemption,
-  stamps: { clickedAt: Date | null; redeemedAt: Date | null },
-): boolean {
-  if (mode === 'online') return stamps.clickedAt !== null;
-  if (mode === 'in-store') return stamps.redeemedAt !== null;
-  return stamps.clickedAt !== null || stamps.redeemedAt !== null;
-}
-
 /** How a restaurant's results name a used gift, in the terms of its doors. */
 export interface UseWording {
   /** The rate's name on a tile. */

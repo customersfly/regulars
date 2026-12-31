@@ -1,15 +1,13 @@
-import { and, eq, isNotNull, sql, type SQL } from 'drizzle-orm';
+import { isNotNull, sql, type SQL } from 'drizzle-orm';
 import type { Redemption } from '#lib/redemption.js';
-import { customer, offer, restaurant } from '#lib/server/db/schema.js';
+import { offer, restaurant } from '#lib/server/db/schema.js';
 
 /**
  * When a gift counts as used, in SQL: through a door the restaurant has. A click for online, an
  * in-store redemption for in store, either for both; a call writes `clicked_at`, so it is a
  * click. Every count of "used" (dashboard tiles, campaign pages, partner sources, referral
- * rewards) goes through here. `isUsed` in `#lib/redemption` is the same rule for one row.
+ * rewards) goes through here.
  */
-
-export { isUsed, USE_WORDING, type Redemption, type UseWording } from '#lib/redemption.js';
 
 /**
  * The offer in scope counts as used at a restaurant whose doors are `mode`. `'both'` also means
@@ -46,11 +44,6 @@ export function qualifiedAt(): SQL<Date | null> {
 /** How many offers in scope count as used. Counts `offer.id`, so a LEFT JOIN miss counts nothing. */
 export function countUsed(mode: Redemption): SQL<number> {
   return sql<number>`(count(${offer.id}) filter (where ${usedWhere(mode)}))::int`;
-}
-
-/** Each guest's welcome offer, as a LEFT JOIN condition from `customer`. */
-export function welcomeOfferJoin(welcomeCampaignId: string): SQL {
-  return and(eq(offer.customerId, customer.id), eq(offer.campaignId, welcomeCampaignId))!;
 }
 
 /** The share of issued gifts used. Null before anything is issued, so a page says so. */

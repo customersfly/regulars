@@ -10,7 +10,7 @@ import {
 } from '../../tests/support/rows.ts';
 import { test } from '../../tests/support/test.ts';
 import {
-  ensureAutomations,
+  createAutomations,
   listAutomations,
   setRewardCap,
   switchAutomation,
@@ -27,7 +27,7 @@ const NOW = new Date('2026-07-22T16:00:00Z');
 
 async function restaurant(values: Parameters<typeof makeRestaurant>[0] = {}) {
   const r = await makeRestaurant({ googleReviewUrl: 'https://g.page/r/review', ...values });
-  await ensureAutomations(r.id, { welcome: { description: 'A free tiramisu', promoCode: null } });
+  await createAutomations(db(), r.id, { description: 'A free tiramisu', promoCode: null });
   const automations = await listAutomations(r.id);
   const of = (type: string) => automations.find((a) => a.type === type)!;
   return { r, welcome: of('welcome'), birthday: of('birthday'), referral: of('referral') };
@@ -53,21 +53,21 @@ test('lists each automation with its state and only the stage switches that foll
 
 test('switches post the state asked for, never a flip', async ({ db: _db }) => {
   const { r } = await restaurant();
+  const stored = async (type: string) =>
+    (await listAutomations(r.id)).find((a) => a.type === type)!;
 
-  expect(await switchAutomation(r.id, 'referral', true)).toEqual({ ok: true, active: true });
-  expect(await switchAutomation(r.id, 'referral', true)).toEqual({ ok: true, active: true });
+  for (const on of [true, true, false, false, true]) {
+    expect(await switchAutomation(r.id, 'referral', on)).toEqual({ ok: true });
+    expect((await stored('referral')).active).toBe(on);
+  }
   expect(await switchAutomation(r.id, 'welcome', false)).toEqual({
     ok: false,
     reason: 'always-on',
   });
-  expect(await switchTexts(r.id, 'welcome', 'reminderChannels', true)).toEqual({
-    ok: true,
-    texts: true,
-  });
-  expect(await switchTexts(r.id, 'welcome', 'reminderChannels', true)).toEqual({
-    ok: true,
-    texts: true,
-  });
+  for (const on of [true, true, false, false, true]) {
+    expect(await switchTexts(r.id, 'welcome', 'reminderChannels', on)).toEqual({ ok: true });
+    expect((await stored('welcome')).reminderChannels).toBe(on ? 'both' : 'email');
+  }
   expect(await switchTexts(r.id, 'birthday', 'reviewChannels', true)).toEqual({
     ok: false,
     reason: 'no-such-switch',
@@ -90,35 +90,21 @@ test('switches post the state asked for, never a flip', async ({ db: _db }) => {
 
 test('counts exactly the guests the next run then texts', async ({ db: _db, sms }) => {
   const { r, welcome } = await restaurant();
+  const from = { id: welcome.campaignId };
+  const issuedAt = new Date(NOW.getTime() - 4.5 * DAY);
   const reminded = await makeCustomer(r, { smsConsentAt: new Date() });
-  const offer = await makeOffer(
-    reminded,
-    { id: welcome.campaignId },
-    {
-      issuedAt: new Date(NOW.getTime() - 4.5 * DAY),
-    },
-  );
+  const offer = await makeOffer(reminded, from, { issuedAt });
   await makeOfferItems(offer, [{ description: 'A free tiramisu' }]);
   // Already texted (a failed row counts): no longer owed.
   const texted = await makeCustomer(r, { smsConsentAt: new Date() });
-  const old = await makeOffer(
-    texted,
-    { id: welcome.campaignId },
-    {
-      issuedAt: new Date(NOW.getTime() - 4.5 * DAY),
-    },
-  );
-  await makeMessage(
-    texted,
-    { id: welcome.campaignId },
-    {
-      offerId: old.id,
-      kind: 'reminder',
-      channel: 'sms',
-      status: 'failed',
-      recipient: texted.phone,
-    },
-  );
+  const old = await makeOffer(texted, from, { issuedAt });
+  await makeMessage(texted, from, {
+    offerId: old.id,
+    kind: 'reminder',
+    channel: 'sms',
+    status: 'failed',
+    recipient: texted.phone,
+  });
 
   const count = await textSwitchCount(r.id, 'welcome', 'reminderChannels', NOW);
   expect(count).toBe(1);

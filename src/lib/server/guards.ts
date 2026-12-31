@@ -11,8 +11,6 @@ import { restaurant, restaurantMember, type Restaurant } from '#lib/server/db/sc
  * argument, never read from the calling page's params.
  */
 
-const NOT_FOUND = 'That restaurant was not found.';
-
 /** The signed-in user. Signed out, a page goes to sign in and a remote call gets a 401. */
 export function requireUser(): SessionUser {
   // The event itself, not `url` destructured: inside a remote query reading `url` throws.
@@ -73,7 +71,7 @@ export async function restaurantFor(
 }
 
 function found(row: Restaurant | undefined): Restaurant {
-  if (!row) error(404, NOT_FOUND);
+  if (!row) error(404, 'That restaurant was not found.');
   return row;
 }
 
