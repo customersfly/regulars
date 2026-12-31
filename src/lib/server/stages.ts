@@ -21,6 +21,7 @@ import {
   owedOn,
   restaurantAutomates,
   smsReachable,
+  underTextLimit,
   type OpenChannels,
 } from '#lib/server/eligibility.js';
 import { DEFAULT_REWARD_CAP, type Gift, type GuestMessage } from '#lib/server/messages.js';
@@ -263,6 +264,7 @@ export async function countOwedTexts(
       scope.campaignId ? eq(offer.campaignId, scope.campaignId) : undefined,
       stageWhere(stage, now),
       smsReachable(),
+      underTextLimit(),
       notSentForOffer(kind)('sms'),
     ),
   );

@@ -12,7 +12,12 @@ import {
   type Restaurant,
 } from '#lib/server/db/schema.js';
 import { listGifts } from '#lib/server/campaigns.js';
-import { configuredChannels, reachableOn, restaurantAutomates } from '#lib/server/eligibility.js';
+import {
+  configuredChannels,
+  reachableOn,
+  restaurantAutomates,
+  underTextLimit,
+} from '#lib/server/eligibility.js';
 import { sendBudget, type SendBudget } from '#lib/server/delivery.js';
 import { consumeRateLimit } from '#lib/server/rate-limit.js';
 import { driveRun, openFor, type BatchCounts, type DriveResult } from '#lib/server/runs.js';
@@ -141,12 +146,15 @@ export async function deleteDraft(restaurantId: string, campaignId: string): Pro
 
 /**
  * Who a broadcast would reach now: every guest reachable on a channel it uses that has a
- * provider. Offers a guest already holds play no part, since an offer never expires.
+ * provider, by text only while under `TEXT_LIMIT`. Offers a guest already holds play no part,
+ * since an offer never expires.
  */
 export async function audienceSize(restaurantId: string, channels: Channels): Promise<number> {
+  const { email, sms } = configuredChannels();
+  const open = { email, sms: sms && underTextLimit() };
   return db().$count(
     customer,
-    and(eq(customer.restaurantId, restaurantId), reachableOn(channels, configuredChannels())),
+    and(eq(customer.restaurantId, restaurantId), reachableOn(channels, open)),
   );
 }
 

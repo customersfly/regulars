@@ -1,9 +1,11 @@
 import { eq, sql } from 'drizzle-orm';
 import { describe, expect } from 'vitest';
+import { TEXT_LIMIT } from '#lib/sms.js';
 import { env, MemoryQueue } from '../../tests/support/cloudflare-workers.ts';
 import {
   makeCampaign,
   makeCustomer,
+  makeMessage,
   makeRestaurant,
   makeTemplate,
 } from '../../tests/support/rows.ts';
@@ -82,6 +84,26 @@ describe('the audience', () => {
     expect(await sendNow(r, second, inTime())).toMatchObject({ reason: 'no-recipients' });
     expect(await statusOf(second)).toBe('draft');
     expect(email.sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  test('goes by email alone to a guest at their text limit, and never counts them for a text', async ({
+    email,
+    sms,
+  }) => {
+    const r = await makeRestaurant();
+    const full = await makeCustomer(r, { smsConsentAt: new Date() });
+    await makeCustomer(r, { smsConsentAt: new Date() });
+    const earlier = await makeCampaign(r);
+    for (let i = 0; i < TEXT_LIMIT.texts; i++) await makeMessage(full, earlier, { channel: 'sms' });
+    const id = await draft(r, { channels: 'both', smsBody: 'Spring menu' });
+
+    expect(await audienceSize(r.id, 'sms')).toBe(1);
+    expect(await audienceSize(r.id, 'both')).toBe(2);
+    expect(await sendNow(r, id, inTime())).toMatchObject({
+      progress: { status: 'closed', sent: 3, skipped: 0 },
+    });
+    expect(email.sendEmail).toHaveBeenCalledTimes(2);
+    expect(sms.sendSms).toHaveBeenCalledTimes(1);
   });
 
   test('freezes at the start: a guest who joins later is not sent it', async ({ email }) => {

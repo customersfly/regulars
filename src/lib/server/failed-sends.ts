@@ -197,7 +197,9 @@ export async function sendAgainReport(
             ? 'The guest has stopped texts, so they are no longer owed it.'
             : outcome.reason === 'undialable'
               ? 'That number cannot be texted, so it was set aside.'
-              : 'It is no longer due, so it was set aside.',
+              : outcome.reason === 'text-limit'
+                ? 'The guest already has all the texts they may get in 30 days, so it was set aside.'
+                : 'It is no longer due, so it was set aside.',
       };
     case 'unsent':
       return { result: 'failed', message: UNSENT[outcome.reason] };

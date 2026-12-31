@@ -36,6 +36,7 @@ import {
   owedOn,
   restaurantAutomates,
   smsReachable,
+  underTextLimit,
   type NotReached,
   type OpenChannels,
 } from '#lib/server/eligibility.js';
@@ -176,6 +177,7 @@ export async function countOwedRewardTexts(restaurantId: string, now: Date): Pro
       eq(friend.restaurantId, restaurantId),
       rewardStands(now),
       smsReachable(),
+      underTextLimit(),
       notRewarded('sms'),
     ),
   );

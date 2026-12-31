@@ -1,0 +1,1 @@
+CREATE INDEX "message_customer_text_idx" ON "message" ("customer_id","created_at") WHERE channel = 'sms';

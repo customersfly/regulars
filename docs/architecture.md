@@ -318,7 +318,9 @@ function canSms(r: { pausedAt }, c: { smsConsentAt; smsOptedOutAt }): boolean;
 function sendsAutomations(r: { pausedAt; isDemo }): boolean; // follow-ups, birthdays, broadcasts
 function emailReachable(): SQL;
 function smsReachable(): SQL;
-function reachableOn(channels: Channels, open?: { email: boolean; sms: boolean }): SQL;
+function reachableOn(channels: Channels, open?: OpenChannels): SQL;
+function recentText(): SQL; // over `message`: counts toward `TEXT_LIMIT` (`#lib/sms`)
+function underTextLimit(): SQL; // over `customer`: room for another text
 function restaurantAutomates(): SQL; // not paused and not demo
 type NotReached = (channel: Channel) => SQL;
 function notSentInRun(runId: string | SQLWrapper): NotReached; // a run's claim
@@ -356,7 +358,7 @@ interface Leg {
 type DeliveryOutcome =
   | { status: 'sent' }
   | { status: 'failed'; error }
-  | { status: 'skipped'; reason: 'opted-out' | 'undialable' | 'ineligible' }
+  | { status: 'skipped'; reason: 'opted-out' | 'undialable' | 'ineligible' | 'text-limit' }
   | { status: 'unsent'; reason: 'throttled' | 'unconfigured' | 'capped' | 'paused' } // claim released
   | { status: 'claimed-elsewhere' };
 interface SendBudget {
@@ -386,6 +388,11 @@ function untextableMessage(): string; // the signup form's words under the phone
   `customer.sms_opted_out_at`). A definite throttle, `unconfigured`, a daily text cap, or a
   re-check that finds the restaurant paused deletes the claim (still owed); for the welcome a
   throttle or cap is recorded `failed`.
+- **Text limit.** A guest gets at most `TEXT_LIMIT` (6) texts from one restaurant in any 30 days,
+  as signup and the legal pages promise. `owedOn` and `audienceSize` leave texts to a guest at the
+  limit out, and `deliver` counts again after the claim, in-flight texts included: over it
+  (`text-limit`), a follow-up or reward is given back, owed once there is room, and a run's text is
+  settled `skipped`. Email is not limited.
 - Every loop that sends checks `budget.left` before a new leg or offer and leaves the rest owed;
   `deliver` spends one per provider call. The comments on `SendBudget` in `delivery.ts` say why
   and give the numbers.

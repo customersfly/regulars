@@ -1,10 +1,11 @@
 <script lang="ts">
   // A starting point to adapt to your own deployment and jurisdiction, not legal advice.
   import { brand } from '#lib/brand.js';
+  import { TEXT_LIMIT } from '#lib/sms.js';
   import Seo from '#lib/components/seo.svelte';
   import Legal from '#lib/components/legal.svelte';
 
-  const updated = 'December 25, 2026';
+  const updated = 'December 31, 2026';
 
   // Must match the section ids below, in page order.
   const sections = [
@@ -35,8 +36,8 @@
       who has not done that.
     </p>
     <p>
-      Message frequency varies, typically up to around six messages a month. Message and data rates
-      may apply. Reply <span class="font-bold">STOP</span> to opt out or
+      Message frequency varies, up to about {TEXT_LIMIT.texts} texts a month from each restaurant.
+      Message and data rates may apply. Reply <span class="font-bold">STOP</span> to opt out or
       <span class="font-bold">HELP</span> for help. Every restaurant here texts from the same
       sender, so STOP ends texts from all of them. Carriers are not liable for delayed or
       undelivered messages.

@@ -1,5 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { describe, expect } from 'vitest';
+import { TEXT_LIMIT } from '#lib/sms.js';
+import { DAY_MS } from '#lib/wall-clock.js';
 import {
   makeCampaign,
   makeCustomer,
@@ -7,6 +9,7 @@ import {
   makeOffer,
   makeOfferItems,
   makeRestaurant,
+  makeRun,
 } from '../../tests/support/rows.ts';
 import { test } from '../../tests/support/test.ts';
 import { db } from './db/index.ts';
@@ -221,6 +224,32 @@ describe('the daily text caps', () => {
     expect(sms.sendSms).not.toHaveBeenCalled();
     expect(await rows(s.issued.id)).toMatchObject([{ kind: 'welcome', status: 'failed' }]);
   });
+});
+
+test('a guest gets at most the texts promised in any 30 days, sent and in flight, email aside', async ({
+  sms,
+}) => {
+  const s = await scene();
+  const text = (values: Parameters<typeof makeMessage>[2] = {}) =>
+    makeMessage(s.guest, { id: s.leg().campaignId }, { channel: 'sms', ...values });
+  await text({ createdAt: new Date(Date.now() - (TEXT_LIMIT.days + 1) * DAY_MS) });
+  await text({ status: 'failed' });
+  await text({ status: 'pending' });
+  for (let i = 0; i < TEXT_LIMIT.texts - 2; i++) await text();
+
+  expect((await deliver(s.leg('sms'))).status).toBe('sent');
+  expect(await deliver(s.leg('sms', 'review-request'))).toEqual({
+    status: 'skipped',
+    reason: 'text-limit',
+  });
+  expect(sms.sendSms).toHaveBeenCalledTimes(1);
+  // The claim was given back: still owed once there is room.
+  expect(await rows(s.issued.id)).toHaveLength(1);
+  // A run's is settled instead, so the run can close.
+  const run = await makeRun({ id: s.leg().campaignId });
+  await deliver({ ...s.leg('sms', 'birthday'), runId: run.id });
+  expect((await rows(s.issued.id)).map((m) => m.status).sort()).toEqual(['sent', 'skipped']);
+  expect((await deliver(s.leg('email', 'review-request'))).status).toBe('sent');
 });
 
 describe('sendAgain', () => {

@@ -13,6 +13,7 @@
   import { numberWord } from '#lib/offer-text.js';
   import { stepHref } from '#lib/components/demo/steps.js';
   import { signupSchema } from '#lib/signup.js';
+  import { TEXT_LIMIT } from '#lib/sms.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { Spinner } from '#lib/components/ui/spinner/index.js';
@@ -413,9 +414,9 @@
               <!-- Before the compliance text, or the error lands far below the box. -->
               {@render fieldError('consent')}
               <Field.Description class="text-caption leading-[1.45]">
-                Sent by {data.restaurant.name} via {brand.name}. Up to about 6 messages a month. Msg
-                &amp; data rates may apply. Reply STOP to opt out, HELP for help. Unsubscribe
-                anytime. See our
+                Sent by {data.restaurant.name} via {brand.name}. Up to about
+                {TEXT_LIMIT.texts} texts a month. Msg &amp; data rates may apply. Reply STOP to opt
+                out, HELP for help. Unsubscribe anytime. See our
                 <a
                   class="relative z-10 underline underline-offset-2 hover:text-foreground"
                   href="/privacy"

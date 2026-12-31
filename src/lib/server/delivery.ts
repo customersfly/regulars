@@ -2,6 +2,7 @@ import { SENDS_PER_REQUEST } from '$app/env/private';
 import { and, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { toE164 } from '#lib/phone.js';
+import { TEXT_LIMIT } from '#lib/sms.js';
 import { db } from '#lib/server/db/index.js';
 import {
   campaign,
@@ -20,7 +21,13 @@ import {
   type Restaurant,
 } from '#lib/server/db/schema.js';
 import { sendEmail } from '#lib/server/email/send.js';
-import { canEmail, canRequestReview, canSms, offerBlocksSend } from '#lib/server/eligibility.js';
+import {
+  canEmail,
+  canRequestReview,
+  canSms,
+  offerBlocksSend,
+  recentText,
+} from '#lib/server/eligibility.js';
 import { errorCode } from '#lib/server/error-code.js';
 import {
   compose,
@@ -79,7 +86,7 @@ export function sendBudget(): SendBudget {
   return { left: ceiling > 0 ? ceiling : SENDS_PER_REQUEST_DEFAULT };
 }
 
-type SkipReason = 'opted-out' | 'undialable' | 'ineligible';
+type SkipReason = 'opted-out' | 'undialable' | 'ineligible' | 'text-limit';
 /** Nothing went out and the guest is still owed it: a later pass may try again. */
 type UnsentReason = 'throttled' | 'unconfigured' | 'capped';
 
@@ -101,6 +108,7 @@ const SKIP_TEXT: Record<SkipReason, string> = {
   'opted-out': '21610: recipient opted out',
   undialable: 'Unusable phone number',
   ineligible: 'No longer due when its turn came',
+  'text-limit': `Already had ${TEXT_LIMIT.texts} texts in ${TEXT_LIMIT.days} days`,
 };
 
 const UNSENT_TEXT: Record<UnsentReason | 'paused', string> = {
@@ -192,6 +200,12 @@ async function attempt(
 
   const dialable = toE164(recipient);
   if (!dialable || !textable(dialable)) return { status: 'skipped', reason: 'undialable' };
+  // Claims in flight count, so two campaigns sending at once cannot pass it together.
+  const others = await db().$count(
+    message,
+    and(eq(message.customerId, leg.customer.id), ne(message.id, id), recentText()),
+  );
+  if (others >= TEXT_LIMIT.texts) return { status: 'skipped', reason: 'text-limit' };
   if (!(await withinSmsCaps(leg.restaurant))) return { status: 'unsent', reason: 'capped' };
   if (budget) budget.left -= 1;
   const texted = await sendSms(recipient, leg.message.sms());
@@ -239,7 +253,12 @@ async function settle(
       values = { status: 'failed', error: result.error };
       break;
     case 'skipped':
-      values = { status: 'skipped', error: SKIP_TEXT[result.reason] };
+      // At the text limit a follow-up or reward stays owed. A run's is settled, or two runs could
+      // each give way to the other forever.
+      values =
+        result.reason === 'text-limit' && hold === 'claim' && !leg.runId
+          ? null
+          : { status: 'skipped', error: SKIP_TEXT[result.reason] };
       break;
     case 'unsent': {
       const error = result.error ?? UNSENT_TEXT[result.reason];
