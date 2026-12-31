@@ -88,12 +88,13 @@ export function restaurantAutomates(): SQL {
 /**
  * Reachable on at least one channel the send uses. OR, not AND: a guest who unsubscribed from
  * email but consented to texts is still a recipient of a send on both. An undialable number is
- * the sender's problem (a `skipped` row), not a smaller audience.
+ * the sender's problem (a `skipped` row), not a smaller audience. A channel not in `open`
+ * reaches nobody.
  */
-export function reachableOn(channels: Channels): SQL {
+export function reachableOn(channels: Channels, open = { email: true, sms: true }): SQL {
   const arms = [
-    sendsEmail(channels) ? emailReachable() : undefined,
-    sendsSms(channels) ? smsReachable() : undefined,
+    sendsEmail(channels) && open.email ? emailReachable() : undefined,
+    sendsSms(channels) && open.sms ? smsReachable() : undefined,
   ];
   return or(...arms) ?? sql`false`;
 }
@@ -105,7 +106,7 @@ export interface OpenChannels {
 }
 
 /** The channels this deployment has a provider for. */
-export function configuredChannels(): OpenChannels {
+export function configuredChannels(): { email: boolean; sms: boolean } {
   return { email: isEmailConfigured(), sms: isSmsConfigured() };
 }
 

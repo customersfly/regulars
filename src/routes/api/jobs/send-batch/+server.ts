@@ -18,7 +18,8 @@ export const POST: RequestHandler = async ({ request }) => {
   const origin = await jobOrigin(['send-batch']);
   const outcome = await runJob('send-batch', async () => {
     const { status, ...counts } = await stepRun(runId, origin);
-    return { ...counts, [status]: 1 };
+    // An hourly job's `stopped` means out of time or sends; here it means the run may not send.
+    return { ...counts, [status === 'stopped' ? 'paused' : status]: 1 };
   });
   return json(outcome, { status: outcome.ok ? 200 : 500 });
 };

@@ -74,6 +74,10 @@
                 LANDING_SECTIONS.map(({ id }) => id),
                 '-45% 0px -50% 0px',
                 (id) => (seen = id),
+                // The hero and the closing blocks have no link, so nothing is current there.
+                (id) => {
+                  if (seen === id) seen = '';
+                },
               )
             }
           >

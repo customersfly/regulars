@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { describe, expect } from 'vitest';
 import { resubscribePath } from '#lib/guest-links.js';
+import { DAY_MS } from '#lib/wall-clock.js';
 import {
   makeCampaign,
   makeCustomer,
@@ -172,6 +173,26 @@ describe('matching a signup', () => {
     expect(await offersOf(earlier)).toHaveLength(0);
     const [held] = await offersOf(guests[0]);
     expect(outcome).toMatchObject({ status: 'new', token: held.token });
+  });
+
+  test('joining the demo clears its guests past the week, and nobody else’s', async ({
+    db: _db,
+  }) => {
+    const { r: demo } = await scene({ isDemo: true });
+    const { r: real } = await scene();
+    const ago = (days: number) => ({ createdAt: new Date(Date.now() - days * DAY_MS) });
+    const expired = await makeCustomer(demo, ago(8));
+    const recent = await makeCustomer(demo, ago(6));
+    const regular = await makeCustomer(real, ago(400));
+
+    await enroll(real, input(), CONTEXT);
+    expect((await guestsOf(demo)).map((g) => g.id)).toContain(expired.id);
+
+    await enroll(demo, input(), CONTEXT);
+    const left = (await guestsOf(demo)).map((g) => g.id);
+    expect(left).toHaveLength(2);
+    expect(left).toContain(recent.id);
+    expect((await guestsOf(real)).map((g) => g.id)).toContain(regular.id);
   });
 
   test('two submits at once make one guest', async ({ db: _db }) => {

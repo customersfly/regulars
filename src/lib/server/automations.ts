@@ -9,6 +9,7 @@ import {
 } from '#lib/server/db/schema.js';
 import { DEFAULT_REWARD_CAP } from '#lib/server/messages.js';
 import type { GiftTemplate } from '#lib/server/offers.js';
+import { countOwedRewardTexts } from '#lib/server/referral-rewards.js';
 import { countOwedTexts, stageOfSwitch, STAGES, type ChannelColumn } from '#lib/server/stages.js';
 
 /** The gift a new restaurant's welcome opens with. */
@@ -198,10 +199,10 @@ export async function switchTexts(
 }
 
 /**
- * How many guests turning this text switch on would text on the next hourly run: those inside
- * its stage's window and owed the text, from the same `STAGES` record the job selects with.
- * Zero for an automation's own message (the welcome texts as guests join, the birthday on the
- * day), which reaches nobody at once.
+ * How many texts turning this switch on would send to guests already in line: those inside its
+ * stage's window and owed the text, from the same `STAGES` record the job selects with, and for
+ * the referral programme the reward texts owed as well. Zero for an automation's own message (the
+ * welcome texts as guests join, the birthday on the day), which reaches nobody at once.
  */
 export async function textSwitchCount(
   restaurantId: string,
@@ -214,7 +215,13 @@ export async function textSwitchCount(
   const campaignId = await automationId(restaurantId, type);
   if (!campaignId) return 0;
   const scoped = STAGES[kind].textSwitch.of === 'issuer';
-  return countOwedTexts(kind, { restaurantId, campaignId: scoped ? campaignId : undefined }, now);
+  const owed = await countOwedTexts(
+    kind,
+    { restaurantId, campaignId: scoped ? campaignId : undefined },
+    now,
+  );
+  // The programme's one switch moves its rewards as well as its invite.
+  return scoped ? owed : owed + (await countOwedRewardTexts(restaurantId, now));
 }
 
 /** Mirrors `campaign_reward_cap_valid`. */

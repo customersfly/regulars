@@ -1,6 +1,7 @@
 import { toE164 } from '#lib/phone.js';
 import { hasOrderingWay, REDEMPTION_MODES, type Redemption } from '#lib/redemption.js';
 import { SLUG_MAX_LENGTH } from '#lib/slugify.js';
+import { legible } from '#lib/sms.js';
 
 /**
  * The operator forms' field rules and their messages, shared by the server (which decides) and
@@ -8,8 +9,11 @@ import { SLUG_MAX_LENGTH } from '#lib/slugify.js';
  * answers a message or null.
  */
 
-/** Deliberately permissive: anything stricter refuses addresses that deliver. */
-export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/**
+ * Deliberately permissive: anything stricter refuses addresses that deliver. Control characters
+ * are out, since Postgres throws on a NUL.
+ */
+export const EMAIL_RE = /^[^\s@\p{Cc}]+@[^\s@\p{Cc}]+\.[^\s@\p{Cc}]+$/u;
 
 /** Lowercase words joined by single hyphens: "the-oak-room". */
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -53,9 +57,23 @@ export function isHttpUrl(value: string): boolean {
   }
 }
 
-/** A canonical IANA zone, so a saved zone never renders as UTC by accident. */
+const ZONE_RE =
+  /^(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific)(?:\/[A-Za-z_-]+)+$/;
+
+/**
+ * A named zone that Intl and Postgres read alike. Not looked up in `Intl.supportedValuesOf`:
+ * runtimes list a renamed zone under different names (Asia/Calcutta, Asia/Kolkata) but accept
+ * both. Offsets and abbreviations are out: Postgres reads "+05:00" as five hours behind UTC.
+ */
 export function isValidTimeZone(zone: string): boolean {
-  return zone === 'UTC' || Intl.supportedValuesOf('timeZone').includes(zone);
+  if (zone === 'UTC') return true;
+  if (!ZONE_RE.test(zone)) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function slugShape(value: string): string | null {
@@ -119,7 +137,13 @@ export function restaurantProblems(input: Partial<RestaurantInput>): [Restaurant
     if (message) out.push([field, message]);
   };
 
-  check('name', (v) => (v ? null : 'Enter the restaurant’s name.'));
+  check('name', (v) => {
+    if (!v) return 'Enter the restaurant’s name.';
+    // One number texts for every restaurant, so the name is all that says who is writing.
+    return legible(v)
+      ? null
+      : 'Add the name in Latin letters too. Texts can only carry those, and the name tells guests who is writing.';
+  });
   check('slug', (v) => slugProblem(v.toLowerCase()));
   check('timezone', (v) =>
     isValidTimeZone(v) ? null : 'Enter a timezone from the list, such as America/New_York.',

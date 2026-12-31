@@ -22,7 +22,8 @@ export function csvLocal(value: Date | null, timeZone: string): string {
 /** The whole file at once: an export is bounded by one restaurant's history. */
 export function csvResponse(filename: string, rows: string[][]): Response {
   const body = rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
-  return new Response(body, {
+  // The byte order mark: without it Excel opens a saved CSV in the system code page.
+  return new Response(`\uFEFF${body}`, {
     headers: {
       'content-type': 'text/csv; charset=utf-8',
       'content-disposition': `attachment; filename="${filename}"`,

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { page } from '$app/state';
   import BellIcon from '@lucide/svelte/icons/bell';
   import CakeIcon from '@lucide/svelte/icons/cake';
   import GiftIcon from '@lucide/svelte/icons/gift';
@@ -51,9 +50,6 @@
   /** The doors a node does not reach, by title, for the sentence under its chips. */
   const missing = (node: JourneyNode) =>
     DOORS.filter((door) => !node.doors.includes(door.key)).map((door) => door.title);
-
-  // The samples link to this deployment, as real texts do.
-  const origin = $derived(page.url.origin);
 </script>
 
 <!-- Which channels a message goes out on, said in words: colour alone would not do. -->
@@ -126,7 +122,7 @@
     {@render heading(UserRoundPlusIcon, SIGNUP.title)}
     <p class={CONDITION}>{SIGNUP.body}</p>
     {@render channels('on')}
-    <TextBubble class="mt-3" restaurant={SAMPLE_RESTAURANT} text={SIGNUP.sample(origin)} />
+    <TextBubble class="mt-3" restaurant={SAMPLE_RESTAURANT} text={SIGNUP.sample} />
     <ol class="mt-3 flex flex-col gap-1 text-caption leading-relaxed text-muted-foreground">
       {#each SIGNUP.notes as note (note)}
         <li>{note}</li>
@@ -174,7 +170,7 @@
               {@render channels(node.text)}
             {/if}
             {#if node.sample}
-              <TextBubble class="mt-3" restaurant={SAMPLE_RESTAURANT} text={node.sample(origin)} />
+              <TextBubble class="mt-3" restaurant={SAMPLE_RESTAURANT} text={node.sample} />
             {/if}
             {#if node.key === 'referral-reward'}
               <p class="mt-3 text-caption leading-relaxed text-muted-foreground">{LOOP}</p>
@@ -199,7 +195,7 @@
       {@render heading(CakeIcon, BIRTHDAY.title)}
       <p class={CONDITION}>{BIRTHDAY.condition}</p>
       {@render channels(BIRTHDAY.text)}
-      <TextBubble class="mt-3" restaurant={SAMPLE_RESTAURANT} text={BIRTHDAY.sample(origin)} />
+      <TextBubble class="mt-3" restaurant={SAMPLE_RESTAURANT} text={BIRTHDAY.sample} />
     </div>
   </aside>
 </figure>

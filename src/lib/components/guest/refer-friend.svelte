@@ -26,6 +26,7 @@
   let url = $derived(referralUrl(page.url.origin, code));
   let copied = $state(false);
   let failed = $state(false);
+  let copyTimer: ReturnType<typeof setTimeout> | undefined;
 
   async function share() {
     failed = false;
@@ -49,7 +50,8 @@
       return;
     }
     copied = true;
-    setTimeout(() => (copied = false), 2000);
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => (copied = false), 2000);
   }
 </script>
 

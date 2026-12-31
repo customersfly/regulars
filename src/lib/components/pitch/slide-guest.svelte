@@ -36,7 +36,9 @@
         <p class="text-sm font-bold">Welcome text</p>
         <p class="text-xs text-muted-foreground">sent at signup</p>
       </div>
-      <div class="rounded-3xl rounded-bl-md bg-card px-4 py-3 text-sm leading-normal text-pretty">
+      <div
+        class="rounded-3xl rounded-bl-md bg-card px-4 py-3 text-sm leading-normal text-pretty [overflow-wrap:anywhere]"
+      >
         {SAMPLE_WELCOME_SMS}
       </div>
       <div class="mt-3 flex items-center justify-between gap-3 border-t border-border pt-3">

@@ -5,7 +5,7 @@
   import Legal from '#lib/components/legal.svelte';
 
   // Keep in step with the consent copy on the signup page: a carrier reviewer reads both.
-  const updated = 'December 6, 2026';
+  const updated = 'December 25, 2026';
 
   // Must match the section ids below, in page order.
   const sections = [
@@ -49,9 +49,11 @@
       was reported as spam. We do not record whether you open an email.
     </p>
     <p>
-      Your IP address is used to limit repeated signups, sign-ins and taps, and is kept in the
-      counters that do so. If you ask to be contacted from the demo, we keep the name, email and
-      phone you give us. Guests who join the demo restaurant are deleted after a week.
+      Your IP address is used to limit repeated signups, sign-ins, form messages and taps, and is
+      kept in the counters that do so. If you ask to be contacted from the demo, we keep the name,
+      email and phone you give us. Guests who join the demo restaurant are deleted after a week, by
+      an hourly clean-up or, where that is switched off, the next time someone opens or joins the
+      demo.
     </p>
   </section>
 
@@ -70,7 +72,7 @@
     </p>
     <p>
       If you write to us through the contact form, your message reaches us by email and your address
-      is used only to reply. The form stores nothing.
+      is used only to reply. This site keeps no copy of the message.
     </p>
   </section>
 
@@ -104,6 +106,10 @@
       Reply <span class="font-bold">STOP</span> to any message to opt out, or
       <span class="font-bold">HELP</span> for help. Opting out of texts does not remove you from
       email. Use the unsubscribe link in any email for that.
+    </p>
+    <p>
+      Every restaurant here texts from the same sender, so STOP ends texts from all of them. To get
+      texts again, text START to the same number, then sign up with the restaurant again.
     </p>
   </section>
 

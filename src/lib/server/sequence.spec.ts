@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
 import { STAGE_TIMING } from '#lib/stages.js';
 import { DAY_MS as DAY, HOUR_MS as HOUR } from '#lib/wall-clock.js';
@@ -13,9 +13,11 @@ import {
 } from '../../tests/support/rows.ts';
 import { test } from '../../tests/support/test.ts';
 import { db } from './db/index.ts';
-import { message, offer, restaurant, type Restaurant } from './db/schema.ts';
+import { customer, message, offer, restaurant, type Restaurant } from './db/schema.ts';
+import { SMS_DAILY_CAP } from './delivery.ts';
 import { addPartner } from './partners.ts';
 import { runFollowUps } from './sequence.ts';
+import { STAGE_BATCH } from './stages.ts';
 
 // The hourly follow-ups: each stage's window, what blocks it, who is never sent one, and the
 // run's deadline. What a provider's answer means is delivery.spec's.
@@ -247,6 +249,65 @@ describe('who gets no follow-ups', () => {
     expect(email.sendEmail).not.toHaveBeenCalled();
     expect(sms.sendSms).not.toHaveBeenCalled();
   });
+});
+
+test('mails the guests behind a full page of texts the day’s cap refused, in the same run', async ({
+  email,
+  sms,
+}) => {
+  const s = await scene({}, null);
+  const guests = await db()
+    .insert(customer)
+    .values(
+      Array.from({ length: STAGE_BATCH }, (_, n) => ({
+        restaurantId: s.r.id,
+        name: `Guest ${n}`,
+        email: `capped-${n}@example.com`,
+        phone: `+1212555${String(n).padStart(4, '0')}`,
+        emailConsentAt: new Date(),
+        smsConsentAt: new Date(),
+        unsubscribeToken: `capped-${n}`,
+      })),
+    )
+    .returning({ id: customer.id });
+  const offers = await db()
+    .insert(offer)
+    .values(
+      guests.map(({ id }) => ({
+        token: id,
+        restaurantId: s.r.id,
+        customerId: id,
+        campaignId: s.welcome.id,
+        issuedAt: at(6 * DAY),
+      })),
+    )
+    .returning({ id: offer.id, customerId: offer.customerId });
+  // Their email went out on an earlier run, so each is owed the text alone.
+  await db()
+    .insert(message)
+    .values(
+      offers.map((o) => ({
+        restaurantId: s.r.id,
+        customerId: o.customerId,
+        campaignId: s.welcome.id,
+        offerId: o.id,
+        channel: 'email' as const,
+        kind: 'reminder' as const,
+        recipient: 'guest@example.com',
+        status: 'sent' as const,
+      })),
+    );
+  await db().execute(
+    sql`insert into rate_limit (key, window_start, count)
+      values (${`sms:day:${s.r.id}`}, now(), ${SMS_DAILY_CAP.restaurant})`,
+  );
+  const elsewhere = await scene({}, null);
+  const { g } = await elsewhere.guest({ issuedAt: at(5 * DAY) });
+
+  expect(await run()).toMatchObject({ sent: 1, unsent: 1 });
+
+  expect(email.sendEmail.mock.calls.map(([mail]) => mail.to)).toEqual([g.email]);
+  expect(sms.sendSms).not.toHaveBeenCalled();
 });
 
 describe('the deadline', () => {

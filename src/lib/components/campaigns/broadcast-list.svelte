@@ -33,6 +33,7 @@
     broadcasts,
     basePath,
     audience,
+    sendable,
     timezone,
     paused,
     redemption,
@@ -42,6 +43,8 @@
     basePath: string;
     /** Guests reachable today on either channel. */
     audience: number;
+    /** Whether this site has a provider for either channel. */
+    sendable: boolean;
     /** The restaurant's zone: times render in it, not the viewer's. */
     timezone: string;
     paused: boolean;
@@ -114,7 +117,9 @@
       </Button>
       {#if audience === 0}
         <p id="no-audience" class="text-caption text-muted-foreground">
-          Once guests join, you can write to them here.
+          {sendable
+            ? 'Once guests join, you can write to them here.'
+            : 'This site cannot send messages yet. Ask your operator.'}
         </p>
       {/if}
     </div>
@@ -147,7 +152,7 @@
                 >
                   {b.name}
                 </a>
-                <CampaignStatusBadge status={b.status} />
+                <CampaignStatusBadge status={b.status} {paused} />
               </div>
               {#if line || date}
                 <p class="mt-1 text-caption text-muted-foreground tabular-nums">

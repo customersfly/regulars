@@ -30,6 +30,7 @@ const shown = (r: StoredDetails) => ({
 export const getSettings = query(id, async (slug) => {
   const r = await requireRestaurant(slug);
   return {
+    slug: r.slug,
     redemption: r.redemption,
     ...shown(r),
     accent: parseGuestAccent(r.accent) ?? DEFAULT_GUEST_ACCENT,

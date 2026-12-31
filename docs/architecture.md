@@ -70,6 +70,9 @@ function closeAfter(locals: App.Locals, response: Response): Response; // the ho
 - One `pg.Client` per request, keyed by `event.locals`, opened lazily and closed through
   `waitUntil` after the body is sent. A Worker cannot reuse a socket across requests. Real
   `db().transaction(async (tx) => ...)` is available: use it whenever two writes belong together.
+- A connection that cannot be made is logged once (`db: could not connect: <code>`), and every
+  query of that request, transactions included, rejects with its error as the `cause`. `pg` alone
+  would leave them pending.
 - Raw results differ by driver. Read raw SQL with `db().execute<Row>(sql\`...\`, 'objects')`,
   which returns `Row[]` on both.
 - `HYPERDRIVE.connectionString` wins over `DATABASE_URL`. Neither set (outside dev): the first
@@ -124,7 +127,7 @@ function authConfigProblem(secret: string, origin: string): string | null; // wh
 function authHandler(request: Request): Promise<Response>; // /api/auth/*: get-session, sign-out, else 404
 function sessionUser(headers: Headers): Promise<SessionUser | null>;
 function requestSignInCode(email: string, ip: string): Promise<'sent' | 'limited'>;
-function verifySignInCode(email: string, code: string): Promise<SessionUser | null>; // sets the cookie
+function verifySignInCode(email: string, code: string, ip: string): Promise<SessionUser | 'limited' | null>; // sets the cookie
 
 // src/lib/server/guards.ts
 function requireUser(): SessionUser;
@@ -146,11 +149,15 @@ function signOut(): Promise<void>;
   signed-in user without access to a restaurant gets 404, the same as a restaurant that does not
   exist.
 - Roles: `user.role` is `'admin'` or null. Owners are `restaurant_member` rows.
-- Codes go only through `requestSignInCode` and `verifySignInCode`, behind rate limits (10 an
-  hour per client, 5 per address from one client and 20 from all, 500 sent a day overall, which
-  only an account's address spends). Every other Better Auth endpoint answers 404, an unknown
-  address is sent nothing and answers the same in the same time (the email goes out through
-  `waitUntil`), and codes are stored hashed and work once.
+- Codes go only through `requestSignInCode` and `verifySignInCode`, behind rate limits: requests
+  (10 an hour per client, 5 per address from one client and 20 from all, 500 sent a day overall,
+  which only an account's address spends) and wrong guesses (5 an hour per address from one
+  client, 20 per client over all addresses). Three wrong guesses use a code up, so without the
+  second pair one client could spend every code sent to an account; there is no cap on guesses
+  by address alone, which would be the same lockout, so many clients at once still can.
+  Every other Better Auth endpoint answers 404, an unknown address is sent nothing and answers
+  the same in the same time (the email goes out through `waitUntil`), and codes are stored hashed
+  and work once.
 - Outside dev, `auth()` refuses to create the instance without `ORIGIN` or with a
   `BETTER_AUTH_SECRET` under 32 characters, naming the variable, so nobody can sign in; cookies
   are `Secure`. In dev with no `ORIGIN` the base URL accepts `localhost`, `*.localhost` and
@@ -183,7 +190,8 @@ function clientKey(address: string): string; // IPv6 cut to its /64, IPv4-mapped
 
 One fixed-window counter per key in `rate_limit`, one upsert per call, no refunds. Namespace keys
 by purpose: `signin:…`, `signup:…`, `welcome-text:…`, `contact:…`, `lead:…`, `redeem:…`,
-`referral:…`, `places:…`, `broadcast:day:…`, `sms:day:…`, `test-send:…`. A client address goes in
+`referral:…`, `places:…`, `broadcast:day:…`, `sms:day:…`, `test-send:…`, `run-retry:…` (a stalled
+run's one waiting retry). A client address goes in
 through `clientKey`, an email or number only through `contactKey`, so the table holds digests,
 never an address or number as typed. Check the narrowest key first, so a client over its own cap
 spends nothing others share. The hourly `rate-limits` job deletes spent windows.
@@ -192,7 +200,8 @@ spends nothing others share. The hourly `rate-limits` job deletes spent windows.
 
 ```ts
 function scrub(text: string): string; // emails and phone numbers struck out, 200 characters
-function errorCode(e: unknown): string; // its code (and constraint), else class + scrubbed message
+function rootCause(e: unknown): unknown; // the failure behind a wrapper, such as Drizzle's "Failed query"
+function errorCode(e: unknown): string; // the root cause's code (and constraint), else class + scrubbed message
 ```
 
 A database error's detail quotes the row it refused and a provider's message can quote the
@@ -245,7 +254,7 @@ type SmsOutcome =
   | { status: 'throttled'; error }
   | { status: 'opted-out'; error } /* Twilio 21610 */
   | { status: 'unconfigured' }
-  | { status: 'failed'; error };
+  | { status: 'failed'; error }; // a Twilio error leads with its code: "21211: ..."
 function sendSms(to: string, body: string): Promise<SmsOutcome>; // never throws
 function isSmsConfigured(): boolean;
 
@@ -299,6 +308,9 @@ paragraphs. Texts are `sms/templates.ts` over `#lib/sms`: GSM-7, one segment, th
 name (24 characters) first, the code, link and "Reply STOP to opt out" never trimmed. A gift's
 description that has to shorten ends on a whole word and a full stop (`asSentence`); an owner's
 broadcast copy is never cut and runs to a second segment if its budget moved under a saved draft.
+`gsm7` drops emoji and letters that are not Latin: a broadcast text with nothing `legible` left is
+refused on save, the composer says when some of it is `dropped`, and a guest's name that would lose
+letters is not used.
 
 #### Who may be sent what: `src/lib/server/eligibility.ts`, `src/lib/server/use-rule.ts`
 
@@ -309,14 +321,14 @@ function canSms(r: { pausedAt }, c: { smsConsentAt; smsOptedOutAt }): boolean;
 function sendsAutomations(r: { pausedAt; isDemo }): boolean; // follow-ups, birthdays, broadcasts
 function emailReachable(): SQL;
 function smsReachable(): SQL;
-function reachableOn(channels: Channels): SQL;
+function reachableOn(channels: Channels, open?: { email: boolean; sms: boolean }): SQL;
 function restaurantAutomates(): SQL; // not paused and not demo
 type NotReached = (channel: Channel) => SQL;
 function notSentInRun(runId: string | SQLWrapper): NotReached; // a run's claim
 function notSentForOffer(kind: MessageKind): NotReached; // a stage's claim; any status blocks
 function owedOn(channels: Channels | SQLWrapper, notReached: NotReached, open?: OpenChannels): SQL;
 function owedColumns(channels, notReached): { owesEmail: SQL<boolean>; owesSms: SQL<boolean> };
-function configuredChannels(): OpenChannels; // { email, sms } with a provider configured
+function configuredChannels(): { email: boolean; sms: boolean }; // with a provider configured
 function offerBlocksSend(kind, stamps): 'offer-used' | 'offer-unused' | null;
 function offerAwaits(kind): SQL;
 function canRequestReview(r: { pausedAt; googleReviewUrl }): boolean;
@@ -467,6 +479,7 @@ const STAGES: Record<StageKind, Stage>; // follows, textSwitch, applies, message
 function stageOfSwitch(type: CampaignType, column: ChannelColumn): StageKind | null;
 function dueFor(kind: StageKind, now: Date, open: OpenChannels): Promise<StageRow[]>; // every restaurant, one query
 function countOwedTexts(kind, { restaurantId, campaignId? }, now?): Promise<number>;
+function stillOwed(kind: MessageKind, offerId, channel): Promise<'send' | 'skip' | 'release'>; // a leg's recheck
 
 // src/lib/server/sequence.ts (the hourly job's entry point)
 function runFollowUps({ now, origin, deadline, budget? }): Promise<Record<string, number>>;
@@ -474,6 +487,7 @@ function runFollowUps({ now, origin, deadline, budget? }): Promise<Record<string
 
 // src/lib/server/referral-rewards.ts
 function dueRewards(now: Date, open?: OpenChannels): Promise<DueReward[]>;
+function countOwedRewardTexts(restaurantId: string, now: Date): Promise<number>; // for the text switch
 function claimReward(row): Promise<{ offerId } | null>; // reward row + offer, one transaction
 function referralFunnel(restaurantId: string): Promise<{ invited; joined; qualified; rewarded }>;
 
@@ -484,7 +498,7 @@ function snapshotReviewCounts(now: Date): Promise<Record<string, number>>; // { 
 function listAutomations(restaurantId: string): Promise<AutomationState[]>; // welcome, birthday, referral
 function switchAutomation(restaurantId, type, on: boolean): Promise<SwitchResult>; // the welcome is always on
 function switchTexts(restaurantId, type, column: ChannelColumn, on: boolean): Promise<TextSwitchResult>;
-function textSwitchCount(restaurantId, type, column, now?): Promise<number>; // who the next run would text
+function textSwitchCount(restaurantId, type, column, now?): Promise<number>; // texts it would make due now, rewards included
 function setRewardCap(restaurantId: string, cap: number): Promise<boolean>; // 1 to REWARD_CAP_MAX (50)
 ```
 
@@ -503,8 +517,9 @@ function setRewardCap(restaurantId: string, cap: number): Promise<boolean>; // 1
   `skipped`; a pause gives the claim back, so the guest is still owed after a resume. No new leg
   starts after `deadline` or once the request's provider calls are spent (`stopped: 1`). A
   throttle or missing provider closes that channel for the rest of the run,
-  a daily text cap closes texts at that restaurant; those guests stay owed. A selection that
-  throws costs only its stage.
+  a daily text cap closes texts at that restaurant; those guests stay owed. When a full page was
+  selected and a channel closed during it, the stage selects again without what is closed, so one
+  capped restaurant's backlog never hides the others. A selection that throws costs only its stage.
 - **Ledger.** Reminders and review requests go under the offer's campaign; the invite under the
   referral campaign with `offerId` the guest's welcome offer; a reward under the referral
   campaign with `offerId` the reward's own offer.
@@ -514,7 +529,7 @@ function setRewardCap(restaurantId: string, cap: number): Promise<boolean>; // 1
   per friend by `referral_reward_friend_uq`, refused at the cap, default 5) and issues the offer
   from the programme's first live gift with `issueOffer({ rewardId })`, in one transaction. A
   reward is claimed only when a leg can go now, so an unreachable referrer spends no slot; a
-  claimed reward whose message was given back is sent on a later run.
+  claimed reward whose message was given back is sent on a later run, while its gift is unused.
 - **Review counts.** One `review_count_entry` per restaurant-local day for each restaurant
   with a place id that is neither paused nor the demo, only with `GOOGLE_PLACES_API_KEY`, through
   `placeReviewStats`; a reading without a count writes nothing. Daily ceiling: 1,000
@@ -562,7 +577,7 @@ function runBirthdays({ now, origin, deadline, budget? }): Promise<Record<string
 function listCampaigns(r: { id; redemption }): Promise<CampaignSummary[]>; // every type, newest first
 function getCampaign(r, campaignId): Promise<CampaignDetail | undefined>; // runs (newest 30) and gifts with figures
 const GIFT_LIMIT = { welcome: 5, birthday: 1, referral: 1 };
-function listGifts(restaurantId, campaignId: string | null, { retired? }?); // null: the library
+function listGifts(restaurantId, campaignId: string | null, { retired? }?, q?: Db | Tx); // null: the library
 function addGift(restaurantId, campaignId: string | null, input: GiftInput): Promise<{ id } | GiftProblems>;
 function editGift(restaurantId, templateId, input): Promise<{ saved: true } | GiftProblems>;
 function moveGift(restaurantId, templateId, 'up' | 'down'): Promise<boolean>;
@@ -587,8 +602,11 @@ function jobsPanel(): Promise<{ jobs; secretConfigured; queueBound }>; // every 
   behind them. A batch stops at `deadline` or the request's call budget. The batch that finds
   nobody owed and no claim pending closes the run, and a broadcast's campaign `sending` to
   `sent`, in one statement. A batch that could send nothing on any channel (a throttle, the
-  day's text cap, no provider) is `stalled`; `stepRun` queues it again after
-  `STALLED_DELAY_SECONDS` while the run has sent something, or started, within the last day.
+  day's text cap, no provider) is `stalled`, and the run stays open; `stepRun` queues it again
+  after `STALLED_DELAY_SECONDS` while the run has sent something, or started, within the last
+  day. One retry waits at a time (`run-retry:{runId}`), so a run the hourly job also picks up
+  while it is stalled gets no second chain; one that starts sending again before its retry lands
+  can have two until it closes, which the claims make harmless.
 - **Audiences.** A broadcast's is the list at the run's `started_at`, reachable on a channel it
   uses; a birthday's is the restaurant's guests born on the run's `local_date` (so Feb 29 only
   in a leap year), each reached once a year per channel across the automation's runs.
@@ -597,33 +615,39 @@ function jobsPanel(): Promise<{ jobs; secretConfigured; queueBound }>; // every 
   the jobs Worker posts each message to `/api/jobs/send-batch`, whose `stepRun` sends one batch
   and queues the next. Otherwise (dev, tests, a deployment without the queue or either
   variable), `driveRun` loops `sendBatch` until the run is done, stuck, past `deadline` or out of
-  calls. Birthdays always run inline in the hourly job.
+  calls. It does the same when the queue refuses the first message, then queues what is left.
+  Birthdays always run inline in the hourly job.
 - **Broadcasts.** Draft, then scheduled (a local time, in the future) or straight to `sending`.
   A start re-checks the campaign is still a draft or schedule, the restaurant is neither paused
   nor the demo, the gift is a live library gift, a channel has a provider, and 1 to 20,000
-  guests; leaving draft spends one of 10 starts a day (`broadcast:day:{id}`, no refund). The
-  move to `sending` and the run's insert are one transaction. Editing is allowed only while
+  guests reachable on a channel that has one; leaving draft spends one of 10 starts a day
+  (`broadcast:day:{id}`, no refund). The move to `sending` and the run's insert are one transaction. Editing is allowed only while
   draft or scheduled, checked in the UPDATE. The hourly job starts due schedules after the same
   checks, the daily allowance aside (it was spent leaving draft); one that fails them (a retired
   gift, no provider, nobody or more than 20,000 to send to) goes back to `draft` with no
-  schedule (`refused`) and is not retried, and a paused restaurant's schedule waits. The job
-  also drives every sending run with no message for 10 minutes (a lost message, the text cap, a
-  pause). Resuming a paused restaurant (`setPause` in `restaurant.remote.ts`) drives its sending
-  broadcasts again at once through `resumeRuns`; birthday runs are left out, so a missed day is
+  schedule (`refused`) and is not retried, and a paused restaurant's schedule waits. Both moves
+  hold only while the campaign is still scheduled and due, so an owner who moves the time while
+  the job runs keeps the new one. The job also drives every sending run with no message for 10
+  minutes (a lost message, the text cap, no provider, a pause). Resuming a paused restaurant
+  (`setPause` in `restaurant.remote.ts`) drives its sending broadcasts again at once through `resumeRuns`; birthday runs are left out, so a missed day is
   not sent late.
 - **Gifts.** An automation's set holds `GIFT_LIMIT` live gifts and never loses its last; the
   library (`campaign_id` null) holds the gifts broadcasts attach. Retire and restore, never
-  delete; positions are rewritten in one statement.
+  delete; positions are rewritten in one statement. Adding, retiring and restoring lock the
+  campaign row before counting the set, so two at once cannot break either limit.
 - **Jobs.** `/api/jobs/hourly` runs `stale-claims`, `scheduled-campaigns`, `birthdays`,
   `follow-ups`, `review-counts`, `demo-purge` and `rate-limits` (`sweepRateLimits`, counted as
   `cleared`) through `runJob` under one
   five-minute deadline and one `SENDS_PER_REQUEST` budget; campaign batches get half of what is
   left of each and give back the calls they leave. Each job writes `job_run`
   (`last_started_at`, `last_finished_at`, `last_succeeded_at`, `last_error`, `last_counts`).
-  `/api/jobs/send-batch` records each batch as `send-batch`. Both answer 404 without
+  `last_error` is the root cause's scrubbed message. `/api/jobs/send-batch` records each batch
+  as `send-batch`, with how it ended (`more`, `closed`, `stalled`, or `paused` for a run that may
+  not send). Both answer 404 without
   `JOBS_SECRET` and compare the bearer over SHA-256 digests. `/admin/jobs` shows the rows, says
   whether the schedule and the queue can reach this deployment, and runs the hourly job inline
-  (`jobs.remote.ts`, links on the page's own origin); `/admin` shows only the last run.
+  (`jobs.remote.ts`, links on the page's own origin); `/admin` shows only when an hourly
+  job last ran and how many jobs failed.
 - **The jobs Worker** (`workers/jobs/`, its own README) holds what the adapter's Worker entry
   cannot export: the cron trigger (shipped commented out, so the schedule is off) and the
   `SENDS` queue consumer. It has no database and imports nothing from the app: each tick or
@@ -639,7 +663,7 @@ function slugProblem(slug: string): string | null; // shape and RESERVED_SLUGS
 
 // src/lib/server/restaurants.ts
 function createRestaurant(input: RestaurantInput, logo?: File): Promise<{ id } | Problems>;
-function updateRestaurant(id: string, input: RestaurantSettings): Promise<{ saved: true } | Problems>;
+function updateRestaurant(id: string, input: RestaurantSettings): Promise<{ saved: true; stored } | Problems>;
 function setPaused(id: string, paused: boolean): Promise<void>; // the wanted state; keeps the instant
 function setupGaps(r, hasOwner: boolean): SetupCheck[] | null; // null for the demo
 function restaurantCards(ids?: readonly string[]); // gaps and activity, by name; all without ids
@@ -674,7 +698,11 @@ function forgetGuest(restaurantId: string, customerId: string): Promise<boolean>
 - Lists page 25 at a time; a query that looks like a phone also matches by its digits. Column
   lists are explicit, so no export or page carries `offer.token` or `customer.unsubscribe_token`.
   The demo has no exports. Guest times are UTC; offer times are in the restaurant's zone.
-- QR codes: `qrSvg` on screen, `qrPng` (hand-encoded, 300 DPI) for downloads, both under
+- The name needs a Latin letter or a number (`legible`), since a text can carry nothing else and
+  the name is its only sender. A time zone is any `Region/City` name Intl accepts, not only the
+  picker's: runtimes list renamed zones differently, and Postgres reads every one of them.
+- QR codes: `qrSvg` on screen, `qrPng` (hand-encoded, 300 DPI) or an SVG for downloads, both with
+  the four-module margin, under
   `/admin/restaurants/[id]/qr/download` and `/qr/card` (`?partner=key`). One upload and removal
   form for every card (`src/lib/components/admin/cards.remote.ts`, keyed by the card's owner).
 - Places lookups are remote `command`s (`src/lib/components/admin/places.remote.ts`), never
@@ -812,21 +840,24 @@ form addGift, editGift, moveGift, retireGift, restoreGift;
 
 - `/dashboard/[slug]/campaigns`: the one-off campaigns newest first (`broadcast-list.svelte`), the
   three automations (`automation-cards.svelte`) and the gift library (`gift-set.svelte` with
-  `LIBRARY`). The query refreshes every four seconds while a campaign is sending.
+  `LIBRARY`). The query refreshes every four seconds while a campaign is sending; a refresh that
+  fails, here or on a campaign's own page, keeps the last figures and the next one tries again.
 - `/campaigns/automations/[type]`: the on/off switch (the welcome has none), the gift set within
   `GIFT_LIMIT`, the text switches (`text-switch.svelte` reads `textSwitchCount` into its
   confirmation before turning one on), the figures, and every stage's email and text through
   `previewMessage` (`message-previews.svelte`). Referral adds the reward cap, `referralFunnel`
   and the partner codes with their QR and card downloads.
 - `/campaigns/[campaignId]`: `composer.svelte` while a campaign is a draft or scheduled, with a
-  septet count from `#lib/sms.js` against `smsBodyBudget` and a debounced `previewCampaign`;
+  septet count from `#lib/sms.js` against `smsBodyBudget` and a debounced `previewCampaign`
+  (`preview-failed.svelte` loads a failed one again when the copy changes);
   `campaign-record.svelte` once it has started, refreshed every three seconds while it sends.
   Send and Schedule start the saved campaign, so they wait until the screen matches it. The page
   keys the composer to the loaded campaign, not the URL, so a new draft's redirect reseeds it.
 - **Send me a test** (the composer's Preview card, `sendTest`) mails the email as it stands on
   screen, saved or not, to the signed-in user, subject prefixed "Test: ". It is not a guest send:
   no `message` row, no offer, the gift's link carries `SAMPLE_TOKEN` and opens nothing, and no
-  `List-Unsubscribe`. Email only; a texts-only campaign is refused.
+  `List-Unsubscribe`. Email only; a texts-only campaign and a retired gift are
+  refused.
 - Every form is keyed with `.for(id)`; a switch posts the state asked for. Refusals are the
   server's words, on their field or as the form's message.
 
@@ -839,6 +870,7 @@ function demoVisit(cookies): Promise<{ restaurant; visitor: DemoVisitor | null }
 function demoMessages(r, visitor, origin); // the real welcome, then labelled previews of later messages
 function demoResults(r, visitor, now?): Promise<{ stats; activity }>; // real rows over the sample
 function captureLead(input, ip): Promise<'saved' | 'limited'>; // demo_lead, LEAD_NOTIFY_EMAIL once
+function deleteLead(id: string): Promise<boolean>; // one lead, by an admin on /admin/leads
 function startOver(restaurantId, token): Promise<void>; // deletes the visitor's demo guest
 function purgeDemo(now: Date): Promise<{ guests: number }>; // demo guests older than seven days
 
@@ -859,9 +891,11 @@ function purgeDemo(now: Date): Promise<{ guests: number }>; // demo guests older
 - The dashboard is `results.svelte` over `withSample(dashboardStats(r))`: a deterministic baseline
   of 180 days whose clicks and walk-ins never exceed the day's signups, plus the restaurant's
   real rows. Activity is the visitor's own events, then the sample's, never other visitors'.
-- `purgeDemo` runs hourly (`demo-purge` in `jobs.ts`) and lazily in `demoVisit`, since the schedule
-  may be off. Leads stay. Lead capture is a remote form at the end of the dashboard, prefilled
-  from the visitor, five an hour per client and 200 a day, and never gates a step.
+- `purgeDemo` runs hourly (`demo-purge` in `jobs.ts`) and, since the schedule may be off, in
+  `demoVisit` and in `enroll` on the demo (`tryPurgeDemo`, whose failure stops neither). Leads stay
+  until an admin deletes them; asking again fills in a missing phone, nothing else. Lead capture is a remote form at the end of
+  the dashboard, prefilled from the visitor, five an hour per client and 200 a day, and never
+  gates a step.
 
 ### Routes
 

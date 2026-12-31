@@ -1,5 +1,18 @@
-import { and, asc, count, eq, gt, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  gt,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
+import { alias, type PgSelect } from 'drizzle-orm/pg-core';
 import { REWARD_LOOKBACK_DAYS } from '#lib/stages.js';
 import { DAY_MS } from '#lib/wall-clock.js';
 import { db } from '#lib/server/db/index.js';
@@ -22,13 +35,14 @@ import {
   owedColumns,
   owedOn,
   restaurantAutomates,
+  smsReachable,
   type NotReached,
   type OpenChannels,
 } from '#lib/server/eligibility.js';
 import { compose, DEFAULT_REWARD_CAP } from '#lib/server/messages.js';
 import { campaignGifts, giftsOf, issueOffer } from '#lib/server/offers.js';
 import type { RunState } from '#lib/server/sequence.js';
-import { referralCampaign, STAGE_BATCH } from '#lib/server/stages.js';
+import { referralCampaign, STAGE_BATCH, stillOwed } from '#lib/server/stages.js';
 import { qualifiedAt } from '#lib/server/use-rule.js';
 
 /**
@@ -61,29 +75,15 @@ const notRewarded: NotReached = (channel) =>
   sql`not exists (select 1 from ${message} m where m.offer_id = ${rewardOffer.id}
     and m.kind = 'referral-reward' and m.channel = ${channel})`;
 
-/**
- * Rewards owed on an `open` channel, oldest use first. A new one needs the referrer under the
- * cap and a gift to give; a referrer reachable on no channel is not selected, so spends no slot.
- */
-export async function dueRewards(
-  now: Date,
-  open: OpenChannels = configuredChannels(),
-): Promise<DueReward[]> {
-  const lookback = new Date(now.getTime() - REWARD_LOOKBACK_DAYS * DAY_MS);
-  const earned = sql`(select count(*) from ${referralReward} earned
-    where earned.referrer_id = ${customer.id} and earned.campaign_id = ${referralCampaign.id})`;
-  const cap = sql`coalesce(${referralCampaign.rewardCap}, ${DEFAULT_REWARD_CAP})`;
-  return db()
-    .select({
-      restaurant,
-      referrer: customer,
-      friendId: friend.id,
-      friendName: friend.name,
-      programmeId: referralCampaign.id,
-      rewardOfferId: rewardOffer.id,
-      ...owedColumns(referralCampaign.channels, notRewarded),
-    })
-    .from(friend)
+/** Rewards the referrer in scope may still earn from the programme: its cap less those issued. */
+function roomLeft(): SQL<number> {
+  return sql<number>`(coalesce(${referralCampaign.rewardCap}, ${DEFAULT_REWARD_CAP})
+    - (select count(*) from ${referralReward} earned
+      where earned.referrer_id = ${customer.id} and earned.campaign_id = ${referralCampaign.id}))::int`;
+}
+
+function withJoins<T extends PgSelect>(query: T) {
+  return query
     .innerJoin(
       customer,
       and(
@@ -106,26 +106,89 @@ export async function dueRewards(
       and(eq(referralCampaign.restaurantId, restaurant.id), eq(referralCampaign.type, 'referral')),
     )
     .leftJoin(referralReward, eq(referralReward.friendId, friend.id))
-    .leftJoin(rewardOffer, eq(rewardOffer.rewardId, referralReward.id))
-    .where(
+    .leftJoin(rewardOffer, eq(rewardOffer.rewardId, referralReward.id));
+}
+
+/**
+ * A reward to pay or to tell of, over `withJoins`. A new one needs the referrer under the cap
+ * and a gift to give; an issued one is told of only while unused, whichever channel is left.
+ */
+function rewardStands(now: Date): SQL {
+  return and(
+    eq(referralCampaign.status, 'active'),
+    restaurantAutomates(),
+    gt(qualifiedAt(), new Date(now.getTime() - REWARD_LOOKBACK_DAYS * DAY_MS)),
+    lte(qualifiedAt(), now),
+    or(
       and(
-        eq(referralCampaign.status, 'active'),
-        restaurantAutomates(),
-        gt(qualifiedAt(), lookback),
-        lte(qualifiedAt(), now),
-        or(
-          and(
-            isNull(referralReward.id),
-            sql`${earned} < ${cap}`,
-            sql`exists (select 1 from ${offerTemplate} g where g.campaign_id = ${referralCampaign.id} and g.retired_at is null)`,
-          ),
-          eq(referralReward.referrerId, customer.id),
-        ),
-        owedOn(referralCampaign.channels, notRewarded, open),
+        isNull(referralReward.id),
+        sql`${roomLeft()} > 0`,
+        sql`exists (select 1 from ${offerTemplate} g where g.campaign_id = ${referralCampaign.id} and g.retired_at is null)`,
       ),
-    )
+      and(
+        eq(referralReward.referrerId, customer.id),
+        isNull(rewardOffer.clickedAt),
+        isNull(rewardOffer.redeemedAt),
+      ),
+    ),
+  )!;
+}
+
+/**
+ * Rewards owed on an `open` channel, oldest use first. A referrer reachable on no channel is not
+ * selected, so spends no slot.
+ */
+export async function dueRewards(
+  now: Date,
+  open: OpenChannels = configuredChannels(),
+): Promise<DueReward[]> {
+  return withJoins(
+    db()
+      .select({
+        restaurant,
+        referrer: customer,
+        friendId: friend.id,
+        friendName: friend.name,
+        programmeId: referralCampaign.id,
+        rewardOfferId: rewardOffer.id,
+        ...owedColumns(referralCampaign.channels, notRewarded),
+      })
+      .from(friend)
+      .$dynamic(),
+  )
+    .where(and(rewardStands(now), owedOn(referralCampaign.channels, notRewarded, open)))
     .orderBy(asc(qualifiedAt()), asc(friend.id))
     .limit(STAGE_BATCH);
+}
+
+/**
+ * The reward texts the next run would send if the programme's texts were on: each unused reward
+ * not texted yet, and the new ones its referrer's cap leaves room for.
+ */
+export async function countOwedRewardTexts(
+  restaurantId: string,
+  now = new Date(),
+): Promise<number> {
+  const rows = await withJoins(
+    db()
+      .select({ referrerId: customer.id, issued: rewardOffer.id, room: roomLeft() })
+      .from(friend)
+      .$dynamic(),
+  ).where(
+    and(
+      eq(friend.restaurantId, restaurantId),
+      rewardStands(now),
+      smsReachable(),
+      notRewarded('sms'),
+    ),
+  );
+  const fresh = new Map<string, number>();
+  return rows.filter(({ referrerId, issued, room }) => {
+    if (issued) return true;
+    const nth = (fresh.get(referrerId) ?? 0) + 1;
+    fresh.set(referrerId, nth);
+    return nth <= room;
+  }).length;
 }
 
 /**
@@ -171,25 +234,27 @@ export async function claimReward(
  * when a leg can go now, so a closed channel, a passed deadline or a spent budget holds no slot.
  */
 export async function payRewards(now: Date, origin: string, run: RunState): Promise<void> {
-  const rows = await dueRewards(now, run.open);
-  run.counts.due += rows.length;
-  for (const row of rows) {
-    const channels = (['email', 'sms'] as const).filter(
-      (channel) =>
-        (channel === 'email' ? row.owesEmail : row.owesSms) &&
-        run.sends(channel, row.restaurant.id),
-    );
-    if (channels.length === 0) continue;
-    if (!run.inTime()) return;
-    try {
-      if (!(await payReward(row, channels, origin, run))) return;
-    } catch (e) {
-      run.counts.errors += 1;
-      console.error(
-        `referral-rewards: the reward for friend ${row.friendId} failed: ${errorCode(e)}`,
+  await run.work(
+    (open) => dueRewards(now, open),
+    async (row) => {
+      const channels = (['email', 'sms'] as const).filter(
+        (channel) =>
+          (channel === 'email' ? row.owesEmail : row.owesSms) &&
+          run.sends(channel, row.restaurant.id),
       );
-    }
-  }
+      if (channels.length === 0) return true;
+      if (!run.inTime()) return false;
+      try {
+        return await payReward(row, channels, origin, run);
+      } catch (e) {
+        run.counts.errors += 1;
+        console.error(
+          `referral-rewards: the reward for friend ${row.friendId} failed: ${errorCode(e)}`,
+        );
+        return true;
+      }
+    },
+  );
 }
 
 // One reward: its claim (when new) and a leg per channel. False once the deadline passed.
@@ -199,13 +264,10 @@ async function payReward(
   origin: string,
   run: RunState,
 ): Promise<boolean> {
-  let offerId = row.rewardOfferId;
-  if (!offerId) {
-    const claimed = await claimReward(row);
-    if (!claimed) return true;
-    offerId = claimed.offerId;
-    run.counts.rewards += 1;
-  }
+  const claimed = row.rewardOfferId ? null : await claimReward(row);
+  const offerId = row.rewardOfferId ?? claimed?.offerId;
+  if (!offerId) return true;
+  if (claimed) run.counts.rewards += 1;
   const [[issued], [gift]] = await Promise.all([
     db().select({ token: offer.token }).from(offer).where(eq(offer.id, offerId)),
     giftsOf(offerId),
@@ -228,6 +290,7 @@ async function payReward(
       campaignId: row.programmeId,
       offerId,
       message: composed,
+      recheck: () => stillOwed('referral-reward', offerId, channel),
     };
     run.record(leg, await deliver(leg, run.budget));
   }

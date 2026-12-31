@@ -118,14 +118,13 @@
   /** "No. 1 of 3", printed on a ticket in a set. */
   let serial = $derived(number !== null && setSize ? `No. ${number} of ${setSize}` : null);
 
-  let anchoredAt = $derived(anchor ? new Date(anchor.clientMs - anchor.ageMs) : null);
-  // In the restaurant's zone, where the guest stands, so the server's page and the browser's agree.
+  // The server's instant, not the anchor's: a skewed phone clock would show staff a wrong time.
   let confirmedTime = $derived(
-    anchoredAt?.toLocaleTimeString('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZone: timezone,
-    }) ?? null,
+    gift.redeemedAt
+      ? zonedDateFormat(timezone, { hour: 'numeric', minute: '2-digit' }).format(
+          new Date(gift.redeemedAt),
+        )
+      : null,
   );
   // The stamp's date, in the restaurant's zone.
   let redeemedOn = $derived(

@@ -91,15 +91,17 @@
 
   // Only what the operator then sees and can change: nothing from Google is stored unseen.
   function applyPlace(details: PlaceDetails) {
-    values.name = details.name;
+    matched = details;
     values.googlePlaceId = details.placeId;
     values.googleReviewUrl = details.reviewUrl;
     if (details.address) values.address = details.address;
     if (details.timeZone) values.timezone = details.timeZone;
-    if (!settings && !slugTouched) values.slug = slugify(details.name);
+    // A re-sync keeps the name guests know, and an ordering site left empty for phone orders.
+    if (settings) return;
+    values.name = details.name;
+    if (!slugTouched) values.slug = slugify(details.name);
     // A starting point, never an overwrite: the listing's website is usually the homepage.
     if (!values.orderingUrl && details.websiteUri) values.orderingUrl = details.websiteUri;
-    matched = details;
   }
 </script>
 
@@ -210,7 +212,7 @@
   {#if placesEnabled && settings}
     {@render placeSearch(
       'Re-sync from Google',
-      'Refreshes the address, review link and time zone above; nothing changes until you save.',
+      'Refreshes the address, review link and time zone; nothing changes until you save.',
     )}
   {/if}
 
@@ -369,12 +371,15 @@
         accept={logoAccept}
         class="sr-only"
         aria-labelledby="logo-label"
+        aria-describedby="logo-chosen logo-hint{errors.logo ? ' logo-error' : ''}"
         aria-invalid={errors.logo ? true : undefined}
         onchange={(event) => (logoFile = event.currentTarget.files?.[0] ?? null)}
       />
     </label>
-    {@render problem('logo')}
-    <Field.FieldDescription>PNG, JPEG or WebP, up to 2&nbsp;MB.</Field.FieldDescription>
+    {#if errors.logo}<Field.FieldError id="logo-error">{errors.logo}</Field.FieldError>{/if}
+    <Field.FieldDescription id="logo-hint">
+      PNG, JPEG or WebP, up to 2&nbsp;MB.
+    </Field.FieldDescription>
   </Field.Field>
 
   {#if values.contactEmail !== undefined}

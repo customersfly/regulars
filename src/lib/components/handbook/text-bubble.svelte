@@ -22,7 +22,7 @@
       <path d="M14 0v14C8 14 3 12 0 8c6 0 11-3 14-8z" />
     </svg>
     <p
-      class="rounded-[1.25rem] rounded-bl-md bg-muted px-3.5 py-2.5 text-caption leading-relaxed break-words"
+      class="min-w-0 rounded-[1.25rem] rounded-bl-md bg-muted px-3.5 py-2.5 text-caption leading-relaxed [overflow-wrap:anywhere]"
     >
       {text}
     </p>

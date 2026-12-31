@@ -6,6 +6,7 @@
   import { monogramLetter } from '#lib/monogram.js';
   import Seo from '#lib/components/seo.svelte';
   import { fieldIssues, fieldName, formIssue } from '#lib/components/admin/issues.js';
+  import { reseed } from '#lib/components/admin/reseed.js';
   import RestaurantFields, {
     type RestaurantSectionId,
     type RestaurantValues,
@@ -68,10 +69,12 @@
     };
   }
 
+  // A derived string: a reload brings a new `r`, which would reseed what reads `r.id` itself.
+  let id = $derived(r.id);
   // Reseeded for another restaurant, but not when this one reloads after a pause or an invite,
   // which would wipe an edit in progress. `$state` inside, so fields can bind to it.
   let values = $derived.by(() => {
-    void r.id;
+    void id;
     const fresh = $state(untrack(saved));
     return fresh;
   });
@@ -96,7 +99,11 @@
     remove: removeOwner.for(r.id),
   });
 
-  let saveErrors = $state<Record<string, string>>({});
+  // Another restaurant starts without this one's errors.
+  let saveErrors: Record<string, string> = $derived.by(() => {
+    void id;
+    return {};
+  });
   let pauseOpen = $state(false);
   let inviteOpen = $state(false);
   // The owner whose removal is being confirmed; null closes the dialog.
@@ -264,12 +271,16 @@
 <form
   class="flex flex-col gap-4"
   novalidate
-  {...forms.save.enhance(async ({ submit }) => {
-    if (await submit()) {
-      saveErrors = {};
+  {...forms.save.enhance(async (form) => {
+    // Held: by the time the save answers, the page may show another restaurant's fields.
+    const fields = values;
+    const sent = { ...fields };
+    if (await form.submit()) {
+      if (form.result) reseed(fields, sent, form.result);
+      if (fields === values) saveErrors = {};
       toast.success('Changes saved.');
-    } else {
-      saveErrors = fieldIssues(forms.save);
+    } else if (fields === values) {
+      saveErrors = fieldIssues(form);
       const first = Object.keys(saveErrors)[0];
       if (first) document.getElementById(first)?.focus();
     }
@@ -323,7 +334,10 @@
           type="button"
           variant="cta-charcoal"
           size="cta-sm"
-          onclick={() => Object.assign(values, saved())}
+          onclick={() => {
+            Object.assign(values, saved());
+            saveErrors = {};
+          }}
         >
           Discard
         </Button>
@@ -368,7 +382,7 @@
             required
             aria-invalid={inviteErrors.name ? true : undefined}
           />
-          {#if inviteErrors.name}<Field.FieldError>{inviteErrors.name}</Field.FieldError>{/if}
+          <Field.FieldError errors={[{ message: inviteErrors.name }]} />
         </Field.Field>
         <Field.Field>
           <Field.FieldLabel for="owner-email">Email</Field.FieldLabel>
@@ -380,7 +394,7 @@
             required
             aria-invalid={inviteErrors.email ? true : undefined}
           />
-          {#if inviteErrors.email}<Field.FieldError>{inviteErrors.email}</Field.FieldError>{/if}
+          <Field.FieldError errors={[{ message: inviteErrors.email }]} />
         </Field.Field>
         {#if inviteIssue}
           <Alert.Root variant="destructive">

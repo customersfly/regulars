@@ -8,7 +8,8 @@ import {
   type RestaurantField,
   type RestaurantInput,
 } from '#lib/validation.js';
-import { DAY_MS, partsInZone } from '#lib/wall-clock.js';
+import { DAY_MS } from '#lib/wall-clock.js';
+import { addDays } from '#lib/dashboard/series.js';
 import { createAutomations } from '#lib/server/automations.js';
 import { db } from '#lib/server/db/index.js';
 import { errorCode } from '#lib/server/error-code.js';
@@ -19,6 +20,7 @@ import {
   restaurantMember,
   type Restaurant,
 } from '#lib/server/db/schema.js';
+import { todayInZone } from '#lib/server/time.js';
 import { replaceUpload } from '#lib/server/uploads.js';
 import { readLogo } from '#lib/server/upload-rules.js';
 
@@ -54,6 +56,9 @@ function settingsColumns(input: RestaurantSettings) {
     orderingPhone: toE164(input.orderingPhone),
   };
 }
+
+/** The settings as stored: the phone in E.164, an empty optional field as null. */
+export type StoredSettings = ReturnType<typeof settingsColumns>;
 
 /**
  * Creates a restaurant with its automations in one transaction, the logo stored first so a
@@ -101,8 +106,12 @@ export async function createRestaurant(
   });
   if ('upload' in checked) {
     const failed = await replaceUpload(checked.upload, () => insert(checked.upload.key), null);
-    if (failed === 'store')
-      return { problems: [['logo', 'The logo could not be stored. Try again.']] };
+    // Not on the logo's field, which the page holds as refused until another file is chosen.
+    if (failed === 'store') {
+      return {
+        problems: [['form', 'The logo could not be stored just now. Try again in a moment.']],
+      };
+    }
     if (failed) return refusal();
   } else {
     try {
@@ -119,11 +128,12 @@ export async function createRestaurant(
 export async function updateRestaurant(
   id: string,
   input: RestaurantSettings,
-): Promise<{ saved: true } | Problems> {
+): Promise<{ saved: true; stored: StoredSettings } | Problems> {
   const problems = restaurantProblems(input);
   if (problems.length) return { problems };
-  await db().update(restaurant).set(settingsColumns(input)).where(eq(restaurant.id, id));
-  return { saved: true };
+  const stored = settingsColumns(input);
+  await db().update(restaurant).set(stored).where(eq(restaurant.id, id));
+  return { saved: true, stored };
 }
 
 /** Pauses or resumes every automated send. Pausing a paused restaurant keeps when it stopped. */
@@ -261,11 +271,10 @@ export async function restaurantCards(ids?: readonly string[]) {
 export type RestaurantCardData = Awaited<ReturnType<typeof restaurantCards>>[number];
 
 /** The last seven local dates in `zone`, oldest first, as `YYYY-MM-DD`. */
-function lastDays(zone: string, now = Date.now()): string[] {
-  return Array.from({ length: SPARK_DAYS }, (_, i) => {
-    const p = partsInZone(new Date(now - (SPARK_DAYS - 1 - i) * DAY_MS), zone);
-    return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
-  });
+function lastDays(zone: string): string[] {
+  // Back by calendar days: 24 hours before 23:30 can be the same day when the clocks change.
+  const today = todayInZone(new Date(), zone).date;
+  return Array.from({ length: SPARK_DAYS }, (_, i) => addDays(today, i + 1 - SPARK_DAYS));
 }
 
 /**

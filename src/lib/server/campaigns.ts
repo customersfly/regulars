@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, exists, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import { QueryBuilder } from 'drizzle-orm/pg-core';
 import { isHttpUrl, promoCode, promoCodeProblem } from '#lib/validation.js';
-import { db } from '#lib/server/db/index.js';
+import { db, type Db, type Tx } from '#lib/server/db/index.js';
 import {
   campaign,
   campaignRun,
@@ -305,8 +305,9 @@ export async function listGifts(
   restaurantId: string,
   campaignId: string | null,
   { retired = false }: { retired?: boolean } = {},
+  q: Db | Tx = db(),
 ) {
-  return db()
+  return q
     .select({
       id: offerTemplate.id,
       name: offerTemplate.name,
@@ -331,6 +332,16 @@ const capProblem = (set: NonNullable<GiftSet>): [GiftField, string] =>
 const nextPosition = (gifts: { position: number }[]) =>
   gifts.reduce((max, g) => Math.max(max, g.position + 1), 0);
 
+/** Holds an automation's set until `tx` ends, so two changes that count its gifts take turns. */
+async function lockSet(tx: Tx, campaignId: string | null): Promise<void> {
+  if (campaignId === null) return;
+  await tx
+    .select({ id: campaign.id })
+    .from(campaign)
+    .where(eq(campaign.id, campaignId))
+    .for('update');
+}
+
 /** Adds a gift to an automation's set (up to its limit) or to the library. */
 export async function addGift(
   restaurantId: string,
@@ -341,20 +352,23 @@ export async function addGift(
   if (set === undefined) return { problems: [['form', 'That campaign is not here any more.']] };
   const problems = giftProblems(input, set === null);
   if (problems.length) return { problems };
-  const all = await listGifts(restaurantId, campaignId, { retired: true });
-  const live = all.filter((g) => g.retiredAt === null).length;
-  if (set && live >= GIFT_LIMIT[set.type]) return { problems: [capProblem(set)] };
-  const [created] = await db()
-    .insert(offerTemplate)
-    .values({
-      restaurantId,
-      campaignId,
-      position: nextPosition(all),
-      name: set ? `${set.name} ${live + 1}` : input.name!.trim(),
-      ...giftValues(input),
-    })
-    .returning({ id: offerTemplate.id });
-  return created;
+  return db().transaction(async (tx) => {
+    await lockSet(tx, campaignId);
+    const all = await listGifts(restaurantId, campaignId, { retired: true }, tx);
+    const live = all.filter((g) => g.retiredAt === null).length;
+    if (set && live >= GIFT_LIMIT[set.type]) return { problems: [capProblem(set)] };
+    const [created] = await tx
+      .insert(offerTemplate)
+      .values({
+        restaurantId,
+        campaignId,
+        position: nextPosition(all),
+        name: set ? `${set.name} ${live + 1}` : input.name!.trim(),
+        ...giftValues(input),
+      })
+      .returning({ id: offerTemplate.id });
+    return created;
+  });
 }
 
 async function giftOf(restaurantId: string, templateId: string) {
@@ -422,7 +436,7 @@ export async function moveGift(
 
 /**
  * Retires a gift: it stops going out and keeps its figures. An automation's last live gift is
- * refused, counted inside the statement so two retires cannot each leave the other the last.
+ * refused, counted under the set's lock so two retires cannot each leave the other the last.
  * A library gift may go any time; a broadcast still holding it refuses to start.
  */
 export async function retireGift(
@@ -434,12 +448,16 @@ export async function retireGift(
   const others = gift.campaignId
     ? sql`and (select count(*) from ${offerTemplate} others where others."campaign_id" = ${gift.campaignId} and others."retired_at" is null) > 1`
     : sql``;
-  const [retired] = await db().execute<{ id: string }>(
-    sql`update ${offerTemplate} set "retired_at" = now()
-      where ${offerTemplate.id} = ${gift.id} and ${offerTemplate.retiredAt} is null ${others}
-      returning ${offerTemplate.id}`,
-    'objects',
-  );
+  const [retired] = await db().transaction(async (tx) => {
+    // Before the count: a statement that waited on the row alone would count from an old snapshot.
+    await lockSet(tx, gift.campaignId);
+    return tx.execute<{ id: string }>(
+      sql`update ${offerTemplate} set "retired_at" = now()
+        where ${offerTemplate.id} = ${gift.id} and ${offerTemplate.retiredAt} is null ${others}
+        returning ${offerTemplate.id}`,
+      'objects',
+    );
+  });
   if (!retired) {
     return {
       problems: [['form', 'This is the last gift on offer. Add another before retiring it.']],
@@ -460,13 +478,16 @@ export async function restoreGift(
   if (!gift || !gift.retiredAt) return MISSING;
   const set = await setOf(restaurantId, gift.campaignId);
   if (set === undefined) return MISSING;
-  const all = await listGifts(restaurantId, gift.campaignId, { retired: true });
-  if (set && all.filter((g) => g.retiredAt === null).length >= GIFT_LIMIT[set.type]) {
-    return { problems: [capProblem(set)] };
-  }
-  await db()
-    .update(offerTemplate)
-    .set({ retiredAt: null, position: nextPosition(all) })
-    .where(eq(offerTemplate.id, gift.id));
-  return { restored: true };
+  return db().transaction(async (tx) => {
+    await lockSet(tx, gift.campaignId);
+    const all = await listGifts(restaurantId, gift.campaignId, { retired: true }, tx);
+    if (set && all.filter((g) => g.retiredAt === null).length >= GIFT_LIMIT[set.type]) {
+      return { problems: [capProblem(set)] };
+    }
+    await tx
+      .update(offerTemplate)
+      .set({ retiredAt: null, position: nextPosition(all) })
+      .where(eq(offerTemplate.id, gift.id));
+    return { restored: true };
+  });
 }

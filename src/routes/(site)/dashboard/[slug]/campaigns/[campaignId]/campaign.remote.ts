@@ -12,6 +12,7 @@ import {
 } from '#lib/server/broadcasts.js';
 import { getCampaign, listGifts } from '#lib/server/campaigns.js';
 import type { Channels } from '#lib/server/db/schema.js';
+import { configuredChannels } from '#lib/server/eligibility.js';
 import { requireRestaurant, requireUser } from '#lib/server/guards.js';
 import { refuse } from '#lib/server/refuse.js';
 import { BATCH_BUDGET_MS } from '#lib/server/runs.js';
@@ -58,6 +59,7 @@ export const getComposer = query(v.object({ slug, id }), async (args) => {
       promoCode: g.promoCode,
     })),
     audience: { email, sms, both } satisfies Record<Channels, number>,
+    open: configuredChannels(),
     // Room left for the owner's words in one text, with each gift's code and link around them.
     smsBudget: {
       none: budget(),

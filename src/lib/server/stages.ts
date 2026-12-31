@@ -10,8 +10,11 @@ import {
   offerTemplate,
   restaurant,
   type CampaignType,
+  type Channel,
+  type MessageKind,
 } from '#lib/server/db/schema.js';
 import {
+  emailReachable,
   notSentForOffer,
   offerAwaits,
   owedColumns,
@@ -183,8 +186,35 @@ function withJoins<T extends PgSelect>(query: T) {
   );
 }
 
-/** The most rows one stage selects per run; the rest wait an hour, well inside every window. */
+/** The most rows one selection takes; the rest wait an hour, well inside every window. */
 export const STAGE_BATCH = 1000;
+
+/**
+ * `deliver`'s re-check for an offer's follow-up or a reward's message, read fresh after the
+ * claim: the guest may have used the gift or opted out since the select (skip), or the
+ * restaurant may have been paused (release: still owed once it resumes).
+ */
+export async function stillOwed(
+  kind: MessageKind,
+  offerId: string,
+  channel: Channel,
+): Promise<'send' | 'skip' | 'release'> {
+  const [row] = await db()
+    .select({ paused: sql<boolean>`${restaurant.pausedAt} is not null` })
+    .from(offer)
+    .innerJoin(customer, eq(customer.id, offer.customerId))
+    .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
+    .where(
+      and(
+        eq(offer.id, offerId),
+        offerAwaits(kind),
+        channel === 'email' ? emailReachable() : smsReachable(),
+      ),
+    )
+    .limit(1);
+  if (!row) return 'skip';
+  return row.paused ? 'release' : 'send';
+}
 
 /**
  * Offers owed `kind` now on a channel that is `open`, at every restaurant that automates,

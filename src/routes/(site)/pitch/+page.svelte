@@ -21,7 +21,11 @@
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest('input, textarea, select, [contenteditable]')) return;
 
-    if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(event.key)) goTo(current + 1);
+    // Space presses a focused button.
+    if (event.key === ' ' && target?.closest('button')) return;
+
+    if (event.key === ' ') goTo(current + (event.shiftKey ? -1 : 1));
+    else if (['ArrowRight', 'ArrowDown', 'PageDown'].includes(event.key)) goTo(current + 1);
     else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(event.key)) goTo(current - 1);
     else if (event.key === 'Home') goTo(0);
     else if (event.key === 'End') goTo(SLIDES.length - 1);

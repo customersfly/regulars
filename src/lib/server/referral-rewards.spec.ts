@@ -11,8 +11,16 @@ import {
   makeTemplate,
 } from '../../tests/support/rows.ts';
 import { test } from '../../tests/support/test.ts';
+import { switchTexts, textSwitchCount } from './automations.ts';
 import { db } from './db/index.ts';
-import { customer, offer, referralReward, type Customer, type Restaurant } from './db/schema.ts';
+import {
+  customer,
+  offer,
+  referralReward,
+  restaurant,
+  type Customer,
+  type Restaurant,
+} from './db/schema.ts';
 import { claimReward, dueRewards, referralFunnel } from './referral-rewards.ts';
 import { runFollowUps } from './sequence.ts';
 
@@ -26,7 +34,7 @@ const run = () => runFollowUps({ now: NOW, origin: ORIGIN, deadline: Date.now() 
 
 async function programme(
   values: Partial<Restaurant> = {},
-  referral: { rewardCap?: number; status?: 'active' | 'draft' } = {},
+  referral: { rewardCap?: number; status?: 'active' | 'draft'; channels?: 'email' } = {},
 ) {
   const r = await makeRestaurant({ timezone: 'America/New_York', ...values });
   const welcome = await makeCampaign(r);
@@ -127,6 +135,69 @@ describe('referral rewards', () => {
 
     expect(await run()).toMatchObject({ rewards: 1 });
   });
+
+  test('text the unused rewards the switch counted once texts go on, never a used one', async ({
+    sms,
+  }) => {
+    const p = await programme({}, { channels: 'email', rewardCap: 3 });
+    const by = await makeCustomer(p.r, { smsConsentAt: new Date() });
+    await p.friend({ clickedAt: at(25 * DAY) }, by);
+    await p.friend({ clickedAt: at(24 * DAY) }, by);
+    expect(await run()).toMatchObject({ rewards: 2, sent: 2 });
+    const [used] = await rewards();
+    await db()
+      .update(offer)
+      .set({ redeemedAt: at(20 * DAY) })
+      .where(eq(offer.rewardId, used.id));
+    // Two more friends since that run, and room under the cap for one.
+    await p.friend(undefined, by);
+    await p.friend(undefined, by);
+
+    expect(await textSwitchCount(p.r.id, 'referral', 'channels', NOW)).toBe(2);
+    await switchTexts(p.r.id, 'referral', 'channels', true);
+    await run();
+
+    expect(sms.sendSms).toHaveBeenCalledTimes(2);
+    expect(await textSwitchCount(p.r.id, 'referral', 'channels', NOW)).toBe(0);
+  });
+
+  test.for([
+    [
+      'skip a referrer who opts out',
+      { sent: 1, skipped: 1, unsent: 0 },
+      1,
+      (_r: Restaurant, second: Customer) =>
+        db()
+          .update(customer)
+          .set({ emailOptedOutAt: new Date() })
+          .where(eq(customer.id, second.id)),
+    ],
+    [
+      'stay owed when the restaurant is paused',
+      { sent: 1, skipped: 0, unsent: 1 },
+      2,
+      (r: Restaurant) =>
+        db().update(restaurant).set({ pausedAt: new Date() }).where(eq(restaurant.id, r.id)),
+    ],
+  ] as const)(
+    '%s between the select and the send',
+    async ([, counts, sentInAll, change], { email }) => {
+      const p = await programme();
+      const second = await makeCustomer(p.r);
+      await p.friend({ clickedAt: at(3 * HOUR) });
+      await p.friend({ clickedAt: at(2 * HOUR) }, second);
+      email.sendEmail.mockImplementationOnce(async () => {
+        await change(p.r, second);
+        return { status: 'sent', id: 're_1' };
+      });
+
+      expect(await run()).toMatchObject(counts);
+
+      await db().update(restaurant).set({ pausedAt: null }).where(eq(restaurant.id, p.r.id));
+      await run();
+      expect(email.sendEmail).toHaveBeenCalledTimes(sentInAll);
+    },
+  );
 
   test.for([
     ['at the demo', async () => (await programme({ isDemo: true })).friend()],

@@ -122,7 +122,7 @@
               placeholder="For example: Slow Tuesday"
             />
             <Field.FieldDescription>Your label, never shown to guests.</Field.FieldDescription>
-            {#if issues.name}<Field.FieldError>{issues.name}</Field.FieldError>{/if}
+            <Field.FieldError errors={[{ message: issues.name }]} />
           </Field.Field>
         {/if}
         <Field.Field data-invalid={issues.description ? true : undefined}>
@@ -137,7 +137,7 @@
             Shown to guests exactly as written. A gift already sent keeps the words it went out
             with.
           </Field.FieldDescription>
-          {#if issues.description}<Field.FieldError>{issues.description}</Field.FieldError>{/if}
+          <Field.FieldError errors={[{ message: issues.description }]} />
         </Field.Field>
         <Field.Field data-invalid={issues.promoCode ? true : undefined}>
           <Field.FieldLabel for="{uid}-code">
@@ -154,7 +154,7 @@
               ? ', or that your staff key into the till'
               : ''}. Letters, numbers and dashes.
           </Field.FieldDescription>
-          {#if issues.promoCode}<Field.FieldError>{issues.promoCode}</Field.FieldError>{/if}
+          <Field.FieldError errors={[{ message: issues.promoCode }]} />
         </Field.Field>
         {#if redeemsOnline(redemption)}
           <Field.Field data-invalid={issues.orderingUrl ? true : undefined}>
@@ -169,8 +169,11 @@
             <Field.FieldDescription>
               Where this gift’s online button lands. Empty uses your ordering site.
             </Field.FieldDescription>
-            {#if issues.orderingUrl}<Field.FieldError>{issues.orderingUrl}</Field.FieldError>{/if}
+            <Field.FieldError errors={[{ message: issues.orderingUrl }]} />
           </Field.Field>
+        {:else}
+          <!-- Carried, so the gift keeps its link for a switch back to a mode with an online door. -->
+          <input {...form.fields.orderingUrl.as('hidden', gift?.orderingUrl ?? '')} />
         {/if}
       </Field.FieldGroup>
       <Dialog.Footer class="mt-6">

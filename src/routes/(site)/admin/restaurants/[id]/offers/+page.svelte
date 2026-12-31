@@ -56,6 +56,8 @@
     totals.issued ? ` (${formatPercent(totals.clicked / totals.issued)})` : '',
   );
 
+  // With nothing issued yet, that is why any filter is empty.
+  let emptyFilter = $derived<OfferFilter>(totals.issued ? filter : 'all');
   const EMPTY: Record<OfferFilter, string> = {
     all: 'An offer is issued the moment a guest signs up, and again by each automation that runs.',
     clicked: 'None of this restaurant’s offer links have been used.',
@@ -176,7 +178,7 @@
               ? filter === 'all'
                 ? 'No guest matches that'
                 : 'Nothing matches that search and filter'
-              : filter === 'all'
+              : emptyFilter === 'all'
                 ? 'No offers issued yet'
                 : 'Nothing matches that filter'}
         </Empty.Title>
@@ -188,7 +190,7 @@
               ? ''
               : ' and fits that filter'}.
           {:else}
-            {EMPTY[filter]}
+            {EMPTY[emptyFilter]}
           {/if}
         </Empty.Description>
       </Empty.Header>

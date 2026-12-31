@@ -1,7 +1,6 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { notInArray } from 'drizzle-orm';
 import { STAGE_ORDER, type StageKind } from '#lib/stages.js';
-import { db } from '#lib/server/db/index.js';
-import { customer, offer, restaurant, type Channel } from '#lib/server/db/schema.js';
+import { restaurant, type Channel } from '#lib/server/db/schema.js';
 import {
   deliver,
   sendBudget,
@@ -9,17 +8,11 @@ import {
   type Leg,
   type SendBudget,
 } from '#lib/server/delivery.js';
-import {
-  configuredChannels,
-  emailReachable,
-  offerAwaits,
-  smsReachable,
-  type OpenChannels,
-} from '#lib/server/eligibility.js';
+import { configuredChannels, type OpenChannels } from '#lib/server/eligibility.js';
 import { errorCode } from '#lib/server/error-code.js';
 import { compose } from '#lib/server/messages.js';
 import { payRewards } from '#lib/server/referral-rewards.js';
-import { dueFor, STAGES, type StageRow } from '#lib/server/stages.js';
+import { dueFor, STAGE_BATCH, STAGES, stillOwed, type StageRow } from '#lib/server/stages.js';
 
 /**
  * The hourly follow-ups: referral rewards first (a promise already made), then each stage in
@@ -57,7 +50,7 @@ export class RunState {
     errors: 0,
     stopped: 0,
   };
-  readonly open: OpenChannels = configuredChannels();
+  private readonly open = configuredChannels();
   private readonly cappedSms = new Set<string>();
 
   constructor(
@@ -74,7 +67,37 @@ export class RunState {
 
   sends(channel: Channel, restaurantId: string): boolean {
     if (channel === 'email') return this.open.email;
-    return this.open.sms !== false && !this.cappedSms.has(restaurantId);
+    return this.open.sms && !this.cappedSms.has(restaurantId);
+  }
+
+  /** What is still open, for a selection: texts at a capped restaurant are left out of it. */
+  private selectable(): OpenChannels {
+    const { email, sms } = this.open;
+    if (!sms || this.cappedSms.size === 0) return { email, sms };
+    return { email, sms: notInArray(restaurant.id, [...this.cappedSms]) };
+  }
+
+  /**
+   * Sends to each row `select` finds, until `send` says the run is over. A full page is selected
+   * again when a channel closed during it: rows owed only that channel may have filled it, ahead
+   * of guests who can still be reached.
+   */
+  async work<Row>(
+    select: (open: OpenChannels) => Promise<Row[]>,
+    send: (row: Row) => Promise<boolean>,
+  ): Promise<void> {
+    let again = true;
+    while (again) {
+      const before = this.closed();
+      const rows = await select(this.selectable());
+      this.counts.due += rows.length;
+      for (const row of rows) if (!(await send(row))) return;
+      again = rows.length === STAGE_BATCH && this.closed() > before;
+    }
+  }
+
+  private closed(): number {
+    return Number(!this.open.email) + Number(!this.open.sms) + this.cappedSms.size;
   }
 
   /** Counts a leg's outcome and learns what it says about the channel. */
@@ -104,13 +127,12 @@ export async function runFollowUps(options: {
   await guarded('referral-reward', run, () => payRewards(now, origin, run));
   for (const kind of STAGE_ORDER) {
     if (!run.inTime()) break;
-    await guarded(kind, run, async () => {
-      const rows = await dueFor(kind, now, run.open);
-      run.counts.due += rows.length;
-      for (const row of rows) {
-        if (!(await sendStage(kind, row, origin, run))) return;
-      }
-    });
+    await guarded(kind, run, () =>
+      run.work(
+        (open) => dueFor(kind, now, open),
+        (row) => sendStage(kind, row, origin, run),
+      ),
+    );
   }
   return run.counts;
 }
@@ -151,30 +173,4 @@ async function sendStage(
     run.record(leg, await deliver(leg, run.budget));
   }
   return true;
-}
-
-/**
- * Read fresh after the claim: the guest may have used the gift or opted out since the select
- * (skip), or the restaurant may have been paused (release: still owed once it resumes).
- */
-async function stillOwed(
-  kind: StageKind,
-  offerId: string,
-  channel: Channel,
-): Promise<'send' | 'skip' | 'release'> {
-  const [row] = await db()
-    .select({ paused: sql<boolean>`${restaurant.pausedAt} is not null` })
-    .from(offer)
-    .innerJoin(customer, eq(customer.id, offer.customerId))
-    .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
-    .where(
-      and(
-        eq(offer.id, offerId),
-        offerAwaits(kind),
-        channel === 'email' ? emailReachable() : smsReachable(),
-      ),
-    )
-    .limit(1);
-  if (!row) return 'skip';
-  return row.paused ? 'release' : 'send';
 }

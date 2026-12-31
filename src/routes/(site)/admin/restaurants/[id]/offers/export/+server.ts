@@ -7,6 +7,6 @@ import type { RequestHandler } from './$types';
 // The demo's offers name visitors who tried it: their details are not the operator's to export.
 export const GET: RequestHandler = async ({ params }) => {
   const r = await requireRestaurantById(params.id);
-  if (r.isDemo) error(403, 'The demo has no offers to export.');
+  if (r.isDemo) error(403, 'The details of people who tried the demo are not exported.');
   return csvResponse(`${r.slug}-offers.csv`, await offerCsv(r));
 };

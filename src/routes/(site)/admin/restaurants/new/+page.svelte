@@ -96,7 +96,9 @@
   });
 
   // What the server last refused on a field, kept while that field still holds the same value.
-  let refused = $state<{ field: RestaurantField; value: string; message: string }[]>([]);
+  let refused = $state<{ field: RestaurantField; value: string | File | null; message: string }[]>(
+    [],
+  );
   let formMessage = $state<string | undefined>();
 
   const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -108,8 +110,8 @@
     return logoFile.size > 2 * 1024 * 1024 ? 'Choose a logo of 2 MB or less.' : null;
   }
 
-  const valueOf = (field: RestaurantField) =>
-    field === 'logo' ? (logoFile?.name ?? '') : values[field];
+  // The file itself, not its name: a corrected logo often keeps the name of the refused one.
+  const valueOf = (field: RestaurantField) => (field === 'logo' ? logoFile : values[field]);
 
   /** Each step's problems, in the order its fields appear. */
   function problemsOf(index: number): [RestaurantField, string][] {

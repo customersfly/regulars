@@ -70,6 +70,30 @@ it('SEND_ONLY_TO refuses email outside its domains and addresses before any prov
   });
 });
 
+it('a refused text keeps Twilio’s code, which its message leaves out', async () => {
+  setEnv({
+    TWILIO_ACCOUNT_SID: 'AC1',
+    TWILIO_API_KEY_SID: 'SK1',
+    TWILIO_API_KEY_SECRET: 'test',
+    TWILIO_MESSAGING_SERVICE_SID: 'MG1',
+  });
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const fetch = vi.spyOn(globalThis, 'fetch');
+  const refuse = (code: number, message: string) => {
+    fetch.mockResolvedValueOnce(Response.json({ code, message, status: 400 }, { status: 400 }));
+    return sms.sendSms('+16175550100', 'Hi');
+  };
+
+  expect(await refuse(21211, "Invalid 'To' Phone Number: +1617555XXXX")).toEqual({
+    status: 'failed',
+    error: "21211: Invalid 'To' Phone Number: +1617555XXXX",
+  });
+  expect(log).toHaveBeenCalledWith(expect.stringMatching(/^sms: send failed: 21211: Invalid/));
+  expect(await refuse(21610, 'Attempt to send to unsubscribed recipient')).toMatchObject({
+    status: 'opted-out',
+  });
+});
+
 it('puts each link on its own line, without a closing full stop', () => {
   const block = consoleBlock(
     'email',

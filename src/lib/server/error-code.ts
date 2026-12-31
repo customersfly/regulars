@@ -12,13 +12,34 @@ export function scrub(text: string): string {
 }
 
 /**
- * A caught error for a log: its code (and constraint) when it has one, which is how the
- * database and the providers name a failure; otherwise its class and its scrubbed message.
+ * The failure behind a wrapper, down to the first error with a code: Drizzle throws the SQL as
+ * its message and keeps the database's own error as the `cause`.
+ */
+export function rootCause(e: unknown): unknown {
+  const seen = new Set<unknown>();
+  let found = e;
+  while (found instanceof Error && !hasCode(found)) {
+    seen.add(found);
+    if (!(found.cause instanceof Error) || seen.has(found.cause)) break;
+    found = found.cause;
+  }
+  return found;
+}
+
+function hasCode(e: object): boolean {
+  const { code } = e as { code?: unknown };
+  return typeof code === 'string' || typeof code === 'number';
+}
+
+/**
+ * A caught error for a log: its code (and constraint) when it or its cause has one, which is how
+ * the database and the providers name a failure; otherwise its class and its scrubbed message.
  */
 export function errorCode(e: unknown): string {
-  if (!e || typeof e !== 'object') return scrub(String(e));
-  const { code, constraint, name, message } = e as Record<string, unknown>;
-  if (typeof code === 'string' || typeof code === 'number') {
+  const root = rootCause(e);
+  if (!root || typeof root !== 'object') return scrub(String(root));
+  const { code, constraint, name, message } = root as Record<string, unknown>;
+  if (hasCode(root)) {
     return typeof constraint === 'string' ? `${code} (${constraint})` : String(code);
   }
   const kind = typeof name === 'string' ? name : 'unknown';

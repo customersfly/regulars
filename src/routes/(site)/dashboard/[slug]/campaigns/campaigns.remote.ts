@@ -3,6 +3,7 @@ import * as v from 'valibot';
 import { listAutomations } from '#lib/server/automations.js';
 import { audienceSize } from '#lib/server/broadcasts.js';
 import { getCampaign, listCampaigns, listGifts } from '#lib/server/campaigns.js';
+import { configuredChannels } from '#lib/server/eligibility.js';
 import { requireRestaurant } from '#lib/server/guards.js';
 
 /** The Campaigns page: the automations, every one-off campaign and the gift library. */
@@ -15,6 +16,7 @@ export const getCampaigns = query(v.pipe(v.string(), v.minLength(1)), async (slu
     // Everyone reachable on either channel: who a new campaign could write to today.
     audienceSize(r.id, 'both'),
   ]);
+  const open = configuredChannels();
   const broadcasts = campaigns.filter((c) => c.type === 'broadcast');
   // A sending campaign's countdown, from its live run. Rare, so one read each.
   const sending = await Promise.all(
@@ -45,6 +47,7 @@ export const getCampaigns = query(v.pipe(v.string(), v.minLength(1)), async (slu
     broadcasts: broadcasts.map((c) => ({ ...c, progress: progress.get(c.id) ?? null })),
     library,
     audience,
+    sendable: open.email || open.sms,
     redemption: r.redemption,
     timezone: r.timezone,
   };

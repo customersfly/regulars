@@ -18,6 +18,8 @@
     smsBody: string;
     templateId: string | null;
     scheduledFor: Date | null;
+    /** The gift it carries, retired or not. */
+    gifts: (LibraryGift & { retiredAt: Date | null })[];
   }
 
   export interface LibraryGift {
@@ -32,7 +34,7 @@
   import { untrack } from 'svelte';
   import { toast } from 'svelte-sonner';
   import { countOf, zoneLabel } from '#lib/format.js';
-  import { gsm7, segments, septets, sendsEmail, sendsSms } from '#lib/sms.js';
+  import { dropped, gsm7, segments, septets, sendsEmail, sendsSms } from '#lib/sms.js';
   import { dateTimeLocalInZone, zonedDateFormat } from '#lib/wall-clock.js';
   import Segmented from '#lib/components/segmented.svelte';
   import { fieldIssues, fieldName, formIssue } from '#lib/components/admin/issues.js';
@@ -64,6 +66,7 @@
     draft,
     library,
     audience,
+    open,
     smsBudget,
     restaurantName,
     timezone,
@@ -76,6 +79,8 @@
     library: LibraryGift[];
     /** Guests reachable today, by channels. */
     audience: Record<Channels, number>;
+    /** The channels this site has a provider for. */
+    open: { email: boolean; sms: boolean };
     /** Septets left for the owner's words, with no gift or with each gift's code and link. */
     smsBudget: { none: number; byGift: Record<string, number> };
     restaurantName: string;
@@ -147,6 +152,8 @@
   );
   let smsUsed = $derived(septets(gsm7(values.smsBody)));
   let smsOver = $derived(smsUsed > smsRoom);
+  // Retired since the draft was saved: the library no longer lists it.
+  let retiredGift = $derived(draft?.gifts.find((g) => g.retiredAt !== null));
   let savedGift = $derived(library.find((g) => g.id === saved.templateId));
   let reach = $derived(audience[saved.channels]);
 
@@ -180,7 +187,11 @@
   let blocker = $derived.by(() => {
     if (!draft) return 'Save the draft to send it.';
     if (changed) return 'Save your changes to send them.';
-    if (reach === 0) return 'Nobody on these channels yet. Guests appear here once they join.';
+    if (retiredGift) return 'The gift here was retired. Choose another and save.';
+    if (!(sendsEmail(saved.channels) && open.email) && !(sendsSms(saved.channels) && open.sms))
+      return 'This site cannot send on this campaign’s channels yet. Ask your operator.';
+    if (reach === 0)
+      return 'Nobody on your list can be sent this yet. Change how it is sent, or wait for more guests to join.';
     if (timing === 'later' && !later) return 'Choose a date and time to schedule it.';
     if (timing === 'later' && when === scheduledAt) return 'Choose another time to move it.';
     if (sendsSms(saved.channels) && smsOver)
@@ -258,7 +269,7 @@
               <Field.FieldDescription>
                 Yours, for finding it later. Guests never see it.
               </Field.FieldDescription>
-              {#if saveIssues.name}<Field.FieldError>{saveIssues.name}</Field.FieldError>{/if}
+              <Field.FieldError errors={[{ message: saveIssues.name }]} />
             </Field.Field>
 
             <Field.Field>
@@ -291,11 +302,7 @@
                   bind:value={values.subject}
                   aria-invalid={saveIssues.subject ? true : undefined}
                 />
-                {#if saveIssues.subject}
-                  <Field.FieldError>
-                    {saveIssues.subject}
-                  </Field.FieldError>
-                {/if}
+                <Field.FieldError errors={[{ message: saveIssues.subject }]} />
               </Field.Field>
 
               <Field.Field data-invalid={saveIssues.body ? true : undefined}>
@@ -310,7 +317,7 @@
                 <Field.FieldDescription>
                   Guests see their first name above this, and the unsubscribe link below it.
                 </Field.FieldDescription>
-                {#if saveIssues.body}<Field.FieldError>{saveIssues.body}</Field.FieldError>{/if}
+                <Field.FieldError errors={[{ message: saveIssues.body }]} />
               </Field.Field>
             {:else}
               <!-- Carried, so switching back to email keeps what was written. -->
@@ -337,12 +344,16 @@
                     : ''}
                   and “Reply STOP to opt out” are added for you, and the whole text must fit one
                   message.
+                  {#if dropped(values.smsBody)}
+                    Texts cannot carry emoji, some symbols or letters that are not Latin, so those
+                    are left out.
+                  {/if}
                 </Field.FieldDescription>
                 {#if saveIssues.smsBody}
-                  <Field.FieldError>{saveIssues.smsBody}</Field.FieldError>
+                  <Field.FieldError errors={[{ message: saveIssues.smsBody }]} />
                 {:else if smsOver}
                   <Field.FieldError>
-                    Shorten it by {smsUsed - smsRoom} characters to fit one message.
+                    Shorten it by {countOf(smsUsed - smsRoom, 'character')} to fit one message.
                   </Field.FieldError>
                 {/if}
               </Field.Field>
@@ -365,6 +376,12 @@
                     {gift.name} · {gift.description}
                   </NativeSelect.Option>
                 {/each}
+                <!-- Still posted, so the save refuses it by name instead of dropping it. -->
+                {#if retiredGift}
+                  <NativeSelect.Option value={retiredGift.id}>
+                    {retiredGift.name} · {retiredGift.description} (retired)
+                  </NativeSelect.Option>
+                {/if}
               </NativeSelect.Root>
               <Field.FieldDescription>
                 With a gift, every guest gets their own link to it{values.templateId &&
@@ -372,11 +389,7 @@
                   ? ' and its code'
                   : ''}. Add gifts in the gift library on the Campaigns page.
               </Field.FieldDescription>
-              {#if saveIssues.templateId}
-                <Field.FieldError>
-                  {saveIssues.templateId}
-                </Field.FieldError>
-              {/if}
+              <Field.FieldError errors={[{ message: saveIssues.templateId }]} />
             </Field.Field>
 
             <div class="flex flex-wrap items-center gap-3">

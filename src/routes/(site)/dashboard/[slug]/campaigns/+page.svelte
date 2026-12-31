@@ -13,7 +13,8 @@
 
   let r = $derived(data.restaurant);
   let campaigns = $derived(getCampaigns(r.slug));
-  const view = $derived(await campaigns);
+  // A refresh that fails keeps the last figures; only a first load that fails is the error page.
+  const view = $derived(await campaigns.catch((e) => campaigns.current ?? Promise.reject(e)));
   let basePath = $derived(`/dashboard/${r.slug}/campaigns`);
 
   // A campaign sending now moves on its own; its countdown follows without a reload.
@@ -32,6 +33,7 @@
     broadcasts={view.broadcasts}
     {basePath}
     audience={view.audience}
+    sendable={view.sendable}
     timezone={view.timezone}
     paused={r.paused}
     redemption={view.redemption}

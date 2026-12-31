@@ -19,12 +19,15 @@ import { test } from '../../tests/support/test.ts';
 import { sampleHistory } from './demo-baseline.ts';
 import {
   captureLead,
+  demoMessages,
   demoResults,
   demoVisit,
   demoVisitor,
   ensureDemoRestaurant,
   purgeDemo,
 } from './demo.ts';
+import { enroll } from './enrollment.ts';
+import { giftsOf } from './offers.ts';
 
 const welcomeOf = async (restaurantId: string) =>
   (
@@ -134,6 +137,33 @@ describe('demoVisit', () => {
   });
 });
 
+test('the welcome stays the one that was sent after a gift is picked', async ({ db, email }) => {
+  const r = await ensureDemoRestaurant();
+  const context = { origin: 'https://regulars.example', clientAddress: '203.0.113.9' };
+  const joined = await enroll(
+    r,
+    {
+      name: 'Ada Lovelace',
+      email: 'ada@example.com',
+      phone: '+16175550100',
+      birthdayMonth: null,
+      birthdayDay: null,
+      via: '',
+      ref: '',
+    },
+    context,
+  );
+  const token = 'token' in joined ? joined.token! : '';
+  const [held] = await db.select().from(offer).where(eq(offer.token, token));
+  const [, second] = await giftsOf(held.id);
+  await db.update(offer).set({ chosenItemId: second.id }).where(eq(offer.id, held.id));
+
+  const shown = await demoMessages(r, await demoVisitor(r.id, token), context.origin);
+
+  const sent = email.sendEmail.mock.calls[0][0];
+  expect(shown.welcome.email).toMatchObject({ subject: sent.subject, html: sent.html });
+});
+
 describe('purgeDemo', () => {
   test('deletes only demo guests past the week, with their offers', async ({ db }) => {
     const { guest: old } = await demoGuest(8);
@@ -166,6 +196,23 @@ describe('captureLead', () => {
       to: ['team@example.com'],
       replyTo: 'dana@restaurant.test',
     });
+  });
+
+  test('fills in a phone given on a second ask, never replacing one, and alerts nobody again', async ({
+    db,
+    email,
+  }) => {
+    const ask = (phone: string) => captureLead({ ...lead, phone }, '203.0.113.5');
+    const phone = async () => (await db.select().from(demoLead)).map((row) => row.phone);
+
+    await ask('');
+    expect(await phone()).toEqual([null]);
+    expect(await ask('617 555 0142')).toBe('saved');
+    expect(await phone()).toEqual(['+16175550142']);
+    await ask('617 555 0199');
+    await ask('');
+    expect(await phone()).toEqual(['+16175550142']);
+    expect(email.sendEmail).toHaveBeenCalledTimes(1);
   });
 
   test('caps one address of origin at five an hour', async ({ db }) => {

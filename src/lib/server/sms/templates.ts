@@ -4,6 +4,7 @@ import {
   brandLead,
   clamp,
   clampBrand,
+  dropped,
   gsm7,
   MIN_DESCRIPTION,
   segments,
@@ -105,17 +106,25 @@ export function reminderSms(data: OfferSmsData): string {
   ]);
 }
 
+/** A first name as a text can carry it, or nothing when folding would lose any of its letters. */
+function greetingName(name: string): string {
+  const first = firstName(name);
+  return /\p{L}/u.test(dropped(first)) ? '' : clamp(gsm7(first), 16);
+}
+
 /**
  * The birthday: the one automated text that uses the guest's first name, since "Happy
  * birthday, Nadia" is the message. It is still the first thing to go: a wish without a name
- * beats a second segment.
+ * beats a second segment, or a name with letters missing.
  */
 export function birthdaySms(data: OfferSmsData & { name: string }): string {
   const lead = brandLead(data.restaurantName);
   const tail = smsTail(data.offerUrl, data.promoCode);
 
-  const named = `Happy birthday, ${clamp(gsm7(firstName(data.name)), 16)}.`;
-  const greeting = septets(`${lead} ${named} ${tail}`) <= SMS_LIMIT ? named : 'Happy birthday.';
+  const name = greetingName(data.name);
+  const named = `Happy birthday, ${name}.`;
+  const fits = septets(`${lead} ${named} ${tail}`) <= SMS_LIMIT;
+  const greeting = name && fits ? named : 'Happy birthday.';
   const room = SMS_LIMIT - septets(`${lead} ${greeting} ${tail}`) - 1;
 
   return textMessage('birthday', [lead, greeting, asSentence(data.offerDescription, room), tail]);
@@ -176,12 +185,13 @@ function fitAsk(restaurantName: string, url: string, asks: string[]): string[] {
 
 /**
  * The referral reward. The friend's first name is the message, and like the birthday's it
- * goes first when there is no room. An empty `friendName` (the friend left) reads "A friend".
+ * goes first when there is no room. An empty `friendName` (the friend left), or one a text
+ * cannot carry, reads "A friend".
  */
 export function referralRewardSms(data: OfferSmsData & { friendName: string }): string {
   const lead = brandLead(data.restaurantName);
   const tail = smsTail(data.offerUrl, data.promoCode);
-  const friend = clamp(gsm7(firstName(data.friendName)), 16);
+  const friend = greetingName(data.friendName);
 
   // Each leaves the description its minimum, or the next is tried.
   const greetings = [

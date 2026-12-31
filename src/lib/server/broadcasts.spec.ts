@@ -1,5 +1,6 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { describe, expect } from 'vitest';
+import { env, MemoryQueue } from '../../tests/support/cloudflare-workers.ts';
 import {
   makeCampaign,
   makeCustomer,
@@ -18,7 +19,9 @@ import {
   type BroadcastInput,
 } from './broadcasts.ts';
 import { db } from './db/index.ts';
-import { campaign, campaignRun, offerTemplate, type Restaurant } from './db/schema.ts';
+import { campaign, campaignRun, customer, offerTemplate, type Restaurant } from './db/schema.ts';
+import { SMS_DAILY_CAP } from './delivery.ts';
+import { STALLED_DELAY_SECONDS, stepRun } from './runs.ts';
 
 // One-off campaigns through their plain functions: who is in the audience, starting now or
 // later, stopping, and what may still change once one has started.
@@ -59,6 +62,28 @@ describe('the audience', () => {
     expect(await audienceSize(r.id, 'both')).toBe(3);
   });
 
+  test('leaves out guests reachable only on a channel with no provider', async ({ email, sms }) => {
+    sms.isSmsConfigured.mockReturnValue(false);
+    const r = await makeRestaurant();
+    const mailed = await makeCustomer(r, { smsConsentAt: new Date() });
+    await makeCustomer(r, { smsConsentAt: new Date(), emailOptedOutAt: new Date() });
+    const both = { channels: 'both', smsBody: 'Spring menu' };
+    const [id, second] = [await draft(r, both), await draft(r, both)];
+
+    expect(await audienceSize(r.id, 'both')).toBe(1);
+    expect(await sendNow(r, id, inTime())).toMatchObject({ progress: { sent: 1 } });
+    const [run] = await db().select().from(campaignRun).where(eq(campaignRun.campaignId, id));
+    expect(run.plannedRecipients).toBe(1);
+
+    await db()
+      .update(customer)
+      .set({ emailOptedOutAt: new Date() })
+      .where(eq(customer.id, mailed.id));
+    expect(await sendNow(r, second, inTime())).toMatchObject({ reason: 'no-recipients' });
+    expect(await statusOf(second)).toBe('draft');
+    expect(email.sendEmail).toHaveBeenCalledTimes(1);
+  });
+
   test('freezes at the start: a guest who joins later is not sent it', async ({ email }) => {
     const queued = await makeRestaurant();
     await makeCustomer(queued);
@@ -74,6 +99,18 @@ describe('the audience', () => {
     expect(email.sendEmail).toHaveBeenCalledTimes(1);
     expect(await statusOf(id)).toBe('sent');
   });
+});
+
+test('refuses a text no phone would show a word of, and keeps mixed copy', async ({ db: _db }) => {
+  const r = await makeRestaurant();
+  const save = (smsBody: string) =>
+    saveBroadcast(r, { ...INPUT, channels: 'sms', smsBody }, ORIGIN);
+  for (const body of ['今晚鸡翅半价', 'Сегодня скидка!']) {
+    expect(await save(body)).toEqual({
+      problems: [['smsBody', expect.stringContaining('Latin letters')]],
+    });
+  }
+  expect(await save('Tonight 半价 wings')).toHaveProperty('id');
 });
 
 describe('starting', () => {
@@ -159,6 +196,38 @@ describe('starting', () => {
     expect(await statusOf(id)).toBe('sent');
   });
 
+  test.for([
+    ['ready to send', 1],
+    ['with nobody to send to', 0],
+  ] as const)(
+    'leaves a due schedule %s alone when it is moved later while the job runs',
+    async ([, guests], { email }) => {
+      const r = await makeRestaurant();
+      const guest = await makeCustomer(r);
+      const id = await draft(r);
+      await scheduleBroadcast(r, id, '2099-01-01T10:00');
+      if (guests === 0) await db().delete(customer).where(eq(customer.id, guest.id));
+      const tomorrow = new Date('2099-01-02T10:00:00Z');
+      // The job reads this in its checks: after it selected the schedule, before it starts it.
+      let moved: Promise<unknown> | undefined;
+      email.isEmailConfigured.mockImplementation(() => {
+        moved ??= db()
+          .update(campaign)
+          .set({ scheduledFor: tomorrow })
+          .where(eq(campaign.id, id))
+          .execute();
+        return true;
+      });
+
+      expect(await startDueBroadcasts(due())).toMatchObject({ started: 0, refused: 0 });
+      await moved;
+
+      const [kept] = await db().select().from(campaign).where(eq(campaign.id, id));
+      expect(kept).toMatchObject({ status: 'scheduled', scheduledFor: tomorrow });
+      expect(email.sendEmail).not.toHaveBeenCalled();
+    },
+  );
+
   test('sends a due schedule back to draft when its gift was retired or nothing can send it', async ({
     email,
     sms,
@@ -181,6 +250,53 @@ describe('starting', () => {
     expect(await db().select().from(campaignRun)).toEqual([]);
     expect(email.sendEmail).not.toHaveBeenCalled();
   });
+});
+
+describe('a queued run held up', () => {
+  test.for([
+    ['by the day’s text cap', 'cap'],
+    ['by a missing provider', 'provider'],
+  ] as const)(
+    '%s keeps one retry waiting however often the hourly job finds it, and sends once it can',
+    async ([, cause], { sms }) => {
+      const queue = (env.SENDS = new MemoryQueue());
+      const retries = () => queue.sent.filter((m) => m.delaySeconds === STALLED_DELAY_SECONDS);
+      const r = await makeRestaurant();
+      await makeCustomer(r, { smsConsentAt: new Date() });
+      const id = await draft(r, { channels: 'sms', smsBody: 'Spring menu' });
+      await sendNow(r, id, inTime());
+      const { runId } = queue.sent[0].body;
+      if (cause === 'provider') sms.isSmsConfigured.mockReturnValue(false);
+      else {
+        await db().execute(
+          sql`insert into rate_limit (key, window_start, count)
+            values (${`sms:day:${r.id}`}, now(), ${SMS_DAILY_CAP.restaurant})`,
+        );
+      }
+
+      expect(await stepRun(runId, ORIGIN)).toMatchObject({ status: 'stalled' });
+      expect(retries()).toHaveLength(1);
+      for (let hour = 1; hour <= 3; hour++) {
+        const now = new Date(Date.now() + hour * 3_600_000);
+        expect(await startDueBroadcasts({ now, ...inTime() })).toMatchObject({ queued: 1 });
+        expect(await stepRun(runId, ORIGIN)).toMatchObject({ status: 'stalled' });
+      }
+      expect(retries()).toHaveLength(1);
+
+      // The waiting retry's turn: it queues the next one.
+      await db().execute(
+        sql`update rate_limit set window_start = window_start - make_interval(secs => ${STALLED_DELAY_SECONDS})
+          where key like 'run-retry:%'`,
+      );
+      expect(await stepRun(runId, ORIGIN)).toMatchObject({ status: 'stalled' });
+      expect(retries()).toHaveLength(2);
+      expect(await statusOf(id)).toBe('sending');
+
+      await db().execute(sql`delete from rate_limit`);
+      sms.isSmsConfigured.mockReturnValue(true);
+      expect(await stepRun(runId, ORIGIN)).toMatchObject({ status: 'closed', sent: 1 });
+    },
+  );
 });
 
 describe('after the start', () => {

@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { describe, expect } from 'vitest';
 import { DAY_MS, HOUR_MS } from '#lib/wall-clock.js';
 import { setEnv } from '../../tests/support/env.ts';
@@ -13,6 +13,7 @@ import {
 } from '../../tests/support/rows.ts';
 import { test } from '../../tests/support/test.ts';
 import { POST } from '../../routes/api/jobs/hourly/+server.ts';
+import { POST as sendBatch } from '../../routes/api/jobs/send-batch/+server.ts';
 import { db } from './db/index.ts';
 import { jobRun, message } from './db/schema.ts';
 import { runHourly, runJob, type JobOutcome } from './jobs.ts';
@@ -130,4 +131,40 @@ describe('runJob', () => {
       lastCounts: { sent: 2 },
     });
   });
+
+  test('a refused query is recorded as the database’s reason, not the SQL', async ({ db: _db }) => {
+    const failed = await runJob('demo-purge', async () => {
+      await db().execute(sql`select nope from customer`);
+      return {};
+    });
+    expect(failed.error).toBe('column "nope" does not exist');
+    const [row] = await db().select().from(jobRun);
+    expect(row.lastError).toBe('column "nope" does not exist');
+
+    const quoting = await runJob('demo-purge', async () => {
+      await db().execute(sql`select ${'Rita, table 4'}::text::int`);
+      return {};
+    });
+    expect(quoting.error, 'a refused value is left out').toBe(
+      'invalid input syntax for type integer',
+    );
+  });
+});
+
+test('a queued batch that may not send is recorded as paused, not as out of time', async ({
+  db: _db,
+}) => {
+  const place = await makeRestaurant({ pausedAt: new Date() });
+  const run = await makeRun(await makeCampaign(place, { type: 'broadcast', status: 'sending' }));
+  const request = new Request('http://localhost:5173/api/jobs/send-batch', {
+    method: 'POST',
+    headers: { authorization: 'Bearer test-jobs-secret' },
+    body: JSON.stringify({ runId: run.id }),
+  });
+
+  const response = await sendBatch({ ...fakeEvent(), request } as Parameters<typeof sendBatch>[0]);
+  const { counts }: JobOutcome = await response.json();
+  expect(counts).toMatchObject({ paused: 1 });
+  // The hourly jobs' word for a run cut short by its clock or its sends.
+  expect(counts).not.toHaveProperty('stopped');
 });

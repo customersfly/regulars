@@ -26,8 +26,10 @@
   });
   const when = (date: Date) => `${stamp.format(date)} UTC`;
 
+  // The hourly jobs only: a queued campaign batch says nothing about the schedule.
   let lastRun = $derived(
     jobs
+      .filter((job) => job.job !== 'send-batch')
       .map((job) => job.lastStartedAt)
       .filter((date): date is Date => date !== null)
       .sort((a, b) => b.getTime() - a.getTime())[0],
@@ -84,11 +86,11 @@
 <!-- /admin/jobs owns the table; here only the last run and whether anything failed. -->
 <p class="mt-10 text-small text-pretty text-muted-foreground">
   {#if lastRun}
-    The jobs last ran {when(lastRun)}.
-    {#if failing}{countOf(failing, 'job')} failed last time.{/if}
+    The hourly jobs last ran {when(lastRun)}.
   {:else}
-    No job has run yet. Follow-ups run from the hourly job.
+    The hourly job has not run yet. Follow-ups run from it.
   {/if}
+  {#if failing}{countOf(failing, 'job')} failed last time.{/if}
   <a href="/admin/jobs" class="font-medium text-foreground underline underline-offset-[3px]">
     See the jobs
   </a>

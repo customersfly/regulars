@@ -1,6 +1,10 @@
 <script lang="ts">
+  import { REWARD_LOOKBACK_DAYS, STAGE_TIMING } from '#lib/stages.js';
   import Callout from './callout.svelte';
+  import { clockHour } from './journey.js';
   import Topic from './topic.svelte';
+
+  const invite = STAGE_TIMING['referral-invite'].hours ?? { from: 0, to: 24 };
 </script>
 
 <div class="flex flex-col gap-8">
@@ -118,7 +122,12 @@
     </ul>
     <p>
       Turning on reminder, review or referral texts can reach guests already inside those windows on
-      the next hourly run. A paused restaurant’s campaigns do not send.
+      the next hourly run. Referral invites go out from {clockHour(invite.from)} to
+      {clockHour(invite.to)} restaurant time, so a late one waits for the morning. Turning on
+      referral texts also texts guests the rewards they have not used yet, for up to
+      {REWARD_LOOKBACK_DAYS} days after the friend’s visit, even if the email already went. The
+      switch says how many texts are due before you confirm. A paused restaurant’s campaigns do not
+      send.
     </p>
   </Topic>
 
