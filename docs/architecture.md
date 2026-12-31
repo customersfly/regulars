@@ -390,8 +390,8 @@ function untextableMessage(): string; // the signup form's words under the phone
   throttle or cap is recorded `failed`.
 - **Text limit.** A guest gets at most `TEXT_LIMIT` (6) texts from one restaurant in any 30 days,
   as signup and the legal pages promise. `owedOn` and `audienceSize` leave texts to a guest at the
-  limit out, and `deliver` counts again after the claim, in-flight texts included, settling one
-  over it `skipped` (`text-limit`). Email is not limited.
+  limit out, and `deliver` counts again after the claim, in-flight texts included, giving one
+  over it back (`text-limit`), still owed once there is room. Email is not limited.
 - Every loop that sends checks `budget.left` before a new leg or offer and leaves the rest owed;
   `deliver` spends one per provider call. The comments on `SendBudget` in `delivery.ts` say why
   and give the numbers.

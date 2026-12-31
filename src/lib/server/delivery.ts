@@ -253,7 +253,11 @@ async function settle(
       values = { status: 'failed', error: result.error };
       break;
     case 'skipped':
-      values = { status: 'skipped', error: SKIP_TEXT[result.reason] };
+      // At the text limit a claim is given back, so a promised reward can still go once there is room.
+      values =
+        hold === 'claim' && result.reason === 'text-limit'
+          ? null
+          : { status: 'skipped', error: SKIP_TEXT[result.reason] };
       break;
     case 'unsent': {
       const error = result.error ?? UNSENT_TEXT[result.reason];

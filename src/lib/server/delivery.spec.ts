@@ -242,6 +242,8 @@ test('a guest gets at most the texts promised in any 30 days, sent and in flight
     reason: 'text-limit',
   });
   expect(sms.sendSms).toHaveBeenCalledTimes(1);
+  // The claim was given back: still owed once there is room.
+  expect(await rows(s.issued.id)).toHaveLength(1);
   expect((await deliver(s.leg('email', 'review-request'))).status).toBe('sent');
 });
 

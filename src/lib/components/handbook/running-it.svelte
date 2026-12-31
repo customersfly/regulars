@@ -49,10 +49,10 @@
       <strong>Send again</strong> puts the failed send back through the normal sending path, which
       checks consent, the pause and whether the message is still due before anything goes out. A
       used offer gets no reminder, however it failed. A send that can no longer go out (the guest
-      opted out, the campaign stopped, the gift was used) is settled as skipped and leaves the list;
-      one held by a pause or a missing review link stays until that is fixed. For a welcome, only
-      the oldest failed copy can be sent again, and none once one has gone out or is on its way: the
-      others are set aside.
+      opted out, the campaign stopped, the gift was used, the guest is at their text limit) is
+      settled as skipped and leaves the list; one held by a pause or a missing review link stays
+      until that is fixed. For a welcome, only the oldest failed copy can be sent again, and none
+      once one has gone out or is on its way: the others are set aside.
     </p>
   </Topic>
 
@@ -73,8 +73,8 @@
     <p>
       A guest gets at most {TEXT_LIMIT.texts} texts from one restaurant in any
       {TEXT_LIMIT.days} days, as signup promises. Past that, campaigns, birthdays and follow-ups
-      reach them by email alone. A campaign sent only by text leaves them out, and its audience
-      count already does.
+      reach them by email alone. A campaign sent only by text leaves them out, and out of its
+      audience count.
     </p>
     <p>
       Two daily caps hold text spend: 500 a day per restaurant (100 for the demo) and 1,500 across
@@ -134,9 +134,9 @@
       <li>
         Sending goes in batches of 20, through a queue when one is bound; each batch queues the next
         until nobody is owed, so an interrupted run picks up where it stopped. When the day’s texts
-        run out, emails keep going; with a queue, a run held up by a text limit, a provider’s rate
-        limit or a missing provider key tries again every 15 minutes for up to a day. The hourly job
-        restarts any run that has gone quiet, so nobody still owed is dropped.
+        run out, emails keep going; with a queue, a run held up by a daily text cap, a provider’s
+        rate limit or a missing provider key tries again every 15 minutes for up to a day. The
+        hourly job restarts any run that has gone quiet, so nobody still owed is dropped.
       </li>
       <li>
         Stopping takes effect at the next batch. It cannot recall messages already sent or switch

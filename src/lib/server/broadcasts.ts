@@ -177,7 +177,7 @@ export const START_MESSAGES: Record<StartRefusal, string> = {
   'gift-retired': 'The gift on this campaign has been retired. Choose another and save.',
   unconfigured: 'This site cannot send on this campaign’s channels yet. Ask your operator.',
   'no-recipients':
-    'Nobody on your list can be sent this yet. Change how it is sent, or try again later.',
+    'Nobody on your list can be sent this yet. Change how it is sent, or wait for more guests to join.',
   'too-many-recipients': `This list is larger than one campaign can send to (${MAX_RECIPIENTS.toLocaleString('en-US')}).`,
   'rate-limited': `That is ${SENDS_PER_DAY} campaigns today already. You can send more tomorrow.`,
   'invalid-time': 'Enter a valid send time.',
