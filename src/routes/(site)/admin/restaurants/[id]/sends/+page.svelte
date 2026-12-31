@@ -1,11 +1,10 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { toast } from 'svelte-sonner';
-  import { formatCount, formatPhone } from '#lib/format.js';
-  import { zonedDateFormat } from '#lib/wall-clock.js';
-  import { formIssue } from '#lib/components/admin/issues.js';
+  import { countOf, formatCount, formatPhone } from '#lib/format.js';
+  import { DAY_TIME, zonedDateFormat } from '#lib/wall-clock.js';
   import ListToolbar from '#lib/components/admin/list-toolbar.svelte';
-  import Pager from '#lib/components/admin/pager.svelte';
+  import Pager, { pageOf } from '#lib/components/admin/pager.svelte';
   import SectionHeading from '#lib/components/admin/section-heading.svelte';
   import Seo from '#lib/components/seo.svelte';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -23,23 +22,13 @@
   // path; whatever happens, the toast says it and the list redraws.
   let id = $derived(page.params.id!);
   let query = $derived(page.url.searchParams.get('q')?.trim() ?? '');
-  let pageNumber = $derived(
-    Math.max(1, Math.trunc(Number(page.url.searchParams.get('page'))) || 1),
-  );
-  const data = $derived(await getSends({ id, q: query, page: pageNumber }));
+  const data = $derived(await getSends({ id, q: query, page: pageOf(page.url) }));
   let list = $derived(data.sends);
 
   let base = $derived(`/admin/restaurants/${id}/sends`);
   // The row whose second copy is being confirmed, by id.
   let confirming = $state<string | null>(null);
-  let date = $derived(
-    zonedDateFormat(data.timezone, {
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-    }),
-  );
+  let date = $derived(zonedDateFormat(data.timezone, DAY_TIME));
 
   const KINDS: Record<MessageKind, string> = {
     welcome: 'Welcome',
@@ -61,9 +50,8 @@
         query
       }”.
     {:else if list.total}
-      {formatCount(list.total)}
-      {list.total === 1 ? 'message' : 'messages'} did not reach their guest, newest first. Where
-      sending again cannot help, the row says what would.
+      {countOf(list.total, 'message')} did not reach their guest, newest first. Where sending again
+      cannot help, the row says what would.
     {/if}
   {/snippet}
 </SectionHeading>
@@ -103,9 +91,7 @@
           <div class="min-w-0">
             <p class="text-sm text-pretty">{row.reason}</p>
             <p class="mt-1 text-caption text-muted-foreground tabular-nums">
-              {[date.format(row.createdAt), row.sentAt ? 'accepted, then returned' : '']
-                .filter(Boolean)
-                .join(' · ')}
+              {date.format(row.createdAt)}{row.sentAt ? ' · accepted, then returned' : ''}
             </p>
           </div>
           <div class="flex min-w-0 flex-col gap-1">
@@ -135,9 +121,7 @@
     </ul>
   </Card.Root>
 
-  <div class="mt-6">
-    <Pager total={list.total} page={list.page} perPage={list.perPage} />
-  </div>
+  <Pager total={list.total} page={list.page} perPage={list.perPage} />
 {:else if list.total || query}
   <Card.Root>
     <Empty.Root>
@@ -181,7 +165,7 @@
       const done = await submit();
       confirming = null;
       if (!done || !again.result) {
-        toast.error(formIssue(again) ?? 'That did not go through. Try again.');
+        toast.error('That did not go through. Try again.');
         return;
       }
       const { result, message } = again.result;
@@ -216,14 +200,10 @@
             </AlertDialog.Description>
           </AlertDialog.Header>
           <AlertDialog.Footer>
-            <AlertDialog.Cancel variant="cta-outline" size="cta-sm">
-              Leave it listed
-            </AlertDialog.Cancel>
+            <AlertDialog.Cancel>Leave it listed</AlertDialog.Cancel>
             <!-- Portalled out of the form, so it submits the form by hand. -->
             <AlertDialog.Action
               type="button"
-              variant="cta-charcoal"
-              size="cta-sm"
               disabled={busy}
               onclick={() => again.element?.requestSubmit()}
             >

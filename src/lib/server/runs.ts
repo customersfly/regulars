@@ -180,7 +180,7 @@ export function runAudience(
 }
 
 /** The channels this campaign uses that have a provider: the only ones a batch may claim on. */
-function openFor(channels: Campaign['channels']): OpenChannels {
+export function openFor(channels: Campaign['channels']): OpenChannels {
   const configured = configuredChannels();
   return {
     email: sendsEmail(channels) && configured.email,
@@ -216,13 +216,7 @@ async function plannedGift(c: Campaign): Promise<GiftTemplate | null | undefined
   if (c.type === 'broadcast') {
     if (!c.templateId) return null;
     const [template] = await db()
-      .select({
-        id: offerTemplate.id,
-        position: offerTemplate.position,
-        description: offerTemplate.description,
-        promoCode: offerTemplate.promoCode,
-        orderingUrl: offerTemplate.orderingUrl,
-      })
+      .select()
       .from(offerTemplate)
       .where(eq(offerTemplate.id, c.templateId));
     return template;
@@ -536,14 +530,6 @@ export async function owedCount(runId: string): Promise<number> {
   const audience = runAudience(context.run, context.campaign);
   const { channels } = context.campaign;
   const open = openFor(channels);
-  const [row] = await db()
-    .select({ n: sql<number>`count(*)::int` })
-    .from(customer)
-    .where(
-      and(
-        audience.where,
-        owedOn(channels, audience.notReached, open.email || open.sms ? open : undefined),
-      ),
-    );
-  return row.n;
+  const owed = owedOn(channels, audience.notReached, open.email || open.sms ? open : undefined);
+  return db().$count(customer, and(audience.where, owed));
 }

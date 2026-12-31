@@ -151,7 +151,7 @@ export function offerTicket(
 </td></tr>${stub}</table>`;
 }
 
-/** A block in both bodies of an email: what `operationalEmail` takes beside plain paragraphs. */
+/** A block in both bodies of an email. */
 export interface Block {
   html: Html;
   text: string;

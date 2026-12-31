@@ -1,4 +1,6 @@
 import { sql } from 'drizzle-orm';
+import type { Redemption } from '../../redemption.ts';
+import { DAY_MS, HOUR_MS } from '../../wall-clock.ts';
 import type { Db } from './index.ts';
 import {
   campaign,
@@ -18,7 +20,6 @@ import {
   type Channel,
   type MessageKind,
   type MessageStatus,
-  type Redemption,
 } from './schema.ts';
 
 /**
@@ -544,7 +545,7 @@ function birthdays(h: History, guests: Guest[]): void {
     if (!month || !dayOfMonth) continue;
     const day = lastOccurrence(month, dayOfMonth);
     // Only a birthday after the day they joined: that day's run had already gone out.
-    if (day && day > guest.row.createdAt.toISOString().slice(0, 10)) {
+    if (day > guest.row.createdAt.toISOString().slice(0, 10)) {
       days.set(day, [...(days.get(day) ?? []), guest]);
     }
   }
@@ -707,8 +708,6 @@ async function reviewReadings(db: Db, restaurantId: string): Promise<void> {
 }
 
 const DAYS = 120;
-const HOUR_MS = 3_600_000;
-const DAY_MS = 86_400_000;
 
 const FIRST = [
   'Sofia',
@@ -779,14 +778,11 @@ function instantOn(day: string, salt: string, utcOffset: number, fromHour = 11, 
 }
 
 /** The most recent past date (`YYYY-MM-DD`, before today) with this month and day. */
-function lastOccurrence(month: number, dayOfMonth: number): string | null {
+function lastOccurrence(month: number, dayOfMonth: number): string {
   const today = dayString(0);
   const year = Number(today.slice(0, 4));
-  for (const y of [year, year - 1]) {
-    const day = `${y}-${String(month).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')}`;
-    if (day < today) return day;
-  }
-  return null;
+  const monthDay = `${String(month).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')}`;
+  return `${monthDay < today.slice(5) ? year : year - 1}-${monthDay}`;
 }
 
 /** Signups for a day: a rising trend, busier at the weekend. */

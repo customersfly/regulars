@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, isNotNull, sql, type AnyColumn } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { addDays, HISTORY_DAYS, type DayPoint } from '#lib/dashboard/series.js';
+import { addDays, HISTORY_DAYS } from '#lib/dashboard/series.js';
 import {
   ACTIVITY_LIMIT,
   type ActivityItem,
@@ -114,12 +114,12 @@ export async function dashboardStats(r: StatsRestaurant): Promise<DashboardStats
   };
 }
 
+type DailyFlows = Pick<DashboardHistory, 'signups' | 'clicks' | 'redemptions'>;
+
 /** Signups, first clicks and in-store redemptions of the welcome offer, per local day. */
-async function dailyFlows(
-  r: StatsRestaurant,
-): Promise<Pick<DashboardHistory, 'signups' | 'clicks' | 'redemptions'>> {
+async function dailyFlows(r: StatsRestaurant): Promise<DailyFlows> {
   const since = historyStart();
-  const rows = await db().execute<{ series: string; day: string; value: number }>(
+  const rows = await db().execute<{ series: keyof DailyFlows; day: string; value: number }>(
     sql`select 'signups' as series, ${localDay(customer.createdAt, r.timezone)} as day, count(*)::int as value
       from ${customer}
       where ${customer.restaurantId} = ${r.id} and ${customer.createdAt} >= ${since}
@@ -137,15 +137,9 @@ async function dailyFlows(
     order by 2`,
     'objects',
   );
-  const series = {
-    signups: [] as DayPoint[],
-    clicks: [] as DayPoint[],
-    redemptions: [] as DayPoint[],
-  };
-  for (const row of rows) {
-    series[row.series as keyof typeof series].push({ day: row.day, value: Number(row.value) });
-  }
-  return series;
+  const flows: DailyFlows = { signups: [], clicks: [], redemptions: [] };
+  for (const { series, ...point } of rows) flows[series].push(point);
+  return flows;
 }
 
 /**
@@ -224,10 +218,7 @@ const DOOR_TITLES = {
  * (or a call, when the first tap was one), gifts shown in store, and review counts that moved.
  * The newest six of each kind hold the newest six overall.
  */
-export async function recentActivity(
-  restaurantId: string,
-  now = new Date(),
-): Promise<ActivityItem[]> {
+export async function recentActivity(restaurantId: string): Promise<ActivityItem[]> {
   const referrer = alias(customer, 'referrer');
   const doors = (stamp: typeof offer.clickedAt | typeof offer.redeemedAt) =>
     db()
@@ -317,7 +308,7 @@ export async function recentActivity(
     .slice(0, ACTIVITY_LIMIT)
     .map(({ at, ...item }) => ({
       ...item,
-      age: formatAge(Math.max(0, Math.round((now.getTime() - at.getTime()) / 1000))),
+      age: formatAge(Math.max(0, Math.round((Date.now() - at.getTime()) / 1000))),
     }));
 }
 

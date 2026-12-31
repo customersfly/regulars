@@ -17,12 +17,11 @@
     accountLinks,
     appSections,
     routePattern,
-    type Theme,
   } from '#lib/navigation.js';
-  import type { HeaderUser } from './session.js';
+  import type { SessionUser } from '#lib/server/auth.js';
 
   /** The phone menu: landing sections or signed-in pages, the account or the ways in, the theme. */
-  let { app, user, onsignout }: { app: boolean; user: HeaderUser | null; onsignout: () => void } =
+  let { app, user, onsignout }: { app: boolean; user: SessionUser | null; onsignout: () => void } =
     $props();
 
   const ITEM = 'cursor-pointer rounded-xl border-2 border-border text-start';
@@ -171,9 +170,7 @@
           <Segmented
             label="Theme"
             options={THEMES.map(({ value, label, icon }) => ({ key: value, label, icon }))}
-            bind:value={
-              () => userPrefersMode.current as Theme, (value) => (userPrefersMode.current = value)
-            }
+            bind:value={userPrefersMode.current}
             surface="card"
             fill
             compact

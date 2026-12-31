@@ -7,13 +7,7 @@ import { sendEmail } from '#lib/server/email/send.js';
 
 /** Owners are accounts with a `restaurant_member` row; nothing else marks them. */
 
-export interface Owner {
-  id: string;
-  name: string;
-  email: string;
-}
-
-export async function listOwners(restaurantId: string): Promise<Owner[]> {
+export async function listOwners(restaurantId: string) {
   return db()
     .select({ id: user.id, name: user.name, email: user.email })
     .from(restaurantMember)

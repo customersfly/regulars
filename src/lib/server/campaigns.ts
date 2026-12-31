@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, exists, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, inArray, isNull, sql } from 'drizzle-orm';
 import { QueryBuilder } from 'drizzle-orm/pg-core';
 import { isHttpUrl, promoCode, promoCodeProblem } from '#lib/validation.js';
 import { db, type Db, type Tx } from '#lib/server/db/index.js';
@@ -36,8 +36,8 @@ export type CampaignSummary = Pick<
 > &
   CampaignFigures;
 
-/** Message and offer counts per campaign, for the campaigns in `where`. */
-async function figures(r: Scope, where: SQL | undefined): Promise<Map<string, CampaignFigures>> {
+/** Message and offer counts per campaign: every campaign's, or only the one asked for. */
+async function figures(r: Scope, campaignId?: string): Promise<Map<string, CampaignFigures>> {
   const [sends, offers] = await Promise.all([
     db()
       .select({
@@ -46,8 +46,12 @@ async function figures(r: Scope, where: SQL | undefined): Promise<Map<string, Ca
         failed: sql<number>`count(*) filter (where ${message.status} = 'failed')::int`,
       })
       .from(message)
-      .innerJoin(campaign, eq(campaign.id, message.campaignId))
-      .where(and(eq(message.restaurantId, r.id), where))
+      .where(
+        and(
+          eq(message.restaurantId, r.id),
+          campaignId ? eq(message.campaignId, campaignId) : undefined,
+        ),
+      )
       .groupBy(message.campaignId),
     db()
       .select({
@@ -56,19 +60,18 @@ async function figures(r: Scope, where: SQL | undefined): Promise<Map<string, Ca
         used: countUsed(r.redemption),
       })
       .from(offer)
-      .innerJoin(campaign, eq(campaign.id, offer.campaignId))
-      .where(and(eq(offer.restaurantId, r.id), where))
+      .where(
+        and(
+          eq(offer.restaurantId, r.id),
+          campaignId ? eq(offer.campaignId, campaignId) : undefined,
+        ),
+      )
       .groupBy(offer.campaignId),
   ]);
   const byId = new Map<string, CampaignFigures>();
-  const of = (id: string) => {
-    let found = byId.get(id);
-    if (!found) byId.set(id, (found = { sent: 0, failed: 0, issued: 0, used: 0, rate: null }));
-    return found;
-  };
-  for (const row of sends) Object.assign(of(row.id), { sent: row.sent, failed: row.failed });
-  for (const row of offers) {
-    Object.assign(of(row.id), { issued: row.issued, used: row.used, rate: useRate(row) });
+  for (const { id, ...counts } of sends) byId.set(id, { ...none(), ...counts });
+  for (const { id, ...counts } of offers) {
+    byId.set(id, { ...(byId.get(id) ?? none()), ...counts, rate: useRate(counts) });
   }
   return byId;
 }
@@ -91,7 +94,7 @@ export async function listCampaigns(r: Scope): Promise<CampaignSummary[]> {
       .from(campaign)
       .where(eq(campaign.restaurantId, r.id))
       .orderBy(desc(campaign.createdAt), desc(campaign.id)),
-    figures(r, undefined),
+    figures(r),
   ]);
   return rows.map((row) => ({ ...row, ...(counts.get(row.id) ?? none()) }));
 }
@@ -147,7 +150,7 @@ export async function getCampaign(
         : sql`false`
       : eq(offerTemplate.campaignId, c.id);
   const [counts, [stamps], runs, gifts] = await Promise.all([
-    figures(r, eq(campaign.id, c.id)),
+    figures(r, c.id),
     db()
       .select({
         clicked: sql<number>`count(*) filter (where ${offer.clickedAt} is not null)::int`,
@@ -163,13 +166,7 @@ export async function getCampaign(
       .limit(30),
     db()
       .select({
-        id: offerTemplate.id,
-        name: offerTemplate.name,
-        description: offerTemplate.description,
-        promoCode: offerTemplate.promoCode,
-        orderingUrl: offerTemplate.orderingUrl,
-        position: offerTemplate.position,
-        retiredAt: offerTemplate.retiredAt,
+        ...giftColumns,
         issued: sql<number>`count(${offerItem.id})::int`,
         picked: sql<number>`count(${offer.id})::int`,
         used: countUsed(r.redemption),
@@ -222,6 +219,16 @@ export async function getCampaign(
     gifts,
   };
 }
+
+const giftColumns = {
+  id: offerTemplate.id,
+  name: offerTemplate.name,
+  description: offerTemplate.description,
+  promoCode: offerTemplate.promoCode,
+  orderingUrl: offerTemplate.orderingUrl,
+  position: offerTemplate.position,
+  retiredAt: offerTemplate.retiredAt,
+};
 
 /** Live gifts first, then the set's order, then age: positions tie while a swap is half done. */
 const setOrder = () => [
@@ -308,15 +315,7 @@ export async function listGifts(
   q: Db | Tx = db(),
 ) {
   return q
-    .select({
-      id: offerTemplate.id,
-      name: offerTemplate.name,
-      description: offerTemplate.description,
-      promoCode: offerTemplate.promoCode,
-      orderingUrl: offerTemplate.orderingUrl,
-      position: offerTemplate.position,
-      retiredAt: offerTemplate.retiredAt,
-    })
+    .select(giftColumns)
     .from(offerTemplate)
     .where(
       and(inSet(restaurantId, campaignId), retired ? undefined : isNull(offerTemplate.retiredAt)),

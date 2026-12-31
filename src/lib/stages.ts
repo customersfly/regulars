@@ -1,7 +1,7 @@
 import { DAY_MS, HOUR_MS } from '#lib/wall-clock.js';
 
 /**
- * When each follow-up stage goes out, shared with the browser (the handbook's journey figure,
+ * When each automatic message goes out, shared with the browser (the handbook's journey figure,
  * the campaign screens). `#lib/server/stages.ts` builds the selections on these numbers, so a
  * page that states a timing reads it from here and cannot drift from what the job does.
  */
@@ -22,7 +22,7 @@ export interface StageTiming {
   hours: { from: number; to: number } | null;
 }
 
-export const STAGE_TIMING: Record<StageKind, StageTiming> = {
+export const STAGE_TIMING = {
   reminder: { after: 'issue', opens: 4 * DAY_MS, closes: 7 * DAY_MS, hours: null },
   // Closes where the review request opens, so no run owes a guest both.
   'referral-invite': {
@@ -34,7 +34,7 @@ export const STAGE_TIMING: Record<StageKind, StageTiming> = {
     hours: { from: 9, to: 21 },
   },
   'review-request': { after: 'use', opens: DAY_MS, closes: 3 * DAY_MS, hours: null },
-};
+} satisfies Record<StageKind, StageTiming>;
 
 /** The order the hourly job works in: the shortest windows first, so a reminder cohort cannot crowd them out. */
 export const STAGE_ORDER: readonly StageKind[] = ['referral-invite', 'review-request', 'reminder'];
@@ -44,3 +44,6 @@ export const STAGE_ORDER: readonly StageKind[] = ['referral-invite', 'review-req
  * the reward is a promise already made, so a restaurant paused for a fortnight catches up.
  */
 export const REWARD_LOOKBACK_DAYS = 30;
+
+/** Restaurant-local. Not midnight: a greeting at 00:05 reads as a machine. */
+export const BIRTHDAY_SEND_HOUR = 9;

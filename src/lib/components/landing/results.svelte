@@ -10,8 +10,6 @@
       frame: 'all time',
       sub: '31 in the last 30 days',
       spark: [4, 2, 5, 3, 6, 4, 7, 5, 8, 6, 9, 7, 6, 9, 8, 11, 9, 12, 10, 13],
-      form: 'bar' as const,
-      color: 'var(--chart-1)',
       lit: true,
     },
     {
@@ -20,9 +18,7 @@
       frame: 'all time',
       sub: 'Each guest counted once',
       spark: [2, 3, 3, 4, 3, 5, 4, 6, 5, 7],
-      form: 'bar' as const,
       color: 'var(--chart-2)',
-      lit: false,
     },
     {
       label: 'In-store redemptions',
@@ -30,9 +26,7 @@
       frame: 'all time',
       sub: 'Gifts shown to staff',
       spark: [1, 2, 2, 3, 2, 3, 4, 3, 4, 5],
-      form: 'bar' as const,
       color: 'var(--chart-3)',
-      lit: false,
     },
     {
       label: 'Google reviews',
@@ -42,7 +36,6 @@
       spark: [203, 203, 204, 205, 206, 207, 209, 210, 211, 212],
       form: 'line' as const,
       color: 'var(--chart-4)',
-      lit: false,
     },
   ];
 </script>

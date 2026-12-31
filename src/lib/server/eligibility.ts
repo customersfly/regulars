@@ -41,41 +41,28 @@ export function sendsAutomations(r: { pausedAt: Date | null; isDemo: boolean }):
   return !isPaused(r) && !r.isDemo;
 }
 
-/** Email is opt-out: no email opt-out on file. */
-export function emailReachableRow(c: { emailOptedOutAt: Date | null }): boolean {
-  return c.emailOptedOutAt === null;
-}
-
-/** SMS is opt-in: consent given and no STOP cached. */
-export function smsReachableRow(c: {
-  smsConsentAt: Date | null;
-  smsOptedOutAt: Date | null;
-}): boolean {
-  return c.smsConsentAt !== null && c.smsOptedOutAt === null;
-}
-
-/** An automated email may go to this guest now. Says nothing about SMS. */
+/** An automated email may go to this guest now. Email is opt-out: no email opt-out on file. */
 export function canEmail(
   r: { pausedAt: Date | null },
   c: { emailOptedOutAt: Date | null },
 ): boolean {
-  return !isPaused(r) && emailReachableRow(c);
+  return !isPaused(r) && c.emailOptedOutAt === null;
 }
 
-/** An automated text may go to this guest now. */
+/** An automated text may go to this guest now. SMS is opt-in: consent given and no STOP cached. */
 export function canSms(
   r: { pausedAt: Date | null },
   c: { smsConsentAt: Date | null; smsOptedOutAt: Date | null },
 ): boolean {
-  return !isPaused(r) && smsReachableRow(c);
+  return !isPaused(r) && c.smsConsentAt !== null && c.smsOptedOutAt === null;
 }
 
-/** `emailReachableRow` over `customer`. */
+/** `canEmail` over `customer`, without the pause. */
 export function emailReachable(): SQL {
   return isNull(customer.emailOptedOutAt);
 }
 
-/** `smsReachableRow` over `customer`. */
+/** `canSms` over `customer`, without the pause. */
 export function smsReachable(): SQL {
   return sql`(${customer.smsConsentAt} is not null and ${customer.smsOptedOutAt} is null)`;
 }

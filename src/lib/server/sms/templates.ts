@@ -38,8 +38,7 @@ function textMessage(label: string, parts: string[]): string {
 }
 
 /** The septets left between `lead` and `tail`, less the separating spaces. */
-const roomBetween = (lead: string, tail: string, spaces = 2) =>
-  SMS_LIMIT - septets(lead) - septets(tail) - spaces;
+const roomBetween = (lead: string, tail: string) => SMS_LIMIT - septets(lead) - septets(tail) - 2;
 
 /** Words a shortened description must not end on: they promise more than is left. */
 const DANGLING = new Set(
@@ -93,15 +92,12 @@ export function reminderSms(data: OfferSmsData): string {
   const lead = brandLead(data.restaurantName);
   const tail = smsTail(data.offerUrl, data.promoCode);
 
-  let room = roomBetween(lead, tail, 1);
-  const nudge = 'Your gift is still waiting.';
-  const withNudge = room >= septets(nudge) + 1 ? nudge : '';
-  if (withNudge) room -= septets(withNudge) + 1;
+  const nudged = `${lead} Your gift is still waiting.`;
+  const opening = septets(`${nudged} ${tail}`) <= SMS_LIMIT ? nudged : lead;
 
   return textMessage('reminder', [
-    lead,
-    withNudge,
-    asSentence(data.offerDescription, room - 1),
+    opening,
+    asSentence(data.offerDescription, roomBetween(opening, tail)),
     tail,
   ]);
 }
@@ -125,7 +121,7 @@ export function birthdaySms(data: OfferSmsData & { name: string }): string {
   const named = `Happy birthday, ${name}.`;
   const fits = septets(`${lead} ${named} ${tail}`) <= SMS_LIMIT;
   const greeting = name && fits ? named : 'Happy birthday.';
-  const room = SMS_LIMIT - septets(`${lead} ${greeting} ${tail}`) - 1;
+  const room = roomBetween(`${lead} ${greeting}`, tail);
 
   return textMessage('birthday', [lead, greeting, asSentence(data.offerDescription, room), tail]);
 }
@@ -199,7 +195,7 @@ export function referralRewardSms(data: OfferSmsData & { friendName: string }): 
     'A friend used their gift. Thank you:',
     'Your referral reward:',
   ].filter(Boolean);
-  const roomAfter = (g: string) => SMS_LIMIT - septets(`${lead} ${g} ${tail}`) - 1;
+  const roomAfter = (g: string) => roomBetween(`${lead} ${g}`, tail);
   const greeting =
     greetings.find((g) => roomAfter(g) >= MIN_DESCRIPTION) ?? greetings[greetings.length - 1];
 

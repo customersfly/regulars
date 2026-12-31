@@ -9,10 +9,11 @@
     restaurantName,
     body,
     segments,
-  }: { restaurantName: string; body: string; segments?: number } = $props();
+    class: className,
+  }: { restaurantName: string; body: string; segments?: number; class?: string } = $props();
 </script>
 
-<div class="flex max-w-sm flex-col gap-1">
+<div class={['flex max-w-sm flex-col gap-1', className]}>
   <p class="pl-3 text-xs font-bold">{restaurantName} &middot; text message</p>
   <div class="flex items-end gap-1.5">
     <svg

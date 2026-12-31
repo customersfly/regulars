@@ -1,23 +1,10 @@
-import {
-  and,
-  asc,
-  count,
-  desc,
-  eq,
-  ilike,
-  isNotNull,
-  isNull,
-  or,
-  sql,
-  type SQL,
-} from 'drizzle-orm';
+import { and, count, desc, eq, ilike, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { csvLocal, csvUtc } from '#lib/server/csv.js';
 import { db } from '#lib/server/db/index.js';
 import {
   campaign,
   customer,
   demoLead,
-  jobRun,
   offer,
   offerItem,
   partner,
@@ -149,6 +136,17 @@ const gifts = sql<string>`coalesce(
   ''
 )`;
 
+const offerColumns = {
+  gifts,
+  issuedAt: offer.issuedAt,
+  clickedAt: offer.clickedAt,
+  calledAt: offer.calledAt,
+  redeemedAt: offer.redeemedAt,
+  name: customer.name,
+  email: customer.email,
+  campaignName: campaign.name,
+};
+
 /** A page of offers, newest issued first. */
 export async function listOffers(
   restaurantId: string,
@@ -158,17 +156,10 @@ export async function listOffers(
   const [rows, [{ total }]] = await Promise.all([
     db()
       .select({
+        ...offerColumns,
         id: offer.id,
-        gifts,
         giftCount: sql<number>`(select count(*) from ${offerItem} i where i.offer_id = ${offer.id})::int`,
         picked: sql<boolean>`${offer.chosenItemId} is not null`,
-        issuedAt: offer.issuedAt,
-        clickedAt: offer.clickedAt,
-        calledAt: offer.calledAt,
-        redeemedAt: offer.redeemedAt,
-        name: customer.name,
-        email: customer.email,
-        campaignName: campaign.name,
       })
       .from(offer)
       .innerJoin(customer, eq(customer.id, offer.customerId))
@@ -203,16 +194,7 @@ export async function offerTotals(restaurantId: string) {
 /** Every offer, for the CSV, in the restaurant's zone. A call also writes the click. */
 export async function offerCsv(r: Pick<Restaurant, 'id' | 'timezone'>): Promise<string[][]> {
   const rows = await db()
-    .select({
-      gifts,
-      campaignName: campaign.name,
-      name: customer.name,
-      email: customer.email,
-      issuedAt: offer.issuedAt,
-      clickedAt: offer.clickedAt,
-      calledAt: offer.calledAt,
-      redeemedAt: offer.redeemedAt,
-    })
+    .select(offerColumns)
     .from(offer)
     .innerJoin(customer, eq(customer.id, offer.customerId))
     .innerJoin(campaign, eq(campaign.id, offer.campaignId))
@@ -234,18 +216,20 @@ export async function offerCsv(r: Pick<Restaurant, 'id' | 'timezone'>): Promise<
   ];
 }
 
+const leadColumns = {
+  id: demoLead.id,
+  name: demoLead.name,
+  email: demoLead.email,
+  phone: demoLead.phone,
+  createdAt: demoLead.createdAt,
+  notifiedAt: demoLead.notifiedAt,
+};
+
 /** A page of demo leads, newest first, with totals over every lead. */
 export async function listLeads(page = 1) {
   const [rows, [totals]] = await Promise.all([
     db()
-      .select({
-        id: demoLead.id,
-        name: demoLead.name,
-        email: demoLead.email,
-        phone: demoLead.phone,
-        createdAt: demoLead.createdAt,
-        notifiedAt: demoLead.notifiedAt,
-      })
+      .select(leadColumns)
       .from(demoLead)
       .orderBy(desc(demoLead.createdAt), desc(demoLead.id))
       .limit(PER_PAGE)
@@ -264,23 +248,9 @@ export async function listLeads(page = 1) {
 
 /** Every lead, for the CSV. Leads belong to no restaurant, so times are UTC. */
 export async function leadCsv(): Promise<string[][]> {
-  const rows = await db()
-    .select({
-      name: demoLead.name,
-      email: demoLead.email,
-      phone: demoLead.phone,
-      createdAt: demoLead.createdAt,
-      notifiedAt: demoLead.notifiedAt,
-    })
-    .from(demoLead)
-    .orderBy(desc(demoLead.createdAt));
+  const rows = await db().select(leadColumns).from(demoLead).orderBy(desc(demoLead.createdAt));
   return [
     ['Name', 'Email', 'Phone', 'Captured', 'Alert sent'],
     ...rows.map((l) => [l.name, l.email, l.phone ?? '', csvUtc(l.createdAt), csvUtc(l.notifiedAt)]),
   ];
-}
-
-/** When each scheduled job last ran, by name. Empty until a job first runs. */
-export async function jobRuns() {
-  return db().select().from(jobRun).orderBy(asc(jobRun.job));
 }

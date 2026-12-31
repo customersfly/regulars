@@ -1,5 +1,4 @@
 <script lang="ts">
-  import * as NavigationMenu from '#lib/components/ui/navigation-menu/index.js';
   import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
   import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
   import { page } from '$app/state';
@@ -8,15 +7,14 @@
   import MoonIcon from '@lucide/svelte/icons/moon';
   import LogOutIcon from '@lucide/svelte/icons/log-out';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
-  import ChartNoAxesColumnIcon from '@lucide/svelte/icons/chart-no-axes-column';
-  import ShieldIcon from '@lucide/svelte/icons/shield';
   import { brand } from '#lib/brand.js';
+  import type { SessionUser } from '#lib/server/auth.js';
   import { scrollSpy } from '#lib/attachments/scroll-spy.js';
   import { LANDING_SECTIONS, THEMES, accountLinks } from '#lib/navigation.js';
   import Wordmark from '#lib/components/wordmark.svelte';
   import AccountAvatar from '#lib/components/account-avatar.svelte';
   import MobileMenu from './mobile-menu.svelte';
-  import { signOut, type HeaderUser } from './session.js';
+  import { signOut } from './session.js';
 
   /**
    * `app` is the chrome for the signed-in surfaces (/dashboard, /admin): no landing nav,
@@ -32,16 +30,15 @@
   let activeSection = $derived(onLanding ? seen : '');
 
   // Layout data is the only source of truth for who is signed in.
-  let user: HeaderUser | null = $derived(page.data.user ?? null);
+  let user: SessionUser | null = $derived(page.data.user ?? null);
   let links = $derived(accountLinks(user?.role));
   // An admin moves between the console and the owners' dashboards often, so the other one is
   // a link in the bar, not only in the account menu.
-  let crossing = $derived.by(() => {
-    if (!app || user?.role !== 'admin') return null;
-    return page.url.pathname.startsWith('/admin')
-      ? { href: '/dashboard', label: 'Restaurant dashboards', icon: ChartNoAxesColumnIcon }
-      : { href: '/admin', label: 'Admin console', icon: ShieldIcon };
-  });
+  let crossing = $derived(
+    app && user?.role === 'admin'
+      ? links.find(({ href }) => !page.url.pathname.startsWith(href))
+      : undefined,
+  );
 </script>
 
 <svelte:window bind:scrollY />
@@ -65,9 +62,9 @@
       </a>
 
       {#if !app}
-        <NavigationMenu.Root class="max-lg:hidden">
-          <NavigationMenu.List
-            class="gap-1"
+        <nav class="max-lg:hidden" aria-label="Main">
+          <ul
+            class="flex items-center gap-1"
             {@attach 
               onLanding &&
               scrollSpy(
@@ -83,31 +80,25 @@
           >
             {#each LANDING_SECTIONS as { id, title } (id)}
               {const isCurrent = $derived(activeSection === id)}
-              <NavigationMenu.Item>
-                <NavigationMenu.Link>
-                  {#snippet child()}
-                    <a
-                      class={[
-                        'flex h-9 items-center gap-2 rounded-xl px-2.5 text-small font-medium transition-colors',
-                        isCurrent
-                          ? 'text-foreground'
-                          : 'text-muted-foreground hover:text-foreground',
-                      ]}
-                      aria-current={isCurrent ? 'true' : undefined}
-                      href="/#{id}"
-                    >
-                      <!-- The scroll-spy dot marks the current section only. -->
-                      {#if isCurrent}
-                        <span class="size-2 rounded-full bg-primary" aria-hidden="true"></span>
-                      {/if}
-                      {title}
-                    </a>
-                  {/snippet}
-                </NavigationMenu.Link>
-              </NavigationMenu.Item>
+              <li>
+                <a
+                  class={[
+                    'flex h-9 items-center gap-2 rounded-xl px-2.5 text-small font-medium transition-colors',
+                    isCurrent ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
+                  ]}
+                  aria-current={isCurrent ? 'true' : undefined}
+                  href="/#{id}"
+                >
+                  <!-- The scroll-spy dot marks the current section only. -->
+                  {#if isCurrent}
+                    <span class="size-2 rounded-full bg-primary" aria-hidden="true"></span>
+                  {/if}
+                  {title}
+                </a>
+              </li>
             {/each}
-          </NavigationMenu.List>
-        </NavigationMenu.Root>
+          </ul>
+        </nav>
       {/if}
     </div>
 

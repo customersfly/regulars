@@ -1,28 +1,20 @@
 <script module lang="ts">
   export type Door = 'online' | 'call' | 'store';
-  /** What a door's submit button carries: the form it posts and the gift as its value. */
-  export type DoorButton = {
-    type: 'submit';
-    form: string;
-    name: string;
-    value?: string | number;
-    'aria-invalid'?: boolean | 'true' | 'false';
-  };
 </script>
 
 <script lang="ts">
   import { countdown, isLive, remainingMs, type LiveAnchor } from '#lib/redeem-window.js';
   import { formatPhone } from '#lib/format.js';
-  import { zonedDateFormat } from '#lib/wall-clock.js';
-  import { Button } from '#lib/components/ui/button/index.js';
+  import { DAY, zonedDateFormat } from '#lib/wall-clock.js';
+  import { CopyState, writeClipboard } from '#lib/copy-state.svelte.js';
+  import Refusal from '#lib/components/refusal.svelte';
+  import { Button, type ButtonProps } from '#lib/components/ui/button/index.js';
   import { Spinner } from '#lib/components/ui/spinner/index.js';
-  import * as Alert from '#lib/components/ui/alert/index.js';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import Ticket from './ticket.svelte';
   import Stamp from './stamp.svelte';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import CheckIcon from '@lucide/svelte/icons/check';
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CopyIcon from '@lucide/svelte/icons/copy';
   import PhoneIcon from '@lucide/svelte/icons/phone';
   import StoreIcon from '@lucide/svelte/icons/store';
@@ -38,7 +30,7 @@
     description: string;
     promoCode: string | null;
     canOrderOnline: boolean;
-    /** ISO instant, for the stamp's date; null while unredeemed. */
+    /** ISO instant, for the staff screen's time and the stamp's date; null while unredeemed. */
     redeemedAt: string | null;
   }
 
@@ -52,7 +44,7 @@
     number,
     setSize,
     choice,
-    folded = false,
+    folded,
     heading,
     chooseHref,
     changeHref,
@@ -67,7 +59,7 @@
     canRedeemInStore: boolean;
     /** The number the call door dials (E.164), or null for no call door. */
     callPhone: string | null;
-    /** The restaurant's zone, for the stamp's date. */
+    /** The restaurant's zone, for that time and date. */
     timezone: string;
     /** This gift's redemption mapped onto the device clock, while it has one. */
     anchor: LiveAnchor | null;
@@ -79,7 +71,7 @@
     /** Null when there is nothing to choose; otherwise where this ticket stands. */
     choice: 'open' | 'selected' | null;
     /** Another gift in the set is selected, so this one folds to a single row. */
-    folded?: boolean;
+    folded: boolean;
     /** The state line printed over a ticket that stands alone ("Your pick"). */
     heading: string | null;
     /** Where choosing this gift, and putting the choice back, lead. */
@@ -97,13 +89,12 @@
      * A door's submit button: it posts the page's form for that door by `form=`, with this
      * gift as its value, so one form per door serves every gift.
      */
-    post: (door: Door) => DoorButton;
+    post: (door: Door) => ButtonProps;
   } = $props();
 
   let confirmOpen = $state(false);
-  let copied = $state(false);
+  const clip = new CopyState();
   let copyFailed = $state(false);
-  let copyTimer: ReturnType<typeof setTimeout> | undefined;
   let callButton = $state<HTMLButtonElement | null>(null);
 
   let liveVisible = $derived(isLive(anchor, now));
@@ -118,22 +109,11 @@
   /** "No. 1 of 3", printed on a ticket in a set. */
   let serial = $derived(number !== null && setSize ? `No. ${number} of ${setSize}` : null);
 
-  // The server's instant, not the anchor's: a skewed phone clock would show staff a wrong time.
-  let confirmedTime = $derived(
-    gift.redeemedAt
-      ? zonedDateFormat(timezone, { hour: 'numeric', minute: '2-digit' }).format(
-          new Date(gift.redeemedAt),
-        )
-      : null,
-  );
-  // The stamp's date, in the restaurant's zone.
-  let redeemedOn = $derived(
-    gift.redeemedAt
-      ? zonedDateFormat(timezone, { month: 'short', day: 'numeric', year: 'numeric' }).format(
-          new Date(gift.redeemedAt),
-        )
-      : null,
-  );
+  // From the server's instant, not the anchor's: a skewed phone clock would show a wrong time.
+  const redeemed = (options: Intl.DateTimeFormatOptions) =>
+    gift.redeemedAt && zonedDateFormat(timezone, options).format(new Date(gift.redeemedAt));
+  let confirmedTime = $derived(redeemed({ hour: 'numeric', minute: '2-digit' }));
+  let redeemedOn = $derived(redeemed(DAY));
 
   // The first door is filled in the paper's cream; any door after it is the outline.
   let doors = $derived(
@@ -143,10 +123,9 @@
         callPhone ? 'call' : null,
         canRedeemInStore ? 'store' : null,
       ] satisfies (Door | null)[]
-    ).filter((door): door is Door => door !== null),
+    ).filter((door) => door !== null),
   );
-  const variantOf = (door: Door) =>
-    doors[0] === door ? ('guest-inverse' as const) : ('guest-inverse-outline' as const);
+  const variantOf = (door: Door) => (doors[0] === door ? 'guest-inverse' : 'guest-inverse-outline');
   let code = $derived(gift.promoCode);
 
   // How to use it, said once, in the order the doors are drawn. A gift with no code never
@@ -178,23 +157,8 @@
     }
   });
 
-  /** Puts the code on the clipboard; false where the browser refuses. */
-  async function writeCode(): Promise<boolean> {
-    if (!code) return false;
-    try {
-      await navigator.clipboard.writeText(code);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
   async function copyCode() {
-    copyFailed = !(await writeCode());
-    if (copyFailed) return;
-    copied = true;
-    clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => (copied = false), 2000);
+    if (code) copyFailed = !(await clip.copy(code));
   }
 
   // Held while the staff screen shows, so the phone does not dim or lock at the counter. A
@@ -225,12 +189,11 @@
   });
 </script>
 
-{#snippet caps(text: string, tone: 'ink' | 'muted' | 'fill')}
+{#snippet caps(text: string, tone: 'muted' | 'fill')}
   <span
     class={[
       'block text-[11px] leading-none font-bold tracking-[0.14em] uppercase',
       tone === 'muted' && 'text-muted-foreground',
-      tone === 'ink' && 'text-primary-ink',
     ]}
   >
     {text}
@@ -258,13 +221,19 @@
 {/snippet}
 
 <!-- Focusable so choosing a gift can move focus here from the link that is gone. -->
-<article id="gift-{gift.id}" tabindex="-1" class="outline-none">
+<article
+  id="gift-{gift.id}"
+  tabindex="-1"
+  class="outline-none"
+  data-sveltekit-reset={false}
+  data-sveltekit-replacestate
+>
   <!-- Always mounted: a live region created with its content is skipped by some screen readers. -->
   <p role="status" class="sr-only">
     {liveVisible ? 'Gift redeemed. Show this screen to the member of staff serving you.' : ''}
   </p>
   <p role="status" class="sr-only">
-    {copied ? 'Code copied' : copyFailed ? `Couldn’t copy. Your code is ${code}.` : ''}
+    {clip.copied ? 'Code copied' : copyFailed ? `Couldn’t copy. Your code is ${code}.` : ''}
   </p>
 
   {#if liveVisible}
@@ -284,7 +253,7 @@
           <p
             class="flex max-w-full flex-col items-center gap-1.5 rounded-xl bg-primary-foreground px-5 pt-2.5 pb-2 text-primary"
           >
-            <span class="text-[11px] leading-none font-bold tracking-[0.14em] uppercase">Code</span>
+            {@render caps('Code', 'fill')}
             <span class="min-w-0 font-display text-2xl tracking-[0.08em] [overflow-wrap:anywhere]">
               {code}
             </span>
@@ -323,9 +292,7 @@
     <div
       class="paper-card relative flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 focus-ring-within"
     >
-      {#if number !== null}
-        <span class="font-display text-xl text-primary-ink" aria-hidden="true">{number}</span>
-      {/if}
+      <span class="font-display text-xl text-primary-ink" aria-hidden="true">{number}</span>
       <svelte:element
         this={headingTag}
         class="min-w-[min(12rem,100%)] flex-1 text-base leading-snug font-bold text-pretty"
@@ -334,8 +301,6 @@
       </svelte:element>
       <a
         href={chooseHref}
-        data-sveltekit-reset={false}
-        data-sveltekit-replacestate
         class="ms-auto shrink-0 text-sm font-bold text-primary-ink underline underline-offset-4 outline-none after:absolute after:inset-0 after:rounded-3xl after:content-['']"
       >
         Choose instead<span class="sr-only">: {gift.description}</span>
@@ -362,12 +327,7 @@
         </div>
       {/snippet}
       {#snippet overlay()}
-        <a
-          href={chooseHref}
-          data-sveltekit-reset={false}
-          data-sveltekit-replacestate
-          class="absolute inset-0 rounded-3xl"
-        >
+        <a href={chooseHref} class="absolute inset-0 rounded-3xl">
           <span class="sr-only">Choose: {gift.description}</span>
         </a>
       {/snippet}
@@ -381,20 +341,14 @@
             {#if serial}{@render caps(serial, 'fill')}{/if}
             <a
               href={changeHref}
-              data-sveltekit-reset={false}
-              data-sveltekit-replacestate
               class="-me-2 inline-flex min-h-11 items-center px-2 text-sm font-bold underline underline-offset-4"
             >
               Change <span class="sr-only">gift</span>
             </a>
           </div>
         {/if}
-        <svelte:element
-          this={headingTag}
-          aria-label={choice === 'selected' ? undefined : headingName}
-          class="flex flex-col gap-2"
-        >
-          {#if choice !== 'selected' && heading}{@render caps(heading, 'fill')}{/if}
+        <svelte:element this={headingTag} aria-label={headingName} class="flex flex-col gap-2">
+          {#if heading}{@render caps(heading, 'fill')}{/if}
           <span class="font-display text-[1.75rem] text-balance">{gift.description}</span>
         </svelte:element>
         <p class="text-small leading-snug text-pretty">{usage}</p>
@@ -411,11 +365,9 @@
                 onclick={copyCode}
               >
                 <span class="flex items-center justify-between gap-3">
-                  <span class="text-[11px] leading-none font-bold tracking-[0.14em] uppercase">
-                    Code
-                  </span>
+                  {@render caps('Code', 'fill')}
                   <span class="inline-flex items-center gap-1.5 text-sm leading-none font-bold">
-                    {#if copied}
+                    {#if clip.copied}
                       <CheckIcon class="size-4" aria-hidden="true" />
                       Copied
                     {:else}
@@ -457,14 +409,7 @@
               </h2>
               <p class="text-small leading-[1.45] text-pretty">{@render confirmCopy()}</p>
               {@render confirmButton()}
-              <Button
-                href={chooseHref}
-                data-sveltekit-reset={false}
-                data-sveltekit-replacestate
-                size="guest"
-                variant="guest-inverse-outline"
-                class="w-full"
-              >
+              <Button href={chooseHref} size="guest" variant="guest-inverse-outline" class="w-full">
                 Not yet
               </Button>
             </section>
@@ -477,7 +422,9 @@
                   size="guest"
                   variant={variantOf('online')}
                   class="w-full"
-                  onclick={() => void writeCode()}
+                  onclick={() => {
+                    if (code) void writeClipboard(code);
+                  }}
                 >
                   <ArrowUpRightIcon data-icon="inline-start" />
                   Order online
@@ -513,8 +460,6 @@
               {#if canRedeemInStore}
                 <Button
                   href={confirmHref}
-                  data-sveltekit-reset={false}
-                  data-sveltekit-replacestate
                   size="guest"
                   variant={variantOf('store')}
                   class="w-full"
@@ -555,12 +500,7 @@
           {@render confirmCopy()}
         </AlertDialog.Description>
       </AlertDialog.Header>
-      {#if refusal}
-        <Alert.Root variant="destructive">
-          <CircleAlertIcon />
-          <Alert.Description>{refusal}</Alert.Description>
-        </Alert.Root>
-      {/if}
+      <Refusal message={refusal} />
       <!-- Stacked at every width: both are thumb-sized doors. The button posts the page's
            store form by `form=`, from inside this portalled sheet. -->
       <AlertDialog.Footer class="gap-2 pt-0 sm:flex-col-reverse">

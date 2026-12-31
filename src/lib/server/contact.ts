@@ -1,10 +1,10 @@
-import { dev } from '$app/env';
 import { LEAD_NOTIFY_EMAIL } from '$app/env/private';
 import { brand } from '#lib/brand.js';
 import { sendEmail } from '#lib/server/email/send.js';
+import { escapeHtml } from '#lib/server/email/templates/layout.js';
 import { clientKey } from '#lib/server/client-address.js';
 import { consumeRateLimit, contactKey } from '#lib/server/rate-limit.js';
-import { EMAIL_RE } from '#lib/validation.js';
+import { CONTACT_MESSAGE_MAX, EMAIL_RE } from '#lib/validation.js';
 
 /** The public contact form. It stores nothing and sends no automatic reply. */
 
@@ -16,7 +16,6 @@ export interface ContactMessage {
   message: string;
 }
 
-export const MESSAGE_MAX = 5000;
 const MESSAGE_MIN = 10;
 const FIELD_MAX = 160;
 const EMAIL_MAX = 254;
@@ -35,7 +34,7 @@ export function contactProblems(input: ContactMessage): [keyof ContactMessage, s
   if (input.phone.length > FIELD_MAX) problems.push(['phone', 'Shorten the number to fit.']);
   if (input.message.length < MESSAGE_MIN) {
     problems.push(['message', 'Write a line or two about what you need.']);
-  } else if (input.message.length > MESSAGE_MAX) {
+  } else if (input.message.length > CONTACT_MESSAGE_MAX) {
     problems.push(['message', 'Trim the message to fit, or email us instead.']);
   }
   return problems;
@@ -74,21 +73,12 @@ export async function sendContactMessage(
   const subject = `Contact: ${input.name}${input.restaurant ? ` · ${input.restaurant}` : ''}`;
   const text = `${details.map(([label, value]) => `${label}: ${value}`).join('\n')}\n\n${input.message}\n\nReply to this email to answer ${input.name}.`;
   const html = [
-    ...details.map(([label, value]) => `<p><strong>${label}:</strong> ${escape(value)}</p>`),
-    `<p style="white-space:pre-wrap">${escape(input.message)}</p>`,
-    `<p>Reply to this email to answer ${escape(input.name)}.</p>`,
+    ...details.map(([label, value]) => `<p><strong>${label}:</strong> ${escapeHtml(value)}</p>`),
+    `<p style="white-space:pre-wrap">${escapeHtml(input.message)}</p>`,
+    `<p>Reply to this email to answer ${escapeHtml(input.name)}.</p>`,
   ].join('\n');
 
   // EMAIL_FROM is send-only, so without `replyTo` a reply would reach nobody.
   const outcome = await sendEmail({ to: notifyRecipients(), subject, text, html, replyTo: email });
-  // Unconfigured, dev printed it to the terminal; a deployment has lost it.
-  return outcome.status === 'sent' || (dev && outcome.status === 'unconfigured') ? 'sent' : 'lost';
-}
-
-function escape(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+  return outcome.status === 'sent' ? 'sent' : 'lost';
 }

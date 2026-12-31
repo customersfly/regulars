@@ -1,6 +1,6 @@
 <script lang="ts">
   import { countOf, formatCount } from '#lib/format.js';
-  import { signupPath } from '#lib/guest-links.js';
+  import ViewLinks from '#lib/components/admin/view-links.svelte';
   import { Badge } from '#lib/components/ui/badge/index.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import * as Card from '#lib/components/ui/card/index.js';
@@ -8,7 +8,6 @@
   import { bandStatus, statusBadge } from '#lib/components/restaurant-band.svelte';
   import Sparkline from '#lib/components/sparkline.svelte';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
-  import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import CheckIcon from '@lucide/svelte/icons/check';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import type { RestaurantCardData } from '#lib/server/restaurants.js';
@@ -125,26 +124,7 @@
       <Button href="/admin/restaurants/{r.id}" variant="cta-charcoal" size="cta-sm">
         Manage<span class="sr-only">: {r.name}</span>
       </Button>
-      <Button
-        href="/dashboard/{r.slug}"
-        target="_blank"
-        rel="noopener"
-        variant="cta-outline"
-        size="cta-sm"
-      >
-        Owner view<span class="sr-only">: {r.name} (opens in a new tab)</span>
-        <ArrowUpRightIcon data-icon="inline-end" aria-hidden="true" />
-      </Button>
-      <Button
-        href={signupPath(r.slug)}
-        target="_blank"
-        rel="noopener"
-        variant="cta-outline"
-        size="cta-sm"
-      >
-        Guest signup<span class="sr-only">: {r.name} (opens in a new tab)</span>
-        <ArrowUpRightIcon data-icon="inline-end" aria-hidden="true" />
-      </Button>
+      <ViewLinks slug={r.slug} name={r.name} />
     </div>
   {/if}
 </Card.Root>

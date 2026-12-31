@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { RestaurantField } from '#lib/validation.js';
+  import { LOGO_ACCEPT, type RestaurantField, type RestaurantInput } from '#lib/validation.js';
 
   /**
    * The form's field groups. The create page gathers them into steps; the settings page shows
@@ -10,20 +10,9 @@
   export type RestaurantFieldErrors = Partial<Record<RestaurantField, string>>;
 
   /** The values the fields bind. The create-only ones are absent on settings. */
-  export interface RestaurantValues {
-    name: string;
-    slug: string;
-    timezone: string;
-    address: string;
-    googlePlaceId: string;
-    googleReviewUrl: string;
-    redemption: string;
-    orderingUrl: string;
-    orderingPhone: string;
-    offerDescription?: string;
-    welcomePromoCode?: string;
-    contactEmail?: string;
-  }
+  export type RestaurantValues = Omit<RestaurantInput, CreateOnly> &
+    Partial<Pick<RestaurantInput, CreateOnly>>;
+  type CreateOnly = 'offerDescription' | 'welcomePromoCode' | 'contactEmail';
 </script>
 
 <script lang="ts">
@@ -58,7 +47,6 @@
     mode = 'create',
     timezones,
     placesEnabled,
-    logoAccept = '',
     logoFile = $bindable(null),
     errors = {},
     named,
@@ -69,7 +57,6 @@
     mode?: 'create' | 'settings';
     timezones: readonly string[];
     placesEnabled: boolean;
-    logoAccept?: string;
     /** The file just picked, for the preview. */
     logoFile?: File | null;
     errors?: RestaurantFieldErrors;
@@ -296,7 +283,7 @@
     </Field.FieldDescription>
   </Field.Field>
 
-  {#if values.offerDescription !== undefined && values.welcomePromoCode !== undefined}
+  {#if !settings}
     <Field.Field>
       <Field.FieldLabel for="offerDescription">Welcome offer</Field.FieldLabel>
       <Textarea
@@ -306,7 +293,6 @@
         rows={2}
         required
         aria-invalid={errors.offerDescription ? true : undefined}
-        class="py-3"
       />
       {@render problem('offerDescription')}
       <Field.FieldDescription>
@@ -368,7 +354,7 @@
         id="logo"
         name={named('logo')}
         type="file"
-        accept={logoAccept}
+        accept={LOGO_ACCEPT}
         class="sr-only"
         aria-labelledby="logo-label"
         aria-describedby="logo-chosen logo-hint{errors.logo ? ' logo-error' : ''}"
@@ -382,24 +368,22 @@
     </Field.FieldDescription>
   </Field.Field>
 
-  {#if values.contactEmail !== undefined}
-    <Field.Field>
-      <Field.FieldLabel for="contactEmail">Reply-to address {@render optional()}</Field.FieldLabel>
-      <Input
-        id="contactEmail"
-        name={named('contactEmail')}
-        type="email"
-        autocomplete="off"
-        bind:value={values.contactEmail}
-        aria-invalid={errors.contactEmail ? true : undefined}
-        class="sm:max-w-md"
-      />
-      {@render problem('contactEmail')}
-      <Field.FieldDescription>
-        Where a guest’s reply to this restaurant’s emails lands; without it, replies reach nobody.
-      </Field.FieldDescription>
-    </Field.Field>
-  {/if}
+  <Field.Field>
+    <Field.FieldLabel for="contactEmail">Reply-to address {@render optional()}</Field.FieldLabel>
+    <Input
+      id="contactEmail"
+      name={named('contactEmail')}
+      type="email"
+      autocomplete="off"
+      bind:value={values.contactEmail}
+      aria-invalid={errors.contactEmail ? true : undefined}
+      class="sm:max-w-md"
+    />
+    {@render problem('contactEmail')}
+    <Field.FieldDescription>
+      Where a guest’s reply to this restaurant’s emails lands; without it, replies reach nobody.
+    </Field.FieldDescription>
+  </Field.Field>
 {:else if section === 'reviews'}
   <Field.Field>
     <Field.FieldLabel for="googleReviewUrl">

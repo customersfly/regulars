@@ -39,13 +39,12 @@ export const getPartnerPrint = query(
   v.object({ id, key: v.string() }),
   async ({ id: restaurantId, key }) => {
     const r = await requireRestaurantById(restaurantId);
-    const p = await partners.findPartner(r.id, key);
+    const wanted = partners.normalizeKey(key);
+    const p = (await partners.listPartners(r.id)).find((row) => row.key === wanted);
     if (!p) error(404, 'That partner code was not found.');
-    const signups =
-      (await partners.listPartners(r.id)).find((row) => row.id === p.id)?.signups ?? 0;
     return {
       restaurant: { id: r.id, timezone: r.timezone },
-      partner: { name: p.name, key: p.key, retired: p.retiredAt !== null, signups },
+      partner: { name: p.name, key: p.key, retired: p.retiredAt !== null, signups: p.signups },
       print: await printable(originOf(), r, p),
     };
   },

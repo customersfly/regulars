@@ -36,7 +36,7 @@
   }: {
     title: string;
     /** A sentence, or a snippet when part of it shows at one width only. */
-    description?: string | Snippet;
+    description: string | Snippet;
     /** Bars for a flow, an area for a level. */
     form: 'bar' | 'area';
     buckets: readonly Bucket[];
@@ -47,8 +47,8 @@
     footer?: Snippet;
     /** Explicit: a quiet month is thirty real zeroes, and only the caller knows if they mean "nothing yet". */
     empty?: boolean;
-    emptyTitle?: string;
-    emptyDescription?: string;
+    emptyTitle: string;
+    emptyDescription: string;
     /** The plot grows to fill a card stretched to its row. */
     fill?: boolean;
   } = $props();
@@ -104,11 +104,9 @@
     class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4"
   >
     <Card.Title level={3}>{title}</Card.Title>
-    {#if description}
-      <Card.Description class="leading-relaxed text-pretty sm:max-w-[52%] sm:text-end">
-        {#if typeof description === 'function'}{@render description()}{:else}{description}{/if}
-      </Card.Description>
-    {/if}
+    <Card.Description class="leading-relaxed text-pretty sm:max-w-[52%] sm:text-end">
+      {#if typeof description === 'function'}{@render description()}{:else}{description}{/if}
+    </Card.Description>
   </Card.Header>
   <Card.Content class={['flex flex-col gap-3', fill && 'flex-1']}>
     {#if empty}
@@ -204,7 +202,7 @@
           aria-labelledby="{uid}-caption"
           tabindex="0"
         >
-          <Table.Root class="text-xs tabular-nums">
+          <Table.Root class="text-xs">
             <Table.Caption id="{uid}-caption" class="sr-only">
               {title}
             </Table.Caption>

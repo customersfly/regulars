@@ -58,7 +58,7 @@ export function demoProgress(
 export const STEPS_DONE: Record<DemoProgress, number> = { none: 0, joined: 1, used: 3 };
 
 /** Where the hub sends a visitor back in. */
-export function resumeStep(progress: DemoProgress): StepKey {
+export function resumeStep(progress: DemoProgress): Exclude<StepKey, 'gift'> {
   return progress === 'used' ? 'dashboard' : progress === 'joined' ? 'welcome' : 'join';
 }
 

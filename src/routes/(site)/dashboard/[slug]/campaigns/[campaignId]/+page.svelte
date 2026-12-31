@@ -140,7 +140,6 @@
         audience={view.audience}
         open={view.open}
         smsBudget={view.smsBudget}
-        restaurantName={view.restaurantName}
         timezone={view.timezone}
         {forms}
         preview={previewOf}

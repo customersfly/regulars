@@ -5,7 +5,12 @@ import { makeCustomer, makeRestaurant } from '../../tests/support/rows.ts';
 import { test } from '../../tests/support/test.ts';
 import { db } from './db/index.ts';
 import { customer } from './db/schema.ts';
-import { confirmResubscribe, resubscribe, unsubscribe } from './email-preference.ts';
+import {
+  confirmResubscribe,
+  resubscribe,
+  subscriptionFor,
+  unsubscribe,
+} from './email-preference.ts';
 
 const ORIGIN = 'https://regulars.example';
 const read = async (id: string) =>
@@ -31,6 +36,16 @@ test('unsubscribing keeps the first opt-out; resubscribing is fresh consent, onc
   // A replayed click on a subscribed guest moves nothing.
   await resubscribe(guest.unsubscribeToken);
   expect((await read(guest.id)).emailConsentAt).toEqual(back.emailConsentAt);
+});
+
+test('a link opens its own guest, and an unknown or missing token is a 404', async ({
+  db: _db,
+}) => {
+  const guest = await makeCustomer(await makeRestaurant());
+  const { unsubscribeToken: token } = guest;
+  expect(await subscriptionFor(token)).toMatchObject({ subscribed: true, token });
+  await expect(subscriptionFor('nobody')).rejects.toMatchObject({ status: 404 });
+  await expect(subscriptionFor('')).rejects.toMatchObject({ status: 404 });
 });
 
 test('the confirmation carries the way back and no unsubscribe link', async ({ email }) => {

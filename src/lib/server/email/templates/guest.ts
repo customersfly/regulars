@@ -11,8 +11,8 @@ import {
   note,
   offerTicket,
   paragraph,
+  type Block,
   type GuestEmail,
-  type Html,
   type Letterhead,
 } from './layout.ts';
 
@@ -55,14 +55,15 @@ function offerCta(
   thing: string,
   many: boolean,
 ): { lead: string; button: string; textLabel: string } {
+  const pick = { button: `Pick my ${thing}`, textLabel: `Pick your ${thing} here` };
+  const use = { button: `Use my ${thing}`, textLabel: `Use your ${thing} here` };
   if (call && inStore) {
     if (many) {
       return {
         lead: hasCode
           ? 'Pick one on the next page, then call to order with its code or show it to staff in the restaurant.'
           : 'Pick one on the next page, then call to order or show it to staff in the restaurant.',
-        button: `Pick my ${thing}`,
-        textLabel: `Pick your ${thing} here`,
+        ...pick,
       };
     }
     // The number is on the page, where the call is counted: the sentence sends the guest there.
@@ -70,8 +71,7 @@ function offerCta(
       lead: hasCode
         ? `Open your ${thing} for the number and call to order with the code, or show it to staff in the restaurant.`
         : `Open your ${thing} for the number and call to order, or show it to staff in the restaurant.`,
-      button: `Use my ${thing}`,
-      textLabel: `Use your ${thing} here`,
+      ...use,
     };
   }
   if (call) {
@@ -80,16 +80,14 @@ function offerCta(
         lead: hasCode
           ? 'Pick one on the next page, then call to order and give its code.'
           : 'Pick one on the next page, then call to order.',
-        button: `Pick my ${thing}`,
-        textLabel: `Pick your ${thing} here`,
+        ...pick,
       };
     }
     return {
       lead: hasCode
         ? `Open your ${thing} for the number, then call to order and give the code.`
         : `Open your ${thing} for the number, then call to order.`,
-      button: `Use my ${thing}`,
-      textLabel: `Use your ${thing} here`,
+      ...use,
     };
   }
   if (online && inStore) {
@@ -98,16 +96,14 @@ function offerCta(
         lead: hasCode
           ? 'Pick one on the next page, then order online with its code at checkout or show it to staff in the restaurant.'
           : 'Pick one on the next page, then order online or show it to staff in the restaurant.',
-        button: `Pick my ${thing}`,
-        textLabel: `Pick your ${thing} here`,
+        ...pick,
       };
     }
     return {
       lead: hasCode
         ? 'Order online with the code at checkout, or show it to staff in the restaurant.'
         : 'Order online, or show it to staff in the restaurant.',
-      button: `Use my ${thing}`,
-      textLabel: `Use your ${thing} here`,
+      ...use,
     };
   }
   if (inStore) {
@@ -124,8 +120,7 @@ function offerCta(
       lead: hasCode
         ? 'Pick one on the next page and order online. Enter its code at checkout.'
         : 'Pick one on the next page and order online.',
-      button: `Pick my ${thing}`,
-      textLabel: `Pick your ${thing} here`,
+      ...pick,
     };
   }
   return {
@@ -137,14 +132,8 @@ function offerCta(
   };
 }
 
-/** An offer in both bodies of an email. */
-interface OfferBlock {
-  html: Html;
-  text: string;
-}
-
 /** One gift: its ticket, the sentence and the button; in text the gift, its code, the link. */
-function offerBlock(data: SingleOffer & { accent?: string | null }, thing: string): OfferBlock {
+function offerBlock(data: SingleOffer & { accent?: string | null }, thing: string): Block {
   const { gift } = data;
   const cta = offerCta(data.doors, Boolean(gift.promoCode), thing, false);
   const ink = emailInk(data.accent);
@@ -158,7 +147,7 @@ function offerBlock(data: SingleOffer & { accent?: string | null }, thing: strin
 }
 
 /** A set of gifts: a ticket each, then the one button; in text a line per gift with its code. */
-function offerSetBlock(data: OfferSet & { accent?: string | null }): OfferBlock {
+function offerSetBlock(data: OfferSet & { accent?: string | null }): Block {
   const hasCode = data.gifts.some((g) => g.promoCode);
   const total = data.gifts.length;
   const cta = offerCta(data.doors, hasCode, 'gift', total > 1);

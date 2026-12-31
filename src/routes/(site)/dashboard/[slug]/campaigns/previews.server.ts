@@ -1,7 +1,12 @@
-import { REWARD_LOOKBACK_DAYS, STAGE_TIMING, type StageKind } from '#lib/stages.js';
+import {
+  BIRTHDAY_SEND_HOUR,
+  REWARD_LOOKBACK_DAYS,
+  STAGE_TIMING,
+  type StageKind,
+} from '#lib/stages.js';
 import { sendsEmail, sendsSms } from '#lib/sms.js';
+import { clockHour, DAY_MS, HOUR_MS } from '#lib/wall-clock.js';
 import type { Automation, AutomationState } from '#lib/server/automations.js';
-import { BIRTHDAY_SEND_HOUR } from '#lib/server/birthdays.js';
 import { generateToken } from '#lib/server/codes.js';
 import type { Channels, MessageKind, Restaurant } from '#lib/server/db/schema.js';
 import {
@@ -27,13 +32,11 @@ export interface StagePreview extends Preview {
   blocked: string | null;
 }
 
-const hour = (h: number) => `${h % 12 || 12}${h < 12 ? 'am' : 'pm'}`;
-
 /** "1 hour", "4 days". */
 function span(ms: number): string {
-  const days = ms / 86_400_000;
+  const days = ms / DAY_MS;
   if (Number.isInteger(days)) return days === 1 ? '1 day' : `${days} days`;
-  const hours = ms / 3_600_000;
+  const hours = ms / HOUR_MS;
   return hours === 1 ? '1 hour' : `${hours} hours`;
 }
 
@@ -41,7 +44,7 @@ function span(ms: number): string {
 function stageWhen(kind: StageKind, clock: string): string {
   const t = STAGE_TIMING[kind];
   const hours = t.hours
-    ? `, between ${hour(t.hours.from)} and ${hour(t.hours.to)} restaurant time`
+    ? `, between ${clockHour(t.hours.from)} and ${clockHour(t.hours.to)} restaurant time`
     : '';
   const closes = span(t.closes);
   const have = closes.startsWith('1 ') ? 'has' : 'have';
@@ -83,7 +86,7 @@ export function automationPreviews(
     birthday: () => [
       stage(
         'Birthday offer',
-        `On the guest’s birthday, from ${hour(BIRTHDAY_SEND_HOUR)} restaurant time. Once a year.`,
+        `On the guest’s birthday, from ${clockHour(BIRTHDAY_SEND_HOUR)} restaurant time. Once a year.`,
         { kind: 'birthday', token, gift },
         a.channels,
       ),

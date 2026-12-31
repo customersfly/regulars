@@ -1,16 +1,14 @@
 import { SENDS_PER_REQUEST } from '$app/env/private';
-import { and, asc, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { toE164 } from '#lib/phone.js';
-import { db, type Db, type Tx } from '#lib/server/db/index.js';
+import { db } from '#lib/server/db/index.js';
 import {
   campaign,
   campaignRun,
   customer,
   message,
   offer,
-  offerItem,
-  offerTemplate,
   referralReward,
   restaurant,
   type Campaign,
@@ -28,9 +26,9 @@ import {
   compose,
   DEFAULT_REWARD_CAP,
   type Composed,
-  type Gift,
   type GuestMessage,
 } from '#lib/server/messages.js';
+import { campaignGifts, giftsOf } from '#lib/server/offers.js';
 import { consumeRateLimit } from '#lib/server/rate-limit.js';
 import { sendSms } from '#lib/server/sms/send.js';
 import { textable } from '#lib/server/sms-countries.js';
@@ -264,36 +262,27 @@ async function settle(
           .set({ smsOptedOutAt: new Date() })
           .where(and(eq(customer.id, leg.customer.id), isNull(customer.smsOptedOutAt)));
       }
-      await write(tx, hold, leg, id, recipient, values);
+      if (hold === 'record') {
+        if (values) {
+          await tx
+            .insert(message)
+            .values({ ...rowOf(leg), id, recipient, status: 'failed', ...values });
+        }
+      } else if (values) {
+        // Unconditional on status: a sweep that raced the call must not hide a real send.
+        await tx
+          .update(message)
+          .set({ ...values, recipient })
+          .where(eq(message.id, id));
+      } else {
+        // Released: the guest is still owed it, and the next pass claims it again.
+        await tx.delete(message).where(eq(message.id, id));
+      }
     });
   } catch (e) {
     console.error(`delivery: could not settle message ${id}: ${errorCode(e)}`);
   }
   return outcome;
-}
-
-async function write(
-  q: Db | Tx,
-  hold: Hold,
-  leg: Leg,
-  id: string,
-  recipient: string,
-  values: Partial<typeof message.$inferInsert> | null,
-): Promise<void> {
-  if (hold === 'record') {
-    if (values) {
-      await q.insert(message).values({ ...rowOf(leg), id, recipient, status: 'failed', ...values });
-    }
-  } else if (values) {
-    // Unconditional on status: a sweep that raced the call must not hide a real send.
-    await q
-      .update(message)
-      .set({ ...values, recipient })
-      .where(eq(message.id, id));
-  } else {
-    // Released: the guest is still owed it, and the next pass claims it again.
-    await q.delete(message).where(eq(message.id, id));
-  }
 }
 
 /** Why "Send again" declined before sending anything. */
@@ -456,21 +445,7 @@ async function rebuild(
   issued: Offer | null,
   guest: Customer,
 ): Promise<GuestMessage | null> {
-  const gifts: Gift[] = issued
-    ? (
-        await db()
-          .select({
-            id: offerItem.id,
-            description: offerItem.description,
-            promoCode: offerItem.promoCode,
-          })
-          .from(offerItem)
-          .where(eq(offerItem.offerId, issued.id))
-          .orderBy(asc(offerItem.position), asc(offerItem.id))
-      )
-        // The guest's pick alone once there is one: never offer a gift they can no longer take.
-        .filter((item) => !issued.chosenItemId || item.id === issued.chosenItemId)
-    : [];
+  const gifts = issued ? await giftsOf(issued.id) : [];
   const token = issued?.token ?? '';
 
   switch (sent.kind) {
@@ -483,12 +458,7 @@ async function rebuild(
       return issued ? { kind: 'review-request', token } : null;
     case 'referral-invite': {
       // Ledgered under the referral campaign: the reward is its first active gift as it reads now.
-      const [reward] = await db()
-        .select({ description: offerTemplate.description })
-        .from(offerTemplate)
-        .where(and(eq(offerTemplate.campaignId, from.id), isNull(offerTemplate.retiredAt)))
-        .orderBy(asc(offerTemplate.position), asc(offerTemplate.createdAt))
-        .limit(1);
+      const [reward] = await campaignGifts(from.id);
       if (!reward) return null;
       const cap = from.rewardCap ?? DEFAULT_REWARD_CAP;
       return {
@@ -520,10 +490,11 @@ async function rebuild(
 }
 
 /**
- * Settles claims whose provider call never reported back (the Worker died mid-send) as
- * `failed`, for a person to look at: the message may well have gone out. Returns how many.
+ * Settles claims whose provider call never reported back in 15 minutes (the Worker died
+ * mid-send) as `failed`, for a person to look at: the message may well have gone out. Returns
+ * how many.
  */
-export async function sweepStaleClaims(olderThanMinutes = 15): Promise<number> {
+export async function sweepStaleClaims(): Promise<number> {
   const swept = await db()
     .update(message)
     .set({
@@ -531,10 +502,7 @@ export async function sweepStaleClaims(olderThanMinutes = 15): Promise<number> {
       error: 'No answer from the provider was recorded. Check before sending again.',
     })
     .where(
-      and(
-        eq(message.status, 'pending'),
-        lt(message.createdAt, sql`now() - make_interval(mins => ${olderThanMinutes})`),
-      ),
+      and(eq(message.status, 'pending'), lt(message.createdAt, sql`now() - interval '15 minutes'`)),
     )
     .returning({ id: message.id });
   return swept.length;

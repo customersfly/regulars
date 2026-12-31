@@ -1,11 +1,12 @@
+import { SAMPLE, SAMPLE_WELCOME_SMS } from '#lib/components/pitch/sample.js';
 import { offerUrl, reviewUrl, SAMPLE_OFFER_TOKEN } from '#lib/guest-links.js';
-import { REWARD_LOOKBACK_DAYS, STAGE_TIMING } from '#lib/stages.js';
-import { DAY_MS, HOUR_MS } from '#lib/wall-clock.js';
+import { BIRTHDAY_SEND_HOUR, REWARD_LOOKBACK_DAYS, STAGE_TIMING } from '#lib/stages.js';
+import { clockHour, DAY_MS, HOUR_MS } from '#lib/wall-clock.js';
 
 /** The guest journey the handbook draws. Shared with the browser: never imports `#lib/server`. */
 
-export const SAMPLE_RESTAURANT = 'Trattoria Sole';
-export const SAMPLE_REWARD = '$5 off $15';
+export const SAMPLE_RESTAURANT = SAMPLE.name;
+const SAMPLE_REWARD = '$5 off $15';
 // Short, like the landing page's: a long host would push a sample past the one text that is sent.
 const ORIGIN = 'https://example.com';
 
@@ -15,16 +16,6 @@ const hours = (ms: number) => ms / HOUR_MS;
 const REMINDER = STAGE_TIMING.reminder;
 const INVITE = STAGE_TIMING['referral-invite'];
 const REVIEW = STAGE_TIMING['review-request'];
-
-/** The restaurant-local hours a referral invite may go out in. */
-const INVITE_HOURS = INVITE.hours ?? { from: 0, to: 24 };
-
-/** The restaurant-local hour birthday offers start going out: `BIRTHDAY_SEND_HOUR`, server-only. */
-const BIRTHDAY_HOUR = 9;
-
-/** A local hour as the figure says it: 9 is "9am", 21 is "9pm". */
-export const clockHour = (hour: number) =>
-  hour < 12 ? `${hour}am` : `${hour === 12 ? 12 : hour - 12}pm`;
 
 /** A text as the templates assemble one: the restaurant's name, the parts, the STOP tail. */
 const sms = (...parts: string[]) =>
@@ -90,7 +81,7 @@ export const SIGNUP = {
     'A paused restaurant records the guest and sends nothing.',
   ],
   // The welcome alone leads with "VIP" when it fits.
-  sample: `${SAMPLE_RESTAURANT} VIP: Free tiramisu on your next order. Code: TIRAMISU ${offerUrl(ORIGIN, SAMPLE_OFFER_TOKEN)} Reply STOP to opt out`,
+  sample: SAMPLE_WELCOME_SMS,
 };
 
 const EVERY_DOOR = ['restaurant', 'partner', 'friend'] as const;
@@ -125,7 +116,7 @@ export const TIMELINE: readonly JourneyNode[] = [
     title: 'Referral invite',
     when: `${hours(INVITE.opens)}-${hours(INVITE.opens) + 1} h`,
     clock: 'after first use',
-    condition: `From ${hours(INVITE.opens) === 1 ? 'an hour' : `${hours(INVITE.opens)} hours`} after first use and within ${hours(INVITE.closes)} hours, which on the hourly job usually means the next run. Sent between ${clockHour(INVITE_HOURS.from)} and ${clockHour(INVITE_HOURS.to)} restaurant time; after a late dinner it waits for the morning. Only while Refer a friend is on (it starts off). Its window closes exactly where the review request’s opens, so no guest is owed both at once.`,
+    condition: `From ${hours(INVITE.opens) === 1 ? 'an hour' : `${hours(INVITE.opens)} hours`} after first use and within ${hours(INVITE.closes)} hours, which on the hourly job usually means the next run. Sent between ${clockHour(INVITE.hours.from)} and ${clockHour(INVITE.hours.to)} restaurant time; after a late dinner it waits for the morning. Only while Refer a friend is on (it starts off). Its window closes exactly where the review request’s opens, so no guest is owed both at once.`,
     doors: ['restaurant', 'friend'],
     text: 'on',
     sample: sms(
@@ -169,9 +160,9 @@ export const LOOP = 'That friend came in through the third door at the top of th
 /** The birthday text, a side branch: its own clock and no place in the sequence. */
 export const BIRTHDAY = {
   title: 'Birthday',
-  when: clockHour(BIRTHDAY_HOUR),
+  when: clockHour(BIRTHDAY_SEND_HOUR),
   clock: 'every birthday',
-  condition: `From ${clockHour(BIRTHDAY_HOUR)} restaurant time on the birthday, once a year, only when a birthday was given at signup. A missed day is not carried over. Owners can switch it off.`,
+  condition: `From ${clockHour(BIRTHDAY_SEND_HOUR)} restaurant time on the birthday, once a year, only when a birthday was given at signup. A missed day is not carried over. Owners can switch it off.`,
   text: 'on' as const,
   sample: sms(
     'Happy birthday, Nadia.',

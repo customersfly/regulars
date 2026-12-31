@@ -74,7 +74,7 @@
   {/if}
 
   <div>
-    <Results stats={data.stats} activity={data.activity} bind:range rangeInBand />
+    <Results stats={data.stats} activity={data.activity} bind:range />
   </div>
 
   <div class="mt-6">

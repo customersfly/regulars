@@ -25,7 +25,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
       accent: found.accent,
       isDemo: found.isDemo,
     },
-    gifts: gifts.map((g) => g.description.trim()).filter(Boolean),
+    gifts: gifts.map((g) => g.description),
     /** A key, never an id; the form resolves it again rather than trusting it. */
     via: credit.partner?.key ?? '',
     /** A friend's code on the same terms. It wins when a link carries both. */

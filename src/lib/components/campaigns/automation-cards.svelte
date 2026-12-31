@@ -22,8 +22,6 @@
     },
   } as const;
 
-  export type AutomationType = keyof typeof AUTOMATION_COPY;
-
   export function channelLabel(channels: string): string {
     if (channels === 'both') return 'Email and text';
     return channels === 'sms' ? 'Text only' : 'Email only';
@@ -41,11 +39,12 @@
 <script lang="ts">
   import { formatCount, formatPercent } from '#lib/format.js';
   import { USE_WORDING, type Redemption } from '#lib/redemption.js';
+  import type { Automation } from '#lib/server/automations.js';
   import { Badge } from '#lib/components/ui/badge/index.js';
   import * as Card from '#lib/components/ui/card/index.js';
 
   interface AutomationCard {
-    type: AutomationType;
+    type: Automation;
     active: boolean;
     channels: string;
     /** The live gifts' words, in order. */

@@ -1,4 +1,5 @@
 import type { Upload } from '#lib/server/uploads.js';
+import { LOGO_MAX_BYTES, LOGO_TYPES } from '#lib/validation.js';
 
 /**
  * What an uploaded logo or printable card PDF must be before it is stored. Checked by its bytes
@@ -9,18 +10,16 @@ export type Checked = { upload: Upload } | { problem: string } | { none: true };
 
 // Raster only: an SVG can carry script, and logos are served from our origin. Known by the
 // first bytes, which also name the stored type: a browser's claim names nothing.
-const LOGO_TYPES = [
-  { type: 'image/png', extension: 'png', magic: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] },
-  { type: 'image/jpeg', extension: 'jpg', magic: [0xff, 0xd8, 0xff] },
-  // "RIFF", four bytes of length, then "WEBP".
+const LOGOS: Record<(typeof LOGO_TYPES)[number], { extension: string; magic: (number | null)[] }> =
   {
-    type: 'image/webp',
-    extension: 'webp',
-    magic: [0x52, 0x49, 0x46, 0x46, null, null, null, null, 0x57, 0x45, 0x42, 0x50],
-  },
-];
-export const LOGO_ACCEPT = LOGO_TYPES.map(({ type }) => type).join(',');
-export const LOGO_MAX_BYTES = 2 * 1024 * 1024;
+    'image/png': { extension: 'png', magic: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] },
+    'image/jpeg': { extension: 'jpg', magic: [0xff, 0xd8, 0xff] },
+    // "RIFF", four bytes of length, then "WEBP".
+    'image/webp': {
+      extension: 'webp',
+      magic: [0x52, 0x49, 0x46, 0x46, null, null, null, null, 0x57, 0x45, 0x42, 0x50],
+    },
+  };
 
 /** An empty file input submits a zero-byte file, which means "no logo". */
 export async function readLogo(file: File | null | undefined): Promise<Checked> {
@@ -28,14 +27,14 @@ export async function readLogo(file: File | null | undefined): Promise<Checked> 
   if (file.size > LOGO_MAX_BYTES) return { problem: 'Choose a logo of 2 MB or less.' };
   const body = await file.arrayBuffer();
   const head = new Uint8Array(body, 0, Math.min(12, body.byteLength));
-  const known = LOGO_TYPES.find(({ magic }) =>
-    magic.every((byte, i) => byte === null || head[i] === byte),
+  const contentType = LOGO_TYPES.find((type) =>
+    LOGOS[type].magic.every((byte, i) => byte === null || head[i] === byte),
   );
-  if (!known) return { problem: 'Choose a PNG, JPEG or WebP image for the logo.' };
+  if (!contentType) return { problem: 'Choose a PNG, JPEG or WebP image for the logo.' };
   return {
     upload: {
-      key: `logo-${crypto.randomUUID()}.${known.extension}`,
-      contentType: known.type,
+      key: `logo-${crypto.randomUUID()}.${LOGOS[contentType].extension}`,
+      contentType,
       body,
     },
   };

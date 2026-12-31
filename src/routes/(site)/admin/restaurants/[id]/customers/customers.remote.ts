@@ -11,8 +11,8 @@ const id = v.pipe(v.string(), v.minLength(1));
 export const getCustomers = query(
   v.object({
     id: v.string(),
-    q: v.optional(v.string(), ''),
-    page: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1)), 1),
+    q: v.string(),
+    page: v.pipe(v.number(), v.integer(), v.minValue(1)),
   }),
   async ({ id, q, page }) => {
     const r = await requireRestaurantById(id);

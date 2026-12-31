@@ -1,13 +1,14 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { brand } from '#lib/brand.js';
+  import { firstName } from '#lib/guest-name.js';
+  import Refusal from '#lib/components/refusal.svelte';
+  import { formIssue } from '#lib/form-issues.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { Spinner } from '#lib/components/ui/spinner/index.js';
   import * as Field from '#lib/components/ui/field/index.js';
-  import * as Alert from '#lib/components/ui/alert/index.js';
   import CheckIcon from '@lucide/svelte/icons/check';
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import { askAboutIt } from './demo.remote.js';
 
   /**
@@ -21,10 +22,7 @@
   const lead = askAboutIt.for('demo-lead');
   const { fields } = lead;
 
-  const saved = $derived(lead.result?.saved ? (lead.result.name.split(/\s+/)[0] ?? '') : null);
-  const refusal = $derived(
-    fields.allIssues()?.find((issue) => issue.path.length === 0)?.message ?? null,
-  );
+  const saved = $derived(lead.result?.saved ? firstName(lead.result.name) : null);
   const invalid = (field: 'name' | 'email' | 'phone') =>
     fields[field].issues() ? true : undefined;
 </script>
@@ -104,12 +102,7 @@
           <Field.Error errors={fields.phone.issues()} />
         </Field.Field>
 
-        {#if refusal}
-          <Alert.Root variant="destructive">
-            <CircleAlertIcon />
-            <Alert.Description>{refusal}</Alert.Description>
-          </Alert.Root>
-        {/if}
+        <Refusal message={formIssue(lead)} />
 
         <div>
           <Button

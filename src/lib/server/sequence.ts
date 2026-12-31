@@ -19,34 +19,23 @@ import { dueFor, STAGE_BATCH, STAGES, stillOwed, type StageRow } from '#lib/serv
  * `STAGE_ORDER`, every leg claimed and sent through `deliver`. The welcome is the signup's.
  */
 
-/** What a run did, for the job's log. `stopped` is 1 when the deadline or the call budget cut it short. */
-export interface FollowUpCounts extends Record<string, number> {
-  due: number;
-  sent: number;
-  failed: number;
-  skipped: number;
-  /** Given back (throttle, daily text cap, no provider): still owed, tried next run. */
-  unsent: number;
-  /** Referral rewards issued. */
-  rewards: number;
-  /** A stage whose selection threw; the stages behind it still ran. */
-  errors: number;
-  stopped: number;
-}
-
 /**
  * Channels a run stops using after a refusal that would repeat: a provider throttle or a
  * missing provider closes the channel everywhere, a daily text cap closes texts at that
  * restaurant. Legs on a closed channel are left owed, unclaimed.
  */
 export class RunState {
-  readonly counts: FollowUpCounts = {
+  /** What a run did, for the job's log. `stopped` is 1 when the deadline or the call budget cut it short. */
+  readonly counts = {
     due: 0,
     sent: 0,
     failed: 0,
     skipped: 0,
+    /** Given back (throttle, daily text cap, no provider): still owed, tried next run. */
     unsent: 0,
+    /** Referral rewards issued. */
     rewards: 0,
+    /** A stage whose selection threw; the stages behind it still ran. */
     errors: 0,
     stopped: 0,
   };

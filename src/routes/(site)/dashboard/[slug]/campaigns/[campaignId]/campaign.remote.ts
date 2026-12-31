@@ -65,7 +65,6 @@ export const getComposer = query(v.object({ slug, id }), async (args) => {
       none: budget(),
       byGift: Object.fromEntries(library.map((g) => [g.id, budget(g.promoCode)])),
     },
-    restaurantName: r.name,
     timezone: r.timezone,
     redemption: r.redemption,
   };

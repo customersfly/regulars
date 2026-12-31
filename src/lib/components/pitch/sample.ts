@@ -1,8 +1,8 @@
 import { offerUrl, SAMPLE_OFFER_TOKEN } from '#lib/guest-links.js';
 
 /**
- * The sample restaurant the deck is told through: its offer, its welcome text and the places
- * its codes go. Made up, so no figure or traffic count here is a claim about a real place.
+ * The sample restaurant the deck is told through: its offer, its welcome text (the landing page
+ * and the handbook show it too) and the places its codes go. Made up, so no figure or traffic count here is a claim about a real place.
  */
 
 export const SAMPLE = {

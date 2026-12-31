@@ -5,7 +5,6 @@ import { requireAdmin } from '#lib/server/guards.js';
 import { isPlacesConfigured } from '#lib/server/places.js';
 import { refuse } from '#lib/server/refuse.js';
 import { createRestaurant as create } from '#lib/server/restaurants.js';
-import { LOGO_ACCEPT } from '#lib/server/upload-rules.js';
 
 const text = v.optional(v.string(), '');
 
@@ -15,7 +14,6 @@ export const getNewRestaurantForm = query(async () => {
   return {
     timezones: Intl.supportedValuesOf('timeZone'),
     placesEnabled: isPlacesConfigured(),
-    logoAccept: LOGO_ACCEPT,
   };
 });
 

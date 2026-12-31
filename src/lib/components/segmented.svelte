@@ -1,7 +1,6 @@
 <script lang="ts" generics="T extends string">
   import type { Component } from 'svelte';
   import { RadioGroup } from 'bits-ui';
-  import { toggleVariants } from '#lib/components/ui/toggle/index.js';
   import { cn } from '#lib/utils.js';
 
   /**
@@ -47,10 +46,7 @@
   {#each options as option (option.key)}
     <RadioGroup.Item
       value={option.key}
-      class={cn(
-        toggleVariants({ variant: 'segment', size: 'segment' }),
-        'rounded-[calc(var(--radius-3xl)-0.25rem)] font-bold data-[state=checked]:bg-foreground data-[state=checked]:text-background data-[state=checked]:hover:bg-foreground',
-      )}
+      class="inline-flex h-10 items-center justify-center gap-1 rounded-[calc(var(--radius-3xl)-0.25rem)] bg-transparent px-4 text-small font-bold whitespace-nowrap transition-all hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 data-[state=checked]:bg-foreground data-[state=checked]:text-background data-[state=checked]:hover:bg-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0"
     >
       {#if option.icon}<option.icon class="size-4" />{/if}
       <span class={[compact && option.icon && 'max-[22.5rem]:sr-only']}>{option.label}</span>

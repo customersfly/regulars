@@ -6,28 +6,6 @@
     both: 'Email and text',
     sms: 'Text only',
   };
-
-  /** The composer's view of a saved campaign: the fields it edits. */
-  export interface Draft {
-    id: string;
-    name: string;
-    status: string;
-    channels: Channels;
-    subject: string;
-    body: string;
-    smsBody: string;
-    templateId: string | null;
-    scheduledFor: Date | null;
-    /** The gift it carries, retired or not. */
-    gifts: (LibraryGift & { retiredAt: Date | null })[];
-  }
-
-  export interface LibraryGift {
-    id: string;
-    name: string;
-    description: string;
-    promoCode: string | null;
-  }
 </script>
 
 <script lang="ts">
@@ -35,10 +13,11 @@
   import { toast } from 'svelte-sonner';
   import { countOf, zoneLabel } from '#lib/format.js';
   import { dropped, gsm7, segments, septets, sendsEmail, sendsSms } from '#lib/sms.js';
-  import { dateTimeLocalInZone, zonedDateFormat } from '#lib/wall-clock.js';
+  import { dateTimeLocalInZone, WEEKDAY_TIME, zonedDateFormat } from '#lib/wall-clock.js';
+  import type { CampaignDetail, GiftRow } from '#lib/server/campaigns.js';
+  import Refusal from '#lib/components/refusal.svelte';
   import Segmented from '#lib/components/segmented.svelte';
-  import { fieldIssues, fieldName, formIssue } from '#lib/components/admin/issues.js';
-  import * as Alert from '#lib/components/ui/alert/index.js';
+  import { fieldIssues, fieldName, formIssue } from '#lib/form-issues.js';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import * as Card from '#lib/components/ui/card/index.js';
@@ -48,13 +27,29 @@
   import { Spinner } from '#lib/components/ui/spinner/index.js';
   import { Textarea } from '#lib/components/ui/textarea/index.js';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import MailIcon from '@lucide/svelte/icons/mail';
   import type { Snippet } from 'svelte';
   import type { RemoteForm } from '$app/server';
 
-  type Form<Fields extends Record<string, string>> = Omit<RemoteForm<Fields, unknown>, 'for'>;
+  type Form<Fields extends Record<string, string>, Result = unknown> = Omit<
+    RemoteForm<Fields, Result>,
+    'for'
+  >;
   type Keyed = { slug: string; id: string };
+  /** The composer's view of a saved campaign. `gifts` is the one it carries, retired or not. */
+  type Draft = Pick<
+    CampaignDetail,
+    | 'name'
+    | 'status'
+    | 'channels'
+    | 'subject'
+    | 'body'
+    | 'smsBody'
+    | 'templateId'
+    | 'scheduledFor'
+    | 'gifts'
+  >;
+  type LibraryGift = Pick<GiftRow, 'id' | 'name' | 'description' | 'promoCode'>;
 
   /**
    * A one-off campaign while it can still change (a draft or a schedule): the message, who it
@@ -68,7 +63,6 @@
     audience,
     open,
     smsBudget,
-    restaurantName,
     timezone,
     forms,
     preview,
@@ -83,7 +77,6 @@
     open: { email: boolean; sms: boolean };
     /** Septets left for the owner's words, with no gift or with each gift's code and link. */
     smsBudget: { none: number; byGift: Record<string, number> };
-    restaurantName: string;
     /** The restaurant's zone: the schedule is a time on its clock. */
     timezone: string;
     forms: {
@@ -101,18 +94,9 @@
       schedule: Form<Keyed & { when: string }>;
       cancel: Form<Keyed>;
       remove: Form<Keyed>;
-      test: Omit<
-        RemoteForm<
-          {
-            slug: string;
-            channels: Channels;
-            subject?: string;
-            body?: string;
-            templateId?: string;
-          },
-          { to: string }
-        >,
-        'for'
+      test: Form<
+        { slug: string; channels: Channels; subject?: string; body?: string; templateId?: string },
+        { to: string }
       >;
     };
     /** The preview, given what the composer holds; rendered beside the form. */
@@ -147,9 +131,7 @@
 
   let email = $derived(sendsEmail(values.channels));
   let text = $derived(sendsSms(values.channels));
-  let smsRoom = $derived(
-    values.templateId ? (smsBudget.byGift[values.templateId] ?? smsBudget.none) : smsBudget.none,
-  );
+  let smsRoom = $derived(smsBudget.byGift[values.templateId] ?? smsBudget.none);
   let smsUsed = $derived(septets(gsm7(values.smsBody)));
   let smsOver = $derived(smsUsed > smsRoom);
   // Retired since the draft was saved: the library no longer lists it.
@@ -158,7 +140,7 @@
   let reach = $derived(audience[saved.channels]);
 
   // The preview follows the typing, a moment behind it, so each keystroke is not a request.
-  let previewed = $state(untrack(() => ({ ...fields(draft) })));
+  let previewed = $state(untrack(() => fields(draft)));
   $effect(() => {
     const next = { ...values };
     const timer = setTimeout(() => (previewed = next), 400);
@@ -166,13 +148,7 @@
   });
 
   // The picker's value is a wall clock: read as UTC and printed as UTC, it prints as typed.
-  const wallClock = zonedDateFormat('UTC', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+  const wallClock = zonedDateFormat('UTC', WEEKDAY_TIME);
   let later = $derived(
     timing === 'later' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(when)
       ? wallClock.format(new Date(`${when}:00Z`))
@@ -216,22 +192,6 @@
   let starting = $derived(forms.send.pending + forms.schedule.pending > 0);
 </script>
 
-<!-- The mail header the confirmation shows: labels left, values right. -->
-{#snippet header(rows: [string, string][])}
-  <dl
-    class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 rounded-xl bg-muted p-4 text-caption"
-  >
-    {#each rows as [term, detail] (term)}
-      <dt class="font-bold">{term}</dt>
-      <dd class="text-pretty break-words text-muted-foreground">{detail}</dd>
-    {/each}
-  </dl>
-{/snippet}
-
-{#snippet hiddenKey(form: Form<Keyed>)}
-  <input {...form.fields.slug.as('hidden', slug)} />
-{/snippet}
-
 <div class="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:items-start">
   <div class="flex min-w-0 flex-col gap-4">
     <Card.Root class="gap-4 [--card-spacing:--spacing(6)] max-sm:[--card-spacing:--spacing(4)]">
@@ -250,12 +210,7 @@
         >
           <input {...forms.save.fields.slug.as('hidden', slug)} />
           <Field.FieldGroup>
-            {#if formIssue(forms.save)}
-              <Alert.Root variant="destructive">
-                <CircleAlertIcon />
-                <Alert.Description>{formIssue(forms.save)}</Alert.Description>
-              </Alert.Root>
-            {/if}
+            <Refusal message={formIssue(forms.save)} />
 
             <Field.Field data-invalid={saveIssues.name ? true : undefined}>
               <Field.FieldLabel for="name">Name</Field.FieldLabel>
@@ -280,9 +235,9 @@
                 bind:value={values.channels}
                 class="w-full"
               >
-                <NativeSelect.Option value="email">Email</NativeSelect.Option>
-                <NativeSelect.Option value="both">Email and text</NativeSelect.Option>
-                <NativeSelect.Option value="sms">Text only</NativeSelect.Option>
+                {#each Object.entries(CHANNEL_LABELS) as [value, label] (value)}
+                  <NativeSelect.Option {value}>{label}</NativeSelect.Option>
+                {/each}
               </NativeSelect.Root>
               <Field.FieldDescription>
                 Each guest hears only on the channels they agreed to:
@@ -431,24 +386,18 @@
               The draft is gone for good. Nothing has been sent from it.
             </AlertDialog.Description>
           </AlertDialog.Header>
-          {#if formIssue(forms.remove)}
-            <Alert.Root variant="destructive">
-              <CircleAlertIcon />
-              <Alert.Description>{formIssue(forms.remove)}</Alert.Description>
-            </Alert.Root>
-          {/if}
+          <Refusal message={formIssue(forms.remove)} />
           <AlertDialog.Footer>
-            <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Keep it</AlertDialog.Cancel>
+            <AlertDialog.Cancel>Keep it</AlertDialog.Cancel>
             <form
               {...forms.remove.enhance(async ({ submit }) => {
                 if (await submit()) toast.success('Draft deleted.');
               })}
             >
-              {@render hiddenKey(forms.remove)}
+              <input {...forms.remove.fields.slug.as('hidden', slug)} />
               <AlertDialog.Action
                 type="submit"
                 variant="destructive"
-                size="cta-sm"
                 disabled={forms.remove.pending > 0}
               >
                 {#if forms.remove.pending > 0}<Spinner data-icon="inline-start" />{/if}
@@ -468,14 +417,8 @@
         <Card.Title level={3}>Send</Card.Title>
         <Card.Description class="text-caption leading-snug">
           {#if draft?.status === 'scheduled' && draft.scheduledFor}
-            Scheduled for
-            {zonedDateFormat(timezone, {
-              weekday: 'short',
-              month: 'short',
-              day: 'numeric',
-              hour: 'numeric',
-              minute: '2-digit',
-            }).format(draft.scheduledFor)}. You can still change it, move it or stop it.
+            Scheduled for {zonedDateFormat(timezone, WEEKDAY_TIME).format(draft.scheduledFor)}. You
+            can still change it, move it or stop it.
           {:else}
             <span class="font-bold text-foreground tabular-nums">{countOf(reach, 'guest')}</span>
             on the channels you saved, right now.
@@ -512,12 +455,7 @@
           </Field.Field>
         {/if}
 
-        {#if startRefusal}
-          <Alert.Root variant="destructive">
-            <CircleAlertIcon />
-            <Alert.Description>{startRefusal}</Alert.Description>
-          </Alert.Root>
-        {/if}
+        <Refusal message={startRefusal} />
 
         <AlertDialog.Root bind:open={sendOpen}>
           <AlertDialog.Trigger disabled={blocker !== null}>
@@ -546,9 +484,7 @@
           >
             <AlertDialog.Header>
               <AlertDialog.Title class="text-balance">
-                {later && timing === 'later'
-                  ? `Schedule for ${later}?`
-                  : `Send to ${countOf(reach, 'guest')} now?`}
+                {later ? `Schedule for ${later}?` : `Send to ${countOf(reach, 'guest')} now?`}
               </AlertDialog.Title>
               <AlertDialog.Description>
                 Once it starts it cannot be undone. You can stop it partway, but a guest already
@@ -559,26 +495,32 @@
                 {/if}
               </AlertDialog.Description>
             </AlertDialog.Header>
-            {@render header([
-              ['Send by', CHANNEL_LABELS[saved.channels]],
-              ...(sendsEmail(saved.channels)
-                ? [['Subject', saved.subject] as [string, string]]
-                : []),
-              ...(!sendsEmail(saved.channels) ? [['Text', saved.smsBody] as [string, string]] : []),
-              [
-                'Gift',
-                savedGift ? `${savedGift.name} · ${savedGift.description}` : 'None, just news',
-              ],
-              ['When', timing === 'later' && later ? `${later}, ${zoneLabel(timezone)}` : 'Now'],
-              [
-                'To',
-                timing === 'later'
-                  ? `Your list when it goes out (${countOf(reach, 'guest')} today)`
-                  : countOf(reach, 'guest'),
-              ],
-            ])}
+            <dl
+              class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 rounded-xl bg-muted p-4 text-caption"
+            >
+              {#each
+                [
+                  ['Send by', CHANNEL_LABELS[saved.channels]],
+                  sendsEmail(saved.channels) ? ['Subject', saved.subject] : ['Text', saved.smsBody],
+                  [
+                    'Gift',
+                    savedGift ? `${savedGift.name} · ${savedGift.description}` : 'None, just news',
+                  ],
+                  ['When', later ? `${later}, ${zoneLabel(timezone)}` : 'Now'],
+                  [
+                    'To',
+                    timing === 'later'
+                      ? `Your list when it goes out (${countOf(reach, 'guest')} today)`
+                      : countOf(reach, 'guest'),
+                  ],
+                ] as [term, detail] (term)
+              }
+                <dt class="font-bold">{term}</dt>
+                <dd class="text-pretty break-words text-muted-foreground">{detail}</dd>
+              {/each}
+            </dl>
             <AlertDialog.Footer>
-              <AlertDialog.Cancel variant="cta-outline" size="cta-sm">Not yet</AlertDialog.Cancel>
+              <AlertDialog.Cancel>Not yet</AlertDialog.Cancel>
               {#if timing === 'later'}
                 <form
                   {...forms.schedule.enhance(async ({ submit }) => {
@@ -588,9 +530,9 @@
                     if (done) toast.success(`Scheduled for ${later}.`);
                   })}
                 >
-                  {@render hiddenKey(forms.schedule)}
+                  <input {...forms.schedule.fields.slug.as('hidden', slug)} />
                   <input {...forms.schedule.fields.when.as('hidden', when)} />
-                  <AlertDialog.Action type="submit" variant="cta" size="cta-sm" disabled={starting}>
+                  <AlertDialog.Action type="submit" variant="cta" disabled={starting}>
                     {#if starting}<Spinner data-icon="inline-start" />{/if}
                     Schedule it
                   </AlertDialog.Action>
@@ -603,8 +545,8 @@
                     if (done) toast.success('Sending. You can leave this page: it carries on.');
                   })}
                 >
-                  {@render hiddenKey(forms.send)}
-                  <AlertDialog.Action type="submit" variant="cta" size="cta-sm" disabled={starting}>
+                  <input {...forms.send.fields.slug.as('hidden', slug)} />
+                  <AlertDialog.Action type="submit" variant="cta" disabled={starting}>
                     {#if starting}<Spinner data-icon="inline-start" />{/if}
                     Send it now
                   </AlertDialog.Action>
@@ -636,16 +578,9 @@
                   a new one.
                 </AlertDialog.Description>
               </AlertDialog.Header>
-              {#if formIssue(forms.cancel)}
-                <Alert.Root variant="destructive">
-                  <CircleAlertIcon />
-                  <Alert.Description>{formIssue(forms.cancel)}</Alert.Description>
-                </Alert.Root>
-              {/if}
+              <Refusal message={formIssue(forms.cancel)} />
               <AlertDialog.Footer>
-                <AlertDialog.Cancel variant="cta-outline" size="cta-sm">
-                  Keep it scheduled
-                </AlertDialog.Cancel>
+                <AlertDialog.Cancel>Keep it scheduled</AlertDialog.Cancel>
                 <form
                   {...forms.cancel.enhance(async ({ submit }) => {
                     if (!(await submit())) return;
@@ -653,11 +588,10 @@
                     toast.success('Stopped. It will not go out.');
                   })}
                 >
-                  {@render hiddenKey(forms.cancel)}
+                  <input {...forms.cancel.fields.slug.as('hidden', slug)} />
                   <AlertDialog.Action
                     type="submit"
                     variant="destructive"
-                    size="cta-sm"
                     disabled={forms.cancel.pending > 0}
                   >
                     {#if forms.cancel.pending > 0}<Spinner data-icon="inline-start" />{/if}
@@ -716,12 +650,7 @@
             <p class="text-caption leading-snug text-muted-foreground">
               Emails this to you as it stands, unsaved changes included.
             </p>
-            {#if formIssue(forms.test)}
-              <Alert.Root variant="destructive">
-                <CircleAlertIcon />
-                <Alert.Description>{formIssue(forms.test)}</Alert.Description>
-              </Alert.Root>
-            {/if}
+            <Refusal message={formIssue(forms.test)} />
           </form>
         {/if}
         {@render preview(previewed)}

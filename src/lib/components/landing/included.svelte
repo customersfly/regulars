@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { BIRTHDAY_SEND_HOUR } from '#lib/stages.js';
+  import { clockHour } from '#lib/wall-clock.js';
   import Mark from '#lib/components/mark.svelte';
   import SectionHead from './section-head.svelte';
 
@@ -27,7 +29,7 @@
     },
     {
       title: 'Birthdays',
-      copy: 'A treat on the day for guests who gave a birthday, from 9am local time, once a year.',
+      copy: `A treat on the day for guests who gave a birthday, from ${clockHour(BIRTHDAY_SEND_HOUR)} local time, once a year.`,
     },
     {
       title: 'One-time campaigns',

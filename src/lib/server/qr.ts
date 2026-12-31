@@ -64,12 +64,12 @@ async function deflate(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<Array
 }
 
 /**
- * The code as a greyscale PNG about `targetPx` wide, a whole number of pixels per module (a
+ * The code as a greyscale PNG about 1200 px wide, a whole number of pixels per module (a
  * module split across pixels is a blurred edge a phone gives up on), declared at 300 DPI.
  */
-export async function qrPng(data: string, targetPx = 1200): Promise<Uint8Array<ArrayBuffer>> {
+export async function qrPng(data: string): Promise<Uint8Array<ArrayBuffer>> {
   const qr = encode(data, { border: QUIET_ZONE });
-  const scale = Math.max(1, Math.ceil(targetPx / qr.size));
+  const scale = Math.ceil(1200 / qr.size);
   const width = qr.size * scale;
 
   // One filter byte (0) per scanline, then one byte per pixel.

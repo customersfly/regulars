@@ -1,7 +1,5 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import type { HTMLAttributes } from 'svelte/elements';
-
   /**
    * The printed gift ticket every guest screen shares, as the email's ticket is: a body, a
    * dashed tear line with a notch punched in each edge, then the stub. `stock` is white card;
@@ -15,8 +13,7 @@
     overlay,
     children,
     class: className,
-    ...rest
-  }: HTMLAttributes<HTMLDivElement> & {
+  }: {
     tone?: 'stock' | 'filled';
     /** `sm` for a ticket printed inside another surface (the redeem sheet). */
     size?: 'md' | 'sm';
@@ -24,13 +21,14 @@
     /** Laid over the whole ticket, outside the masked parts: a ticket that is itself a control. */
     overlay?: Snippet;
     children: Snippet;
+    class?: string;
   } = $props();
 
   let fill = $derived(tone === 'filled' ? 'bg-primary text-primary-foreground' : 'bg-card');
   let pad = $derived(size === 'sm' ? 'px-4' : 'px-5');
 </script>
 
-<div class={['ticket', className]} data-tone={tone} data-size={size} {...rest}>
+<div class={['ticket', className]} data-tone={tone} data-size={size}>
   <div
     class={['part body', fill, pad, size === 'sm' ? 'py-3.5' : 'py-5']}
     data-torn={stub ? '' : undefined}

@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, lte, sql, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, lte, sql, type SQL } from 'drizzle-orm';
 import { countOf } from '#lib/format.js';
 import { gsm7, legible, sendsEmail, sendsSms, septets } from '#lib/sms.js';
 import { db } from '#lib/server/db/index.js';
@@ -7,15 +7,15 @@ import {
   campaignRun,
   customer,
   message,
-  offerTemplate,
   restaurant,
   type Channels,
   type Restaurant,
 } from '#lib/server/db/schema.js';
+import { listGifts } from '#lib/server/campaigns.js';
 import { configuredChannels, reachableOn, restaurantAutomates } from '#lib/server/eligibility.js';
 import { sendBudget, type SendBudget } from '#lib/server/delivery.js';
 import { consumeRateLimit } from '#lib/server/rate-limit.js';
-import { driveRun, type BatchCounts, type DriveResult } from '#lib/server/runs.js';
+import { driveRun, openFor, type BatchCounts, type DriveResult } from '#lib/server/runs.js';
 import { smsBodyBudget } from '#lib/server/sms/templates.js';
 import { parseDateTimeLocalInZone } from '#lib/server/time.js';
 
@@ -45,21 +45,8 @@ export type BroadcastField = keyof BroadcastInput | 'form';
 export type Problems = { problems: [BroadcastField, string][] };
 
 /** A library gift a broadcast may carry: the restaurant's own, outside any automation, live. */
-async function libraryGift(restaurantId: string, templateId: string) {
-  const [row] = await db()
-    .select({ id: offerTemplate.id, promoCode: offerTemplate.promoCode })
-    .from(offerTemplate)
-    .where(
-      and(
-        eq(offerTemplate.id, templateId),
-        eq(offerTemplate.restaurantId, restaurantId),
-        isNull(offerTemplate.campaignId),
-        isNull(offerTemplate.retiredAt),
-      ),
-    )
-    .limit(1);
-  return row;
-}
+const libraryGift = async (restaurantId: string, templateId: string) =>
+  (await listGifts(restaurantId, null)).find((g) => g.id === templateId);
 
 /**
  * Creates a draft, or rewrites one that has not started. An unknown channel reads as email, so a
@@ -157,13 +144,10 @@ export async function deleteDraft(restaurantId: string, campaignId: string): Pro
  * provider. Offers a guest already holds play no part, since an offer never expires.
  */
 export async function audienceSize(restaurantId: string, channels: Channels): Promise<number> {
-  const [row] = await db()
-    .select({ n: sql<number>`count(*)::int` })
-    .from(customer)
-    .where(
-      and(eq(customer.restaurantId, restaurantId), reachableOn(channels, configuredChannels())),
-    );
-  return row.n;
+  return db().$count(
+    customer,
+    and(eq(customer.restaurantId, restaurantId), reachableOn(channels, configuredChannels())),
+  );
 }
 
 export type StartRefusal =
@@ -216,13 +200,8 @@ async function startable(r: Restaurant, campaignId: string): Promise<Checked> {
   if (found.templateId && !(await libraryGift(r.id, found.templateId))) {
     return { refused: 'gift-retired' };
   }
-  const configured = configuredChannels();
-  if (
-    !(sendsEmail(found.channels) && configured.email) &&
-    !(sendsSms(found.channels) && configured.sms)
-  ) {
-    return { refused: 'unconfigured' };
-  }
+  const open = openFor(found.channels);
+  if (!open.email && !open.sms) return { refused: 'unconfigured' };
   const recipients = await audienceSize(r.id, found.channels);
   if (recipients === 0) return { refused: 'no-recipients' };
   if (recipients > MAX_RECIPIENTS) return { refused: 'too-many-recipients' };

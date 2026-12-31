@@ -1,8 +1,7 @@
 /**
  * The ink a restaurant's guest pages are printed in: a short list, never a free colour.
  * Each ink is `--primary-ink` on the guest paper and sets 11px text there, so every value
- * is measured: at least 4.9:1 against the guest cream and 4.3:1 against its muted fill,
- * and the ink clears `soft` (the monogram's fill) at 4.2:1 at the monogram's size.
+ * is measured: at least 4.9:1 against the guest cream and 4.3:1 against its muted fill.
  */
 
 export interface GuestAccent {
@@ -10,9 +9,7 @@ export interface GuestAccent {
   label: string;
   /** Text-weight ink, as `oklch()`. */
   ink: string;
-  /** The monogram's fill behind the ink. */
-  soft: string;
-  /** What a guest presses: the primary button's fill, the ticked checkbox, the focus ring. */
+  /** The primary button's fill, the ticked checkbox and the monogram's disc. */
   fill: string;
   /** Text on `fill`, measured against it like the ink against the cream. */
   onFill: string;
@@ -50,7 +47,6 @@ export const GUEST_ACCENTS = [
     key: 'amber',
     label: 'Amber',
     ink: 'oklch(0.54 0.1206 66)',
-    soft: 'oklch(0.93 0.036 66)',
     fill: 'oklch(0.8 0.152 78)',
     onFill: 'oklch(0.2137 0.0212 62)',
   },
@@ -58,7 +54,6 @@ export const GUEST_ACCENTS = [
     key: 'terracotta',
     label: 'Terracotta',
     ink: 'oklch(0.52 0.13 38)',
-    soft: 'oklch(0.93 0.039 38)',
     fill: 'oklch(0.52 0.13 38)',
     onFill: CREAM,
   },
@@ -66,7 +61,6 @@ export const GUEST_ACCENTS = [
     key: 'burgundy',
     label: 'Burgundy',
     ink: 'oklch(0.46 0.13 15)',
-    soft: 'oklch(0.93 0.039 15)',
     fill: 'oklch(0.46 0.13 15)',
     onFill: CREAM,
   },
@@ -74,7 +68,6 @@ export const GUEST_ACCENTS = [
     key: 'olive',
     label: 'Olive',
     ink: 'oklch(0.5 0.09 120)',
-    soft: 'oklch(0.93 0.027 120)',
     fill: 'oklch(0.5 0.09 120)',
     onFill: CREAM,
   },
@@ -82,7 +75,6 @@ export const GUEST_ACCENTS = [
     key: 'forest',
     label: 'Forest',
     ink: 'oklch(0.48 0.08 155)',
-    soft: 'oklch(0.93 0.024 155)',
     fill: 'oklch(0.48 0.08 155)',
     onFill: CREAM,
   },
@@ -90,7 +82,6 @@ export const GUEST_ACCENTS = [
     key: 'teal',
     label: 'Teal',
     ink: 'oklch(0.5 0.075 200)',
-    soft: 'oklch(0.93 0.022 200)',
     fill: 'oklch(0.5 0.075 200)',
     onFill: CREAM,
   },
@@ -98,7 +89,6 @@ export const GUEST_ACCENTS = [
     key: 'navy',
     label: 'Navy',
     ink: 'oklch(0.45 0.09 260)',
-    soft: 'oklch(0.93 0.027 260)',
     fill: 'oklch(0.45 0.09 260)',
     onFill: CREAM,
   },
@@ -106,7 +96,6 @@ export const GUEST_ACCENTS = [
     key: 'plum',
     label: 'Plum',
     ink: 'oklch(0.46 0.1 320)',
-    soft: 'oklch(0.93 0.03 320)',
     fill: 'oklch(0.46 0.1 320)',
     onFill: CREAM,
   },

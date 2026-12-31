@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { toast } from 'svelte-sonner';
-  import { zonedDateFormat } from '#lib/wall-clock.js';
+  import { DAY, zonedDateFormat } from '#lib/wall-clock.js';
   import CopyButton from './copy-button.svelte';
-  import { formIssue } from './issues.js';
+  import { formIssue } from '#lib/form-issues.js';
   import { removeCard, uploadCard } from './cards.remote';
   import * as Alert from '#lib/components/ui/alert/index.js';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -15,6 +15,7 @@
   import DownloadIcon from '@lucide/svelte/icons/download';
   import FileTextIcon from '@lucide/svelte/icons/file-text';
   import UploadIcon from '@lucide/svelte/icons/upload';
+  import type { printable } from '#lib/server/qr.js';
 
   /** One signup code and its printable card, for the restaurant's tables and each partner's window alike. */
   let {
@@ -28,15 +29,7 @@
   }: {
     restaurantId: string;
     timezone: string;
-    print: {
-      card: { of: 'restaurant' | 'partner'; id: string };
-      url: string;
-      /** Server-rendered by `qrSvg`, which pins the code dark on white. */
-      svg: string;
-      pdf: { uploaded: boolean; uploadedAt: Date | null };
-      /** Null when there is no welcome offer to put on a card. */
-      prompt: string | null;
-    };
+    print: Awaited<ReturnType<typeof printable>>;
     /** What the stored file is called: "Table card", "Window card". */
     fileLabel: string;
     codeHint: string;
@@ -58,9 +51,7 @@
   let stepsOpen = $state<boolean | null>(null);
   let showSteps = $derived(stepsOpen ?? !print.pdf.uploaded);
 
-  let date = $derived(
-    zonedDateFormat(timezone, { month: 'short', day: 'numeric', year: 'numeric' }),
-  );
+  let date = $derived(zonedDateFormat(timezone, DAY));
 
   /** Says how a form went; a success forgets the staged file. */
   async function settle(

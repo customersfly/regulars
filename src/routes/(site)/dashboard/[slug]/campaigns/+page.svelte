@@ -60,7 +60,6 @@
         slug={r.slug}
         limit={null}
         redemption={view.redemption}
-        named
         label="gift"
         placeholder="A second pizza, half price"
         usedWord={USE_WORDING[view.redemption].counted}

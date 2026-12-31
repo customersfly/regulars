@@ -46,12 +46,7 @@
     </div>
   {:else}
     <div>
-      <Results
-        stats={results.stats}
-        activity={results.activity}
-        bind:range={range.key}
-        rangeInBand
-      />
+      <Results stats={results.stats} activity={results.activity} bind:range={range.key} />
     </div>
     <DownloadsCard
       slug={r.slug}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { zonedDateFormat } from '#lib/wall-clock.js';
+  import { DAY, zonedDateFormat } from '#lib/wall-clock.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import * as Card from '#lib/components/ui/card/index.js';
   import DownloadIcon from '@lucide/svelte/icons/download';
@@ -19,9 +19,7 @@
     timezone: string;
   } = $props();
 
-  let date = $derived(
-    zonedDateFormat(timezone, { month: 'short', day: 'numeric', year: 'numeric' }),
-  );
+  let date = $derived(zonedDateFormat(timezone, DAY));
 </script>
 
 <Card.Root class="gap-0">

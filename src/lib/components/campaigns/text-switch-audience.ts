@@ -1,4 +1,4 @@
-import { clockHour } from '#lib/components/handbook/journey.js';
+import { clockHour } from '#lib/wall-clock.js';
 import { countOf } from '#lib/format.js';
 import { STAGE_TIMING } from '#lib/stages.js';
 

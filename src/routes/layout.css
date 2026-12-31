@@ -228,31 +228,23 @@
   }
 }
 
-/* The pitch deck's scroll-triggered reveal, and nothing else's. The hidden state applies
-   only under `.js-reveal`, set by the attachment, so content stays visible without JS. */
+/* The pitch deck's entrance. Only the `reveal` attachment sets it, so content shows without JS. */
 @utility reveal {
-  opacity: 1;
-  transform: none;
+  transition:
+    opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: var(--reveal-delay, 0ms);
 
-  &.js-reveal {
+  &:not(.is-revealed) {
     opacity: 0;
     transform: translateY(1.75rem);
-    transition:
-      opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1),
-      transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
-    transition-delay: var(--reveal-delay, 0ms);
-  }
-
-  &.js-reveal.is-revealed {
-    opacity: 1;
-    transform: none;
   }
 }
 
 /* Revealed at once in print, which never scrolls a slide into view, and wherever motion
    is reduced. */
 @media print, (prefers-reduced-motion: reduce) {
-  .reveal.js-reveal {
+  .reveal {
     opacity: 1;
     transform: none;
     transition: none;

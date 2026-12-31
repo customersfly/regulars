@@ -4,12 +4,14 @@
   import { rail } from '#lib/attachments/rail.js';
   import { signupPath } from '#lib/guest-links.js';
   import {
+    LOGO_MAX_BYTES,
+    LOGO_TYPES,
     restaurantProblems,
     type RestaurantField,
     type RestaurantInput,
   } from '#lib/validation.js';
   import Seo from '#lib/components/seo.svelte';
-  import { fieldIssues, fieldName, formIssue } from '#lib/components/admin/issues.js';
+  import { fieldIssues, fieldName, formIssue } from '#lib/form-issues.js';
   import RestaurantFields, {
     type RestaurantFieldErrors,
     type RestaurantSectionId,
@@ -70,6 +72,13 @@
     },
   ];
 
+  const ON_CREATE = [
+    'The welcome offer starts sending to anyone who signs up.',
+    'The birthday offer opens on the same wording, already on.',
+    'Refer a friend is set up and left off until the owner turns it on.',
+    'You land on the restaurant’s page to invite its owner and order the table card.',
+  ];
+
   let step = $state(0);
   // The furthest step reached: the pills up to it can be clicked, the rest wait.
   let reached = $state(0);
@@ -101,13 +110,11 @@
   );
   let formMessage = $state<string | undefined>();
 
-  const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
-
   function logoProblem(): string | null {
     if (!logoFile) return null;
-    if (!LOGO_TYPES.includes(logoFile.type))
+    if (!(LOGO_TYPES as readonly string[]).includes(logoFile.type))
       return 'Choose a PNG, JPEG or WebP image for the logo.';
-    return logoFile.size > 2 * 1024 * 1024 ? 'Choose a logo of 2 MB or less.' : null;
+    return logoFile.size > LOGO_MAX_BYTES ? 'Choose a logo of 2 MB or less.' : null;
   }
 
   // The file itself, not its name: a corrected logo often keeps the name of the refused one.
@@ -135,7 +142,6 @@
   // Live once a step has been tried: a fixed field's message goes as it is fixed.
   let problems = $derived(found.map((list, i) => (checked[i] ? list : [])));
   let errors: RestaurantFieldErrors = $derived(Object.fromEntries(problems.flat()));
-  let done = $derived(found.map((list) => list.length === 0));
   let submitting = $derived(createRestaurant.pending > 0);
 
   /** Shows a step's messages: from two, the focused summary lists them; one takes its field. */
@@ -185,7 +191,7 @@
 <nav {@attach rail} aria-label="Steps" class="-mx-4 mb-6 rail-fade overflow-x-auto px-4 py-1">
   <ol class="flex min-w-max items-center gap-2">
     {#each STEPS as s, i (s.label)}
-      {const complete = $derived(done[i] && i < reached && i !== step)}
+      {const complete = $derived(!found[i].length && i < reached && i !== step)}
       {const pill = $derived([
         'flex items-center gap-2 rounded-full py-2 text-sm font-bold whitespace-nowrap',
         i === step ? 'bg-foreground pr-4 pl-2 text-background' : 'bg-card pr-2 pl-2 sm:pr-4',
@@ -271,7 +277,6 @@
         formMessage = formIssue(createRestaurant);
         const first = STEPS.findIndex((s) => s.fields.some((field) => field in issues));
         if (first >= 0) {
-          checked[first] = true;
           showProblems(first);
         } else {
           await tick();
@@ -290,7 +295,6 @@
                 {errors}
                 timezones={setup.timezones}
                 placesEnabled={setup.placesEnabled}
-                logoAccept={setup.logoAccept}
                 named={(field) =>
                   fieldName(createRestaurant, field, field === 'logo' ? 'file' : 'text')
                 }
@@ -350,22 +354,12 @@
           </span>.
         </span>
       </li>
-      <li class="flex gap-2">
-        <CheckIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-        <span>The welcome offer starts sending to anyone who signs up.</span>
-      </li>
-      <li class="flex gap-2">
-        <CheckIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-        <span>The birthday offer opens on the same wording, already on.</span>
-      </li>
-      <li class="flex gap-2">
-        <CheckIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-        <span>Refer a friend is set up and left off until the owner turns it on.</span>
-      </li>
-      <li class="flex gap-2">
-        <CheckIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-        <span>You land on the restaurant’s page to invite its owner and order the table card.</span>
-      </li>
+      {#each ON_CREATE as line (line)}
+        <li class="flex gap-2">
+          <CheckIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          <span>{line}</span>
+        </li>
+      {/each}
     </ul>
   </aside>
 </div>
