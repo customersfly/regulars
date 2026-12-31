@@ -9,6 +9,7 @@ import {
   makeOffer,
   makeOfferItems,
   makeRestaurant,
+  makeRun,
 } from '../../tests/support/rows.ts';
 import { test } from '../../tests/support/test.ts';
 import { db } from './db/index.ts';
@@ -244,6 +245,10 @@ test('a guest gets at most the texts promised in any 30 days, sent and in flight
   expect(sms.sendSms).toHaveBeenCalledTimes(1);
   // The claim was given back: still owed once there is room.
   expect(await rows(s.issued.id)).toHaveLength(1);
+  // A run's is settled instead, so the run can close.
+  const run = await makeRun({ id: s.leg().campaignId });
+  await deliver({ ...s.leg('sms', 'birthday'), runId: run.id });
+  expect((await rows(s.issued.id)).map((m) => m.status).sort()).toEqual(['sent', 'skipped']);
   expect((await deliver(s.leg('email', 'review-request'))).status).toBe('sent');
 });
 

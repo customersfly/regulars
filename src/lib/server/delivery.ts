@@ -253,9 +253,10 @@ async function settle(
       values = { status: 'failed', error: result.error };
       break;
     case 'skipped':
-      // At the text limit a claim is given back, so a promised reward can still go once there is room.
+      // At the text limit a follow-up or reward stays owed. A run's is settled, or two runs could
+      // each give way to the other forever.
       values =
-        hold === 'claim' && result.reason === 'text-limit'
+        result.reason === 'text-limit' && hold === 'claim' && !leg.runId
           ? null
           : { status: 'skipped', error: SKIP_TEXT[result.reason] };
       break;
