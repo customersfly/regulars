@@ -12,7 +12,12 @@ import {
   type Restaurant,
 } from '#lib/server/db/schema.js';
 import { listGifts } from '#lib/server/campaigns.js';
-import { configuredChannels, reachableOn, restaurantAutomates } from '#lib/server/eligibility.js';
+import {
+  configuredChannels,
+  reachableOn,
+  restaurantAutomates,
+  underTextLimit,
+} from '#lib/server/eligibility.js';
 import { sendBudget, type SendBudget } from '#lib/server/delivery.js';
 import { consumeRateLimit } from '#lib/server/rate-limit.js';
 import { driveRun, openFor, type BatchCounts, type DriveResult } from '#lib/server/runs.js';
@@ -141,12 +146,15 @@ export async function deleteDraft(restaurantId: string, campaignId: string): Pro
 
 /**
  * Who a broadcast would reach now: every guest reachable on a channel it uses that has a
- * provider. Offers a guest already holds play no part, since an offer never expires.
+ * provider, by text only while under `TEXT_LIMIT`. Offers a guest already holds play no part,
+ * since an offer never expires.
  */
 export async function audienceSize(restaurantId: string, channels: Channels): Promise<number> {
+  const { email, sms } = configuredChannels();
+  const open = { email, sms: sms && underTextLimit() };
   return db().$count(
     customer,
-    and(eq(customer.restaurantId, restaurantId), reachableOn(channels, configuredChannels())),
+    and(eq(customer.restaurantId, restaurantId), reachableOn(channels, open)),
   );
 }
 
@@ -169,7 +177,7 @@ export const START_MESSAGES: Record<StartRefusal, string> = {
   'gift-retired': 'The gift on this campaign has been retired. Choose another and save.',
   unconfigured: 'This site cannot send on this campaign’s channels yet. Ask your operator.',
   'no-recipients':
-    'Nobody on your list can be sent this yet. Change how it is sent, or wait for more guests to join.',
+    'Nobody on your list can be sent this yet. Change how it is sent, or try again later.',
   'too-many-recipients': `This list is larger than one campaign can send to (${MAX_RECIPIENTS.toLocaleString('en-US')}).`,
   'rate-limited': `That is ${SENDS_PER_DAY} campaigns today already. You can send more tomorrow.`,
   'invalid-time': 'Enter a valid send time.',

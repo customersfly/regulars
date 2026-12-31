@@ -1,11 +1,12 @@
 <script lang="ts">
   // A starting point to adapt to your own deployment and jurisdiction, not legal advice.
   import { brand } from '#lib/brand.js';
+  import { TEXT_LIMIT } from '#lib/sms.js';
   import Seo from '#lib/components/seo.svelte';
   import Legal from '#lib/components/legal.svelte';
 
   // Keep in step with the consent copy on the signup page: a carrier reviewer reads both.
-  const updated = 'December 25, 2026';
+  const updated = 'December 31, 2026';
 
   // Must match the section ids below, in page order.
   const sections = [
@@ -100,7 +101,8 @@
     <h2>Text messages</h2>
     <p>
       We only text you if you ticked the consent box when you signed up. Message frequency varies,
-      typically up to around six messages a month. Message and data rates may apply.
+      up to about {TEXT_LIMIT.texts} texts a month from each restaurant. Message and data rates may
+      apply.
     </p>
     <p>
       Reply <span class="font-bold">STOP</span> to any message to opt out, or

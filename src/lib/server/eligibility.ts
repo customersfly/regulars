@@ -10,7 +10,7 @@ import {
   type SQLWrapper,
 } from 'drizzle-orm';
 import { QueryBuilder } from 'drizzle-orm/pg-core';
-import { sendsEmail, sendsSms } from '#lib/sms.js';
+import { sendsEmail, sendsSms, TEXT_LIMIT } from '#lib/sms.js';
 import {
   customer,
   message,
@@ -67,6 +67,18 @@ export function smsReachable(): SQL {
   return sql`(${customer.smsConsentAt} is not null and ${customer.smsOptedOutAt} is null)`;
 }
 
+/** Over `message`: a text that counts toward `TEXT_LIMIT`, sent or on its way. */
+export function recentText(): SQL {
+  return sql`(${message.channel} = 'sms' and ${message.status} in ('sent', 'pending')
+    and ${message.createdAt} > now() - make_interval(days => ${TEXT_LIMIT.days}))`;
+}
+
+/** Whether the guest in `customer` has room for another text. `deliver` checks again as it sends. */
+export function underTextLimit(): SQL {
+  return sql`(select count(*) from ${message}
+    where ${message.customerId} = ${customer.id} and ${recentText()}) < ${TEXT_LIMIT.texts}`;
+}
+
 /** `sendsAutomations` over `restaurant`. */
 export function restaurantAutomates(): SQL {
   return sql`(${restaurant.pausedAt} is null and not ${restaurant.isDemo})`;
@@ -78,10 +90,13 @@ export function restaurantAutomates(): SQL {
  * the sender's problem (a `skipped` row), not a smaller audience. A channel not in `open`
  * reaches nobody.
  */
-export function reachableOn(channels: Channels, open = { email: true, sms: true }): SQL {
+export function reachableOn(
+  channels: Channels,
+  open: OpenChannels = { email: true, sms: true },
+): SQL {
   const arms = [
     sendsEmail(channels) && open.email ? emailReachable() : undefined,
-    sendsSms(channels) && open.sms ? smsReachable() : undefined,
+    sendsSms(channels) && open.sms ? sql`(${smsReachable()} and ${open.sms})` : undefined,
   ];
   return or(...arms) ?? sql`false`;
 }
@@ -103,7 +118,8 @@ export type NotReached = (channel: Channel) => SQL;
 // Owed on one channel: the send uses it, the guest takes it there, and nothing was sent yet.
 // `channels` is a campaign's value, or a column for a query spanning campaigns.
 function owedVia(channel: Channel, channels: Channels | SQLWrapper, notReached: NotReached): SQL {
-  const reachable = channel === 'email' ? emailReachable() : smsReachable();
+  const reachable =
+    channel === 'email' ? emailReachable() : sql`(${smsReachable()} and ${underTextLimit()})`;
   if (typeof channels === 'string') {
     const sends = channel === 'email' ? sendsEmail(channels) : sendsSms(channels);
     return sends ? sql`(${reachable} and ${notReached(channel)})` : sql`false`;

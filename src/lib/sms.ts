@@ -53,6 +53,9 @@ const FOLDS: Record<string, string> = {
 // One GSM-7 segment. Beyond this a message is split and billed per part.
 export const SMS_LIMIT = 160;
 
+/** The most texts one guest gets from one restaurant in any `days`: what signup and the legal pages promise. */
+export const TEXT_LIMIT = { texts: 6, days: 30 };
+
 // One value for every template and for the composer's preview, so the two cannot drift.
 const BRAND_MAX = 24;
 

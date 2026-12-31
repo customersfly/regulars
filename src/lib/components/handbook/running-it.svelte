@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { TEXT_LIMIT } from '#lib/sms.js';
   import { REWARD_LOOKBACK_DAYS } from '#lib/stages.js';
   import Callout from './callout.svelte';
   import Topic from './topic.svelte';
@@ -68,6 +69,12 @@
       Texts go only to numbers in the countries set by <code>SMS_COUNTRY_CODES</code>: unless it is
       changed, the +1 countries (the US, Canada and the Caribbean countries that share +1). Signup
       refuses any other number under the phone field, and nothing is ever texted outside them.
+    </p>
+    <p>
+      A guest gets at most {TEXT_LIMIT.texts} texts from one restaurant in any
+      {TEXT_LIMIT.days} days, as signup promises. Past that, campaigns, birthdays and follow-ups
+      reach them by email alone. A campaign sent only by text leaves them out, and its audience
+      count already does.
     </p>
     <p>
       Two daily caps hold text spend: 500 a day per restaurant (100 for the demo) and 1,500 across

@@ -490,6 +490,10 @@ export const message = pgTable(
       .where(sql`run_id is not null`),
     index('message_offer_kind_idx').on(t.offerId, t.kind),
     index('message_restaurant_created_idx').on(t.restaurantId, t.createdAt),
+    // A guest's recent texts, counted before each one more (`TEXT_LIMIT`).
+    index('message_customer_text_idx')
+      .on(t.customerId, t.createdAt)
+      .where(sql`channel = 'sms'`),
     // The failed-sends list.
     index('message_failed_idx')
       .on(t.restaurantId, t.createdAt)
